@@ -160,6 +160,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   NXENGINE_PROJECT: "洞窟物语游戏项目",
   DAPHNE_PROJECT: "Daphne 游戏项目",
   SIGLUS_PROJECT: "Siglus 游戏项目",
+  CATSYSTEM2_PROJECT: "CatSystem2 游戏项目",
 };
 
 function ContentFields({
@@ -173,6 +174,9 @@ function ContentFields({
   files: Schema<"GameFile">[];
   onEdit: (key: "entryFile" | "entryPath" | "engine", text: string) => void;
 }) {
+  if (value.content.kind === "SCUMMVM_PROJECT" || value.content.kind === "CATSYSTEM2_PROJECT") {
+    return null;
+  }
   return (
     <>
       {" "}
@@ -180,10 +184,10 @@ function ContentFields({
         key={`${gameId}:${files.map(file => `${file.id}:${file.sha256}`).join(",")}`}
         gameId={gameId} engine={value.content.engine} value={value.content.entryFile ?? ""}
         onSelect={path => onEdit("entryFile", path)}
-      /> : (value.content.kind === "KIRIKIRI_PROJECT" || files.some(file => file.role === "project_package")) && value.content.kind !== "SCUMMVM_PROJECT" ? <ContentEntrySelector
+      /> : value.content.kind === "KIRIKIRI_PROJECT" || files.some(file => file.role === "project_package") ? <ContentEntrySelector
         key={`${gameId}:${files[0]?.id}`} gameId={gameId} kind={value.content.kind} value={value.content.entryFile ?? ""}
         onSelect={path => onEdit("entryFile", path)}
-      /> : value.content.kind !== "SCUMMVM_PROJECT" ? (
+      /> : (
         <label className="field">
           入口文件
           <select
@@ -198,7 +202,7 @@ function ContentFields({
             ))}
           </select>
         </label>
-      ) : null}
+      )}
       {value.content.kind === "DOS_BUNDLE" ? <DOSEntrySelector
         key={`${gameId}:${value.content.entryFile}:${files.map((file) => `${file.id}:${file.sha256}`).join(",")}`}
         gameId={gameId} entryFile={value.content.entryFile ?? ""} value={value.content.entryPath ?? ""}

@@ -2,6 +2,8 @@
 
 平台、公共 coreId、Provider Target、内容准备、BIOS／DAT、指纹和 checkpoint 能力由 retrom-runtime 拥有。Retrom 消费同一配套 catalog，不维护另一份机器清单、引擎分支或核心别名。
 
+CatSystem2 的候选项目使用普通来源导入、待审核预览和发布后的运行入口。内容保留完整文件树，入口由浏览器核心根据原配可执行文件的版本资源确定。运行配置展示目录允许的核心，完整游戏项目由 runtime 装配。
+
 完整映射见 runtime 的[支持清单](https://github.com/retrom-project/retrom-runtime/blob/master/docs/supported-platforms-and-cores.md)，格式与运行前提见 [Target 指南](https://github.com/retrom-project/retrom-runtime/blob/master/docs/targets/README.md)，核心 fork 与候选流程见 [runtime 维护文档](https://github.com/retrom-project/retrom-runtime/blob/master/docs/maintaining-forks.md)。已部署环境的范围以其固定版本为准。
 
 ## Retrom 集成步骤

@@ -2122,7 +2122,8 @@
               "TYRANOSCRIPT_PROJECT",
               "NXENGINE_PROJECT",
               "DAPHNE_PROJECT",
-              "SIGLUS_PROJECT"
+              "SIGLUS_PROJECT",
+              "CATSYSTEM2_PROJECT"
             ]
           },
           "entryFile": {
