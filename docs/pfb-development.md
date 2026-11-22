@@ -44,6 +44,7 @@ make -C "$TASK_RETROM_ROOT" runtime-provider-prepare
 
 ```bash
 make -C "$TASK_RETROM_ROOT" prepare-e2e-browser
+make -C "$TASK_RETROM_ROOT" prepare-deps
 make -C "$TASK_RETROM_ROOT" pfb-validate PFB="$PFB"
 make -C "$TASK_RETROM_ROOT" pfb-build PFB="$PFB"
 ```
