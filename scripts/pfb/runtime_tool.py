@@ -34,10 +34,13 @@ def runtime_tool_files(runtime: Path, *, self_contained: bool = False) -> tuple[
 
 
 def verify_runtime_tool(runtime: Path, workspace: Path) -> Path:
-    revision, _ = runtime_tool_files(runtime)
-    expected = workspace / "runtime-tools" / revision
     tool = (workspace / "runtime-tool").resolve(strict=True)
-    if tool != expected.resolve(strict=True) or runtime_tool_files(tool)[0] != revision:
+    if tool.parent != workspace.resolve() / "runtime-tools":
+        raise PFBError("PFB_TOOLCHAIN_MISSING", "runtime-tool-snapshot")
+    self_contained = not (tool / "node_modules").is_symlink()
+    actual, _ = runtime_tool_files(tool, self_contained=self_contained)
+    expected = actual if self_contained else runtime_tool_files(runtime)[0]
+    if tool.name != expected or actual != expected:
         raise PFBError("PFB_TOOLCHAIN_MISSING", "runtime-tool-snapshot")
     return tool
 
