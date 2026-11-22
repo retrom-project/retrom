@@ -273,6 +273,8 @@ export interface RuntimeHostV1 {
   contentLoading?: "ON_DEMAND" | "PRELOAD";
   /** Initial on-screen control preference, applied before the game appears. Defaults to true. */
   touchGamepadEnabled?: boolean;
+  /** Stable authenticated account UUID for local persistence partitioning. */
+  storageOwner?: string;
   mountFrame(target: HTMLElement, input: { resourceRole: string | null }): Promise<RuntimeFrameV1>;
   loadRestore(descriptor: RestoreDescriptorV1 | null): Promise<Uint8Array | null>;
   reportDiagnostic(input: { code: string; message: string }): void;

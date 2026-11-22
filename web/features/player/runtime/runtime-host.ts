@@ -12,6 +12,7 @@ export function createRuntimeHost(
   signal: AbortSignal,
   localRestore: Uint8Array | null = null,
   contentLoading: ContentLoading = "ON_DEMAND",
+  storageOwner?: string,
 ): RuntimeHostV1 {
   const frames = new Set<HTMLIFrameElement>();
   signal.addEventListener(
@@ -26,6 +27,7 @@ export function createRuntimeHost(
   );
   return {
     signal,
+    storageOwner,
     touchGamepadEnabled: readTouchGamepadPreference(envelope.runtime.coreId),
     contentLoading:
       envelope.runtime.capabilities.contentLoading === "PRELOAD_ONLY"

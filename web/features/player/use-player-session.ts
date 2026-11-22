@@ -122,6 +122,7 @@ export function usePlayerSession(
             controller.signal,
             restore?.checkpoint.bytes ?? null,
             contentLoading,
+            userId,
           ),
         );
         if (controller.signal.aborted || !permitted()) {

@@ -216,8 +216,10 @@ it("exports teardown through the original owner's callback before a new owner mo
     <Session run={run} userId="owner-a" onSnapshot={originalOwner} />,
   );
   await waitFor(() => expect(first.mount).toHaveBeenCalledOnce());
+  expect(vi.mocked(loadProviderRuntime).mock.lastCall?.[1]).toMatchObject({storageOwner: "owner-a"});
   view.rerender(<Session run={run} userId="owner-b" onSnapshot={otherOwner} />);
   await waitFor(() => expect(next.mount).toHaveBeenCalledOnce());
+  expect(vi.mocked(loadProviderRuntime).mock.lastCall?.[1]).toMatchObject({storageOwner: "owner-b"});
   expect(originalOwner).toHaveBeenCalledOnce();
   expect(otherOwner).not.toHaveBeenCalled();
   expect(first.exit).toHaveBeenCalledOnce();
