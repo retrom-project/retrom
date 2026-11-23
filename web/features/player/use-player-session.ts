@@ -7,6 +7,7 @@ import type {
   PlayerRuntimeV1,
   RuntimeCheckpointAvailabilityV1,
   RuntimeEventV1,
+  RuntimeFailureV1,
   RuntimeFinalSnapshotV1,
   RuntimeStateV1,
   RuntimeStartupTaskV1,
@@ -19,7 +20,7 @@ import { createRuntimeHost } from "./runtime/runtime-host";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { validateLaunchEnvelopeBoundary } from "./runtime/envelope";
 import type { ContentLoading } from "./content-loading";
-import { runtimeFailureMessage } from "./runtime-failure-message";
+import { logRuntimeFailure, runtimeFailureMessage } from "./runtime-failure-message";
 export function usePlayerSession(
   run: Schema<"Run">,
   onNativeChange: (runtime: PlayerRuntimeV1) => void,
@@ -61,6 +62,13 @@ export function usePlayerSession(
     let instance: PlayerRuntimeV1 | null = null;
     let started = false;
     let fatalReceived = false;
+    function receiveFatalFailure(failure: RuntimeFailureV1) {
+      if (fatalReceived) { return; }
+      fatalReceived = true;
+      setNetworkWaiting(false);
+      setError(runtimeFailureMessage(failure));
+      logRuntimeFailure(failure);
+    }
     function receive(event: RuntimeEventV1) {
       if (controller.signal.aborted) {
         return;
@@ -78,9 +86,7 @@ export function usePlayerSession(
         setNetworkWaiting(event.state === "WAITING");
       }
       if (event.type === "FATAL_ERROR") {
-        fatalReceived = true;
-        setNetworkWaiting(false);
-        setError(runtimeFailureMessage(event.failure));
+        receiveFatalFailure(event.failure);
       }
       if (event.type === "EXIT_REQUESTED") {
         callbacks.current.onExit(event.finalSnapshot);
