@@ -645,7 +645,7 @@
       "path": "project/retrom-core/siglus_rs",
       "role": "core",
       "gitlink": "git@github.com:retrom-project/siglus_rs.git",
-      "defaultBranch": "retrom/g5f358ef1360b",
+      "defaultBranch": "retrom/g88f9cee3c650",
       "submodules": false,
       "dependsOn": []
     },
@@ -654,7 +654,7 @@
       "path": "project/retrom-core/ethornell-rs",
       "role": "core",
       "gitlink": "git@github.com:retrom-project/ethornell-rs.git",
-      "defaultBranch": "retrom/g7cfc2fba8261",
+      "defaultBranch": "retrom/g0b870c3574ed",
       "submodules": false,
       "dependsOn": []
     }
