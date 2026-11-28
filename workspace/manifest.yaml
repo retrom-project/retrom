@@ -69,7 +69,8 @@
         "fbalpha2012_cps2",
         "parallel-n64",
         "siglus-rs",
-        "ethornell-rs"
+        "ethornell-rs",
+        "catsystem2-web"
       ]
     },
     {
@@ -655,6 +656,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/ethornell-rs.git",
       "defaultBranch": "retrom/g0b870c3574ed",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "catsystem2-web",
+      "path": "project/retrom-core/catsystem2-web",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/catsystem2-web.git",
+      "defaultBranch": "main",
       "submodules": false,
       "dependsOn": []
     }

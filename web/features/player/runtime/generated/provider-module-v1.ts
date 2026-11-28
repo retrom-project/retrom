@@ -295,6 +295,8 @@ export interface RuntimeHostV1 {
   touchGamepadEnabled?: boolean;
   /** On-screen stick behaviour for this launch. Defaults to FLOATING. */
   touchStickMode?: RuntimeTouchStickModeV1;
+  /** Stable authenticated account UUID for local persistence partitioning. */
+  storageOwner?: string;
   mountFrame(target: HTMLElement, input: { resourceRole: string | null }): Promise<RuntimeFrameV1>;
   loadRestore(descriptor: RestoreDescriptorV1 | null): Promise<Uint8Array | null>;
   reportDiagnostic(input: { code: string; message: string }): void;

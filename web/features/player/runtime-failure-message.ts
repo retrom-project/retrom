@@ -14,7 +14,19 @@ export function runtimeFailureMessage(failure: RuntimeFailureV1): string {
     ? "核心无法加载当前加密内容，请检查游戏文件和运行配置。"
     : summaries[failure.category];
   // CORE is the Provider's sanitized native evidence. Runtime codes and stacks
-  // remain available in the diagnostic event for debugging.
+  // are handled separately by the player session.
   const native = failure.diagnostics.filter(item => item.source === "CORE").map(item => item.message);
   return [summary, ...native].join("\n");
+}
+
+const credential = /\b(?:authorization|(?:set-)?cookie|password|token|secret|csrf|signature|ticket|X-API-Key)\b["']?\s*[:=]|\bBearer\s+[\w.~+/-]+/iu;
+const requestOrPayload = /\b(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+(?:\/|\w+:)|(?:https?|file|blob|data):\S+|(?:^|[\s"'(=])\/[\/\w%.-]|\{\s*"[^"\r\n]+"\s*:/iu;
+
+export function logRuntimeFailure(failure: RuntimeFailureV1): void {
+  // The Provider already bounds and sanitizes these messages. Keep only the
+  // public fields and discard transport or credential text before logging.
+  const diagnostics = failure.diagnostics.slice(0, 8)
+    .filter(({message}) => !credential.test(message) && !requestOrPayload.test(message))
+    .map(({source, message}) => `[${source}] ${message.slice(0, 500)}`);
+  console.error([`[Retrom] ${failure.code} (${failure.phase}/${failure.category})`, ...diagnostics].join("\n"));
 }

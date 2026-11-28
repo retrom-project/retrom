@@ -52,6 +52,19 @@ class RuntimeToolTests(unittest.TestCase):
                 publish_runtime_tool(tool, workspace, self_contained=True)
             self.assertFalse((workspace / "runtime-tool").exists())
 
+    def test_verification_checks_the_published_self_contained_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tool, workspace = self.tool(root), root / "workspace"
+            workspace.mkdir()
+            publish_runtime_tool(tool, workspace, self_contained=True)
+            current = (workspace / "runtime-tool").resolve()
+            (tool / "dist/runtime/index.js").write_bytes(b"unrelated branch output")
+            self.assertEqual(verify_runtime_tool(tool, workspace), current)
+            (current / "node_modules/dependency/index.js").write_bytes(b"changed dependency")
+            with self.assertRaisesRegex(PFBError, "runtime-tool-snapshot"):
+                verify_runtime_tool(tool, workspace)
+
     def test_verification_rejects_changed_source_or_corrupt_published_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

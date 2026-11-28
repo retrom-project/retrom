@@ -98,6 +98,49 @@ it.each([true, false])("shows a useful failure and never replaces native evidenc
   view.unmount();
 });
 
+it("reports one actionable fatal diagnostic in the parent console and keeps the player failure message", async () => {
+  let receive: (event: RuntimeEventV1) => void = () => undefined;
+  const instance = runningRuntime();
+  instance.subscribe = listener => {receive = listener; return () => undefined;};
+  vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    render(<Session run={sessionRun()} userId="owner-a" onSnapshot={async () => undefined} />);
+    await waitFor(() => expect(instance.mount).toHaveBeenCalledOnce());
+    const failure = {code: "RUNTIME_FAILED", category: "CORE", phase: "PLAYING", retryable: false,
+      diagnostics: [
+        {source: "RUNTIME", message: "Unexpected opcode in script.kcs at PC 0x12ab"},
+        {source: "RUNTIME", message: "at EventRunner.tick ([URL])"},
+        {source: "RUNTIME", message: "GET /api/v1/saves/private-save?ticket=PRIVATE_URL"},
+        {source: "RUNTIME", message: "Download failed for /download?key=PRIVATE_RELATIVE_URL"},
+        {source: "RUNTIME", message: "Authorization: Bearer PRIVATE_TOKEN"},
+        {source: "RUNTIME", message: '{"cookie":"PRIVATE_COOKIE","saveData":"PRIVATE_SAVE"}'},
+      ],
+      request: {body: "PRIVATE_REQUEST"},
+    } as const;
+    const host = vi.mocked(loadProviderRuntime).mock.lastCall![1];
+    act(() => {
+      const diagnostic = {code: failure.code, message: JSON.stringify(failure)};
+      host.reportDiagnostic(diagnostic);
+      receive({type: "FATAL_ERROR", failure});
+      host.reportDiagnostic(diagnostic);
+      receive({type: "FATAL_ERROR", failure});
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("运行核心发生错误，请返回后重试。");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Unexpected opcode");
+    expect(consoleError).toHaveBeenCalledOnce();
+    const output = consoleError.mock.calls.flat().join("\n");
+    expect(output).toContain("RUNTIME_FAILED");
+    expect(output).toContain("PLAYING");
+    expect(output).toContain("CORE");
+    expect(output).toContain("Unexpected opcode in script.kcs at PC 0x12ab");
+    expect(output).toContain("at EventRunner.tick ([URL])");
+    expect(output).not.toMatch(/PRIVATE_|\/api\/v1\/saves/u);
+  } finally {
+    consoleError.mockRestore();
+  }
+});
+
 it("waits for landscape before loading a provider and keeps a completed session across rotations", async () => {
   const instance = runningRuntime();
   vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
@@ -216,8 +259,10 @@ it("exports teardown through the original owner's callback before a new owner mo
     <Session run={run} userId="owner-a" onSnapshot={originalOwner} />,
   );
   await waitFor(() => expect(first.mount).toHaveBeenCalledOnce());
+  expect(vi.mocked(loadProviderRuntime).mock.lastCall?.[1]).toMatchObject({storageOwner: "owner-a"});
   view.rerender(<Session run={run} userId="owner-b" onSnapshot={otherOwner} />);
   await waitFor(() => expect(next.mount).toHaveBeenCalledOnce());
+  expect(vi.mocked(loadProviderRuntime).mock.lastCall?.[1]).toMatchObject({storageOwner: "owner-b"});
   expect(originalOwner).toHaveBeenCalledOnce();
   expect(otherOwner).not.toHaveBeenCalled();
   expect(first.exit).toHaveBeenCalledOnce();
