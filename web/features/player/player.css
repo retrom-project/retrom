@@ -39,6 +39,8 @@
 .player-menu button:hover { background: #232c3c; }
 .player-menu button.is-danger { color: #ff9ca7; }
 .player-menu button svg { width: 15px; height: 15px; }
+.player-menu-option { min-width: 0; display: grid; gap: 2px; }
+.player-menu-option > small { color: var(--player-amber); font-size: var(--text-caption); }
 .player-menu hr { width: 100%; margin: 5px 0; border: 0; border-top: 1px solid #30394a; }
 .player-debug-control[aria-pressed="true"] { color: #d8d1ff; border-color: #6d60bd; background: #2b2551; box-shadow: 0 0 0 3px rgb(139 123 241 / 10%); }
 .player-debug-panel { position: absolute; z-index: 24; top: 70px; right: 14px; bottom: 14px; width: min(350px, calc(100vw - 28px)); overflow: auto; display: flex; flex-direction: column; color: #dfe4ec; border: 1px solid #3b4558; border-radius: var(--radius-panel); background: rgb(14 19 28 / 62%); box-shadow: 0 24px 64px rgb(0 0 0 / 45%); opacity: 0; pointer-events: none; transform: translateX(calc(100% + 24px)); transition: opacity 180ms ease, transform 180ms ease;  }
@@ -161,7 +163,7 @@
 .player-orientation-gate h1 { max-width: 560px; margin: 0; font-size: var(--text-page); }
 .player-orientation-gate > strong { max-width: min(560px, 90vw); overflow: hidden; color: #cbd2de; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-body); }
 .player-orientation-gate > small { max-width: 520px; color: #929cad; font-size: var(--text-caption); line-height: 1.6; }
-.player-orientation-gate > .button { margin-top: 7px; }
+.player-orientation-actions { margin-top: 7px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .player-shell .dialog-backdrop { position: absolute; z-index: 70; background: rgb(0 0 0 / 58%); }
 .player-shell .app-dialog { width: min(520px, 100%); color: var(--player-text); border-color: var(--player-line); background: #151c28; box-shadow: 0 24px 70px rgb(0 0 0 / 45%); }
 .player-shell .app-dialog h2 { color: var(--player-text); }

@@ -1,4 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { render } from "@/components/toast-test-utils";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PwaProvider } from "./pwa-provider";
 import { PwaNotice, PwaSettings } from "./pwa-controls";
@@ -7,6 +8,7 @@ beforeEach(() => {
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
   vi.stubGlobal("navigator", { userAgent: "Chrome", platform: "Linux", maxTouchPoints: 0, onLine: true });
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Offline")));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const view = () => render(<PwaProvider><PwaNotice /><PwaSettings /></PwaProvider>);
@@ -38,8 +40,8 @@ test("iOS explains the share menu instead of offering a nonfunctional install bu
 
 test("browsers without Service Worker support can continue online without a perpetual loading state", async () => {
   view();
-  expect(await screen.findByText("当前浏览器不支持离线提示，仍可联网使用。")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "检查更新" })).not.toBeInTheDocument();
+  expect(await screen.findByText("游玩和同步存档需要连接服务器。安装后仍使用当前游戏库。")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "检查更新" })).not.toBeInTheDocument());
   expect(screen.queryByText("正在准备离线提示…")).not.toBeInTheDocument();
 });
 
@@ -54,4 +56,33 @@ test("standalone launch is recognized and a disconnected connection is visible",
   expect(screen.getByText(/当前网络已断开/u).closest(".pwa-floating")).not.toBeNull();
   act(() => { browser.onLine = true; window.dispatchEvent(new Event("online")); });
   await waitFor(() => expect(screen.queryByText(/当前网络已断开/u)).not.toBeInTheDocument());
+});
+
+test("clears a stale offline notice on focus even if the online event was missed", async () => {
+  const browser = { userAgent: "Chrome", platform: "Linux", maxTouchPoints: 0, onLine: true };
+  vi.stubGlobal("navigator", browser);
+  view();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  act(() => { browser.onLine = false; window.dispatchEvent(new Event("offline")); });
+  expect(screen.getByText(/当前网络已断开/u)).toBeInTheDocument();
+  browser.onLine = true;
+  act(() => { window.dispatchEvent(new Event("focus")); });
+  await waitFor(() => expect(screen.queryByText(/当前网络已断开/u)).not.toBeInTheDocument());
+});
+
+test("clears a stale offline notice when the server is reachable despite the browser reporting offline", async () => {
+  const browser = { userAgent: "Chrome", platform: "Linux", maxTouchPoints: 0, onLine: true };
+  vi.stubGlobal("navigator", browser);
+  let respond!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { respond = resolve; });
+  const fetcher = vi.fn().mockReturnValue(pending);
+  vi.stubGlobal("fetch", fetcher);
+  view();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  act(() => { browser.onLine = false; window.dispatchEvent(new Event("offline")); });
+  expect(screen.getByText(/当前网络已断开/u)).toBeInTheDocument();
+  await waitFor(() => expect(fetcher).toHaveBeenCalled());
+  await act(async () => { respond(new Response(null, { status: 200 })); });
+  await waitFor(() => expect(screen.queryByText(/当前网络已断开/u)).not.toBeInTheDocument());
+  expect(browser.onLine).toBe(false);
 });

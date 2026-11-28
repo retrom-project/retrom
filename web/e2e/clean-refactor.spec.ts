@@ -3,7 +3,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { test } from "./clean-refactor-fixtures";
 import type { Schema } from "../lib/api/types";
-import { ensurePlayerLandscape, nesFrame, nesPlayerCounter, sendNesInput } from "./nes-playback";
+import { ensurePlayerLandscape, nesFrame, nesPlayerCounter, sendNesInput, verifyPhoneFullscreenRecovery } from "./nes-playback";
 import { holdController, installStandardController, pressController, settleController } from "./immersive-gamepad";
 import { verifyScanControls } from "./scan-controls";
 import { verifyLoginReturn } from "./login-return";
@@ -12,12 +12,15 @@ import { verifyDesktopPlayerControls } from "./player-desktop";
 import { verifyPlayerExitDialogLayout } from "./player-exit-dialog";
 import { verifyPlatformCardLayout } from "./immersive-platform-layout";
 import { verifyTouchButtonAlignment } from "./touch-button-alignment";
+import { verifyTouchStickMode } from "./player-touch-stick";
 import { verifyLibraryCollectionDialog } from "./library-collection-dialog";
 import { verifyHomeFeatured } from "./home-featured";
 import { verifyGameDetailLayout } from "./game-detail-layout";
+import { verifyDetailDirectoryLink } from "./detail-directory-link";
 import { verifyDetailTitle } from "./detail-title";
 import { verifyContentReplacement } from "./content-replacement";
 import { verifyBrowserStorage } from "./browser-storage";
+import { verifyAccountSettings, verifyPasswordSession } from "./account-settings";
 import {
   instantConflict,
   newInstantSave,
@@ -107,6 +110,7 @@ test("shared review, real NES save and new-instance restore", async ({
   ).toBeVisible();
   await verifyGameDetailLayout(page);
   await verifyDetailTitle(page, game.id);
+  await verifyDetailDirectoryLink(page, game);
   const start = page.getByRole("button", { name: "重新开始游戏", exact: true });
   if (!(await start.isVisible())) {
     await page.getByRole("button", { name: "启动选项", exact: true }).click();
@@ -119,6 +123,7 @@ test("shared review, real NES save and new-instance restore", async ({
   await expect(
     page.getByRole("button", { name: /^(创建存档|保存)$/u }),
   ).toBeEnabled({ timeout: 60_000 });
+  await verifyPhoneFullscreenRecovery(page);
   await revealPlayerControls(page);
   await verifyDesktopPlayerControls(page);
   await revealPlayerControls(page);
@@ -146,21 +151,29 @@ test("shared review, real NES save and new-instance restore", async ({
     await page.getByRole("button", { name: "更多操作", exact: true }).click();
   }
   await expect(page.getByRole("menu", { name: "Player 更多操作", exact: true })).toHaveCount(0);
-  const firstFrame = await nesFrame(page);
+  let firstFrame = await nesFrame(page);
   await revealPlayerControls(page);
   await page.getByRole("button", { name: "更多操作", exact: true }).click();
   const surfaceMenu = page.getByRole("menu", { name: "Player 更多操作", exact: true });
   await expect(surfaceMenu).toBeVisible();
-  if (await page.locator(".player-pause-overlay").isVisible()) {
-    await page.locator(".player-pause-overlay").click();
-  } else if (await page.locator(".player-menu-backdrop").isVisible()) {
+  await page.screenshot({path: test.info().outputPath("player-more-actions.png")});
+  if (await page.locator(".player-menu-backdrop").isVisible()) {
     await page.locator(".player-menu-backdrop").click({ position: { x: 10, y: 10 } });
+  } else if (await page.locator(".player-pause-overlay").isVisible()) {
+    await page.locator(".player-pause-overlay").click();
   } else {
     await firstFrame.locator("canvas").click();
   }
   await expect(surfaceMenu).toHaveCount(0);
+  await expect(page.locator(".player-pause-overlay")).toHaveCount(0);
   await expect(page.locator(".player-game-meta")).toHaveCount(0);
   await revealPlayerControls(page);
+  if (test.info().project.name === "chrome-mobile") {
+    // Revealing the phone toolbar deliberately pauses; the button now resumes it.
+    await expect(page.locator(".player-pause-overlay")).toBeVisible();
+    await page.getByRole("button", { name: "继续", exact: true }).click();
+    await expect(page.locator(".player-pause-overlay")).toHaveCount(0);
+  }
   const pause = page.getByRole("button", { name: "暂停", exact: true });
   await expect
     .poll(() =>
@@ -178,6 +191,7 @@ test("shared review, real NES save and new-instance restore", async ({
   await expect(page.locator(".player-pause-overlay")).toBeVisible();
   await page.locator(".player-pause-overlay").click();
   const playerCounter = await sendNesInput(page, firstFrame);
+  firstFrame = await verifyTouchStickMode(page, firstFrame);
   if (test.info().project.name === "chrome-mobile") {
     await verifyTouchButtonAlignment(firstFrame);
   }
@@ -346,6 +360,10 @@ test("populated pages keep their viewport and functional favorite classification
       .toBe(true);
     if (route === "/saves") {
       await expectSaveContentToFit(page);
+    }
+    if (route === "/account") {
+      await verifyAccountSettings(page, test.info());
+      await verifyPasswordSession(page);
     }
     if (route === "/admin/imports/server") {
       await verifyScanControls(page, test.info());
