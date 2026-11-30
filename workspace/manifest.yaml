@@ -70,7 +70,8 @@
         "parallel-n64",
         "siglus-rs",
         "ethornell-rs",
-        "catsystem2-web"
+        "catsystem2-web",
+        "art3m1s-core"
       ]
     },
     {
@@ -665,6 +666,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/catsystem2-web.git",
       "defaultBranch": "main",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "art3m1s-core",
+      "path": "project/retrom-core/art3m1s-core",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/art3m1s-core.git",
+      "defaultBranch": "retrom/g2c222784776e",
       "submodules": false,
       "dependsOn": []
     }

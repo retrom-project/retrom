@@ -2124,7 +2124,8 @@
               "DAPHNE_PROJECT",
               "BGI_PROJECT",
               "SIGLUS_PROJECT",
-              "CATSYSTEM2_PROJECT"
+              "CATSYSTEM2_PROJECT",
+              "ARTEMIS_PROJECT"
             ]
           },
           "entryFile": {
