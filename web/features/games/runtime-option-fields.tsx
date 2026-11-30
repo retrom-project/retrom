@@ -150,7 +150,17 @@ function StringArrayField({field, value, onChange}: {
   </label>;
 }
 const optionChoices: Record<string, Record<string, string>> = {
-  textEncoding: {cp932: "日文（CP932）", gbk: "简体中文（GBK）"},
+  textEncoding: {
+    auto: "自动识别（推荐）",
+    original: "原版（日文 CP932）",
+    cp932: "日文（CP932）",
+    gbk: "简体中文（GBK）",
+    big5: "繁体中文（Big5）",
+    cp949: "韩文（CP949）",
+    cp1252: "西文（CP1252）",
+    utf8: "UTF-8",
+    tunnel: "Tunnel 解码",
+  },
   language: {chs: "简体中文（汉化资源）", original: "原版资源"},
   engineMode: {KIRIKIRI2: "吉里吉里 2", KIRIKIRI_Z: "吉里吉里 Z"},
   steamService: {DISABLED: "禁用", LOCAL: "本地兼容服务"},

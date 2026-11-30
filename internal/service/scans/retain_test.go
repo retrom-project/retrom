@@ -77,6 +77,22 @@ func TestReplacementRetainsBGIRootAndEncoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsYurisEncoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"yuris":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"YURIS_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"yuris":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"YURIS_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("pac/bn.ypf", "pac/sc.ypf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["yuris"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("YU-RIS reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

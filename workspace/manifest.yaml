@@ -71,7 +71,8 @@
         "siglus-rs",
         "ethornell-rs",
         "catsystem2-web",
-        "art3m1s-core"
+        "art3m1s-core",
+        "yuris-kernel"
       ]
     },
     {
@@ -675,6 +676,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/art3m1s-core.git",
       "defaultBranch": "retrom/g2c222784776e",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "yuris-kernel",
+      "path": "project/retrom-core/yuris-kernel",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/yuris-kernel.git",
+      "defaultBranch": "retrom/g21c5d1c24c4e",
       "submodules": false,
       "dependsOn": []
     }

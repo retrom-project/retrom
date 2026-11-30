@@ -238,3 +238,16 @@ func TestContractAcceptsBGIConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("BGI content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsYurisConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "YURIS_PROJECT",
+	}); err != nil {
+		t.Fatalf("YU-RIS content rejected before reaching runtime: %v", err)
+	}
+}

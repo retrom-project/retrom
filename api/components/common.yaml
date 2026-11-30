@@ -2125,7 +2125,8 @@
               "BGI_PROJECT",
               "SIGLUS_PROJECT",
               "CATSYSTEM2_PROJECT",
-              "ARTEMIS_PROJECT"
+              "ARTEMIS_PROJECT",
+              "YURIS_PROJECT"
             ]
           },
           "entryFile": {
