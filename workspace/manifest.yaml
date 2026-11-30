@@ -70,7 +70,8 @@
         "parallel-n64",
         "siglus-rs",
         "ethornell-rs",
-        "catsystem2-web"
+        "catsystem2-web",
+        "yuris-kernel"
       ]
     },
     {
@@ -665,6 +666,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/catsystem2-web.git",
       "defaultBranch": "main",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "yuris-kernel",
+      "path": "project/retrom-core/yuris-kernel",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/yuris-kernel.git",
+      "defaultBranch": "retrom/g464f6a6bf6bd",
       "submodules": false,
       "dependsOn": []
     }
