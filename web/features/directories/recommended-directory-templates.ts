@@ -44,6 +44,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["tyranoscript", "tyranoscript", "TyranoScript 游戏"],
   ["siglus", "siglus", "Siglus 游戏"],
   ["bgi", "ethornell", "BGI 游戏"],
+  ["artemis", "artemis", "Artemis 游戏"],
   ["yuris", "yuris", "YU-RIS 游戏"],
   ["wasm4", "wasm4", "WASM-4 游戏"],
   ["j2me", "j2me", "Java ME 游戏"],

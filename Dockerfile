@@ -22,7 +22,10 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
 ARG IMAGE_INPUT_DIGEST
 LABEL io.retrom.image-input-sha256=$IMAGE_INPUT_DIGEST
-RUN mkdir -p /var/lib/retrom && chown 1000:1000 /var/lib/retrom
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /var/lib/retrom && chown 1000:1000 /var/lib/retrom
 COPY --from=build --chmod=0555 /out/retrom /usr/local/bin/retrom
 # The Go backend downloads Provider chunks over HTTPS and trusts only the system roots; the slim
 # Node base has none (Node bundles its own), so take them from the pinned build stage.
