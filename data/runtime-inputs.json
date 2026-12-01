@@ -1,45 +1,45 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "14fc52d5a0518bd9d760ef8839b4e45d187076cd8df9de6ff6d8cb195ee11552",
+  "sourceTreeSha256": "2bf1920ee56f2cf3855da2a76bcbe46dc752052018e5b63928c02c10072b893c",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.127.0",
-    "commit": "54cee6c600f3c2d646e8cfd767ecb0afcecebf59"
+    "tag": "v0.128.0",
+    "commit": "326a3e06a26fd9755311826f1d8a7acdc184b6ba"
   },
   "tool": {
-    "archive": "retrom-runtime-host-tool-0.127.0.tar.gz",
-    "sizeBytes": 11779545,
-    "sha256": "f946321864411fd0dcd49f28c2f6b1ae2a71d4292cf047779a2ffe255d6ddccc"
+    "archive": "retrom-runtime-host-tool-0.128.0.tar.gz",
+    "sizeBytes": 11815768,
+    "sha256": "249baadb9321080052cd91afcbeaa7b84c7264933e89b2ace760809d94c91c82"
   },
   "providers": [
     {
-      "bundleSha256": "7af640cd707156a0fbe18f1eaf31a858c49a7b14aa274e3258c2496f0b218adb",
+      "bundleSha256": "d517d6c81bce2f3247328a6afb17b61a1d8a11014f7c83c8106ab8f3af6a47a7",
       "chunkManifest": {
-        "asset": "emulatorjs-chunks-0.127.0.json",
-        "sha256": "686dab79979573930f8ebc5b8b77b2b2864d1712f899cc75afca65a8e8c4b4cf",
+        "asset": "emulatorjs-chunks-0.128.0.json",
+        "sha256": "ced021775e92cea6f249d3c063294188f24005f35f0e7761401c08cc26736ae2",
         "sizeBytes": 100794
       },
       "fileCount": 270,
-      "manifestSha256": "d02b411b64bec74b4f1e46acb62cc83c9d670d8af1b8f33609da45f85e11240c",
-      "moduleSha256": "ba24d2b1ed1ec8db28d5b40ab48ed17efffbd3aaa1f6e682ce30951d9c55e042",
+      "manifestSha256": "d6f44593fd033d8837dd16ea741fdd6170161d15785f0c417e46272d910293ac",
+      "moduleSha256": "70eeb0f6ac17d541382430f81253e2d78adb4a3c826f5f0a6b6deabc2d54b3ba",
       "providerId": "emulatorjs",
-      "providerVersion": "0.127.0",
+      "providerVersion": "0.128.0",
       "unpackedSizeBytes": 366824179
     },
     {
-      "bundleSha256": "e9645f73593c5513ec3aff092ad7123bd259b6f1b495ec6cf1ed1bc8cd298705",
+      "bundleSha256": "24982ae2d3202d0f16a1a3c246ee1ecfb3ba2009bc256c4bf493194187549274",
       "chunkManifest": {
-        "asset": "retrom-runtime-chunks-0.127.0.json",
-        "sha256": "d7e3f9f4ba95e911986f4675913b0f256fdb632c9d6a1c040070bb2a436812f2",
-        "sizeBytes": 236058
+        "asset": "retrom-runtime-chunks-0.128.0.json",
+        "sha256": "46734d06d8044be2a0ca9f44c77877118e6994a8d33907985c21252c18088c9e",
+        "sizeBytes": 240017
       },
-      "fileCount": 1031,
-      "manifestSha256": "263f9dc010c681c37198b860e748e5a337915331e641b779e80fcfac18a88c93",
-      "moduleSha256": "108e58b02ca611cbb3ae024f07e569d6318a6f44cd70cf62f15ca604aff5664f",
+      "fileCount": 1045,
+      "manifestSha256": "929fdc9de4d2734e8d1efa56139190e7bfbab810564626938cb5c3b0611e6aa7",
+      "moduleSha256": "837c2e2d1be8ecb3a1236eca91f4653abb3c624f8565e8d30800ae0e1df316e8",
       "providerId": "retrom-runtime",
-      "providerVersion": "0.127.0",
-      "unpackedSizeBytes": 1067586847
+      "providerVersion": "0.128.0",
+      "unpackedSizeBytes": 1131648864
     }
   ]
 }
