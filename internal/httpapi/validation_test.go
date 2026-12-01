@@ -251,3 +251,16 @@ func TestContractAcceptsYurisConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("YU-RIS content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsRenpyConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "RENPY_PROJECT",
+	}); err != nil {
+		t.Fatalf("Ren'Py content rejected before reaching runtime: %v", err)
+	}
+}

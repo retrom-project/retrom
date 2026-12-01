@@ -2126,7 +2126,8 @@
               "SIGLUS_PROJECT",
               "CATSYSTEM2_PROJECT",
               "ARTEMIS_PROJECT",
-              "YURIS_PROJECT"
+              "YURIS_PROJECT",
+              "RENPY_PROJECT"
             ]
           },
           "entryFile": {
