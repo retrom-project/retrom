@@ -167,6 +167,15 @@ const optionChoices: Record<string, Record<string, string>> = {
   engineProfile: {
     auto: "自动识别（推荐）",
   },
+  nls: {
+    auto: "自动识别（推荐）",
+    sjis: "日文（Shift-JIS）",
+    gbk: "简体中文（GBK）",
+    big5: "繁体中文（Big5）",
+    utf8: "UTF-8",
+    western: "西文（Windows-1252）",
+    korean: "韩文（CP949）",
+  },
   engineVersion: {
     auto: "自动识别（推荐）",
     renpy8: "Ren'Py 8（Python 3）",
@@ -178,6 +187,7 @@ const optionChoices: Record<string, Record<string, string>> = {
 const optionLabels: Record<string, string> = {
   textEncoding: "脚本文字编码",
   engineProfile: "引擎构建版本",
+  nls: "脚本文字编码",
   engineVersion: "引擎版本",
   engineMode: "引擎模式",
   overlayArchives: "资源补丁归档（每行一个路径，后者优先）",

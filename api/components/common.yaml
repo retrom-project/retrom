@@ -2129,7 +2129,9 @@
               "YURIS_PROJECT",
               "RENPY_PROJECT",
               "CMVS_PROJECT",
-              "SYSTEMNNN_PROJECT"
+              "SYSTEMNNN_PROJECT",
+              "REALLIVE_PROJECT",
+              "AVG32_PROJECT"
             ]
           },
           "entryFile": {

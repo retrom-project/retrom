@@ -43,6 +43,8 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["butterscotch", "butterscotch", "GameMaker 游戏"],
   ["tyranoscript", "tyranoscript", "TyranoScript 游戏"],
   ["siglus", "siglus", "Siglus 游戏"],
+  ["reallive", "siglus", "RealLive 游戏"],
+  ["avg32", "siglus", "AVG32 游戏"],
   ["bgi", "ethornell", "BGI 游戏"],
   ["artemis", "artemis", "Artemis 游戏"],
   ["yuris", "yuris", "YU-RIS 游戏"],

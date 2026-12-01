@@ -167,9 +167,21 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   RENPY_PROJECT: "Ren'Py 游戏项目",
   CMVS_PROJECT: "CMVS / CVNS 游戏项目",
   SYSTEMNNN_PROJECT: "SystemNNN 游戏项目",
+  REALLIVE_PROJECT: "RealLive 游戏项目",
+  AVG32_PROJECT: "AVG32 游戏项目",
 };
 
-const projectKindsWithoutEntry = new Set(["SCUMMVM_PROJECT", "CATSYSTEM2_PROJECT", "ARTEMIS_PROJECT", "YURIS_PROJECT", "RENPY_PROJECT", "CMVS_PROJECT", "SYSTEMNNN_PROJECT"]);
+const projectKindsWithoutEntry = new Set([
+  "SCUMMVM_PROJECT",
+  "CATSYSTEM2_PROJECT",
+  "ARTEMIS_PROJECT",
+  "YURIS_PROJECT",
+  "RENPY_PROJECT",
+  "CMVS_PROJECT",
+  "SYSTEMNNN_PROJECT",
+  "REALLIVE_PROJECT",
+  "AVG32_PROJECT",
+]);
 
 function ContentFields({
   gameId,
