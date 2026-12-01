@@ -51,6 +51,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["xsystem4", "xsystem4", "AliceSoft System 4 游戏"],
   ["xsystem35", "xsystem35", "AliceSoft System 3.x 游戏"],
   ["system3", "system3", "AliceSoft System 1-3 游戏"],
+  ["fvp", "rfvp", "FVP 游戏"],
   ["renpy", "renpy_web", "Ren'Py 游戏"],
   ["cmvs", "cmvs", "CMVS / CVNS 游戏"],
   ["systemnnn", "systemnnn", "SystemNNN 游戏"],

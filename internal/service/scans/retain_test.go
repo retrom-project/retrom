@@ -93,6 +93,22 @@ func TestReplacementRetainsYurisEncoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsFvpEncoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"rfvp":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"FVP_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"rfvp":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"FVP_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("game.hcb", "graph.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["rfvp"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("FVP reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementRetainsRenpyEngineVersion(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"renpy_web":{"options":{"engineVersion":"renpy7"}}},` +

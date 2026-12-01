@@ -78,7 +78,8 @@
         "systemnnn-emberfall",
         "xsystem4",
         "xsystem35-sdl2",
-        "system3-sdl2"
+        "system3-sdl2",
+        "rfvp"
       ]
     },
     {
@@ -746,6 +747,15 @@
       "gitlink": "git@github.com:retrom-project/system3-sdl2.git",
       "defaultBranch": "retrom/gf29b13658a2b",
       "submodules": true,
+      "dependsOn": []
+    },
+    {
+      "id": "rfvp",
+      "path": "project/retrom-core/rfvp",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/rfvp.git",
+      "defaultBranch": "retrom/g1f0c2795f26e",
+      "submodules": false,
       "dependsOn": []
     }
   ]
