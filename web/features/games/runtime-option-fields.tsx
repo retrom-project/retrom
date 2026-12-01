@@ -162,11 +162,17 @@ const optionChoices: Record<string, Record<string, string>> = {
     tunnel: "Tunnel 解码",
   },
   language: {chs: "简体中文（汉化资源）", original: "原版资源"},
+  engineVersion: {
+    auto: "自动识别（推荐）",
+    renpy8: "Ren'Py 8（Python 3）",
+    renpy7: "Ren'Py 7（Python 2.7）",
+  },
   engineMode: {KIRIKIRI2: "吉里吉里 2", KIRIKIRI_Z: "吉里吉里 Z"},
   steamService: {DISABLED: "禁用", LOCAL: "本地兼容服务"},
 };
 const optionLabels: Record<string, string> = {
   textEncoding: "脚本文字编码",
+  engineVersion: "引擎版本",
   engineMode: "引擎模式",
   overlayArchives: "资源补丁归档（每行一个路径，后者优先）",
   engineArguments: "引擎启动参数（每行一项）",

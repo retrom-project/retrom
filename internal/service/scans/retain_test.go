@@ -93,6 +93,22 @@ func TestReplacementRetainsYurisEncoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsRenpyEngineVersion(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"renpy_web":{"options":{"engineVersion":"renpy7"}}},` +
+		`"content":{"kind":"RENPY_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"renpy_web":{"options":{"engineVersion":"auto"}}},` +
+		`"content":{"kind":"RENPY_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("game/data.rpa", "game/script.rpyc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["renpy_web"]["options"]["engineVersion"] != "renpy7" {
+		t.Fatalf("Ren'Py reviewer engineVersion selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
