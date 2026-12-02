@@ -333,3 +333,16 @@ func TestContractAcceptsFvpConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("FVP content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsAi5winConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "AI5WIN_PROJECT",
+	}); err != nil {
+		t.Fatalf("AI5WIN content rejected before reaching runtime: %v", err)
+	}
+}

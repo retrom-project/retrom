@@ -205,6 +205,22 @@ func TestReplacementRetainsXsystem35Encoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsAi5Encoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"ai5":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"AI5WIN_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"ai5":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"AI5WIN_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("AI5WIN.INI", "MES.ARC"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["ai5"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("AI5WIN reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

@@ -79,7 +79,8 @@
         "xsystem4",
         "xsystem35-sdl2",
         "system3-sdl2",
-        "rfvp"
+        "rfvp",
+        "ai5-sdl2"
       ]
     },
     {
@@ -756,6 +757,15 @@
       "gitlink": "git@github.com:retrom-project/rfvp.git",
       "defaultBranch": "retrom/g1f0c2795f26e",
       "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "ai5-sdl2",
+      "path": "project/retrom-core/ai5-sdl2",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/ai5-sdl2.git",
+      "defaultBranch": "retrom/gad7a703f1c9f",
+      "submodules": true,
       "dependsOn": []
     }
   ]
