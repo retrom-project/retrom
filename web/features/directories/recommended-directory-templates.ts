@@ -47,6 +47,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["artemis", "artemis", "Artemis 游戏"],
   ["yuris", "yuris", "YU-RIS 游戏"],
   ["renpy", "renpy_web", "Ren'Py 游戏"],
+  ["cmvs", "cmvs", "CMVS / CVNS 游戏"],
   ["wasm4", "wasm4", "WASM-4 游戏"],
   ["j2me", "j2me", "Java ME 游戏"],
   ["tic80", "tic80", "TIC-80 游戏"],

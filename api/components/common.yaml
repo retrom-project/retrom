@@ -2127,7 +2127,8 @@
               "CATSYSTEM2_PROJECT",
               "ARTEMIS_PROJECT",
               "YURIS_PROJECT",
-              "RENPY_PROJECT"
+              "RENPY_PROJECT",
+              "CMVS_PROJECT"
             ]
           },
           "entryFile": {

@@ -109,6 +109,22 @@ func TestReplacementRetainsRenpyEngineVersion(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsCmvsOptions(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"cmvs":{"options":{"textEncoding":"utf-8","engineProfile":"cmvs-20160201"}}},` +
+		`"content":{"kind":"CMVS_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"cmvs":{"options":{"textEncoding":"auto","engineProfile":"auto"}}},` +
+		`"content":{"kind":"CMVS_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("data/pack/start.ps3", "data/pack/script.cpz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["cmvs"]["options"]["textEncoding"] != "utf-8" || cores["cmvs"]["options"]["engineProfile"] != "cmvs-20160201" {
+		t.Fatalf("CMVS reviewer option selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

@@ -73,7 +73,8 @@
         "catsystem2-web",
         "art3m1s-core",
         "yuris-kernel",
-        "renpy-web"
+        "renpy-web",
+        "cmvs-rs"
       ]
     },
     {
@@ -695,6 +696,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/renpy-web.git",
       "defaultBranch": "main",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "cmvs-rs",
+      "path": "project/retrom-core/cmvs-rs",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/cmvs-rs.git",
+      "defaultBranch": "retrom/gdae2df5a4538",
       "submodules": false,
       "dependsOn": []
     }
