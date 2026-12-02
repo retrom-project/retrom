@@ -9,13 +9,18 @@
 .game-editor-content > :not(.game-editor-list) { flex-shrink: 0; }
 .game-editor-help { margin: 0; color: var(--muted); line-height: 1.5; }
 .game-editor-notice { position: absolute; inset: 0; display: flex; align-items: center; margin: 0; color: var(--success); background: var(--surface); pointer-events: none; }
-.game-editor-category-scroll { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex-shrink: 0; gap: 4px; }
+.game-editor-category-scroll { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; flex-shrink: 0; gap: 6px; }
 .game-editor-categories { display: flex; min-width: 0; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .game-editor-categories .button { flex-shrink: 0; }
 .game-editor-categories::-webkit-scrollbar { display: none; }
-.game-editor-category-scrollbar { height: 8px; border-radius: 8px; background: var(--surface-subtle); touch-action: none; cursor: pointer; }
-.game-editor-category-scrollbar span { display: block; height: 100%; border-radius: 8px; background: var(--muted); }
-.game-editor-actor-tabs { display: flex; flex-shrink: 0; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.game-editor-category-scrollbar { position: relative; height: 4px; border-radius: 999px; background: var(--surface-subtle); touch-action: none; cursor: pointer; }
+.game-editor-category-scrollbar::before { content: ""; position: absolute; inset: -4px 0; }
+.game-editor-category-scrollbar span { display: block; height: 100%; border-radius: 999px; background: var(--control-line); transition: background-color 120ms ease; }
+.game-editor-category-scrollbar:hover span { background: var(--muted); }
+.game-editor-actor-tabs { display: flex; flex-shrink: 0; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--control-line) transparent; }
+.game-editor-actor-tabs::-webkit-scrollbar { height: 4px; }
+.game-editor-actor-tabs::-webkit-scrollbar-track { background: transparent; }
+.game-editor-actor-tabs::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--control-line); }
 .game-editor-actor-tabs .button { flex-shrink: 0; }
 .game-editor-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .game-editor-list-head h2 { margin: 0; font-size: var(--text-section); }
