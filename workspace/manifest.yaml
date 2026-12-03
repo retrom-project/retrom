@@ -75,7 +75,10 @@
         "yuris-kernel",
         "renpy-web",
         "cmvs-rs",
-        "systemnnn-emberfall"
+        "systemnnn-emberfall",
+        "xsystem4",
+        "xsystem35-sdl2",
+        "system3-sdl2"
       ]
     },
     {
@@ -716,6 +719,33 @@
       "gitlink": "git@github.com:retrom-project/SystemNNN-Emberfall.git",
       "defaultBranch": "retrom/0.8.1",
       "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "xsystem4",
+      "path": "project/retrom-core/xsystem4",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/xsystem4.git",
+      "defaultBranch": "retrom/g4caecfd7a524",
+      "submodules": true,
+      "dependsOn": []
+    },
+    {
+      "id": "xsystem35-sdl2",
+      "path": "project/retrom-core/xsystem35-sdl2",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/xsystem35-sdl2.git",
+      "defaultBranch": "retrom/g4cabebfdfe97",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "system3-sdl2",
+      "path": "project/retrom-core/system3-sdl2",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/system3-sdl2.git",
+      "defaultBranch": "retrom/gf29b13658a2b",
+      "submodules": true,
       "dependsOn": []
     }
   ]

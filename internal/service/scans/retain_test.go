@@ -157,6 +157,38 @@ func TestReplacementRetainsRealLiveAndAvg32Nls(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsXsystem4Encoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"xsystem4":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"XSYSTEM4_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"xsystem4":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"XSYSTEM4_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("System40.ini", "Game.ain"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["xsystem4"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("AliceSoft System 4 reviewer encoding selection lost: %s", result)
+	}
+}
+
+func TestReplacementRetainsXsystem35Encoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"xsystem35":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"XSYSTEM35_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"xsystem35":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"XSYSTEM35_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("System39.ini", "GameSA.ALD"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["xsystem35"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("AliceSoft System 3.x reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
