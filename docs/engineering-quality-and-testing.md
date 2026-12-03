@@ -45,3 +45,9 @@ PFB候选浏览器验收可显式设置 `RETROM_ACCEPTANCE_PFB=<当前名称>`�
 大项目的补充产品验收须同时创建扫描与不同游戏的内容替换，以真实服务进度观察queued/running、取消中及terminal；记录每项操作ID、Game版本、canCancel、旧新内容身份和实际画面。截图清单使用actualScreenshots字段指向真实页面文件，至少覆盖390×844手机与2560×1440/DPR1.5，并同时完成ACC-RF-BROWSER全部四视口。发布阶段应无取消入口；失败、取消、过期和重启中断应可核对结果，不能仅检查202或标题画面。
 
 服务测试使用独立PostgreSQL验证请求结束后继续准备、版本/CAS冲突、一次发布、COMMIT未知复核、原挂载来源不变及本次受管暂存清理；排队容量、即时取消释放、公平顺序和服务停止由确定性调度测试覆盖。组件测试覆盖接收不报成功、刷新恢复、完成才刷新资料、取消等待清理、publishing禁取消、终态停止轮询、读失败重试与过期提示。最终门禁仍包括backend-check、独立PG integration-test、web-check、api-check、web-ui-check及真实浏览器验收，聚焦测试不能替代最终门禁。
+
+## 短测诊断输出
+
+独立脚本和浏览器同源请求的失败统一通过 `scripts/acceptance/safe-diagnostics.mjs` 输出。出口只接受已定义的阶段、HTTP 方法和状态；异常对象、请求 URL、头、附参、正文和存档数据都不写入日志。Playwright 的异常消息和 stack 可能包含请求 Cookie，不能直接打印，也不能先落盘再用于工具输出。
+
+私有短测入口先调用 `installAcceptanceDiagnostics()` 作为未捕获异常的最后保护；预期失败仍在自己的 `try/catch/finally` 中调用 `reportAcceptanceFailure(error, context)`，并正常关闭浏览器、文件服务及测试 Run。上下文使用代码中的阶段名和方法，不复制请求或异常字段。成功结果同样只记录验收需要的公开状态及内容摘要。运行 `node --test scripts/acceptance/safe-diagnostics.test.mjs` 可验证 Node／浏览器错误和未捕获异常中的假凭证均不会输出。
