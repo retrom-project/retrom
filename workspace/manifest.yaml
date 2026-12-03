@@ -80,7 +80,8 @@
         "xsystem35-sdl2",
         "system3-sdl2",
         "rfvp",
-        "ai5-sdl2"
+        "ai5-sdl2",
+        "emulatorjs-frontend"
       ]
     },
     {
@@ -766,6 +767,15 @@
       "gitlink": "git@github.com:retrom-project/ai5-sdl2.git",
       "defaultBranch": "retrom/gad7a703f1c9f",
       "submodules": true,
+      "dependsOn": []
+    },
+    {
+      "id": "emulatorjs-frontend",
+      "path": "project/retrom-other/EmulatorJS",
+      "role": "support",
+      "gitlink": "git@github.com:retrom-project/EmulatorJS.git",
+      "defaultBranch": "retrom/4.2.3",
+      "submodules": false,
       "dependsOn": []
     }
   ]

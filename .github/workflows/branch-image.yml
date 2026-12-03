@@ -47,7 +47,7 @@ jobs:
           BUILD_SHA: ${{ github.sha }}
         run: echo "IMAGE_TAG=pr-${PR_NUMBER}-${BUILD_SHA:0:12}" >> "$GITHUB_ENV"
       - name: Prepare pinned password blocklist
-        run: python3 scripts/dependencies.py prepare-auth --versions 4.2.3,4.3.0-pre
+        run: python3 scripts/dependencies.py prepare-auth --versions 4.2.3
       - name: Restore verified Provider chunks
         uses: actions/cache/restore@v5
         with:
