@@ -2134,7 +2134,8 @@
               "AVG32_PROJECT",
               "XSYSTEM4_PROJECT",
               "XSYSTEM35_PROJECT",
-              "SYSTEM3_PROJECT"
+              "SYSTEM3_PROJECT",
+              "FVP_PROJECT"
             ]
           },
           "entryFile": {
