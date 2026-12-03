@@ -304,11 +304,11 @@ jobs:
           RETROM_RUNTIME_INPUT_BASE_URL: ${{ vars.RETROM_RUNTIME_INPUT_BASE_URL }}
         run: python3 scripts/prepare_image_inputs.py
       - name: Prepare the development application before acceptance timing
-        # prepare-e2e-browser below installs the Web dependencies exactly once.
+        # The diagnostic check below prepares the browser and Web dependencies once.
         run: make build
       - name: Verify UI consistency in the product browser
         run: |
-          make prepare-e2e-browser
+          make acceptance-diagnostics-check
           make acceptance-prepare
           make acceptance-case CASE=ACC-RF-BROWSER
       - name: Upload UI review evidence
