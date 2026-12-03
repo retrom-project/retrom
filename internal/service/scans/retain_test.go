@@ -125,6 +125,22 @@ func TestReplacementRetainsCmvsOptions(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsSystemNnnEncoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"systemnnn":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"SYSTEMNNN_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"systemnnn":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"SYSTEMNNN_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("spt/sys.spt", "init/game.xtx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["systemnnn"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("SystemNNN reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

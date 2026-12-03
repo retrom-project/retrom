@@ -277,3 +277,16 @@ func TestContractAcceptsCmvsConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("CMVS content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsSystemNnnConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "SYSTEMNNN_PROJECT",
+	}); err != nil {
+		t.Fatalf("SystemNNN content rejected before reaching runtime: %v", err)
+	}
+}

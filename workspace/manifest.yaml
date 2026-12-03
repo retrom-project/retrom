@@ -74,7 +74,8 @@
         "art3m1s-core",
         "yuris-kernel",
         "renpy-web",
-        "cmvs-rs"
+        "cmvs-rs",
+        "systemnnn-emberfall"
       ]
     },
     {
@@ -705,6 +706,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/cmvs-rs.git",
       "defaultBranch": "retrom/gdae2df5a4538",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "systemnnn-emberfall",
+      "path": "project/retrom-core/SystemNNN-Emberfall",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/SystemNNN-Emberfall.git",
+      "defaultBranch": "retrom/0.8.1",
       "submodules": false,
       "dependsOn": []
     }
