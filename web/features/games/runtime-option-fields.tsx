@@ -154,14 +154,19 @@ const optionChoices: Record<string, Record<string, string>> = {
     auto: "自动识别（推荐）",
     original: "原版（日文 CP932）",
     cp932: "日文（CP932）",
+    "shift-jis": "日文（Shift-JIS / CP932）",
     gbk: "简体中文（GBK）",
     big5: "繁体中文（Big5）",
     cp949: "韩文（CP949）",
     cp1252: "西文（CP1252）",
     utf8: "UTF-8",
+    "utf-8": "UTF-8",
     tunnel: "Tunnel 解码",
   },
   language: {chs: "简体中文（汉化资源）", original: "原版资源"},
+  engineProfile: {
+    auto: "自动识别（推荐）",
+  },
   engineVersion: {
     auto: "自动识别（推荐）",
     renpy8: "Ren'Py 8（Python 3）",
@@ -172,6 +177,7 @@ const optionChoices: Record<string, Record<string, string>> = {
 };
 const optionLabels: Record<string, string> = {
   textEncoding: "脚本文字编码",
+  engineProfile: "引擎构建版本",
   engineVersion: "引擎版本",
   engineMode: "引擎模式",
   overlayArchives: "资源补丁归档（每行一个路径，后者优先）",
