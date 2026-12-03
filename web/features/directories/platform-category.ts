@@ -21,6 +21,7 @@ export const directoryCategories: ReadonlyArray<{
 // A directory inherits its category from its base platform, including custom directories.
 const platformCategory: Record<string, DirectoryCategory> = {
   "3do": "console",
+  ai5win: "runtime",
   amiga: "computer",
   amigacd32: "console",
   amstradcpc: "computer",
