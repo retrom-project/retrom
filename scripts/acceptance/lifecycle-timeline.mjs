@@ -34,6 +34,7 @@ export function lifecycleRecord(event) {
   if (phases.has(event.phase)) {record.phase = event.phase;}
   if (controls.has(event.control)) {record.control = event.control;}
   if (operations.has(event.operation)) {record.operation = event.operation;}
+  if (["browser", "core", "probe"].includes(event.origin)) {record.origin = event.origin;}
   if (["CANVAS", "BODY", "INPUT", "TEXTAREA", "BUTTON", "HTML", "IFRAME", "OTHER"].includes(event.tag)) {
     record.tag = event.tag;
   }
@@ -104,7 +105,9 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
   const doc = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
   Object.defineProperty(globalThis, "__retromLifecycleDocument", {value: doc});
   const emit = (kind, data = {}) => {
-    void globalThis.__retromLifecycleEvent({kind, doc, browserAt: Date.now(), ...data}).catch(() => {});
+    try {
+      void globalThis.__retromLifecycleEvent({kind, doc, browserAt: Date.now(), ...data}).catch(() => {});
+    } catch { /* A destroyed document must not fail the player's operation. */ }
   };
   const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("");
@@ -113,10 +116,10 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
     ["pagehide", "pagehide"], ["beforeunload", "beforeunload"], ["unload", "unload"]]) {
     addEventListener(name, () => emit(kind));
   }
-  const exception = error => {
+  const exception = (error, origin = "browser") => {
     // Hash in the browser. No message, stack, URL or game text crosses the binding.
     void hash(String(error?.message ?? "") + String(error?.stack ?? ""))
-      .then(fingerprint => emit("exception", {fingerprint, failed: true}));
+      .then(fingerprint => emit("exception", {fingerprint, failed: true, origin}));
   };
   addEventListener("error", event => exception(event.error));
   addEventListener("unhandledrejection", event => exception(event.reason));
@@ -160,7 +163,8 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
   // Retrom's native adapter creates its Core in the host realm and places the
   // canvas in a same-origin blank frame. Frame documents need lifecycle events,
   // not another eager import of the full engine.
-  if (window.top !== window) {return;}
+  if (window.top !== window || !/^https?:$/.test(location.protocol) ||
+      !/^\/(?:games|play|admin\/reviews)(?:\/|$)/.test(location.pathname)) {return;}
   const cores = new WeakMap(), worlds = new WeakMap(), references = new WeakMap(), live = new Set();
   let nextCore = 0, nextWorld = 0;
   const coreID = engine => {
@@ -183,8 +187,11 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
       scene = [...(world?.runtime?.handles.records.values() ?? [])]
         .find(r => r.value?.reader)?.value,
       last = scene?.history?.path?.at(-1),
-      text = [...(world?.objects.objects.values() ?? [])]
-        .map(r => r.implementation.text?.source ?? "").join("\n"),
+      text = [...(world?.objects.objects.values() ?? [])].map(r => r.implementation.text).filter(Boolean)
+        .map(t => t.source || new TextDecoder(engine.narrowEncoding === "gbk" ? "gbk" : "shift_jis")
+          .decode(Uint8Array.from((t.sourceEvents ?? []).flatMap(event =>
+            event.kind === "append" ? [...event.bytes].filter(byte => byte !== 255) : []))))
+        .filter(Boolean).join("\n"),
       save = engine.gameSaveStatus();
     const data = {core: coreID(engine), world: world ? worlds.get(world) : 0,
       gameFrame: world?.frame ?? 0, connected: !!engine.canvas?.isConnected, phase,
@@ -200,7 +207,9 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
     proto.initialize = function (...args) {
       emit("core-init-begin", {core: coreID(this), hasGameSave: !!args[0]?.gameSave});
       const result = initialize.apply(this, args);
-      void Promise.resolve(result).then(() => sample(this).then(data => emit("core-init-end", data)), exception);
+      void Promise.resolve(result).then(async () => {
+        try {emit("core-init-end", await sample(this));} catch (error) {exception(error, "probe");}
+      }, error => exception(error, "core"));
       return result;
     };
     proto.dispose = function (...args) {
@@ -217,9 +226,9 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
           }
           return native.call(this, table, id, args, machine, ...rest);
         };
-      }, exception);
+      }, error => exception(error, "probe"));
     }
-  }, exception);
+  }, error => exception(error, "probe"));
   let sampling = false;
   const previous = new Map();
   setInterval(async () => {
@@ -232,6 +241,6 @@ export function browserLifecycleProbe({coreModuleURL, nativeCalls = []}) {
         const data = await sample(engine), key = JSON.stringify({...data, gameFrame: 0});
         if (previous.get(data.core) !== key) {previous.set(data.core, key); emit("core-state", data);}
       }
-    } catch (error) {exception(error);} finally {sampling = false;}
+    } catch (error) {exception(error, "probe");} finally {sampling = false;}
   }, 100);
 }

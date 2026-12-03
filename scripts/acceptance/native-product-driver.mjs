@@ -46,7 +46,11 @@ export async function nativeMetrics(page) {
       task = [...world.runtime.scheduler.tasks.values()].find(t => /sscript/i.test(t.name)),
       reader = [...world.runtime.handles.records.values()].find(r => r.value?.reader)?.value,
       last = reader?.history?.path?.at(-1),
-      text = [...world.objects.objects.values()].map(r => r.implementation.text?.source ?? "").join("\n"),
+      text = [...world.objects.objects.values()].map(r => r.implementation.text).filter(Boolean)
+        .map(t => t.source || new TextDecoder(engine.narrowEncoding === "gbk" ? "gbk" : "shift_jis")
+          .decode(Uint8Array.from((t.sourceEvents ?? []).flatMap(event =>
+            event.kind === "append" ? [...event.bytes].filter(byte => byte !== 255) : []))))
+        .filter(Boolean).join("\n"),
       settings = world.configuration.fields?.tts, frame = world.frame,
       pc = task?.machine.pc, pendingNative = task?.machine.waiting?.native;
     return {mode: engine.mode, profile: engine.nativeProfile, frame,
@@ -60,7 +64,7 @@ export async function nativeMetrics(page) {
       pc, pendingNative,
       save: engine.gameSaveStatus(),
       nativeFileCount: engine.nativeStorage.store.records.size,
-      tts: {enabled: !!world.configuration.getField("scene.useJtalk"),
+      tts: {enabled: !!world.sound?.speech?.enabled,
         selected: settings?.id, speed: settings?.speed, pitch: settings?.tone}};
   });
 }

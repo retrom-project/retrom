@@ -23,3 +23,31 @@ test("a canvas in a removed iframe cannot remain the current input target", asyn
     assert.equal(await page.evaluate(`(${nativeCanvasAttached})(document.querySelector('canvas'))`), true);
   } finally {await browser.close();}
 });
+
+test("native text event bytes contribute to dialogue hashes when no source string exists", async () => {
+  const {nativeMetrics} = await import("./native-product-driver.mjs");
+  const browser = await chromium.launch({headless: true,
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ?
+      {executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE} : {})});
+  try {
+    const page = await browser.newPage();
+    await page.route("http://localhost/fixture", route => route.fulfill({contentType: "text/html", body: "<body></body>"}));
+    await page.goto("http://localhost/fixture");
+    await page.evaluate(() => {
+      const engine = {mode: "running", narrowEncoding: "cp932", status: () => ({stack: []}),
+        gameSaveStatus: () => ({progress: false, revision: "0", slotRevision: "0"}),
+        nativeStorage: {store: {records: new Map()}}, world: {frame: 1,
+          configuration: {fields: {}}, runtime: {scheduler: {tasks: new Map()}, handles: {records: new Map()}},
+          objects: {objects: new Map([[1, {implementation: {text: {sourceEvents:
+            [{kind: "append", bytes: Uint8Array.of(0x82, 0xa0)}]}}}]])}}};
+      globalThis.authoredEngine = engine;
+      globalThis.__retromAcceptanceCore = new WeakRef(engine);
+    });
+    const a = await nativeMetrics(page);
+    await page.evaluate(() => {authoredEngine.world.objects.objects.get(1).implementation.text.sourceEvents[0].bytes[1] = 0xa2;});
+    const b = await nativeMetrics(page);
+    assert.equal(a.textLength, 1); assert.equal(b.textLength, 1);
+    assert.notEqual(a.textHash, b.textHash);
+    assert.equal(Object.hasOwn(a, "text"), false);
+  } finally {await browser.close();}
+});

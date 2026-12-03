@@ -55,3 +55,16 @@ PFB候选浏览器验收可显式设置 `RETROM_ACCEPTANCE_PFB=<当前名称>`�
 `lifecycle-timeline.mjs` 为原生核心的产品短测提供浏览器外 JSONL 时间线。调用方传入本次实际供应的核心模块 URL；记录文档世代、iframe 装卸、核心初始化／释放、输入实际接收文档、场景／对白哈希、PC／等待边界和 Run／Save 状态。文档重载不会清空外部记录。请求只观察运行与存档响应的身份／版本，不观察认证请求、请求正文或头；异常仅保留指纹。采集器使用弱引用，不保留已卸载的核心。输入前通过 `native-product-driver.mjs` 检查 canvas 到宿主文档的完整连接；孤立 iframe 文档中的 `isConnected` 不能单独证明它仍在玩家页面中。
 
 `speech-observer.mjs` 按核心拥有的原生 PCM 标记跟踪合成结果与真实 WebAudio source 的 start／stop／ended、速率和时长，排除 BGM／SE。它只导出参数、样本数、极值、内容哈希和时间，不导出 PCM 或对白正文，也不改变音量、播放速率、资源选择或游戏等待状态。短测仍须通过正常详情页、原生设置／保存／读档与独立新上下文完成，单独加载核心静态资产不能代替产品流程。
+
+
+普通玩家需要重现原生读档的重新初始化问题时，可运行下面的本地诊断入口。`--url` 指向详情页，`--core` 必须是本次实际供应的 `src/engine.mjs` 地址；两者均不可带凭据、查询参数或片段。工具打开空浏览器窗口，玩家自行正常登录、从详情页选档、在游戏内读档并按原操作继续，不导入浏览器认证文件，也不执行游戏内捷径。
+
+```bash
+node scripts/acceptance/native-session.mjs \
+  --url http://<pfb-id>.localhost:3000/games/<game-id> \
+  --core http://<pfb-id>.localhost:3000/runtime/providers/<actual-core-assets>/src/engine.mjs \
+  --output .pfb/acceptance/native-session \
+  --executable /absolute/path/to/chrome
+```
+
+需要捕获已知 Main 等待边界时追加 `--native-call 535`，可重复指定。终端输入 `snapshot` 保存当前连接的核心状态摘要，输入 `stop` 正常关闭诊断浏览器并落盘计数。`timeline.jsonl` 从浏览器外持续追加，保留输入实际抵达的文档、iframe/核心重建、保存同步和开发服务刷新时序；只分享该文件、`snapshot-*.json` 和 `summary.json`，无需分享浏览器配置或凭据。采集器的 `origin: probe` 表示观察工具自己的错误，不能当作游戏异常；短测必须区别正常结束后的 `stop` 清理与提前取消。没有稳定重现时记录实际次数和未重现结论，不由旧 canvas 引用或单个帧快照推断产品重置。
