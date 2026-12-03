@@ -267,7 +267,7 @@ workspace-check:
 .PHONY: migration-check migration-check-released migration-manifest pfb-gateway-test
 
 .PHONY: acceptance-diagnostics-check
-acceptance-diagnostics-check: prepare-e2e-browser
+acceptance-diagnostics-check: prepare-node
 	@PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(RETROM_CHROME_EXECUTABLE)" "$(NODE_HOME)/bin/node" --test scripts/acceptance/*.test.mjs
 migration-check:
 	@python3 scripts/test_migrations.py
