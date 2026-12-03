@@ -154,6 +154,7 @@ const optionChoices: Record<string, Record<string, string>> = {
     auto: "自动识别（推荐）",
     original: "原版（日文 CP932）",
     cp932: "日文（CP932）",
+    sjis: "日文（Shift-JIS）",
     "shift-jis": "日文（Shift-JIS / CP932）",
     gbk: "简体中文（GBK）",
     big5: "繁体中文（Big5）",

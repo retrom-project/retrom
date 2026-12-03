@@ -2131,7 +2131,10 @@
               "CMVS_PROJECT",
               "SYSTEMNNN_PROJECT",
               "REALLIVE_PROJECT",
-              "AVG32_PROJECT"
+              "AVG32_PROJECT",
+              "XSYSTEM4_PROJECT",
+              "XSYSTEM35_PROJECT",
+              "SYSTEM3_PROJECT"
             ]
           },
           "entryFile": {

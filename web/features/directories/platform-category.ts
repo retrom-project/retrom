@@ -105,6 +105,7 @@ const platformCategory: Record<string, DirectoryCategory> = {
   snes: "console",
   supergrafx: "console",
   supervision: "handheld",
+  system3: "runtime",
   thomson: "computer",
   tic80: "runtime",
   tyranoscript: "runtime",
@@ -116,6 +117,8 @@ const platformCategory: Record<string, DirectoryCategory> = {
   wonderswan: "handheld",
   x68000: "computer",
   xegs: "console",
+  xsystem35: "runtime",
+  xsystem4: "runtime",
   zx81: "computer",
   zxspectrum: "computer",
 };

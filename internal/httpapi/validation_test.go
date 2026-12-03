@@ -305,3 +305,18 @@ func TestContractAcceptsRealLiveAndAvg32ConfigurationForReviewEdits(t *testing.T
 		}
 	}
 }
+
+func TestOpenAPIAllowsAliceSoftProjectContents(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"XSYSTEM4_PROJECT", "XSYSTEM35_PROJECT", "SYSTEM3_PROJECT"} {
+		if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+			"kind": kind,
+		}); err != nil {
+			t.Fatalf("%s content rejected before reaching runtime: %v", kind, err)
+		}
+	}
+}
