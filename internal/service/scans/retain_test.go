@@ -141,6 +141,22 @@ func TestReplacementRetainsSystemNnnEncoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsRealLiveAndAvg32Nls(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"REALLIVE_PROJECT", "AVG32_PROJECT"} {
+		previous := json.RawMessage(`{"cores":{"siglus":{"options":{"nls":"gbk"}}},"content":{"kind":"` + kind + `"}}`)
+		next := json.RawMessage(`{"cores":{"siglus":{"options":{"nls":"auto"}}},"content":{"kind":"` + kind + `"}}`)
+		result, err := retainReviewerSelections(previous, next, replacementFiles("Gameexe.ini", "SEEN.TXT"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, cores := decodeConfig(t, result)
+		if cores["siglus"]["options"]["nls"] != "gbk" {
+			t.Fatalf("%s reviewer nls selection lost: %s", kind, result)
+		}
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
