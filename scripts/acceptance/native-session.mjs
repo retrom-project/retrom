@@ -33,6 +33,8 @@ try {
   await page.goto(start.href);
   console.log("Use the normal login, details, game menus and input. Type snapshot or stop here.");
   const input = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
+  process.once("SIGINT", () => input.close());
+  browser.once("disconnected", () => input.close());
   let sequence = 0;
   for await (const command of input) {
     if (command === "stop") {break;}

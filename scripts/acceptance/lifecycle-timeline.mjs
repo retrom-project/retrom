@@ -3,7 +3,7 @@ import {dirname} from "node:path";
 import {createHash} from "node:crypto";
 
 const kinds = new Set(["document-init", "dom-ready", "load", "pagehide", "beforeunload", "unload",
-  "frame-attached", "frame-navigated", "frame-detached", "core-instrumented", "core-init-begin",
+  "frame-attached", "frame-navigated", "frame-detached", "navigation-requested", "navigation-document", "core-instrumented", "core-init-begin",
   "core-init-end", "core-dispose", "core-state", "native-call", "exception", "dev-refresh",
   "request", "input", "input-delivered", "checkpoint"]);
 const hashes = /^[a-f0-9]{64}$/;
@@ -34,7 +34,9 @@ export function lifecycleRecord(event) {
   if (phases.has(event.phase)) {record.phase = event.phase;}
   if (controls.has(event.control)) {record.control = event.control;}
   if (operations.has(event.operation)) {record.operation = event.operation;}
-  if (["browser", "core", "probe"].includes(event.origin)) {record.origin = event.origin;}
+  if (["browser", "core", "probe", "development"].includes(event.origin)) {record.origin = event.origin;}
+  if (["reload", "scriptInitiated", "anchorClick", "formSubmissionGet", "formSubmissionPost", "metaTagRefresh", "httpHeaderRefresh", "pageBlockInterstitial"].includes(event.reason)) {record.reason = event.reason;}
+  if (["parser", "script", "preload", "other"].includes(event.initiator)) {record.initiator = event.initiator;}
   if (["CANVAS", "BODY", "INPUT", "TEXTAREA", "BUTTON", "HTML", "IFRAME", "OTHER"].includes(event.tag)) {
     record.tag = event.tag;
   }
@@ -78,6 +80,18 @@ export async function attachLifecycleTimeline(context, {path, coreModuleURL, nat
     if (safe) {onEvent?.(safe);}
   });
   const pageEvents = page => {
+    void context.newCDPSession(page).then(async session => {
+      session.on("Page.frameRequestedNavigation", event => writer.record({kind: "navigation-requested",
+        reason: event.reason, route: lifecycleRoute(event.url)}, frameID(page.mainFrame())));
+      session.on("Network.requestWillBeSent", event => {
+        if (event.type !== "Document") {return;}
+        const stack = event.initiator?.stack?.callFrames ?? [],
+          development = stack.some(frame => /hot-reloader|webpack-hmr|hot-dev-client|react-refresh/.test(frame.url));
+        writer.record({kind: "navigation-document", route: lifecycleRoute(event.request.url),
+          initiator: event.initiator?.type, origin: development ? "development" : "browser"}, frameID(page.mainFrame()));
+      });
+      await session.send("Page.enable"); await session.send("Network.enable");
+    }).catch(() => writer.record({kind: "exception", origin: "probe", failed: true}));
     page.on("console", message => {
       const text = message.text();
       if (message.type() === "error" || /^\[Fast Refresh\]|\bHMR\b/.test(text)) {

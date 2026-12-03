@@ -47,6 +47,7 @@ test("the external timeline survives a real document replacement and captures tr
     const rows = (await readFile(join(directory, "trace.jsonl"), "utf8")).trim().split("\n").map(JSON.parse);
     assert.equal(new Set(rows.filter(e => e.kind === "core-init-begin").map(e => e.doc)).size, 2);
     assert(rows.some(e => e.kind === "unload"));
+    assert(rows.some(e => e.kind === "navigation-document" && e.route === "detail"));
     assert(rows.some(e => e.kind === "frame-detached"));
     assert(rows.some(e => e.kind === "input-delivered" && e.parent !== 0 && e.trusted));
   } finally {

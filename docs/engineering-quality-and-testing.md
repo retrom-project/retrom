@@ -67,4 +67,4 @@ node scripts/acceptance/native-session.mjs \
   --executable /absolute/path/to/chrome
 ```
 
-需要捕获已知 Main 等待边界时追加 `--native-call 535`，可重复指定。终端输入 `snapshot` 保存当前连接的核心状态摘要，输入 `stop` 正常关闭诊断浏览器并落盘计数。`timeline.jsonl` 从浏览器外持续追加，保留输入实际抵达的文档、iframe/核心重建、保存同步和开发服务刷新时序；只分享该文件、`snapshot-*.json` 和 `summary.json`，无需分享浏览器配置或凭据。采集器的 `origin: probe` 表示观察工具自己的错误，不能当作游戏异常；短测必须区别正常结束后的 `stop` 清理与提前取消。没有稳定重现时记录实际次数和未重现结论，不由旧 canvas 引用或单个帧快照推断产品重置。
+需要捕获已知 Main 等待边界时追加 `--native-call 535`，可重复指定。终端输入 `snapshot` 保存当前连接的核心状态摘要，输入 `stop` 正常关闭诊断浏览器并落盘计数。`timeline.jsonl` 从浏览器外持续追加，保留输入实际抵达的文档、iframe/核心重建、保存同步、导航原因及开发服务刷新时序；只分享该文件、`snapshot-*.json` 和 `summary.json`，无需分享浏览器配置或凭据。采集器的 `origin: probe` 表示观察工具自己的错误，不能当作游戏异常；短测必须区别正常结束后的 `stop` 清理与提前取消。没有稳定重现时记录实际次数和未重现结论，不由旧 canvas 引用或单个帧快照推断产品重置。

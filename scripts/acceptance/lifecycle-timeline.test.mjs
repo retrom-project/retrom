@@ -19,6 +19,9 @@ test("lifecycle diagnostics omit arbitrary request, save, exception and dialogue
     headers: {Authorization: fake}, save: new Uint8Array(3)}),
   {kind: "core-state", dialogueHash: "a".repeat(64), gameFrame: 8, phase: "dialogue"});
   assert.equal(lifecycleRecord({kind: fake}), null);
+  assert.deepEqual(lifecycleRecord({kind: "navigation-document", initiator: "script", origin: "development",
+    url: fake, request: {headers: {Cookie: fake}}, reason: fake}),
+  {kind: "navigation-document", origin: "development", initiator: "script"});
   assert.deepEqual(lifecycleRecord({kind: "exception", fingerprint: "b".repeat(64), message: fake}),
     {kind: "exception", fingerprint: "b".repeat(64)});
 });
