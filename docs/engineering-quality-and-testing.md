@@ -51,3 +51,7 @@ PFB候选浏览器验收可显式设置 `RETROM_ACCEPTANCE_PFB=<当前名称>`�
 独立脚本和浏览器同源请求的失败统一通过 `scripts/acceptance/safe-diagnostics.mjs` 输出。出口只接受已定义的阶段、HTTP 方法和状态；异常对象、请求 URL、头、附参、正文和存档数据都不写入日志。Playwright 的异常消息和 stack 可能包含请求 Cookie，不能直接打印，也不能先落盘再用于工具输出。
 
 私有短测入口先调用 `installAcceptanceDiagnostics()` 作为未捕获异常的最后保护；预期失败仍在自己的 `try/catch/finally` 中调用 `reportAcceptanceFailure(error, context)`，并正常关闭浏览器、文件服务及测试 Run。上下文使用代码中的阶段名和方法，不复制请求或异常字段。成功结果同样只记录验收需要的公开状态及内容摘要。运行 `node --test scripts/acceptance/safe-diagnostics.test.mjs` 可验证 Node／浏览器错误和未捕获异常中的假凭证均不会输出。
+
+`lifecycle-timeline.mjs` 为原生核心的产品短测提供浏览器外 JSONL 时间线。调用方传入本次实际供应的核心模块 URL；记录文档世代、iframe 装卸、核心初始化／释放、输入实际接收文档、场景／对白哈希、PC／等待边界和 Run／Save 状态。文档重载不会清空外部记录。请求只观察运行与存档响应的身份／版本，不观察认证请求、请求正文或头；异常仅保留指纹。采集器使用弱引用，不保留已卸载的核心。输入前通过 `native-product-driver.mjs` 检查 canvas 到宿主文档的完整连接；孤立 iframe 文档中的 `isConnected` 不能单独证明它仍在玩家页面中。
+
+`speech-observer.mjs` 按核心拥有的原生 PCM 标记跟踪合成结果与真实 WebAudio source 的 start／stop／ended、速率和时长，排除 BGM／SE。它只导出参数、样本数、极值、内容哈希和时间，不导出 PCM 或对白正文，也不改变音量、播放速率、资源选择或游戏等待状态。短测仍须通过正常详情页、原生设置／保存／读档与独立新上下文完成，单独加载核心静态资产不能代替产品流程。
