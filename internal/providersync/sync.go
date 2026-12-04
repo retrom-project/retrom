@@ -64,14 +64,15 @@ type Result struct {
 }
 
 type syncer struct {
-	options     Options
-	inputs      *Inputs
-	root        string
-	cache       string
-	source      Source
-	logger      *slog.Logger
-	result      Result
-	descriptors []string
+	options             Options
+	inputs              *Inputs
+	root                string
+	cache               string
+	source              Source
+	logger              *slog.Logger
+	result              Result
+	descriptors         []string
+	providerDescriptors map[string][]string
 }
 
 type readyProvider struct {
