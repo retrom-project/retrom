@@ -309,6 +309,7 @@ jobs:
       - name: Verify UI consistency in the product browser
         run: |
           make prepare-e2e-browser
+          make acceptance-diagnostics-check
           make acceptance-prepare
           make acceptance-case CASE=ACC-RF-BROWSER
       - name: Upload UI review evidence
