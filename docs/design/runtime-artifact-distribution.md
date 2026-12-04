@@ -1,6 +1,8 @@
 # EmulatorJS 单前端与 Retrom 运行产物分发实施方案
 
-状态为待实施设计。以 retrom-runtime `v0.137.0` 的正式 Provider 为迁移基准。**第一步是从 `v4.2.3` 建立 EmulatorJS fork，把 Retrom 实际绑定在 `4.3.0-pre` 上的 6 个核心迁到这套前端，并消除构建和运行对上游 pre 发行的依赖。** 先用现行 Provider 分块格式交付这一结果。通过干净打包与空卷首启验收后，再实施按核心独立分发、按清单下载的发布改造。
+三阶段实现已完成：统一的 EmulatorJS `v4.2.3` fork、逐组件独立产物，以及按完整清单安装、复用和清理的 Retrom/PFB 下载流程。当前实现与验收入口见[运行时数据](../runtime-and-play-data.md)、[容器部署](../docker-deployment.md)和[核心验收](../core-runtime-validation.md)；本篇保留实施方案与迁移依据。
+
+迁移以 retrom-runtime `v0.137.0` 的正式 Provider 为基准。**第一步是从 `v4.2.3` 建立 EmulatorJS fork，把 Retrom 实际绑定在 `4.3.0-pre` 上的 6 个核心迁到这套前端，并消除构建和运行对上游 pre 发行的依赖。** 先用现行 Provider 分块格式验证这一结果，通过干净打包与空卷首启验收后，再实施按核心独立分发、按清单下载的发布改造。
 
 ## 1. 交付结果与仓库分工
 
