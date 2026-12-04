@@ -34,5 +34,5 @@ export function RecommendedDirectoriesButton({ catalog, onCreated }: { catalog: 
       running.current = null;
     }
   }
-  return <button className="button secondary" disabled={busy || !count} title="仅创建当前已安装核心支持的推荐目录，保留已有配置" onClick={() => void create()}>{busy ? "正在创建推荐目录…" : "一键创建推荐目录"}</button>;
+  return <button className="button secondary multiline" disabled={busy || !count} title="仅创建当前已安装核心支持的推荐目录，保留已有配置" onClick={() => void create()}>{busy ? "正在创建推荐目录…" : "一键创建推荐目录"}</button>;
 }

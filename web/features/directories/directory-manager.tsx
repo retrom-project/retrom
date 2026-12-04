@@ -60,7 +60,7 @@ export function DirectoryManager() {
         title="游戏目录"
         description="维护游戏集合及其推荐运行方式。"
         actions={
-          <><RecommendedDirectoriesButton catalog={declarations.data} onCreated={directories.reload} /><button className="button" onClick={() => setEditing("new")}>
+          <><RecommendedDirectoriesButton catalog={declarations.data} onCreated={directories.reload} /><button className="button multiline" onClick={() => setEditing("new")}>
             <AppIcon name="plus" />
             新建游戏目录
           </button></>
