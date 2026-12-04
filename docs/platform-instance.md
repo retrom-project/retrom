@@ -2,6 +2,12 @@
 
 游戏目录是管理员维护的游戏分类，每个目录选择一个平台、一组允许核心和一个默认核心。平台及可选核心来自配套 runtime 的[支持声明](https://github.com/retrom-project/retrom-runtime/blob/master/docs/supported-platforms-and-cores.md)，不由数据库迁移或启动 seed 自动建立。
 
+## 浏览分类
+
+目录管理按街机、家用主机、掌机、电脑、视觉小说、游戏引擎与运行环境、其他分组。分类由目录所属的平台决定，自定义名称、默认核心与启用状态不改变分类；搜索和筛选后只显示仍有匹配目录的分组。 分类只在界面按平台映射计算；实例升级后，已有目录自动应用新的分类映射，无需手动调整、重新创建目录或迁移数据。
+
+“视觉小说”包含 ONScripter、KiriKiri、TyranoScript、SiglusEngine、RealLive、AVG32、BGI / Ethornell、CatSystem2、Artemis Engine、YU-RIS、Ren'Py、CMVS / CVNS、SystemNNN、FAVORITE FVP、elf AI5WIN，以及 AliceSoft System 1–3、System 3.x、System 4。其他引擎继续归入“游戏引擎与运行环境”，未识别的平台归入“其他”。这只是目录浏览分组，不改变游戏标签、目录数据或运行配置。
+
 ## 创建与使用
 
 1. 在“游戏目录”新建目录，填写名称、slug 和说明，选择平台及其支持的核心。
