@@ -135,7 +135,7 @@ func (s *Service) contentFile(ctx context.Context, root *os.Root, id, name strin
 		return sourceContent{}, nil, model.ErrInvalid
 	}
 	ext := strings.ToLower(path.Ext(name))
-	if (ext == ".zip" || ext == ".7z") && !s.keepArchive(directory, ext) {
+	if isArchiveExtension(ext) && !s.keepArchive(directory, ext) {
 		if directory.PlatformID == "kirikiri" {
 			files, input, archiveErr := s.archiveSource(ctx, root, id, name, ext)
 			return sourceContent{Files: files, Inputs: []model.ContentFile{input}}, nil, archiveErr
@@ -159,6 +159,10 @@ func (s *Service) contentFile(ctx context.Context, root *os.Root, id, name strin
 		result.Inputs = []model.ContentFile{input}
 	}
 	return result, map[string]string{stored.LogicalKey: name}, nil
+}
+
+func isArchiveExtension(ext string) bool {
+	return ext == ".zip" || ext == ".7z" || ext == ".love"
 }
 
 func (s *Service) keepArchive(directory model.Directory, extension string) bool {
@@ -296,7 +300,7 @@ func (s *Service) archiveFile(ctx context.Context, id string, file *os.File, siz
 ) ([]model.ContentFile, error) {
 	var entries []entry
 	var err error
-	if ext == ".zip" {
+	if ext == ".zip" || ext == ".love" {
 		entries, err = zipEntries(file, size)
 	} else {
 		entries, err = sevenEntries(file, size)

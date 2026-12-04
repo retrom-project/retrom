@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import type { Directory, Schema } from "@/lib/api/types";
 import { createRecommendedDirectories, recommendedDirectories } from "./recommended-directories";
+import { categoryForPlatform, categoryLabelForPlatform } from "./platform-category";
 
 const catalog: Schema<"RuntimeCatalog"> = {
   platforms: ["nes", "snes", "j2me", "rpgmaker", "gba"].map((id) => ({ id, name: id })),
@@ -62,4 +63,24 @@ it("does not create remaining directories after navigation aborts or permission 
   const denied = vi.fn(async () => { throw new ApiError("FORBIDDEN", "forbidden", 403); });
   expect((await createRecommendedDirectories(templates, { list: async () => [], create: denied }, new AbortController().signal)).failures).toHaveLength(1);
   expect(denied).toHaveBeenCalledTimes(1);
+});
+
+it("classifies love2d under runtime engines and recommends the LÖVE directory when installed", () => {
+  expect(categoryForPlatform("love2d")).toBe("runtime");
+  expect(categoryLabelForPlatform("love2d")).toBe("游戏引擎与运行环境");
+  const loveCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "love2d", name: "LÖVE" }],
+    cores: [{ id: "love", name: "LÖVE (love.js)", fingerprint: "installed", platformIds: ["love2d"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(loveCatalog)).toEqual([{
+    platformId: "love2d",
+    defaultCoreId: "love",
+    name: "LÖVE 游戏",
+    description: "",
+    coreIds: ["love"],
+    enabled: true,
+    slug: "love2d-love",
+  }]);
 });

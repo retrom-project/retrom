@@ -60,6 +60,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["j2me", "j2me", "Java ME 游戏"],
   ["tic80", "tic80", "TIC-80 游戏"],
   ["pico8", "fake08", "PICO-8 游戏"],
+  ["love2d", "love", "LÖVE 游戏"],
   ["scummvm", "scummvm", "ScummVM 游戏"],
   ["zxspectrum", "fuse", "ZX Spectrum 游戏"],
   ["c64", "vice_x64sc", "Commodore 64 游戏"],

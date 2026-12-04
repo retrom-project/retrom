@@ -221,6 +221,22 @@ func TestReplacementRetainsAi5Encoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsLoveOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"love":{"options":{"custom":"kept"}}},` +
+		`"content":{"kind":"LOVE_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"love":{"options":{"custom":"default"}}},` +
+		`"content":{"kind":"LOVE_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("main.lua", "conf.lua"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	if content["kind"] != "LOVE_PROJECT" || content["entryFile"] != "" || cores["love"]["options"]["custom"] != "kept" {
+		t.Fatalf("LOVE replacement selection unexpected: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

@@ -2136,7 +2136,8 @@
               "XSYSTEM35_PROJECT",
               "SYSTEM3_PROJECT",
               "FVP_PROJECT",
-              "AI5WIN_PROJECT"
+              "AI5WIN_PROJECT",
+              "LOVE_PROJECT"
             ]
           },
           "entryFile": {

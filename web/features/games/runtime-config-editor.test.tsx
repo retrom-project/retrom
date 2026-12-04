@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Schema } from "@/lib/api/types";
 import { RuntimeConfigEditor } from "./runtime-config-editor";
 
 vi.mock("@/lib/use-resource", () => ({
   useResource: () => ({ data: null, error: "" }),
 }));
+afterEach(cleanup);
 
 it("removes an optional DOS program while retaining its archive and per-core options", () => {
   const original: Schema<"RuntimeConfig"> = {
@@ -45,4 +46,18 @@ it("removes an optional DOS program while retaining its archive and per-core opt
     />,
   );
   expect(screen.getByRole("combobox", { name: "启动程序" })).toHaveValue("使用核心启动菜单");
+});
+
+it("renders entryless LÖVE projects without an entry-file selector", () => {
+  render(
+    <RuntimeConfigEditor coreId="love" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "LOVE_PROJECT" } }}
+      gameId="game"
+      coreIds={["love"]}
+      files={[]}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("LÖVE 游戏项目")).toBeInTheDocument();
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
 });
