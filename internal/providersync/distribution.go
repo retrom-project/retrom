@@ -63,7 +63,8 @@ func (s *syncer) runDistribution(ctx context.Context) error {
 	raw, err := os.ReadFile(filepath.Join(s.root, "ready.json"))
 	ready := err == nil && json.Unmarshal(raw, &marker) == nil &&
 		marker.SchemaVersion == 1 && marker.InputsSHA256 == s.inputs.Digest
-	if ready && s.activeDistributionMatches() && s.distributionHealthy(plans) {
+	if ready && sameReadyDependencies(marker, s.distributionMarker()) &&
+		s.activeDistributionMatches() && s.distributionHealthy(plans) {
 		s.result.Reused = true
 		return s.cleanupDistribution(&marker)
 	}
@@ -124,6 +125,9 @@ func (s *syncer) distributionMarker() readyMarker {
 		for _, file := range provider.Files {
 			hashes[s.artifactByID(file.ArtifactID).SHA256] = true
 		}
+		for _, hash := range s.providerDescriptors[provider.ProviderID] {
+			hashes[hash] = true
+		}
 		names := make([]string, 0, len(hashes))
 		for hash := range hashes {
 			names = append(names, hash)
@@ -135,6 +139,21 @@ func (s *syncer) distributionMarker() readyMarker {
 		})
 	}
 	return marker
+}
+
+func sameReadyDependencies(marker, expected readyMarker) bool {
+	if !slices.Equal(marker.Descriptors, expected.Descriptors) || len(marker.Providers) != len(expected.Providers) {
+		return false
+	}
+	for index, provider := range marker.Providers {
+		other := expected.Providers[index]
+		if provider.ProviderID != other.ProviderID || provider.ProviderVersion != other.ProviderVersion ||
+			provider.BundleSHA256 != other.BundleSHA256 || provider.InstallationPath != other.InstallationPath ||
+			!slices.Equal(provider.Artifacts, other.Artifacts) || !slices.Equal(provider.Chunks, other.Chunks) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *syncer) artifactByID(id string) Artifact {

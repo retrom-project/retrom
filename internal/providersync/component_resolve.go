@@ -21,6 +21,7 @@ type resolvedComponents struct {
 func (s *syncer) resolveComponents(ctx context.Context) error {
 	compact := s.inputs
 	s.descriptors = componentDescriptorHashes(compact)
+	s.providerDescriptors = componentProviderDescriptors(compact)
 	if normalized := s.cachedComponents(compact); normalized != nil {
 		s.inputs = normalized
 		return s.saveResolvedComponents(compact.Digest)
@@ -170,6 +171,23 @@ func componentDescriptorHashes(inputs *Inputs) []string {
 	}
 	slices.Sort(hashes)
 	return slices.Compact(hashes)
+}
+
+func componentProviderDescriptors(inputs *Inputs) map[string][]string {
+	byID := make(map[string]string, len(inputs.Components))
+	for _, component := range inputs.Components {
+		byID[component.ID] = component.Descriptor.SHA256
+	}
+	providers := make(map[string][]string, len(inputs.Providers))
+	for _, provider := range inputs.Providers {
+		hashes := make([]string, 0, len(provider.Components))
+		for _, id := range provider.Components {
+			hashes = append(hashes, byID[id])
+		}
+		slices.Sort(hashes)
+		providers[provider.ProviderID] = slices.Compact(hashes)
+	}
+	return providers
 }
 
 func (s *syncer) cachedComponents(compact *Inputs) *Inputs {

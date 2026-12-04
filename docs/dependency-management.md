@@ -42,6 +42,8 @@ make prepare-deps runtime-provider-prepare
 
 共享核心缓存登记仍在使用它的 Provider 根。成功准备或导入之后，退休的本环境快照和旧 Bundle 才能清理；共享 GC 合并所有存续根的核心与描述引用，其他 PFB 仍在使用的组件继续保留。退休内部计划本身不延长旧组件寿命；最后一个活跃根更新后，旧核心、描述与计划一起退出缓存。不能仅按当前一个清单清空共享缓存，也不能借清理删除另一个 PFB 的 workspace。
 
+Ready 的每个 Provider 在 `artifacts` 中列出其安装文件来源及组件描述的完整传输依赖，描述只归实际引用它的 Provider。暖启动先核对 Ready 引用集与当前安装计划一致，再允许复用和 GC；缺失或损坏的引用通过正常同步重新发布。
+
 Provider 下载、原始归档选择、组装、完成标记与核心 GC 只有一套 Go 实现：`cmd/retrom-providers sync|verify|gc`，镜像内为 `retrom providers …`。后端直接调用同一实现；Python 负责工具和准备快照，不再实现第二套核心解包器。无网络部署可通过显式 `--source` 或 `--seed` 预先准备，完整验证后正常启动。
 
 ## 升级与候选
