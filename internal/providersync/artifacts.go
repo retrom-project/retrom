@@ -33,6 +33,9 @@ func memberKey(member *string) string {
 func artifactComplete(cache string, plan artifactPlan, full bool) bool {
 	root := filepath.Join(cache, plan.artifact.SHA256)
 	archive := filepath.Join(root, "archive")
+	if len(plan.files) == 0 {
+		return regularIdentity(archive, plan.artifact.SizeBytes, plan.artifact.SHA256, full)
+	}
 	if !regularIdentity(archive, plan.artifact.SizeBytes, plan.artifact.SHA256, full) &&
 		!fileSeeded(root, plan.artifact.SHA256) {
 		return false
@@ -67,9 +70,7 @@ func (s *syncer) ensureArtifact(ctx context.Context, plan artifactPlan) error {
 		return nil
 	}
 	destination := filepath.Join(s.cache, plan.artifact.SHA256)
-	if exists(destination) {
-		s.result.RepairedArtifacts++
-	}
+	expanding := s.noteIncompleteArtifact(destination, plan)
 	staging, err := os.MkdirTemp(s.cache, ".artifact-")
 	if err != nil {
 		return fmt.Errorf("create artifact staging: %w", err)
@@ -81,7 +82,7 @@ func (s *syncer) ensureArtifact(ctx context.Context, plan artifactPlan) error {
 		return err
 	}
 	if !seeded {
-		copied, seedErr := s.seedArtifactFiles(plan, staging)
+		copied, seedErr := s.seedSelectedArtifactFiles(plan, staging)
 		if seedErr != nil {
 			return seedErr
 		}
@@ -97,7 +98,7 @@ func (s *syncer) ensureArtifact(ctx context.Context, plan artifactPlan) error {
 		s.result.DownloadedArtifacts++
 		s.result.DownloadedBytes += plan.artifact.SizeBytes
 	} else {
-		s.result.SeededArtifacts++
+		s.noteSeededArtifact(expanding)
 	}
 	if err = verifyNPMIntegrity(plan.artifact, archive); err != nil {
 		return err
@@ -117,6 +118,86 @@ func (s *syncer) ensureArtifact(ctx context.Context, plan artifactPlan) error {
 	s.logger.Info("Provider artifact ready", "artifact", plan.artifact.ID, "downloaded", !seeded,
 		"sizeBytes", plan.artifact.SizeBytes)
 	return syncDirectory(s.cache)
+}
+
+// A complete archive can acquire additional selections, including the initial
+// own-package bootstrap. Only a healthy existing index is a normal expansion;
+// damaged records or cached bytes still count as repairs.
+func (s *syncer) noteIncompleteArtifact(root string, plan artifactPlan) bool {
+	if !exists(root) {
+		return false
+	}
+	artifact := plan.artifact
+	expanding := regularIdentity(filepath.Join(root, "archive"), artifact.SizeBytes, artifact.SHA256, true) &&
+		cachedMemberIndexHealthy(root, plan)
+	if !expanding {
+		s.result.RepairedArtifacts++
+	}
+	return expanding
+}
+
+func cachedMemberIndexHealthy(root string, plan artifactPlan) bool {
+	raw, err := os.ReadFile(filepath.Join(root, "members.json"))
+	var members []memberIdentity
+	if err != nil || strictDecode(raw, &members) != nil || members == nil {
+		return false
+	}
+	expected := map[string]DistributionFile{}
+	for _, file := range plan.files {
+		expected[memberKey(file.Member)] = file
+	}
+	seen, files := map[string]bool{}, map[string]bool{}
+	for _, member := range members {
+		key := memberKey(member.Member)
+		if !member.valid(plan.artifact) || seen[key] || !member.matchesSelection(expected[key]) {
+			return false
+		}
+		if !regularIdentity(filepath.Join(root, "files", member.SHA256), member.SizeBytes, member.SHA256, true) {
+			return false
+		}
+		seen[key], files[member.SHA256] = true, true
+	}
+	return cachedMemberFilesMatch(root, files)
+}
+
+func (member memberIdentity) valid(artifact Artifact) bool {
+	if !lowerDigest.MatchString(member.SHA256) || member.SizeBytes < 0 || member.SizeBytes > maxDistributionInteger {
+		return false
+	}
+	if member.Member == nil {
+		return artifact.Format == "raw" && member.SHA256 == artifact.SHA256 && member.SizeBytes == artifact.SizeBytes
+	}
+	return artifact.Format != "raw" && distributionPath(*member.Member)
+}
+
+func (member memberIdentity) matchesSelection(expected DistributionFile) bool {
+	return expected.SHA256 == "" || member.SHA256 == expected.SHA256 && member.SizeBytes == expected.SizeBytes
+}
+
+func cachedMemberFilesMatch(root string, files map[string]bool) bool {
+	entries, err := os.ReadDir(filepath.Join(root, "files"))
+	if err != nil || len(entries) != len(files) {
+		return false
+	}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !files[entry.Name()] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *syncer) noteSeededArtifact(expanding bool) {
+	if !expanding {
+		s.result.SeededArtifacts++
+	}
+}
+
+func (s *syncer) seedSelectedArtifactFiles(plan artifactPlan, staging string) (bool, error) {
+	if len(plan.files) == 0 {
+		return false, nil
+	}
+	return s.seedArtifactFiles(plan, staging)
 }
 
 func (s *syncer) seedArtifact(plan artifactPlan, target string) (bool, error) {

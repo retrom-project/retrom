@@ -7,10 +7,12 @@ import re
 from typing import Any
 
 try:
+    from .runtime_component_manifest import validate_component_manifest
     from .runtime_distribution_manifest import validate_distribution_manifest
     from .runtime_provider_bundle import INSTALL_RECORD_KEYS, install_record
     from .runtime_provider_io import _load_json
 except ImportError:
+    from runtime_component_manifest import validate_component_manifest
     from runtime_distribution_manifest import validate_distribution_manifest
     from runtime_provider_bundle import INSTALL_RECORD_KEYS, install_record
     from runtime_provider_io import _load_json
@@ -35,6 +37,8 @@ def release_identity(value: Any) -> bool:
 
 
 def validate_manifest(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 3:
+        return validate_component_manifest(value)
     if isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 2:
         return validate_distribution_manifest(value)
     if not isinstance(value, dict) or set(value) != MANIFEST_KEYS or type(value["schemaVersion"]) is not int or \
@@ -88,7 +92,8 @@ def tool_record(value: dict[str, Any]) -> dict[str, Any]:
     """Resolve the tool reference while retaining its fixed original transport identity."""
     if value["schemaVersion"] == 1:
         return value["tool"]
-    record = next(artifact for artifact in value["artifacts"] if artifact["id"] == value["tool"]["artifactId"])
+    record = value["tool"] if value["schemaVersion"] == 3 else \
+        next(artifact for artifact in value["artifacts"] if artifact["id"] == value["tool"]["artifactId"])
     if record["sizeBytes"] > 8 * 1024**3:
         raise ValueError("RUNTIME_INPUT_TOOL_INVALID")
     return {"archive": record["source"]["asset"], "sha256": record["sha256"], "sizeBytes": record["sizeBytes"],
@@ -96,4 +101,4 @@ def tool_record(value: dict[str, Any]) -> dict[str, Any]:
 
 
 def provider_cache(root: Path, manifest: dict[str, Any]) -> Path:
-    return root / ("artifacts" if manifest["schemaVersion"] == 2 else "chunks")
+    return root / ("artifacts" if manifest["schemaVersion"] >= 2 else "chunks")

@@ -64,13 +64,14 @@ type Result struct {
 }
 
 type syncer struct {
-	options Options
-	inputs  *Inputs
-	root    string
-	cache   string
-	source  Source
-	logger  *slog.Logger
-	result  Result
+	options     Options
+	inputs      *Inputs
+	root        string
+	cache       string
+	source      Source
+	logger      *slog.Logger
+	result      Result
+	descriptors []string
 }
 
 type readyProvider struct {
@@ -87,6 +88,7 @@ type readyMarker struct {
 	InputsSHA256  string          `json:"inputsSha256"`
 	Providers     []readyProvider `json:"providers"`
 	CompletedAtMs int64           `json:"completedAtMs"`
+	Descriptors   []string        `json:"descriptors,omitempty"`
 }
 
 // Sync makes Root hold exactly the pinned Providers. When the completion marker
@@ -133,7 +135,7 @@ func newSyncer(options Options) (*syncer, error) {
 		return nil, fmt.Errorf("resolve Provider root: %w", err)
 	}
 	cache := filepath.Join(root, "chunks")
-	if inputs.SchemaVersion == 2 {
+	if inputs.SchemaVersion >= 2 {
 		cache = filepath.Join(root, "artifacts")
 	}
 	if options.Cache != "" {
@@ -154,6 +156,11 @@ func newSyncer(options Options) (*syncer, error) {
 func (s *syncer) run(ctx context.Context) error {
 	if err := s.checkVersions(); err != nil {
 		return err
+	}
+	if s.inputs.SchemaVersion == 3 {
+		if err := s.resolveComponents(ctx); err != nil {
+			return err
+		}
 	}
 	if s.inputs.SchemaVersion == 2 {
 		return s.runDistribution(ctx)

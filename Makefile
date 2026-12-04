@@ -221,6 +221,7 @@ data-check:
 	@python3 scripts/test_runtime_providers.py
 	@python3 scripts/test_runtime_inputs.py
 	@python3 scripts/test_runtime_inputs_v2.py
+	@python3 scripts/test_runtime_inputs_v3.py
 	@python3 scripts/test_image_inputs.py
 	@python3 scripts/test_image_input_digest.py
 	@python3 scripts/test_runtime_provider_release.py

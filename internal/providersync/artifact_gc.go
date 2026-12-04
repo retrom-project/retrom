@@ -51,6 +51,7 @@ func collectRegisteredArtifacts(cache string, roots []string) (int, error) {
 	}
 
 	keep := map[string]bool{}
+	keepPlans := map[string]bool{}
 	alive := make([]string, 0, len(registered))
 	for _, root := range registered {
 		marker, exists, readErr := artifactRootMarker(root)
@@ -63,6 +64,10 @@ func collectRegisteredArtifacts(cache string, roots []string) (int, error) {
 		if err = keepMarkerArtifacts(marker, keep); err != nil {
 			return 0, err
 		}
+		if !lowerDigest.MatchString(marker.InputsSHA256) {
+			return 0, ErrInputsInvalid
+		}
+		keepPlans[marker.InputsSHA256+".json"] = true
 		alive = append(alive, root)
 	}
 
@@ -84,7 +89,7 @@ func collectRegisteredArtifacts(cache string, roots []string) (int, error) {
 		}
 		removed++
 	}
-	return removed, nil
+	return removed, collectResolvedPlans(cache, keepPlans)
 }
 
 func artifactRootMarker(root string) (readyMarker, bool, error) {
@@ -103,12 +108,39 @@ func artifactRootMarker(root string) (readyMarker, bool, error) {
 }
 
 func keepMarkerArtifacts(marker readyMarker, keep map[string]bool) error {
+	for _, hash := range marker.Descriptors {
+		if !lowerDigest.MatchString(hash) {
+			return ErrInputsInvalid
+		}
+		keep[hash] = true
+	}
 	for _, provider := range marker.Providers {
 		for _, hash := range append(provider.Artifacts, provider.Chunks...) {
 			if !lowerDigest.MatchString(hash) {
 				return ErrInputsInvalid
 			}
 			keep[hash] = true
+		}
+	}
+	return nil
+}
+
+func collectResolvedPlans(cache string, keep map[string]bool) error {
+	directory := filepath.Join(cache, "resolved")
+	entries, err := os.ReadDir(directory)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("list resolved component plans: %w", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || keep[name] || len(name) != 69 || name[64:] != ".json" || !lowerDigest.MatchString(name[:64]) {
+			continue
+		}
+		if err = os.Remove(filepath.Join(directory, name)); err != nil {
+			return fmt.Errorf("remove retired component plan: %w", err)
 		}
 	}
 	return nil

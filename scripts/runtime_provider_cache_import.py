@@ -1,4 +1,4 @@
-"""Import one verified prepared input set (tool archive and Provider chunks) into shared cache."""
+"""Import one verified prepared input set and its Provider assets into shared cache."""
 from __future__ import annotations
 
 import argparse
@@ -28,17 +28,17 @@ def import_provider_cache(source_root: Path, cache_root: Path) -> dict:
     for record in artifact_records(manifest):
         artifact(record, cache_root, source_root / "archives", "", local_name=record["archive"])
     cache_root.mkdir(parents=True, exist_ok=True)
-    # The source's installed bundles seed every chunk; no transport is configured, so nothing downloads.
+    # Verified installed bundles and resolved plans seed all assets without transport.
     staging = Path(tempfile.mkdtemp(prefix=".import-", dir=cache_root))
     try:
         result = sync_providers(source_root / "runtime-inputs.json", staging / "providers",
                                 cache=provider_cache(cache_root, manifest), seeds=[source_root / "providers"])
-        if manifest["schemaVersion"] == 2:
+        if manifest["schemaVersion"] >= 2:
             with artifact_cache_lock(provider_cache(cache_root, manifest)):
                 register_root_locked(provider_cache(cache_root, manifest), source_root / "providers")
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-    counts = {"artifacts": result.get("SeededArtifacts", 0) + result.get("DownloadedArtifacts", 0)} if manifest["schemaVersion"] == 2 else \
+    counts = {"artifacts": result.get("SeededArtifacts", 0) + result.get("DownloadedArtifacts", 0)} if manifest["schemaVersion"] >= 2 else \
         {"chunks": result["SeededChunks"] + result["DownloadedChunks"]}
     return {"cacheRoot": str(cache_root.resolve()), "inputSets": 1, "archives": len(artifact_records(manifest)), **counts}
 

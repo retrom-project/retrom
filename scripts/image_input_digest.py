@@ -76,7 +76,8 @@ def value() -> dict[str, object]:
     source_roots = ["Dockerfile", ".dockerignore", "go.mod", "go.sum", "api", "cmd", "internal", "migrations",
                     "scripts/openapi-bundle", "scripts/build-image.sh", "scripts/image_input_digest.py",
                     "scripts/prepare_image_inputs.py", "scripts/runtime_inputs.py", "scripts/runtime_input_manifest.py",
-                    "scripts/runtime_distribution_manifest.py", "scripts/runtime_input_cache_roots.py",
+                    "scripts/runtime_distribution_manifest.py", "scripts/runtime_component_manifest.py",
+                    "scripts/runtime_input_cache_roots.py",
                     "scripts/runtime_input_transport.py", "scripts/runtime_input_archive.py",
                     "scripts/runtime_provider_bundle.py", "scripts/runtime_provider_contract.py", "scripts/runtime_provider_io.py",
                     "scripts/runtime_provider_sync.py",
@@ -88,7 +89,7 @@ def value() -> dict[str, object]:
     return {"schemaVersion": 1, "sourceSha256": tree_digest(ROOT, source_roots, generated_go=True),
             "webBackendOrigin": os.environ.get("NEXT_BACKEND_ORIGIN", "http://retrom:8080"),
             "runtimeInputsSha256": hashlib.sha256(manifest_bytes(load_manifest(ROOT / "data/runtime-inputs.json"))).hexdigest(),
-            # Providers are installed at startup; the manifest fixes their original artifacts and files.
+            # Providers are installed at startup; the manifest fixes their component identities.
             "runtimeToolSha256": tree_digest(tool),
             "dependencySha256": tree_digest(dependencies, ["auth/password-blocklists"])}
 
