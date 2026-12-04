@@ -81,6 +81,7 @@
         "system3-sdl2",
         "rfvp",
         "ai5-sdl2",
+        "love",
         "emulatorjs-frontend"
       ]
     },
@@ -767,6 +768,15 @@
       "gitlink": "git@github.com:retrom-project/ai5-sdl2.git",
       "defaultBranch": "retrom/gad7a703f1c9f",
       "submodules": true,
+      "dependsOn": []
+    },
+    {
+      "id": "love",
+      "path": "project/retrom-core/love",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/love.git",
+      "defaultBranch": "retrom/11.5",
+      "submodules": false,
       "dependsOn": []
     },
     {

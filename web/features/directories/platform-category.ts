@@ -66,6 +66,7 @@ const platformCategory: Record<string, DirectoryCategory> = {
   intellivision: "console",
   j2me: "runtime",
   kirikiri: "visual-novel",
+  love2d: "runtime",
   lutro: "runtime",
   lynx: "handheld",
   mastersystem: "console",

@@ -174,6 +174,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   SYSTEM3_PROJECT: "AliceSoft System 1-3 游戏项目",
   FVP_PROJECT: "FAVORITE FVP 游戏项目",
   AI5WIN_PROJECT: "AI5WIN 游戏项目",
+  LOVE_PROJECT: "LÖVE 游戏项目",
 };
 
 const projectKindsWithoutEntry = new Set([
@@ -191,6 +192,7 @@ const projectKindsWithoutEntry = new Set([
   "SYSTEM3_PROJECT",
   "FVP_PROJECT",
   "AI5WIN_PROJECT",
+  "LOVE_PROJECT",
 ]);
 
 function ContentFields({
