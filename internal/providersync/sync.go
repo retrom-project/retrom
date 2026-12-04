@@ -47,16 +47,20 @@ type Options struct {
 
 // Result reports what one synchronization did.
 type Result struct {
-	Reused            bool
-	DownloadedChunks  int
-	DownloadedBytes   int64
-	SeededChunks      int
-	RepairedChunks    int
-	RemovedChunks     int
-	RemovedBundles    int
-	ProviderVersions  map[string]string
-	CheckedFiles      int
-	QuickCheckElapsed time.Duration
+	Reused              bool
+	DownloadedChunks    int
+	DownloadedBytes     int64
+	SeededChunks        int
+	RepairedChunks      int
+	RemovedChunks       int
+	RemovedBundles      int
+	ProviderVersions    map[string]string
+	CheckedFiles        int
+	QuickCheckElapsed   time.Duration
+	DownloadedArtifacts int
+	SeededArtifacts     int
+	RepairedArtifacts   int
+	RemovedArtifacts    int
 }
 
 type syncer struct {
@@ -75,6 +79,7 @@ type readyProvider struct {
 	BundleSHA256     string   `json:"bundleSha256"`
 	InstallationPath string   `json:"installationPath"`
 	Chunks           []string `json:"chunks"`
+	Artifacts        []string `json:"artifacts,omitempty"`
 }
 
 type readyMarker struct {
@@ -128,6 +133,9 @@ func newSyncer(options Options) (*syncer, error) {
 		return nil, fmt.Errorf("resolve Provider root: %w", err)
 	}
 	cache := filepath.Join(root, "chunks")
+	if inputs.SchemaVersion == 2 {
+		cache = filepath.Join(root, "artifacts")
+	}
 	if options.Cache != "" {
 		if cache, err = filepath.Abs(options.Cache); err != nil {
 			return nil, fmt.Errorf("resolve chunk cache: %w", err)
@@ -146,6 +154,9 @@ func newSyncer(options Options) (*syncer, error) {
 func (s *syncer) run(ctx context.Context) error {
 	if err := s.checkVersions(); err != nil {
 		return err
+	}
+	if s.inputs.SchemaVersion == 2 {
+		return s.runDistribution(ctx)
 	}
 	marker, manifests := s.readyState()
 	if marker != nil {

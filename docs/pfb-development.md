@@ -38,7 +38,7 @@ make -C "$TASK_RETROM_ROOT" pfb-status PFB="$PFB" FORMAT=json
 make -C "$TASK_RETROM_ROOT" runtime-provider-prepare
 ```
 
-命令输出 `RETROM_PROVIDER_INPUT=<绝对目录>`，下一步将这个值作为 `SOURCE_ROOT`。也可使用已有的完整已验证基座；导入只读取和校验资产，不执行来源 PFB 的源码。共享下载缓存在工作区 `.cache/runtime-providers/`，以内容寻址分块保存所有已下载的 Provider 数据：新的 runtime pin 只下载变化的分块，导入时 Provider 文件以硬链接共享这些已验证的不可变字节，新 PFB 几乎不额外占用磁盘。本 PFB 的安装和 active 独立。
+命令输出 `RETROM_PROVIDER_INPUT=<绝对目录>`，下一步将这个值作为 `SOURCE_ROOT`。也可使用已有的完整已验证基座；导入只读取和校验资产，不执行来源 PFB 的源码。共享下载缓存在工作区 `.cache/runtime-providers/`，按新清单的资产 SHA 保存认证归档及文件，新的 runtime pin 只下载变化或缺失的核心资产。导入时 Provider 文件以硬链接共享已验证字节；成功切换后清理本环境无引用的旧核心与 Bundle，共享缓存仍保护其他 PFB 的引用。已发布 V1 输入继续使用分块缓存。本 PFB 的安装和 active 独立。
 
 浏览器验证需要 Chrome for Testing 及配套 Node／Playwright 工具。缺少时从当前 Retrom 准备；已有匹配工具可通过 `RETROM_CHROME_EXECUTABLE` 指向其入口：
 

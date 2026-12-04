@@ -7,9 +7,11 @@ import re
 from typing import Any
 
 try:
+    from .runtime_distribution_manifest import validate_distribution_manifest
     from .runtime_provider_bundle import INSTALL_RECORD_KEYS, install_record
     from .runtime_provider_io import _load_json
 except ImportError:
+    from runtime_distribution_manifest import validate_distribution_manifest
     from runtime_provider_bundle import INSTALL_RECORD_KEYS, install_record
     from runtime_provider_io import _load_json
 
@@ -33,6 +35,8 @@ def release_identity(value: Any) -> bool:
 
 
 def validate_manifest(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict) and type(value.get("schemaVersion")) is int and value["schemaVersion"] == 2:
+        return validate_distribution_manifest(value)
     if not isinstance(value, dict) or set(value) != MANIFEST_KEYS or type(value["schemaVersion"]) is not int or \
             value["schemaVersion"] != 1 or value["repository"] != REPOSITORY or not digest(value["sourceTreeSha256"]):
         raise ValueError("RUNTIME_INPUT_MANIFEST_INVALID")
@@ -76,5 +80,20 @@ def manifest_bytes(value: dict[str, Any]) -> bytes:
 
 
 def artifact_records(value: dict[str, Any]) -> list[dict[str, Any]]:
-    """Whole archives fetched by Python; Provider chunks belong to `retrom providers sync`."""
-    return [value["tool"]]
+    """Only the offline host tool is prepared by Python; Go installs all Provider artifacts."""
+    return [tool_record(value)]
+
+
+def tool_record(value: dict[str, Any]) -> dict[str, Any]:
+    """Resolve the tool reference while retaining its fixed original transport identity."""
+    if value["schemaVersion"] == 1:
+        return value["tool"]
+    record = next(artifact for artifact in value["artifacts"] if artifact["id"] == value["tool"]["artifactId"])
+    if record["sizeBytes"] > 8 * 1024**3:
+        raise ValueError("RUNTIME_INPUT_TOOL_INVALID")
+    return {"archive": record["source"]["asset"], "sha256": record["sha256"], "sizeBytes": record["sizeBytes"],
+            "source": record["source"], "release": value["release"]}
+
+
+def provider_cache(root: Path, manifest: dict[str, Any]) -> Path:
+    return root / ("artifacts" if manifest["schemaVersion"] == 2 else "chunks")

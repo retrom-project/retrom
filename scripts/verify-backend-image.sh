@@ -37,7 +37,7 @@ source.chmod(0o755)
 for file in source.iterdir(): file.chmod(0o444)
 PY
 
-# The image installs Providers from chunks at startup; the network below is internal, so the
+# The image installs Providers from pinned artifacts at startup; the network below is internal, so the
 # data volume is prepared from the verified host inputs (seeded, no download) for the exact pin
 # the image carries. The backend then finds its completion marker and starts without fetching.
 providers="$fixture/providers"

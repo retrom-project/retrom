@@ -11,18 +11,20 @@ import stat
 from typing import Any
 
 try:
+    from .runtime_input_cache_roots import publish_prepared
     from .runtime_input_archive import archive_integrity, unpack_tool
-    from .runtime_input_manifest import artifact_records, digest, load_manifest, manifest_bytes
-    from .runtime_input_transport import artifact, transport_base
+    from .runtime_input_manifest import artifact_records, digest, load_manifest, manifest_bytes, provider_cache, tool_record
+    from .runtime_input_transport import artifact, transport_base, _fetch_bytes
     from .runtime_provider_bundle import describe_installed_provider
-    from .runtime_provider_io import _fetch_bytes, _load_json, _write_json_atomic
+    from .runtime_provider_io import _load_json, _write_json_atomic
     from .runtime_provider_sync import sync_providers
 except ImportError:
+    from runtime_input_cache_roots import publish_prepared
     from runtime_input_archive import archive_integrity, unpack_tool
-    from runtime_input_manifest import artifact_records, digest, load_manifest, manifest_bytes
-    from runtime_input_transport import artifact, transport_base
+    from runtime_input_manifest import artifact_records, digest, load_manifest, manifest_bytes, provider_cache, tool_record
+    from runtime_input_transport import artifact, transport_base, _fetch_bytes
     from runtime_provider_bundle import describe_installed_provider
-    from runtime_provider_io import _fetch_bytes, _load_json, _write_json_atomic
+    from runtime_provider_io import _load_json, _write_json_atomic
     from runtime_provider_sync import sync_providers
 
 
@@ -87,10 +89,7 @@ def active_value(providers: list[dict[str, Any]], manifest: dict[str, Any]) -> d
             "release": manifest["release"], "sourceTreeSha256": manifest["sourceTreeSha256"] if manifest["release"] is None else None}
 
 
-def verify_roots(tool: Path, providers: Path, manifest: dict[str, Any], *, archives: Path, node: str | None = None) -> None:
-    if providers.is_symlink() or not providers.is_dir() or any(path.is_symlink() or not (path.is_file() or path.is_dir())
-                                                            for path in providers.rglob("*")):
-        raise ValueError("RUNTIME_INPUT_SYMLINK_OR_SPECIAL_FILE")
+def _verify_tool_archives(tool: Path, archives: Path, manifest: dict[str, Any], node: str | None = None) -> None:
     for record in artifact_records(manifest):
         path = archives / record["archive"]
         if path.is_symlink() or not path.is_file() or path.stat().st_size != record["sizeBytes"] or file_digest(path) != record["sha256"]:
@@ -98,15 +97,22 @@ def verify_roots(tool: Path, providers: Path, manifest: dict[str, Any], *, archi
     contents = {name: {"sha256": digest, "sizeBytes": (tool / name).stat().st_size,
                        "executable": bool((tool / name).stat().st_mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))}
                 for name, digest in regular_files(tool).items()}
-    if archive_integrity(archives / manifest["tool"]["archive"]) != contents:
+    if archive_integrity(archives / tool_record(manifest)["archive"]) != contents:
         raise ValueError("RUNTIME_INPUT_TOOL_ARCHIVE_MISMATCH")
     verify_tool(tool, manifest)
-    described = [verify_provider(providers, record, manifest) for record in manifest["providers"]]
-    if _load_json(providers / "active.json", "RUNTIME_PROVIDER_ACTIVE_INVALID") != active_value(described, manifest):
-        raise ValueError("RUNTIME_INPUT_ACTIVE_MISMATCH")
     if node:
         subprocess.run([node, str(tool / "scripts/runtime-cli.mjs"), "catalog"], input="{}", text=True,
                        check=True, stdout=subprocess.DEVNULL, timeout=60)
+
+
+def verify_roots(tool: Path, providers: Path, manifest: dict[str, Any], *, archives: Path, node: str | None = None) -> None:
+    if providers.is_symlink() or not providers.is_dir() or any(path.is_symlink() or not (path.is_file() or path.is_dir())
+                                                            for path in providers.rglob("*")):
+        raise ValueError("RUNTIME_INPUT_SYMLINK_OR_SPECIAL_FILE")
+    _verify_tool_archives(tool, archives, manifest, node)
+    described = [verify_provider(providers, record, manifest) for record in manifest["providers"]]
+    if _load_json(providers / "active.json", "RUNTIME_PROVIDER_ACTIVE_INVALID") != active_value(described, manifest):
+        raise ValueError("RUNTIME_INPUT_ACTIVE_MISMATCH")
 
 
 def verify_prepared(root: Path, manifest: dict[str, Any], *, node: str | None = None) -> None:
@@ -116,8 +122,26 @@ def verify_prepared(root: Path, manifest: dict[str, Any], *, node: str | None = 
                  archives=root / "archives", node=node)
 
 
+def verify_prepared_tool(root: Path, manifest: dict[str, Any], *, node: str | None = None) -> None:
+    """Authenticate the image's complete host tool without installing any Provider core."""
+    if load_manifest(root / "runtime-inputs.json") != manifest:
+        raise ValueError("RUNTIME_INPUT_PREPARED_PIN_MISMATCH")
+    _verify_tool_archives(root / "tool", root / "archives", manifest, node)
+
+
 def prepare(manifest_path: Path, output_root: Path, cache_root: Path, *, archive_root: Path | None = None,
             base_url: str = "", node: str | None = None, fetch=_fetch_bytes) -> Path:
+    return _prepare(manifest_path, output_root, cache_root, archive_root=archive_root,
+                    base_url=base_url, node=node, fetch=fetch, tool_only=False)
+
+
+def prepare_tool(manifest_path: Path, output_root: Path, cache_root: Path, *, archive_root: Path | None = None,
+                 base_url: str = "", node: str | None = None, fetch=_fetch_bytes) -> Path:
+    return _prepare(manifest_path, output_root / "tool-only", cache_root, archive_root=archive_root,
+                    base_url=base_url, node=node, fetch=fetch, tool_only=True)
+
+
+def _prepare(manifest_path, output_root, cache_root, *, archive_root, base_url, node, fetch, tool_only):
     manifest = load_manifest(manifest_path)
     base = transport_base(manifest, base_url)
     identity = hashlib.sha256(manifest_bytes(manifest)).hexdigest()
@@ -126,14 +150,15 @@ def prepare(manifest_path: Path, output_root: Path, cache_root: Path, *, archive
     with (output_root / ("." + identity + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            return _prepare_locked(manifest, destination, output_root, cache_root, archive_root, base, node, fetch)
+            return _prepare_locked(manifest, destination, output_root, cache_root, archive_root, base, node, fetch, tool_only)
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def _prepare_locked(manifest, destination, output_root, cache_root, archive_root, base, node, fetch):
+def _prepare_locked(manifest, destination, output_root, cache_root, archive_root, base, node, fetch, tool_only):
+    verify = verify_prepared_tool if tool_only else verify_prepared
     if destination.exists():
-        verify_prepared(destination, manifest, node=node)
+        verify(destination, manifest, node=node)
         return destination
     staging = Path(tempfile.mkdtemp(prefix=".prepare-", dir=output_root))
     try:
@@ -144,16 +169,18 @@ def _prepare_locked(manifest, destination, output_root, cache_root, archive_root
             shutil.copyfile(cached, archives / record["archive"])
         tool = staging / "tool"
         tool.mkdir()
-        unpack_tool(archives / manifest["tool"]["archive"], tool)
+        unpack_tool(archives / tool_record(manifest)["archive"], tool)
         verify_tool(tool, manifest)
         _write_json_atomic(staging / "runtime-inputs.json", manifest)
-        # Providers come only from content-addressed chunks: the shared cache serves unchanged
-        # chunks of every earlier version, so a new pin downloads only what changed.
-        sync_providers(staging / "runtime-inputs.json", staging / "providers", cache=cache_root / "chunks",
-                       source=str(archive_root) if archive_root is not None else base)
-        verify_prepared(staging, manifest, node=node)
+        if not tool_only:
+            sync_providers(staging / "runtime-inputs.json", staging / "providers", cache=provider_cache(cache_root, manifest),
+                           source=str(archive_root) if archive_root is not None else base)
+        verify(staging, manifest, node=node)
         staging.chmod(0o755)
-        staging.rename(destination)
+        if manifest["schemaVersion"] == 2 and not tool_only:
+            publish_prepared(staging, destination, output_root, cache_root)
+        else:
+            staging.rename(destination)
         return destination
     finally:
         if staging.exists():

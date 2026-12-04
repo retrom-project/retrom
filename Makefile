@@ -18,7 +18,7 @@ RETROM_RUNTIME_INPUT_OUTPUT_ROOT ?= $(abspath .cache/runtime-inputs)
 RETROM_PROVIDER_CACHE_ROOT ?= $(shell python3 scripts/runtime_provider_cache.py --repository-root "$(CURDIR)")
 RETROM_PROVIDER_INSTALLED_ROOT ?= $(abspath $(RETROM_DEV_STATE_DIR)/runtime-providers/installed)
 RETROM_PROVIDER_ACTIVE_PATH ?= $(abspath $(RETROM_DEV_STATE_DIR)/runtime-providers/active.json)
-RETROM_DEPENDENCY_VERSIONS ?= 4.2.3,4.3.0-pre
+RETROM_DEPENDENCY_VERSIONS ?= 4.2.3
 RETROM_ACTIVE_EMULATORJS_VERSION ?= 4.2.3
 RETROM_DEPENDENCY_ROOT ?= $(abspath data)
 RETROM_DEV_STATE_DIR ?= $(abspath .dev-data/dev-state)
@@ -220,6 +220,7 @@ data-check:
 	@python3 scripts/test_runtime_provider_contract.py
 	@python3 scripts/test_runtime_providers.py
 	@python3 scripts/test_runtime_inputs.py
+	@python3 scripts/test_runtime_inputs_v2.py
 	@python3 scripts/test_image_inputs.py
 	@python3 scripts/test_image_input_digest.py
 	@python3 scripts/test_runtime_provider_release.py

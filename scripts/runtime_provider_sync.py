@@ -1,4 +1,4 @@
-"""Run the single Go chunk synchronization implementation (cmd/retrom-providers) for tooling."""
+"""Run the single Go Provider synchronization implementation for tooling and PFB."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ def retrom_binary(root: Path = ROOT) -> str:
 
 def sync_providers(inputs: Path, providers_root: Path, *, cache: Path | None = None, source: str = "",
                    seeds: Iterable[Path] = (), full: bool = False, mode: str = "tooling") -> dict[str, Any]:
-    """Install the pinned Providers into providers_root (active.json + installed/) from chunks."""
+    """Install the pinned Providers into providers_root using the selected distribution manifest."""
     command = [retrom_binary(), "verify" if full else "sync", "--inputs", str(inputs),
                "--root", str(providers_root), "--mode", mode]
     if cache is not None:
@@ -42,4 +42,13 @@ def sync_providers(inputs: Path, providers_root: Path, *, cache: Path | None = N
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise ValueError("RUNTIME_PROVIDER_SYNC_FAILED: " + result.stderr.strip()[-2000:])
+    return json.loads(result.stdout)
+
+
+def collect_artifact_cache(cache: Path) -> dict[str, Any]:
+    """Go merges every registered live root before collecting unreferenced core artifacts."""
+    result = subprocess.run([retrom_binary(), "gc", "--cache", str(cache)],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise ValueError("RUNTIME_PROVIDER_GC_FAILED: " + result.stderr.strip()[-2000:])
     return json.loads(result.stdout)

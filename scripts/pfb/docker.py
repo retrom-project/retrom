@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 import ipaddress
 import json
 import os
@@ -17,6 +18,15 @@ from .errors import PFBError
 from .identity import compose_project
 from .registry import locked_registry, save_registry
 from .source_tree import git_common_dir
+
+try:
+    from ..runtime_input_cache_roots import artifact_cache_lock, register_root_locked
+    from ..runtime_provider_cache import default_cache_root
+    from ..runtime_provider_sync import collect_artifact_cache
+except ImportError:
+    from runtime_input_cache_roots import artifact_cache_lock, register_root_locked
+    from runtime_provider_cache import default_cache_root
+    from runtime_provider_sync import collect_artifact_cache
 
 NETWORK = "retrom-pfb-gateway-v1"
 GATEWAY_CONTAINER = NETWORK
@@ -130,8 +140,16 @@ def import_provider_base(
     verify_upgrade: Callable[[dict[str, Any], dict[str, Any]], None],
     *,
     validate_current: Callable[[Path, Path], dict[str, Any]] | None = None,
+    cache_root: Path | None = None,
 ) -> dict[str, Any]:
     """Import an already-installed Provider base without archives or network access."""
+    paths = ensure_workspace(root)
+    with artifact_cache_lock(paths["providers"]):
+        return _import_provider_base(root, source_root, validate, verify_upgrade,
+                                     validate_current=validate_current, cache_root=cache_root)
+
+
+def _import_provider_base(root, source_root, validate, verify_upgrade, *, validate_current, cache_root):
     paths = ensure_workspace(root)
     try:
         source = source_root.resolve(strict=True)
@@ -148,34 +166,20 @@ def import_provider_base(
         if paths["providerActive"].is_file():
             current = (validate_current or validate)(paths["providerActive"], paths["providerInstalled"])
             verify_upgrade(current, incoming)
+        ready = _provider_ready(source, incoming)
     except (OSError, TypeError, ValueError) as exc:
         raise PFBError("PFB_PROVIDER_BASE_INVALID", str(exc)[:160]) from exc
 
     staging = root / ".pfb/.providers-importing"
+    shared = cache_root or Path(os.environ.get("RETROM_PROVIDER_CACHE_ROOT") or default_cache_root(root))
+    cache = shared / "artifacts" if ready is not None or (paths["providers"] / "ready.json").exists() else None
     shutil.rmtree(staging, ignore_errors=True)
     try:
-        shutil.copytree(source_installed, staging / "installed", symlinks=True, copy_function=_link_or_copy)
-        shutil.copy2(source_active, staging / "active.json", follow_symlinks=False)
-        staged = validate(staging / "active.json", staging / "installed")
-        if canonical_bytes(staged) != canonical_bytes(incoming):
-            raise PFBError("PFB_PROVIDER_BASE_INVALID", "active-changed-during-copy")
-        installation_paths = _provider_installation_paths(staged)
-        for relative in installation_paths:
-            staged_bundle = staging / "installed" / relative
-            target_bundle = paths["providerInstalled"] / relative
-            if not staged_bundle.is_dir():
-                raise PFBError("PFB_PROVIDER_BASE_INVALID", "installation-path")
-            staged_digest = _directory_digest(staged_bundle)
-            if target_bundle.exists() and _directory_digest(target_bundle) != staged_digest:
-                raise PFBError("PFB_PROVIDER_BASE_INVALID", f"immutable-conflict-{relative}")
-        for relative in installation_paths:
-            staged_bundle = staging / "installed" / relative
-            target_bundle = paths["providerInstalled"] / relative
-            if not target_bundle.exists():
-                target_bundle.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                staged_bundle.rename(target_bundle)
-        atomic_json(paths["providerActive"], incoming)
-        validate(paths["providerActive"], paths["providerInstalled"])
+        with artifact_cache_lock(cache) if cache is not None else nullcontext():
+            installation_paths = _stage_provider_base(source_installed, source_active, staging, paths, incoming, validate)
+            _publish_provider_base(paths, incoming, ready, cache, installation_paths, validate)
+        if cache is not None:
+            collect_artifact_cache(cache)
         return {"providerCount": len(installation_paths), "source": incoming["source"]}
     except PFBError:
         raise
@@ -183,6 +187,82 @@ def import_provider_base(
         raise PFBError("PFB_PROVIDER_BASE_INVALID", str(exc)[:160]) from exc
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+def _stage_provider_base(source_installed, source_active, staging, paths, incoming, validate):
+    shutil.copytree(source_installed, staging / "installed", symlinks=True, copy_function=_link_or_copy)
+    shutil.copy2(source_active, staging / "active.json", follow_symlinks=False)
+    staged = validate(staging / "active.json", staging / "installed")
+    if canonical_bytes(staged) != canonical_bytes(incoming):
+        raise PFBError("PFB_PROVIDER_BASE_INVALID", "active-changed-during-copy")
+    installation_paths = _provider_installation_paths(staged)
+    for relative in installation_paths:
+        staged_bundle = staging / "installed" / relative
+        target_bundle = paths["providerInstalled"] / relative
+        if not staged_bundle.is_dir():
+            raise PFBError("PFB_PROVIDER_BASE_INVALID", "installation-path")
+        if target_bundle.exists() and _directory_digest(target_bundle) != _directory_digest(staged_bundle):
+            raise PFBError("PFB_PROVIDER_BASE_INVALID", f"immutable-conflict-{relative}")
+    for relative in installation_paths:
+        staged_bundle = staging / "installed" / relative
+        target_bundle = paths["providerInstalled"] / relative
+        if not target_bundle.exists():
+            target_bundle.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            staged_bundle.rename(target_bundle)
+    return installation_paths
+
+
+def _publish_provider_base(paths, incoming, ready, cache, installation_paths, validate):
+    active_path, ready_path = paths["providerActive"], paths["providers"] / "ready.json"
+    previous_active = load_json(active_path) if active_path.exists() else None
+    previous_ready = load_json(ready_path) if ready_path.exists() else None
+    try:
+        atomic_json(active_path, incoming)
+        validate(active_path, paths["providerInstalled"])
+        if ready is not None:
+            atomic_json(ready_path, ready)
+            register_root_locked(cache, paths["providers"])
+        elif cache is not None:
+            ready_path.unlink(missing_ok=True)
+            register_root_locked(cache, paths["providers"], remove=True)
+    except (OSError, TypeError, ValueError, PFBError):
+        atomic_json(active_path, previous_active) if previous_active is not None else active_path.unlink(missing_ok=True)
+        atomic_json(ready_path, previous_ready) if previous_ready is not None else ready_path.unlink(missing_ok=True)
+        raise
+    if cache is not None:
+        keep = {relative.as_posix() for relative in installation_paths}
+        for provider in paths["providerInstalled"].iterdir():
+            if provider.is_symlink() or not provider.is_dir():
+                raise PFBError("PFB_PROVIDER_BASE_INVALID", "installed-directory")
+            for bundle in provider.iterdir():
+                if f"{provider.name}/{bundle.name}" not in keep:
+                    shutil.rmtree(bundle)
+
+
+def _provider_ready(source, incoming):
+    path = source / "ready.json"
+    if not path.exists():
+        return None
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("ready-file")
+    ready = load_json(path)
+    providers = ready.get("providers") if isinstance(ready, dict) else None
+    if not isinstance(providers, list) or any(not isinstance(provider, dict) for provider in providers):
+        raise ValueError("ready-provider-closure")
+    if not any(provider.get("artifacts") for provider in providers):
+        return None
+    expected = {provider["providerId"]: provider for provider in incoming["providers"]}
+    if type(ready.get("schemaVersion")) is not int or ready["schemaVersion"] != 1 or len(providers) != len(expected) or \
+            {provider.get("providerId") for provider in providers} != set(expected):
+        raise ValueError("ready-provider-closure")
+    for provider in providers:
+        active = expected.get(provider.get("providerId"))
+        if active is None or any(provider.get(key) != active.get(key) for key in
+                                 ("providerId", "providerVersion", "bundleSha256", "installationPath")) or \
+                not isinstance(provider.get("artifacts"), list) or any(not isinstance(value, str) or
+                    len(value) != 64 or any(char not in "0123456789abcdef" for char in value) for value in provider["artifacts"]):
+            raise ValueError("ready-provider-identity")
+    return ready
 
 
 def _link_or_copy(source: str, target: str) -> str:

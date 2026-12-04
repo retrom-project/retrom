@@ -43,11 +43,11 @@ func providersSync(ctx context.Context, full bool, arguments []string) error {
 	var mode string
 	flags.StringVar(&options.Inputs, "inputs", "", "pinned runtime-inputs.json")
 	flags.StringVar(&options.Root, "root", "", "Provider root receiving active.json and installed/")
-	flags.StringVar(&options.Cache, "cache", "", "chunk cache directory (default <root>/chunks)")
-	flags.StringVar(&options.Source, "source", "", "chunk source directory or HTTP(S) base (default: GitHub Release)")
+	flags.StringVar(&options.Cache, "cache", "", "content cache directory (default <root>/chunks or <root>/artifacts)")
+	flags.StringVar(&options.Source, "source", "", "artifact mirror directory or HTTP(S) base (V2: SHA filenames)")
 	flags.StringVar(&mode, "mode", string(ModeTooling), "production or tooling")
 	seeds := rootList{}
-	flags.Var(&seeds, "seed", "directory of verified chunks to link before downloading (repeatable)")
+	flags.Var(&seeds, "seed", "verified cache or installed Provider root to seed before downloading (repeatable)")
 	if err := flags.Parse(arguments); err != nil {
 		return fmt.Errorf("parse providers options: %w", err)
 	}
@@ -66,7 +66,7 @@ func providersGC(arguments []string) error {
 	flags := flag.NewFlagSet("providers gc", flag.ContinueOnError)
 	var cache string
 	var roots rootList
-	flags.StringVar(&cache, "cache", "", "shared chunk cache")
+	flags.StringVar(&cache, "cache", "", "shared content cache")
 	flags.Var(&roots, "root", "Provider root whose marker keeps chunks (repeatable)")
 	if err := flags.Parse(arguments); err != nil {
 		return fmt.Errorf("parse providers gc options: %w", err)
@@ -76,7 +76,7 @@ func providersGC(arguments []string) error {
 	}
 	removed, err := CollectGarbage(cache, roots)
 	if err != nil {
-		return fmt.Errorf("collect chunk garbage: %w", err)
+		return fmt.Errorf("collect cached content: %w", err)
 	}
 	return writeResult(map[string]int{"removedChunks": removed})
 }
