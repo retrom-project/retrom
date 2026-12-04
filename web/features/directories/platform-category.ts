@@ -112,6 +112,7 @@ const platformCategory: Record<string, DirectoryCategory> = {
   segacd: "console",
   sg1000: "console",
   sgb: "handheld",
+  shiina: "visual-novel",
   snes: "console",
   supergrafx: "console",
   supervision: "handheld",

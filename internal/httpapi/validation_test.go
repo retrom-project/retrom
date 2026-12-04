@@ -359,3 +359,16 @@ func TestContractAcceptsLoveConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("LOVE content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsShiinaConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "SHIINA_PROJECT",
+	}); err != nil {
+		t.Fatalf("ShiinaRio content rejected before reaching runtime: %v", err)
+	}
+}
