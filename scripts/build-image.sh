@@ -4,7 +4,7 @@ kind="$1"
 image="$2"
 docker_bin="$5"
 if [[ -z "${RETROM_RUNTIME_TOOL_INPUT:-}" && -z "${RETROM_PROVIDER_INPUT:-}" ]]; then
-  exec python3 scripts/prepare_image_inputs.py --run bash "$0" "$@"
+  exec python3 scripts/prepare_image_inputs.py --tool-only --run bash "$0" "$@"
 fi
 before="$(python3 scripts/image_input_digest.py --check)"
 case "$kind" in

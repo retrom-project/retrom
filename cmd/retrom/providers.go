@@ -26,6 +26,9 @@ func synchronizeProviders(ctx context.Context, root string) ([]runtimeclient.Opt
 	}
 	slog.Info("Providers ready", "reused", result.Reused, "downloadedChunks", result.DownloadedChunks,
 		"downloadedBytes", result.DownloadedBytes, "repairedChunks", result.RepairedChunks,
-		"removedChunks", result.RemovedChunks, "versions", result.ProviderVersions)
+		"removedChunks", result.RemovedChunks, "downloadedArtifacts", result.DownloadedArtifacts,
+		"seededArtifacts", result.SeededArtifacts, "repairedArtifacts", result.RepairedArtifacts,
+		"removedArtifacts", result.RemovedArtifacts, "removedBundles", result.RemovedBundles,
+		"versions", result.ProviderVersions)
 	return []runtimeclient.Option{runtimeclient.VerifiedInstall()}, nil
 }

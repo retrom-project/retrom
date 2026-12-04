@@ -54,14 +54,15 @@ type Asset struct {
 
 // ProviderRecord is one pinned Provider bundle in runtime-inputs.json.
 type ProviderRecord struct {
-	BundleSHA256      string `json:"bundleSha256"`
-	ChunkManifest     Asset  `json:"chunkManifest"`
-	FileCount         int64  `json:"fileCount"`
-	ManifestSHA256    string `json:"manifestSha256"`
-	ModuleSHA256      string `json:"moduleSha256"`
-	ProviderID        string `json:"providerId"`
-	ProviderVersion   string `json:"providerVersion"`
-	UnpackedSizeBytes int64  `json:"unpackedSizeBytes"`
+	BundleSHA256      string             `json:"bundleSha256"`
+	ChunkManifest     Asset              `json:"chunkManifest"`
+	Files             []DistributionFile `json:"files,omitempty"`
+	FileCount         int64              `json:"fileCount"`
+	ManifestSHA256    string             `json:"manifestSha256"`
+	ModuleSHA256      string             `json:"moduleSha256"`
+	ProviderID        string             `json:"providerId"`
+	ProviderVersion   string             `json:"providerVersion"`
+	UnpackedSizeBytes int64              `json:"unpackedSizeBytes"`
 }
 
 // Inputs is the pinned runtime-inputs.json descriptor.
@@ -72,6 +73,7 @@ type Inputs struct {
 	Release          *Release         `json:"release"`
 	Tool             json.RawMessage  `json:"tool"`
 	Providers        []ProviderRecord `json:"providers"`
+	Artifacts        []Artifact       `json:"artifacts,omitempty"`
 	// Digest is the SHA-256 of the exact descriptor bytes; it keys the completion marker.
 	Digest string `json:"-"`
 }
@@ -112,6 +114,16 @@ func LoadInputs(path string) (*Inputs, error) {
 	if err = strictDecode(raw, &inputs); err != nil {
 		return nil, err
 	}
+	switch inputs.SchemaVersion {
+	case 2:
+		if err = validateDistributionShape(raw); err != nil {
+			return nil, err
+		}
+	case 1:
+		if err = validateChunkInputShape(raw); err != nil {
+			return nil, err
+		}
+	}
 	if err = inputs.validate(); err != nil {
 		return nil, err
 	}
@@ -120,7 +132,22 @@ func LoadInputs(path string) (*Inputs, error) {
 	return &inputs, nil
 }
 
+func validateChunkInputShape(raw []byte) error {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil ||
+		!keys(top, "schemaVersion", "repository", "sourceTreeSha256", "release", "tool", "providers") {
+		return ErrInputsInvalid
+	}
+	return arrayShape(top["providers"], []string{
+		"bundleSha256", "chunkManifest", "fileCount", "manifestSha256", "moduleSha256",
+		"providerId", "providerVersion", "unpackedSizeBytes",
+	}, nil)
+}
+
 func (inputs *Inputs) validate() error {
+	if inputs.SchemaVersion == 2 {
+		return inputs.validateDistribution()
+	}
 	if inputs.SchemaVersion != 1 || !lowerDigest.MatchString(inputs.SourceTreeSHA256) || len(inputs.Providers) == 0 {
 		return ErrInputsInvalid
 	}

@@ -10,14 +10,14 @@ import tempfile
 if __package__:
     from scripts.runtime_input_manifest import MAX_METADATA, REPOSITORY, TAG, validate_manifest
     from scripts.runtime_inputs import prepare
-    from scripts.runtime_input_transport import transport_base
-    from scripts.runtime_provider_io import _fetch_bytes, _write_json_atomic
+    from scripts.runtime_input_transport import transport_base, _fetch_bytes
+    from scripts.runtime_provider_io import _write_json_atomic
     from scripts.runtime_provider_cache import default_cache_root
 else:
     from runtime_input_manifest import MAX_METADATA, REPOSITORY, TAG, validate_manifest
     from runtime_inputs import prepare
-    from runtime_input_transport import transport_base
-    from runtime_provider_io import _fetch_bytes, _write_json_atomic
+    from runtime_input_transport import transport_base, _fetch_bytes
+    from runtime_provider_io import _write_json_atomic
     from runtime_provider_cache import default_cache_root
 
 

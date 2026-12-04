@@ -1,11 +1,11 @@
-"""Digest explicit paired source, self-contained host tool and verified Provider inputs."""
+"""Digest image source, its authenticated host tool and the pinned installation manifest."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 from runtime_input_manifest import load_manifest, manifest_bytes
-from runtime_inputs import prepare, verify_prepared
+from runtime_inputs import prepare_tool, verify_prepared, verify_prepared_tool
 from runtime_provider_cache import default_cache_root
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,23 +43,26 @@ def tree_digest(directory: Path, selected: list[str] | None = None, *, generated
     return digest.hexdigest()
 
 
-def inputs() -> tuple[Path, Path, Path]:
+def inputs() -> tuple[Path, Path | None, Path]:
     manifest_path = ROOT / "data/runtime-inputs.json"
     manifest = load_manifest(manifest_path)
     tool_value, providers_value = (os.environ.get(key, "") for key in ("RETROM_RUNTIME_TOOL_INPUT", "RETROM_PROVIDER_INPUT"))
-    if bool(tool_value) != bool(providers_value):
+    if providers_value and not tool_value:
         raise ValueError("IMAGE_INPUT_PAIRED_DIRECTORIES_REQUIRED")
     if tool_value:
-        tool, providers = Path(tool_value).resolve(), Path(providers_value).resolve()
-        if tool.name != "tool" or providers.name != "providers" or tool.parent != providers.parent:
+        tool = Path(tool_value).resolve()
+        providers = Path(providers_value).resolve() if providers_value else None
+        if tool.name != "tool" or providers is not None and \
+                (providers.name != "providers" or tool.parent != providers.parent):
             raise ValueError("IMAGE_INPUT_PREPARED_SET_REQUIRED")
-        verify_prepared(tool.parent, manifest)
+        verifier = verify_prepared if providers is not None else verify_prepared_tool
+        verifier(tool.parent, manifest)
     else:
         archive_root = os.environ.get("RETROM_RUNTIME_INPUT_ARCHIVE_ROOT")
-        prepared = prepare(manifest_path, ROOT / ".cache/runtime-inputs", default_cache_root(ROOT),
-                           archive_root=Path(archive_root) if archive_root else None,
-                           base_url=os.environ.get("RETROM_RUNTIME_INPUT_BASE_URL", ""))
-        tool, providers = prepared / "tool", prepared / "providers"
+        prepared = prepare_tool(manifest_path, ROOT / ".cache/runtime-inputs", default_cache_root(ROOT),
+                                archive_root=Path(archive_root) if archive_root else None,
+                                base_url=os.environ.get("RETROM_RUNTIME_INPUT_BASE_URL", ""))
+        tool, providers = prepared / "tool", None
     return tool, providers, Path(os.environ.get("RETROM_DEPENDENCY_ROOT", ROOT / "data")).resolve()
 
 
@@ -73,6 +76,7 @@ def value() -> dict[str, object]:
     source_roots = ["Dockerfile", ".dockerignore", "go.mod", "go.sum", "api", "cmd", "internal", "migrations",
                     "scripts/openapi-bundle", "scripts/build-image.sh", "scripts/image_input_digest.py",
                     "scripts/prepare_image_inputs.py", "scripts/runtime_inputs.py", "scripts/runtime_input_manifest.py",
+                    "scripts/runtime_distribution_manifest.py", "scripts/runtime_input_cache_roots.py",
                     "scripts/runtime_input_transport.py", "scripts/runtime_input_archive.py",
                     "scripts/runtime_provider_bundle.py", "scripts/runtime_provider_contract.py", "scripts/runtime_provider_io.py",
                     "scripts/runtime_provider_sync.py",
@@ -84,7 +88,7 @@ def value() -> dict[str, object]:
     return {"schemaVersion": 1, "sourceSha256": tree_digest(ROOT, source_roots, generated_go=True),
             "webBackendOrigin": os.environ.get("NEXT_BACKEND_ORIGIN", "http://retrom:8080"),
             "runtimeInputsSha256": hashlib.sha256(manifest_bytes(load_manifest(ROOT / "data/runtime-inputs.json"))).hexdigest(),
-            # Providers are not in the image; the pinned runtime-inputs.json above fixes their chunks.
+            # Providers are installed at startup; the manifest fixes their original artifacts and files.
             "runtimeToolSha256": tree_digest(tool),
             "dependencySha256": tree_digest(dependencies, ["auth/password-blocklists"])}
 
@@ -95,9 +99,9 @@ def main() -> None:
     args = parser.parse_args()
     result = value()
     if args.check:
-        tool, _, _ = inputs()
-        verify_prepared(tool.parent, load_manifest(ROOT / "data/runtime-inputs.json"),
-                        node=os.environ.get("RETROM_NODE", "node"))
+        tool, providers, _ = inputs()
+        verifier = verify_prepared if providers is not None else verify_prepared_tool
+        verifier(tool.parent, load_manifest(ROOT / "data/runtime-inputs.json"), node=os.environ.get("RETROM_NODE", "node"))
     encoded = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
     print(hashlib.sha256(encoded).hexdigest())
 

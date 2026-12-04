@@ -1,47 +1,55 @@
 # 配套运行输入
 
-`workspace/manifest.yaml`拥有源码仓库、维护 branch 和依赖边。构建、默认依赖准备和 CI 的唯一配套权威是版本控制的 `data/runtime-inputs.json`，包括实际 runtime 源码树摘要、两个 Provider 的 bundle 身份与分块清单，以及自足 host-tool 的归档名、字节数、SHA256。Provider 和工具必须来自同一次真实源码捕获，不能用版本字段推断配套关系。
+`workspace/manifest.yaml` 拥有源码仓库、维护 branch 和依赖边。部署与默认准备的配套权威是版本控制的 `data/runtime-inputs.json`：它固定 runtime 源码树、两个 Provider 的完整安装身份和自足 host tool。工具的 `host-tool.json`、Provider provenance 与清单必须来自同次源码捕获，不能按版本字符串拼接不同来源。
 
-## 正式依赖准备与升级
+## 清单与原始产物
 
-当前固定的 runtime Release、提交和摘要直接查阅 [data/runtime-inputs.json](../data/runtime-inputs.json)。完整平台／核心映射及公开存档能力由 runtime 的[支持清单](https://github.com/retrom-project/retrom-runtime/blob/master/docs/supported-platforms-and-cores.md)维护，具体格式与运行前提见 [Target 指南](https://github.com/retrom-project/retrom-runtime/blob/master/docs/targets/README.md)。已部署环境应核对自身配套版本。
+新的 Distribution V2 清单给出完整资产表和每个 Provider 的最终文件表。资产固定 repository、不可移动 tag、commit、文件名、传输大小及 SHA256；文件固定安装路径、来源资产、归档成员、大小、SHA256 和媒体类型。支持 raw、ZIP、7z、tar.gz；安装不执行任意脚本或改写第三方文本。字段权威与发布构建见 runtime 的[组件分发说明](https://github.com/retrom-project/retrom-runtime/blob/master/docs/component-distribution.md)。
 
-runtime Release 只以内容寻址的分块发布 Provider：每个 Provider 一份分块清单 `<providerId>-chunks-<版本>.json` 和若干 `<providerId>-chunk-<chunkId>.tar.gz`，不发布 Provider 整包。`bundleSha256` 是 bundle 中 `integrity.json` 的 SHA256；`chunkId` 只由分块内文件的路径、大小和 SHA256 决定，内容不变的核心在不同版本中保持同一分块。
+runtime 每版发布完整清单、host tool 和两个 Provider 自有包。核心、许可和源码材料从清单固定的原始 Release 读取，不复制到每个 runtime Release。一次更新一个核心时，清单中其他核心继续指向原 tag；安装器按 SHA 复用相同字节，不需要下载上一版清单才能理解当前版本。
 
-`make runtime-provider-pin-release TAG=<runtime-release-tag>` 先下载该发行的 `runtime-inputs.json`，验证 host-tool 归档和两个 Provider 的全部分块，再更新仓库 pin；验证过的分块留在共享缓存中。默认下载地址由描述中的真实 repository/tag 派生；`RETROM_RUNTIME_INPUT_BASE_URL` 可指定镜像源，只改变运输地址。后续依赖发布同样通过该入口固定，不手工替换摘要或覆盖旧标签。
+已发布的 Distribution V1 分块清单和现有显式 candidate 仍可读取。它们使用相同 Provider Bundle V1、active 布局和版本规则；业务 API、Target 身份、checkpoint 格式没有变化。生产 pin 只固定已发布并完整验证的发行，不把本地候选的计划 tag 或地址写入 `data/runtime-inputs.json`。
+
+## 镜像与首次启动
+
+镜像构建只准备 host tool 和清单。自动构建使用 `scripts/prepare_image_inputs.py --tool-only`；该路径完整校验工具归档、实际文件和源码身份，不安装或下载任何 Provider 核心。CI 在镜像构建之后单独完整准备 Provider，继续执行原有部署连接检查。
+
+后端在打开 runtime、对外服务之前调用 `internal/providersync`：
+
+1. 空数据目录时，按清单下载缺失资产，校验传输 SHA/大小，再安全选取和校验每个安装文件。Provider client、manifest、integrity、来源和指纹一并校验。
+2. 两个 Provider 全部成功后原子切换 active，发布绑定清单摘要的完成标记。失败或取消保留原 active，重试复用已经完整校验的缓存。
+3. 同一清单再次启动只做本地元数据检查，不请求下载源；`RETROM_PROVIDER_VERIFY=full` 显式逐文件重算 SHA。
+4. 更新镜像改变 runtime 清单时，只获取缺失或损坏的资产。已安装或种子目录中相同 SHA 的文件可经过验证后复用；Provider 自有包按新版本独立更新。
+5. 新版本生效后清理不再引用的核心资产、解出的缓存文件及旧 Bundle。`a/b/c` 更新为 `a/b/c1` 时，a/b 的缓存原样保留，只下载 c1，切换成功才删除 c。失败升级不会提前删除 c。由 V1 升级后，退休的分块和清单也在成功切换后清理。
+
+生产拒绝低版本（`RUNTIME_PROVIDER_DOWNGRADE_FORBIDDEN`）及同版本不同 Bundle。安装不读取或清理游戏、数据库、用户存档；存档可恢复性仍由现有运行规则判定。
+
+默认按各资产固定的 GitHub/npm 来源下载。`RETROM_RUNTIME_INPUT_BASE_URL` 可显式指定本地目录或 HTTPS 镜像；本机回环 HTTP 用于候选和测试。V2 镜像目录/HTTP 路径按资产 SHA256 命名，避免不同仓库的 `LICENSE` 等同名文件冲突，字节身份始终由清单决定。
+
+## PFB 准备与共享缓存
 
 ```sh
 make prepare-deps runtime-provider-prepare
 ```
 
-准备结果位于 `.cache/runtime-inputs/<描述摘要>/`。分块统一存放在共享下载缓存 `.cache/runtime-providers/chunks/`（基线与所有 PFB 共用），已准备集合中的 Provider 文件是这些分块的硬链接，新的 pin 只下载内容变化的分块。`make build-images` 在缺少已准备路径时执行同一准备链。前后端使用同一 Retrom 标签。PR 验证两张分支镜像及独立 PostgreSQL/Redis 部署；tag 流水线构建并验证发行镜像；稳定版更新 `latest`，RC 不更新。
+完整准备结果位于本 checkout 的 `.cache/runtime-inputs/<清单摘要>/`，包括工具、已安装 Provider 和 active。`make runtime-provider-prepare` 完整准备；工具专用准备使用独立 `tool-only/` 命名空间。PFB 日常 up/restart 不自动构建或下载 Provider，只加载已验证基座和 watcher 输出。
 
-## 镜像启动时安装 Provider
+共享下载默认位于工作区 `.cache/runtime-providers/`，由 Git owner 定位，基线和各 PFB 共用。V2 核心资产缓存为 `artifacts/<资产SHA>/`，保存认证归档或明确的已验证本地种子，以及按文件 SHA 保存的选中成员。工具归档保留独立的 `runtime-inputs/<SHA>/` 缓存，由工具准备逻辑拥有；已发布 V1 分块使用 `chunks/`。各下载/发布使用进程锁和同文件系统原子替换。
 
-后端镜像不含 Provider，只携带固定的 `/opt/retrom/runtime-inputs.json`（`RETROM_PROVIDER_INPUTS`）。后端在对外服务前把对应分块安装到数据卷 `/var/lib/retrom/providers/`（`RETROM_PROVIDER_ROOT`）：
+共享核心缓存登记仍在使用它的 Provider 根。成功准备或导入之后，退休的本环境快照和旧 Bundle 才能清理；共享 GC 合并所有存续根的引用，其他 PFB 仍在使用的核心继续保留。不能仅按当前一个清单清空共享缓存，也不能借清理删除另一个 PFB 的 workspace。
 
-- 首次启动或升级到新镜像时，只下载本地缺少的分块，逐块校验归档摘要并逐文件校验 SHA256，用硬链接组装 bundle，原子切换 `active.json`，最后写入完成标记 `ready.json`。进度写入日志。中断不会写出标记，再次启动从已完成的分块继续。
-- 标记与镜像固定的 pin 一致时，只按 `integrity.json` 核对文件存在与大小，不下载、不逐文件计算哈希；发现缺失或截断只重新获取受影响的分块。`RETROM_PROVIDER_VERIFY=full` 强制逐文件计算哈希并修复。
-- 镜像固定的 Provider 版本低于已安装版本时拒绝启动（`RUNTIME_PROVIDER_DOWNGRADE_FORBIDDEN`）；同版本不同 bundle 同样拒绝。不保留旧版本。
-- 新版本生效后删除不再引用的 bundle 与分块；未变化的核心原样保留。
-- 启动与安装不读取、不检查存档；存档能否恢复仍只在列表和恢复时按现有规则判断。
+Provider 下载、原始归档选择、组装、完成标记与核心 GC 只有一套 Go 实现：`cmd/retrom-providers sync|verify|gc`，镜像内为 `retrom providers …`。后端直接调用同一实现；Python 负责工具和准备快照，不再实现第二套核心解包器。无网络部署可通过显式 `--source` 或 `--seed` 预先准备，完整验证后正常启动。
 
-`providers/` 可再生，可不纳入备份。默认从 GitHub Release 下载；`RETROM_RUNTIME_INPUT_BASE_URL` 可指向镜像源或本地目录。无网络环境可先用 `go run ./cmd/retrom-providers sync --inputs <pin> --root <数据卷>/providers --mode production --seed <已验证的分块缓存或 Provider 根>`（或镜像内的 `retrom providers sync`）在主机准备数据卷，启动时检测到一致的标记即不再下载。
+## 升级与候选
 
-## 身份与校验
+`make runtime-provider-pin-release TAG=<runtime-release-tag>` 下载该发行的清单，完整核验工具和 Provider 后才更新 pin。默认来源由真实 repository/tag 派生；显式镜像只改变运输地址。固定版本、文件摘要和已发布 tag 不手工伪造或覆盖。
 
-源码摘要复用 runtime 的 `scripts/provider-release.mjs:sourceTreeSha256`：Git 列出 tracked 与非 ignored untracked 文件，跳过实际已删除项，按 UTF8 路径排序；每项记录 path、Git mode 和实际内容 SHA256（symlink 记录链接目标字节），再对 canonical JSON 计算 SHA256。ignored 构建产物、node_modules 和验收缓存不进入该边界。构建描述、tool 的 host-tool.json、两个 Provider provenance 都必须与同次捕获相等。
+本地候选明确 `release:null`。用 `RETROM_RUNTIME_INPUT_ARCHIVE_ROOT` 指向完整的 SHA 命名资产目录，或用 `RETROM_RUNTIME_INPUT_BASE_URL` 指向显式镜像。`make runtime-provider-prepare-candidate RETROM_PROVIDER_CANDIDATE_ROOT=<候选目录>` 仍在暂存目录完整核验并通过升级规则后切换。V1 candidate 继续使用其平铺分块材料。候选失败或被拒绝不会改变当前基座。
 
-分块的下载、校验、组装、标记与清理只有一套实现：`internal/providersync`，命令行为 `cmd/retrom-providers sync|verify|gc`（镜像内为 `retrom providers …`，同一代码）。后端启动直接调用它；准备脚本、PFB 候选安装、缓存导入和镜像验证通过同一命令完成，Python 不重复实现。分块清单按 pin 中的摘要校验，可来自镜像源、本地目录或已验证的本地副本；本地种子只有在逐文件 SHA256 与清单一致时才会被链接。
+初次认证后的完整准备与共享缓存支持离线重复准备；`make runtime-provider-cache-import SOURCE_ROOT=<已准备集合>` 可离线导入认证材料。PFB 导入保持 ID、URL、数据库、游戏、存档和本地 core overlay，不通过 reset 绕过升级检查。
 
-准备先校验 host-tool 归档的大小和 SHA256，再解包无链接的自足工具，并由上述命令安装 Provider。工具实际路径、内容、大小及可执行位逐项匹配认证归档；Provider 的 `integrity.json` 摘要必须等于 pin 中的 `bundleSha256`，再校验全部文件、manifest、闭包、module、来源和 Target 指纹。完整集合原子发布，重复准备仍重新校验。损坏或来源错配不会发布集合。
+## 验证
 
-`make runtime-provider-prepare` 与 `scripts/prepare_image_inputs.py` 执行同一准备链。镜像构建前后计算配套输入摘要；维护 branch、源码摘要、pin 摘要、实际 module 和 Target 指纹分别记录，不能互相冒充。DAT 文件的发行身份只描述事实素材来源，不选择当前运行 Provider；依赖导出不再携带另一份 tag-only 运行 pin。
+安装器回归覆盖空缓存、同清单禁网启动、跨版本复用、单核心升级、旧核心清理、失败保留、损坏修复、空间不足和并发共享缓存。`scripts/verify-provider-image-upgrade.py` 用两个仅含真实安装器及不同 pin 的临时镜像验证这些下载/激活边界；它不替代完整双应用镜像部署检查或游戏浏览器验收。
 
-## 开发候选
-
-日常 PFB 使用标准 watcher 与显式已验证基座。未发布的候选描述明确 `release:null`，使用 `RETROM_RUNTIME_INPUT_ARCHIVE_ROOT` 指向 runtime 候选构建的 `release/` 目录，或 `RETROM_RUNTIME_INPUT_BASE_URL` 指向 HTTPS（或本机回环 HTTP）运输根；其下是 host-tool 归档、两份分块清单与全部分块的 basename。`make runtime-provider-prepare-candidate RETROM_PROVIDER_CANDIDATE_ROOT=<release 目录>` 在暂存目录组装并通过升级规则后才替换当前开发 Provider，被拒绝的候选不改变现有安装。运输地址不决定身份，所有摘要仍由选定描述决定。
-
-候选材料只用于对应开发验收，不冒充已发布依赖。没有输入时明确失败，不下载历史版本作为默认替代。初次认证后，完整准备结果及共享分块缓存支持无运输输入的重复准备，不依赖原 PFB、runtime 源码路径或其 node_modules。`make runtime-provider-cache-import SOURCE_ROOT=<已准备集合>` 把其中的 host-tool 归档与全部分块离线导入共享缓存。
-
-逐核心产品验证要求见[运行产品验证边界](core-runtime-validation.md)，完整检查标准见[项目验收](project-acceptance.md)。执行结果随对应 CI、PR、Release 或本地报告提供，发布版本不表示全部 ROM 或存档场景已经验证。
+逐核心产品验证见[运行产品验证边界](core-runtime-validation.md)，完整标准见[项目验收](project-acceptance.md)。执行结果保存在对应 CI 或忽略的验收目录，不把局部安装通过当作全部 T01–T47 或全部核心产品通过。

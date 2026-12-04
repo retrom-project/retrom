@@ -54,12 +54,16 @@ jobs:
           path: .cache/runtime-providers
           key: retrom-provider-chunks-${{ runner.os }}-${{ hashFiles('data/runtime-inputs.json') }}
           restore-keys: retrom-provider-chunks-${{ runner.os }}-
-      - name: Materialize repository-pinned runtime inputs
+      - name: Prepare the repository-pinned host tool for image builds
+        env:
+          RETROM_RUNTIME_INPUT_BASE_URL: ${{ vars.RETROM_RUNTIME_INPUT_BASE_URL }}
+        run: python3 scripts/prepare_image_inputs.py --tool-only
+      - name: Build and verify both branch images
+        run: make build-images BACKEND_IMAGE="$BACKEND_IMAGE" WEB_IMAGE="$WEB_IMAGE" IMAGE_TAG="$IMAGE_TAG"
+      - name: Materialize Providers for the isolated deployment check
         env:
           RETROM_RUNTIME_INPUT_BASE_URL: ${{ vars.RETROM_RUNTIME_INPUT_BASE_URL }}
         run: python3 scripts/prepare_image_inputs.py
-      - name: Build and verify both branch images
-        run: make build-images BACKEND_IMAGE="$BACKEND_IMAGE" WEB_IMAGE="$WEB_IMAGE" IMAGE_TAG="$IMAGE_TAG"
       - name: Verify both images and their deployment connection
         run: bash scripts/verify-backend-image.sh "$BACKEND_IMAGE:$IMAGE_TAG" "$WEB_IMAGE:$IMAGE_TAG"
       - name: Publish branch images to GHCR

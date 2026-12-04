@@ -46,10 +46,15 @@ func NewSource(location string, inputs *Inputs, client *http.Client) (Source, er
 type directorySource struct{ root string }
 
 func (s directorySource) Fetch(_ context.Context, name string) (io.ReadCloser, error) {
-	if !assetName.MatchString(name) {
+	if !flatAsset(name) {
 		return nil, ErrInputsInvalid
 	}
-	file, err := os.Open(filepath.Join(s.root, name))
+	path := filepath.Join(s.root, name)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("open %s: %w", name, ErrFetchFailed)
+	}
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w: %w", name, ErrFetchFailed, err)
 	}
@@ -62,7 +67,7 @@ type httpSource struct {
 }
 
 func (s httpSource) Fetch(ctx context.Context, name string) (io.ReadCloser, error) {
-	if !assetName.MatchString(name) {
+	if !flatAsset(name) {
 		return nil, ErrInputsInvalid
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+"/"+url.PathEscape(name), nil)

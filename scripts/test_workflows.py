@@ -190,6 +190,18 @@ class GitHubWorkflowDependencyTests(unittest.TestCase):
         self.assertNotIn("run: make prepare-deps", workflow)
         self.assertNotIn("check:duplicates", workflow)
 
+    def test_image_builds_prepare_only_the_tool_before_build_and_complete_providers_for_deployment_checks(self) -> None:
+        for filename in ("branch-image.yml", "docker-image.yml"):
+            with self.subTest(workflow=filename):
+                workflow = (REPOSITORY_ROOT / ".github/workflows" / filename).read_text()
+                tool = workflow.index("run: python3 scripts/prepare_image_inputs.py --tool-only")
+                build = workflow.index("run: make build-images")
+                providers = workflow.index("run: python3 scripts/prepare_image_inputs.py\n", build)
+                verify = workflow.index("run: bash scripts/verify-backend-image.sh")
+                self.assertLess(tool, build)
+                self.assertLess(build, providers)
+                self.assertLess(providers, verify)
+
     def test_web_job_retains_the_duplication_report(self) -> None:
         web = ci_job("web")
         self.assertIn("run: make web-check", web)

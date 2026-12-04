@@ -6,13 +6,28 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from runtime_inputs import prepare
+from runtime_inputs import prepare, prepare_tool
 from test_runtime_inputs import paired_fixture
 
 import image_input_digest
 
 
 class ImagePinTests(unittest.TestCase):
+    def test_automatic_image_context_prepares_only_the_authenticated_host_tool(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pin, _, _, _ = paired_fixture(root, formal=False)
+            (root / "data").mkdir()
+            (root / "data/runtime-inputs.json").write_bytes(pin.read_bytes())
+            prepared = root / "output/tool-only/identity"
+            with patch.object(image_input_digest, "ROOT", root), patch.dict(os.environ, {}, clear=True), \
+                    patch.object(image_input_digest, "default_cache_root", return_value=root / "cache"), \
+                    patch.object(image_input_digest, "prepare_tool", return_value=prepared, create=True) as tool_only, \
+                    patch.object(image_input_digest, "prepare", side_effect=AssertionError("full Provider preparation requested"), create=True):
+                self.assertEqual(image_input_digest.inputs(), (prepared / "tool", None, root / "data"))
+            tool_only.assert_called_once_with(root / "data/runtime-inputs.json", root / ".cache/runtime-inputs",
+                                              root / "cache", archive_root=None, base_url="")
+
     def test_generated_go_is_not_a_docker_source_input(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -31,6 +46,20 @@ class ImagePinTests(unittest.TestCase):
             (generated / "models.gen.go").write_text("package manuallyWritten\n")
             with self.assertRaisesRegex(ValueError, "GENERATED_SOURCE_MARKER_INVALID"):
                 image_input_digest.tree_digest(root, ["api", "internal"], generated_go=True)
+
+    def test_explicit_tool_only_context_authenticates_the_pin_and_every_tool_byte(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pin, archives, _, _ = paired_fixture(root, formal=False)
+            prepared = prepare_tool(pin, root / "output", root / "cache", archive_root=archives)
+            (root / "data").mkdir()
+            (root / "data/runtime-inputs.json").write_bytes(pin.read_bytes())
+            with patch.object(image_input_digest, "ROOT", root), patch.dict(os.environ, {
+                    "RETROM_RUNTIME_TOOL_INPUT": str(prepared / "tool"), "RETROM_PROVIDER_INPUT": ""}):
+                self.assertEqual(image_input_digest.inputs()[:2], (prepared / "tool", None))
+                (prepared / "tool/dist/runtime/index.js").write_text("untrusted replacement")
+                with self.assertRaisesRegex(ValueError, "TOOL_ARCHIVE_MISMATCH"):
+                    image_input_digest.inputs()
 
     def test_explicit_contexts_match_repository_pin_and_authentic_archives(self):
         with tempfile.TemporaryDirectory() as directory:
