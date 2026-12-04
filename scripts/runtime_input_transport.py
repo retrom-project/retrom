@@ -61,7 +61,7 @@ def transport_base(manifest: dict[str, Any], configured: str) -> str:
             raise ValueError("RUNTIME_INPUT_TRANSPORT_INVALID")
         return configured.rstrip("/")
     release = manifest["release"]
-    if manifest.get("schemaVersion") == 2:
+    if manifest.get("schemaVersion") in {2, 3}:
         return ""
     if release is not None:
         return f'{manifest["repository"]}/releases/download/{release["tag"]}'

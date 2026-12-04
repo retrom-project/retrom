@@ -115,7 +115,10 @@ func (s *syncer) publishDistribution(entries []activeProvider, marker readyMarke
 }
 
 func (s *syncer) distributionMarker() readyMarker {
-	marker := readyMarker{SchemaVersion: 1, InputsSHA256: s.inputs.Digest, CompletedAtMs: s.options.Now().UnixMilli()}
+	marker := readyMarker{
+		SchemaVersion: 1, InputsSHA256: s.inputs.Digest,
+		CompletedAtMs: s.options.Now().UnixMilli(), Descriptors: s.descriptors,
+	}
 	for _, provider := range s.inputs.Providers {
 		hashes := map[string]bool{}
 		for _, file := range provider.Files {
@@ -284,6 +287,9 @@ func publishDirectory(staging, final string) error {
 
 func (s *syncer) cleanupDistribution(marker *readyMarker) error {
 	keep := map[string]bool{}
+	if err := keepMarkerArtifacts(*marker, keep); err != nil {
+		return err
+	}
 	bundles := map[string]map[string]bool{}
 	for _, provider := range marker.Providers {
 		for _, hash := range provider.Artifacts {
@@ -294,18 +300,11 @@ func (s *syncer) cleanupDistribution(marker *readyMarker) error {
 		}
 		bundles[provider.ProviderID][provider.BundleSHA256] = true
 	}
-	if s.options.Mode == ModeTooling {
-		if err := registerCacheRoot(s.cache, s.root); err != nil {
-			return err
-		}
-		removed, err := collectRegisteredArtifacts(s.cache, nil)
-		if err != nil {
-			return err
-		}
-		s.result.RemovedArtifacts = removed
-	} else {
-		s.result.RemovedArtifacts = s.removeUnreferenced(s.cache, keep, true)
+	removed, err := s.cleanupDistributionCache(marker, keep)
+	if err != nil {
+		return err
 	}
+	s.result.RemovedArtifacts = removed
 	directories, err := os.ReadDir(filepath.Join(s.root, "installed"))
 	if err != nil {
 		return fmt.Errorf("read installed Providers: %w", err)
@@ -318,7 +317,18 @@ func (s *syncer) cleanupDistribution(marker *readyMarker) error {
 		s.result.RemovedChunks = s.removeUnreferenced(filepath.Join(s.root, "chunks"), map[string]bool{}, true)
 		s.removeUnreferenced(filepath.Join(s.root, "manifests"), map[string]bool{}, false)
 	}
-	return nil
+	return collectResolvedPlans(s.root, map[string]bool{marker.InputsSHA256 + ".json": true})
+}
+
+func (s *syncer) cleanupDistributionCache(marker *readyMarker, keep map[string]bool) (int, error) {
+	if s.options.Mode == ModeTooling {
+		if err := registerCacheRoot(s.cache, s.root); err != nil {
+			return 0, err
+		}
+		return collectRegisteredArtifacts(s.cache, nil)
+	}
+	removed := s.removeUnreferenced(s.cache, keep, true)
+	return removed, collectResolvedPlans(s.cache, map[string]bool{marker.InputsSHA256 + ".json": true})
 }
 
 var providerMediaTypes = map[string]string{

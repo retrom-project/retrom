@@ -33,8 +33,8 @@ def pin_release(tag: str, path: Path, cache: Path, *, fetch=_fetch_bytes, node=N
     manifest = validate_manifest(json.loads(contents))
     if manifest["release"] is None or manifest["release"]["tag"] != tag:
         raise ValueError("RUNTIME_INPUT_RELEASE_INVALID")
-    # The pin is published only after the tool archive, every Provider chunk and their source closure
-    # validate; the verified chunks stay in the shared cache, so later preparation is offline.
+    # Publish only after the tool, component descriptions and complete Providers
+    # validate; authenticated bytes stay in shared cache for offline preparation.
     with tempfile.TemporaryDirectory(prefix="retrom-pin-") as directory:
         root = Path(directory)
         _write_json_atomic(root / "runtime-inputs.json", manifest)

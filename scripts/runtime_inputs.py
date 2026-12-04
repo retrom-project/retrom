@@ -177,7 +177,7 @@ def _prepare_locked(manifest, destination, output_root, cache_root, archive_root
                            source=str(archive_root) if archive_root is not None else base)
         verify(staging, manifest, node=node)
         staging.chmod(0o755)
-        if manifest["schemaVersion"] == 2 and not tool_only:
+        if manifest["schemaVersion"] >= 2 and not tool_only:
             publish_prepared(staging, destination, output_root, cache_root)
         else:
             staging.rename(destination)

@@ -63,6 +63,8 @@ type ProviderRecord struct {
 	ProviderID        string             `json:"providerId"`
 	ProviderVersion   string             `json:"providerVersion"`
 	UnpackedSizeBytes int64              `json:"unpackedSizeBytes"`
+	Package           *Artifact          `json:"package,omitempty"`
+	Components        []string           `json:"components,omitempty"`
 }
 
 // Inputs is the pinned runtime-inputs.json descriptor.
@@ -74,6 +76,7 @@ type Inputs struct {
 	Tool             json.RawMessage  `json:"tool"`
 	Providers        []ProviderRecord `json:"providers"`
 	Artifacts        []Artifact       `json:"artifacts,omitempty"`
+	Components       []Component      `json:"components,omitempty"`
 	// Digest is the SHA-256 of the exact descriptor bytes; it keys the completion marker.
 	Digest string `json:"-"`
 }
@@ -115,6 +118,10 @@ func LoadInputs(path string) (*Inputs, error) {
 		return nil, err
 	}
 	switch inputs.SchemaVersion {
+	case 3:
+		if err = validateComponentShape(raw); err != nil {
+			return nil, err
+		}
 	case 2:
 		if err = validateDistributionShape(raw); err != nil {
 			return nil, err
@@ -145,6 +152,9 @@ func validateChunkInputShape(raw []byte) error {
 }
 
 func (inputs *Inputs) validate() error {
+	if inputs.SchemaVersion == 3 {
+		return inputs.validateComponents()
+	}
 	if inputs.SchemaVersion == 2 {
 		return inputs.validateDistribution()
 	}

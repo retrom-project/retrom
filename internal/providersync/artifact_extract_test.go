@@ -7,9 +7,12 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,6 +37,39 @@ func TestArtifactSelectedArchiveFormats(t *testing.T) {
 				t.Fatal("selected bytes changed")
 			}
 		})
+	}
+}
+
+func TestArtifactAdditionalSelectionsAreNotRepairs(t *testing.T) {
+	archive := distributionTar(t, map[string][]byte{"a": []byte("a"), "b": []byte("b")})
+	directory, cache := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(directory, digest(archive)), archive)
+	source, _ := json.Marshal(artifactSource{
+		Kind: "github-release", Repository: "https://github.com/retrom-project/fixture",
+		Tag: "retrom-core-1-r1", Commit: strings.Repeat("a", 40), Asset: "core.tar.gz",
+	})
+	artifact := Artifact{ID: "core", Source: source, Format: "tar.gz", SizeBytes: int64(len(archive)), SHA256: digest(archive)}
+	a, b := "a", "b"
+	plan := artifactPlan{artifact: artifact, files: []DistributionFile{
+		{Member: &a, SHA256: digest([]byte("a")), SizeBytes: 1},
+	}}
+	s := &syncer{cache: cache, inputs: &Inputs{}, options: Options{Source: directory}, logger: slog.Default()}
+	if err := s.ensureArtifact(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	plan.files = append(plan.files, DistributionFile{Member: &b, SHA256: digest([]byte("b")), SizeBytes: 1})
+	if err := s.ensureArtifact(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if s.result.DownloadedArtifacts != 1 || s.result.SeededArtifacts != 0 || s.result.RepairedArtifacts != 0 {
+		t.Fatalf("normal member expansion counted as damage or an extra seed: %+v", s.result)
+	}
+	writeFile(t, filepath.Join(cache, artifact.SHA256, "files", digest([]byte("a"))), []byte("x"))
+	if err := s.ensureArtifact(context.Background(), plan); err != nil {
+		t.Fatal(err)
+	}
+	if s.result.RepairedArtifacts != 1 || s.result.DownloadedArtifacts != 1 {
+		t.Fatalf("actual damaged member was not counted as a repair: %+v", s.result)
 	}
 }
 

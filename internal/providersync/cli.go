@@ -44,7 +44,7 @@ func providersSync(ctx context.Context, full bool, arguments []string) error {
 	flags.StringVar(&options.Inputs, "inputs", "", "pinned runtime-inputs.json")
 	flags.StringVar(&options.Root, "root", "", "Provider root receiving active.json and installed/")
 	flags.StringVar(&options.Cache, "cache", "", "content cache directory (default <root>/chunks or <root>/artifacts)")
-	flags.StringVar(&options.Source, "source", "", "artifact mirror directory or HTTP(S) base (V2: SHA filenames)")
+	flags.StringVar(&options.Source, "source", "", "artifact mirror directory or HTTP(S) base (V2/V3: SHA filenames)")
 	flags.StringVar(&mode, "mode", string(ModeTooling), "production or tooling")
 	seeds := rootList{}
 	flags.Var(&seeds, "seed", "verified cache or installed Provider root to seed before downloading (repeatable)")
