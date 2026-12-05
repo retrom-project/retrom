@@ -237,6 +237,22 @@ func TestReplacementRetainsLoveOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsOpenshiinaEncoding(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"openshiina":{"options":{"textEncoding":"big5"}}},` +
+		`"content":{"kind":"SHIINA_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"openshiina":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"SHIINA_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("RIO.INI", "GAME_S.WAR"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	if cores["openshiina"]["options"]["textEncoding"] != "big5" {
+		t.Fatalf("ShiinaRio reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

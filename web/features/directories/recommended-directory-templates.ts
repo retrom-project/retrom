@@ -56,6 +56,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["cmvs", "cmvs", "CMVS / CVNS 游戏"],
   ["systemnnn", "systemnnn", "SystemNNN 游戏"],
   ["ai5win", "ai5", "AI5WIN 游戏"],
+  ["shiina", "openshiina", "ShiinaRio 游戏"],
   ["wasm4", "wasm4", "WASM-4 游戏"],
   ["j2me", "j2me", "Java ME 游戏"],
   ["tic80", "tic80", "TIC-80 游戏"],
