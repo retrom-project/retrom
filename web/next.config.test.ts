@@ -23,6 +23,13 @@ test("retains the development indicator during ordinary development", async () =
   });
 });
 
+test("keeps the development indicator hidden while the fullscreen player shell is mounted", () => {
+  const playerCss = readFileSync(resolve(process.cwd(), "features/player/player.css"), "utf8");
+  expect(playerCss).toMatch(/body:has\(\.player-shell\)\s+nextjs-portal/u);
+  expect(playerCss).toMatch(/body:has\(\.player-shell\)\s+\[data-nextjs-dev-overlay\]/u);
+  expect(playerCss).toMatch(/display:\s*none\s*!important/u);
+});
+
 describe("backend rewrite proxy limits", () => {
   test("keeps replacement submission on the ordinary bounded proxy instead of waiting for content preparation", async () => {
     expect(nextConfig.experimental?.proxyTimeout).toBe(300_000);

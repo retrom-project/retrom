@@ -27,4 +27,19 @@ describe("samplePlayerDebugMetrics", () => {
     expect(unavailable.metrics.frameCount).toBeNull();
     expect(unavailable.metrics.fps).toBeNull();
   });
+
+  it("prefers logical canvas dataset dimensions over frozen OffscreenCanvas placeholder attributes", () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    canvas.dataset.logicalWidth = "800";
+    canvas.dataset.logicalHeight = "600";
+    const measured = samplePlayerDebugMetrics(runtime(60), canvas, null, 1_000, { width: 1280, height: 800, devicePixelRatio: 1 });
+    expect(measured.metrics).toMatchObject({ canvasWidth: 800, canvasHeight: 600 });
+
+    canvas.dataset.logicalWidth = "0";
+    canvas.dataset.logicalHeight = "NaN";
+    const fallback = samplePlayerDebugMetrics(runtime(60), canvas, null, 2_000, { width: 1280, height: 800, devicePixelRatio: 1 });
+    expect(fallback.metrics).toMatchObject({ canvasWidth: 1280, canvasHeight: 720 });
+  });
 });

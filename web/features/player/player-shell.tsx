@@ -229,14 +229,14 @@ function PlayerContent({
   }, [menu]);
   useEffect(() => {
     function guard(event: BeforeUnloadEvent) {
-      if (saves.draft || saves.busy) {
+      if (saves.draft || saves.busy || saves.scheduled) {
         event.preventDefault();
         event.returnValue = "";
       }
     }
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
-  }, [saves.draft, saves.busy]);
+  }, [saves.draft, saves.busy, saves.scheduled]);
   return (
     <div className={`player-shell${immersive ? " is-immersive" : ""}`}>
       <div className="player-stage" inert={orientation.blocked}>

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Schema } from "@/lib/api/types";
 import {useState} from "react";
 type Value = Schema<"RuntimeOptionValue">;
@@ -52,10 +53,12 @@ export function RuntimeOptionFields({
   fields,
   options,
   onChange,
+  leading,
 }: {
   fields: OptionDescriptor[];
   options: { [key: string]: Value };
   onChange: (options: { [key: string]: Value }) => void;
+  leading?: ReactNode;
 }) {
   function set(field: OptionDescriptor, text: string | boolean) {
     const next = { ...options };
@@ -68,7 +71,8 @@ export function RuntimeOptionFields({
     onChange(next);
   }
   return (
-    <div className="form-grid">
+    <div className="form-grid runtime-option-fields">
+      {leading}
       {fields.map((field) => (
         <OptionField
           key={field.key}
@@ -191,6 +195,8 @@ const optionLabels: Record<string, string> = {
   nls: "脚本文字编码",
   engineVersion: "引擎版本",
   engineMode: "引擎模式",
+  overlayRoot: "资源覆盖目录",
+  overlayFontPath: "覆盖字体路径",
   overlayArchives: "资源补丁归档（每行一个路径，后者优先）",
   engineArguments: "引擎启动参数（每行一项）",
   steamService: "Steam 服务",

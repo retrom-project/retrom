@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/toast-provider";
 import type { Schema } from "@/lib/api/types";
 import type {
@@ -13,6 +13,7 @@ import { prepareSaveScreenshot } from "./save-screenshot";
 import { checkpointScreenshot } from "./runtime/dispose-runtime";
 import { reclaimProviderContentCache } from "./runtime/provider-dispatcher";
 type SaveFeedback = "FOREGROUND" | "BACKGROUND";
+export const BACKGROUND_SYNC_QUIET_MS = 1_500;
 export function useSaveSession(
   run: Schema<"Run">,
   userId: string,
@@ -27,11 +28,39 @@ export function useSaveSession(
   const inFlight = useRef<Promise<boolean> | null>(null);
   const queued = useRef(false);
   const pending = useRef<SaveDraft | null>(null);
+  const lastBackgroundAt = useRef<number | null>(null);
+  const scheduledTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduledRuntime = useRef<PlayerRuntimeV1 | null>(null);
+  const captureRef = useRef<(runtime: PlayerRuntimeV1, intent?: "CAPTURE" | "EXPORT", target?: Schema<"Save"> | null, feedback?: SaveFeedback) => Promise<boolean>>(async () => false);
   const [draft, setDraft] = useState<SaveDraft | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [background, setBackground] = useState(false);
+  const [scheduled, setScheduled] = useState(false);
   const [preview, setPreview] = useState<RuntimeFinalSnapshotV1 | null>(null);
+  const cancelScheduled = useCallback(() => {
+    if (scheduledTimer.current !== null) {
+      clearTimeout(scheduledTimer.current);
+      scheduledTimer.current = null;
+    }
+    scheduledRuntime.current = null;
+    setScheduled(false);
+  }, []);
+  useEffect(() => cancelScheduled, [cancelScheduled]);
+  const scheduleBackground = useCallback((runtime: PlayerRuntimeV1) => {
+    if (scheduledTimer.current !== null) { clearTimeout(scheduledTimer.current); }
+    scheduledRuntime.current = runtime;
+    setScheduled(true);
+    scheduledTimer.current = setTimeout(() => {
+      scheduledTimer.current = null;
+      const target = scheduledRuntime.current;
+      scheduledRuntime.current = null;
+      setScheduled(false);
+      if (target && !pending.current && canBackgroundSync(target)) {
+        void captureRef.current(target, "EXPORT", null, "BACKGROUND");
+      }
+    }, BACKGROUND_SYNC_QUIET_MS);
+  }, []);
   const reclaimCache = useCallback<NonNullable<Parameters<typeof putDraft>[1]>>(
     (request) => reclaimProviderContentCache(run.envelope, request),
     [run.envelope],
@@ -73,7 +102,7 @@ export function useSaveSession(
     ) => {
       // A final snapshot can arrive while an ordinary native save is still
       // uploading. Finish it before choosing the save ID and expected version.
-      if (runtime === null) { await inFlight.current; }
+      if (runtime === null) { cancelScheduled(); await inFlight.current; }
       if (run.purpose === "review") {
         setPreview(snapshot);
         setStatus("");
@@ -92,7 +121,7 @@ export function useSaveSession(
       await putDraft(record, reclaimCache);
       return persist(record, snapshot.checkpoint, runtime, feedback);
     },
-    [run, userId, native, notify, persist, writableTarget, reclaimCache],
+    [run, userId, native, notify, persist, writableTarget, reclaimCache, cancelScheduled],
   );
   const captureWork = useCallback(
     async (
@@ -110,24 +139,16 @@ export function useSaveSession(
       saving.current = true;
       setBusy(true);
       setBackground(feedback === "BACKGROUND");
+      let scheduleTrailing = false;
       try {
-        do {
-          queued.current = false;
-          const checkpoint = await runtime.checkpoint({ intent });
-          // A record without an image still takes the current frame.
-          const screenshot = await checkpointScreenshot(runtime, checkpoint, Boolean(writableTarget(target)?.screenshotUrl));
-          const committed = await commit({ checkpoint, screenshot }, runtime, target, feedback);
-          if (!committed) { return false; }
-          intent = "EXPORT";
-          // Revisions queued during a requested save are subsequent background work.
-          feedback = "BACKGROUND";
-          setBackground(true);
-        } while (
-          queued.current &&
-          !pending.current &&
-          runtime.getCheckpointAvailability().available &&
-          runtime.getState() !== "EXITED"
-        );
+        queued.current = false;
+        const checkpoint = await runtime.checkpoint({ intent });
+        // A record without an image still takes the current frame.
+        const screenshot = await checkpointScreenshot(runtime, checkpoint, Boolean(writableTarget(target)?.screenshotUrl));
+        const committed = await commit({ checkpoint, screenshot }, runtime, target, feedback);
+        if (!committed) { return false; }
+        if (feedback === "BACKGROUND") { lastBackgroundAt.current = Date.now(); }
+        scheduleTrailing = queued.current && !pending.current && canBackgroundSync(runtime);
         return true;
       } catch (failure) {
         const message = failure instanceof Error ? failure.message : "无法生成存档。";
@@ -138,25 +159,42 @@ export function useSaveSession(
         saving.current = false;
         setBusy(false);
         setBackground(false);
+        if (scheduleTrailing) { scheduleBackground(runtime); }
       }
     },
-    [commit, native, notify, writableTarget],
+    [commit, native, notify, writableTarget, scheduleBackground],
   );
-  const capture = useCallback((runtime: PlayerRuntimeV1, intent: "CAPTURE" | "EXPORT" = "CAPTURE", target: Schema<"Save"> | null = null, feedback: SaveFeedback = "FOREGROUND") => {
-    if (inFlight.current) { queued.current = true; return inFlight.current; }
-    const operation = captureWork(runtime, intent, target, feedback);
+  const track = useCallback((operation: Promise<boolean>) => {
     inFlight.current = operation;
     void operation.finally(() => { if (inFlight.current === operation) { inFlight.current = null; } });
     return operation;
-  }, [captureWork]);
-  const settle = useCallback(async () => { await inFlight.current; }, []);
+  }, []);
+  const capture = useCallback((runtime: PlayerRuntimeV1, intent: "CAPTURE" | "EXPORT" = "CAPTURE", target: Schema<"Save"> | null = null, feedback: SaveFeedback = "FOREGROUND") => {
+    cancelScheduled();
+    if (inFlight.current) {
+      queued.current = true;
+      if (feedback === "BACKGROUND") { return inFlight.current; }
+      return track(inFlight.current.then((previous) => {
+        if (!previous || pending.current || !canBackgroundSync(runtime)) { return previous; }
+        cancelScheduled();
+        return captureWork(runtime, intent, target, feedback);
+      }));
+    }
+    return track(captureWork(runtime, intent, target, feedback));
+  }, [cancelScheduled, captureWork, track]);
+  useEffect(() => { captureRef.current = capture; }, [capture]);
+  const settle = useCallback(async () => { cancelScheduled(); await inFlight.current; }, [cancelScheduled]);
   const nativeChanged = useCallback(
     (runtime: PlayerRuntimeV1) => {
-      if (native && run.purpose === "play") {
-        void capture(runtime, "EXPORT", null, "BACKGROUND");
+      if (!native || run.purpose !== "play") { return; }
+      if (inFlight.current || pending.current) { queued.current = true; return; }
+      if (shouldCoalesceBackground(scheduledTimer.current !== null, lastBackgroundAt.current)) {
+        scheduleBackground(runtime);
+        return;
       }
+      void capture(runtime, "EXPORT", null, "BACKGROUND");
     },
-    [native, run.purpose, capture],
+    [native, run.purpose, capture, scheduleBackground],
   );
   async function retryWork(runtime: PlayerRuntimeV1 | null) {
     const record = pending.current;
@@ -182,17 +220,16 @@ export function useSaveSession(
     return synced;
   }
   function retry(runtime: PlayerRuntimeV1 | null) {
+    cancelScheduled();
     if (inFlight.current) { return inFlight.current; }
-    const operation = retryWork(runtime);
-    inFlight.current = operation;
-    void operation.finally(() => { if (inFlight.current === operation) { inFlight.current = null; } });
-    return operation;
+    return track(retryWork(runtime));
   }
   return {
     draft,
     status,
     busy,
     background,
+    scheduled,
     preview,
     currentSave,
     commit,
@@ -201,6 +238,15 @@ export function useSaveSession(
     retry,
     settle,
   };
+}
+
+function canBackgroundSync(runtime: PlayerRuntimeV1) {
+  const state = runtime.getState();
+  return state !== "EXITING" && state !== "EXITED" && state !== "FAILED" && runtime.getCheckpointAvailability().available;
+}
+
+function shouldCoalesceBackground(hasTimer: boolean, lastBackgroundAt: number | null) {
+  return hasTimer || (lastBackgroundAt !== null && Date.now() - lastBackgroundAt < BACKGROUND_SYNC_QUIET_MS);
 }
 
 async function acknowledgeNativeSave(runtime: PlayerRuntimeV1 | null, checkpoint: RuntimeCheckpointV1) {
