@@ -237,6 +237,24 @@ func TestReplacementRetainsLoveOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsLoveEngineVersion(t *testing.T) {
+	t.Parallel()
+	for _, selected := range []string{"love11", "love12"} {
+		previous := json.RawMessage(`{"cores":{"love":{"options":{"engineVersion":"` + selected + `"}}},` +
+			`"content":{"kind":"LOVE_PROJECT"}}`)
+		next := json.RawMessage(`{"cores":{"love":{"options":{"engineVersion":"auto"}}},` +
+			`"content":{"kind":"LOVE_PROJECT"}}`)
+		result, err := retainReviewerSelections(previous, next, replacementFiles("main.lua", "conf.lua"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, cores := decodeConfig(t, result)
+		if content["kind"] != "LOVE_PROJECT" || content["entryFile"] != "" || cores["love"]["options"]["engineVersion"] != selected {
+			t.Fatalf("LÖVE reviewer engineVersion selection %s lost: %s", selected, result)
+		}
+	}
+}
+
 func TestReplacementRetainsOpenshiinaEncoding(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"openshiina":{"options":{"textEncoding":"big5"}}},` +

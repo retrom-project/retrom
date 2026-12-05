@@ -82,6 +82,7 @@
         "rfvp",
         "ai5-sdl2",
         "love",
+        "love12",
         "openshiina",
         "emulatorjs-frontend"
       ]
@@ -777,6 +778,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/love.git",
       "defaultBranch": "retrom/11.5",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "love12",
+      "path": "project/retrom-core/love12",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/love.git",
+      "defaultBranch": "retrom/12.0",
       "submodules": false,
       "dependsOn": []
     },
