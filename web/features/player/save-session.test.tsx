@@ -386,3 +386,113 @@ it.each([true, false])("forks a cross-version restore without overwriting the so
   expect(vi.mocked(uploadDraft).mock.calls.every(([record]) => record.saveId !== source.id)).toBe(true);
   expect(source.version).toBe(7);
 });
+
+it("coalesces rapid subsequent nativeChanged bursts into one trailing upload after a quiet window", async () => {
+  vi.useFakeTimers();
+  try {
+    const runtime = runtimeFixture();
+    let rev = 1;
+    let available = true;
+    vi.spyOn(runtime, "getCheckpointAvailability").mockImplementation(() => ({
+      available,
+      reason: available ? null : "UNCHANGED",
+      revision: String(rev),
+    }));
+    vi.spyOn(runtime, "checkpoint").mockImplementation(async () => ({
+      ...checkpoint,
+      bytes: new Uint8Array([rev]),
+      metadata: { revision: String(rev) },
+    }));
+    vi.spyOn(runtime, "acknowledgeCheckpoint").mockImplementation(async () => {
+      available = false;
+    });
+    vi.mocked(uploadDraft).mockImplementation(async () => ({
+      id: "native-id",
+      version: rev,
+    }) as Awaited<ReturnType<typeof uploadDraft>>);
+
+    const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
+    // First change syncs immediately (leading edge).
+    await act(async () => { result.current.nativeChanged(runtime); });
+    expect(uploadDraft).toHaveBeenCalledTimes(1);
+
+    // Rapid subsequent bgi.gdb writes reset the quiet window without spamming uploads.
+    for (let i = 2; i <= 5; i++) {
+      rev = i;
+      available = true;
+      await act(async () => {
+        vi.advanceTimersByTime(500);
+        result.current.nativeChanged(runtime);
+      });
+    }
+    expect(uploadDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.scheduled).toBe(true);
+
+    // Quiet window elapses -> single trailing upload captures latest revision.
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(uploadDraft).toHaveBeenCalledTimes(2);
+    expect(result.current.scheduled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("flushes a scheduled coalesced background sync immediately on explicit capture and disposeRuntime", async () => {
+  vi.useFakeTimers();
+  try {
+    const runtime = runtimeFixture();
+    let rev = 1;
+    let available = true;
+    vi.spyOn(runtime, "getCheckpointAvailability").mockImplementation(() => ({
+      available,
+      reason: available ? null : "UNCHANGED",
+      revision: String(rev),
+    }));
+    vi.spyOn(runtime, "checkpoint").mockImplementation(async () => ({
+      ...checkpoint,
+      bytes: new Uint8Array([rev]),
+      metadata: { revision: String(rev) },
+    }));
+    vi.spyOn(runtime, "acknowledgeCheckpoint").mockImplementation(async () => {
+      available = false;
+    });
+    vi.mocked(uploadDraft).mockImplementation(async () => ({
+      id: "native-id",
+      version: rev,
+    }) as Awaited<ReturnType<typeof uploadDraft>>);
+
+    const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
+    await act(async () => { result.current.nativeChanged(runtime); });
+    expect(uploadDraft).toHaveBeenCalledTimes(1);
+
+    // Trigger rapid change within quiet window, then explicitly capture (e.g. saveBeforeLeaving).
+    rev = 2;
+    available = true;
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      result.current.nativeChanged(runtime);
+    });
+    expect(result.current.scheduled).toBe(true);
+    await act(async () => { expect(await result.current.capture(runtime, "EXPORT")).toBe(true); });
+    expect(uploadDraft).toHaveBeenCalledTimes(2);
+    expect(result.current.scheduled).toBe(false);
+
+    // Trigger another change within quiet window, then disposeRuntime must flush immediately.
+    rev = 3;
+    available = true;
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+      result.current.nativeChanged(runtime);
+    });
+    expect(result.current.scheduled).toBe(true);
+    await act(async () => {
+      await disposeRuntime(runtime, async (snapshot) => {
+        expect(await result.current.commit(snapshot, null)).toBe(true);
+      }, result.current.settle);
+    });
+    expect(uploadDraft).toHaveBeenCalledTimes(3);
+    expect(result.current.scheduled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

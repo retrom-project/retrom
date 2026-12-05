@@ -52,9 +52,10 @@ export function RuntimeConfigEditor({
     .find((item) => item.providerId === binding?.providerId)
     ?.targets.find((item) => item.id === binding?.targetId);
   const core = value.cores?.[coreId] ?? {};
+  const supportsLaunchSchemes = launchSchemeKinds.has(value.content.kind);
   const fields = optionDescriptors(target?.targetOptionsSchema ?? {}).filter(field =>
     (!binding?.romSetSelection || field.key !== "machine") &&
-    !(value.content.kind === "KIRIKIRI_PROJECT" && hasLaunchOptions && field.key === "overlayRoot"));
+    !(supportsLaunchSchemes && hasLaunchOptions && launchManagedOptionFields.has(field.key)));
   function content(key: "entryFile" | "entryPath" | "engine", text: string) {
     const next = { ...value.content };
     if (text) {
@@ -99,11 +100,11 @@ export function RuntimeConfigEditor({
           onSelect={(options) => updateCore({ ...core, options })}
         />
       ) : null}
-      {value.content.kind === "KIRIKIRI_PROJECT" ? <LaunchSchemeSelector
-        key={`${gameId}:${version}:${files.map(file => file.id).join(",")}`} gameId={gameId} value={value}
-        onChange={onChange} onAvailable={setHasLaunchOptions}
-      /> : null}
       <RuntimeOptionFields
+        leading={supportsLaunchSchemes ? <LaunchSchemeSelector
+          key={`${gameId}:${version}:${files.map(file => file.id).join(",")}`} gameId={gameId} value={value}
+          onChange={onChange} onAvailable={setHasLaunchOptions}
+        /> : null}
         fields={fields}
         options={core.options ?? {}}
         onChange={(options) => updateCore({ ...core, options })}
@@ -177,6 +178,13 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   LOVE_PROJECT: "LÖVE 游戏项目",
   SHIINA_PROJECT: "ShiinaRio 游戏项目",
 };
+
+const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
+  "KIRIKIRI_PROJECT",
+  "BGI_PROJECT",
+]);
+
+const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
 
 const projectKindsWithoutEntry = new Set([
   "SCUMMVM_PROJECT",

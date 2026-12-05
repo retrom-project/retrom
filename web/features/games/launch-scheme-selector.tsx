@@ -17,7 +17,8 @@ export function LaunchSchemeSelector({gameId, value, onChange, onAvailable}: {
   const options = useResource(load);
   const available = !!options.data?.items.length;
   useEffect(() => {if (!options.loading) {onAvailable(available);}}, [onAvailable, available, options.loading]);
-  return <div>
+  if (!available && !options.loading && !options.error) {return null;}
+  return <div className="launch-scheme-selector">
     {available ? <label className="field">启动方案
       <select value={options.data?.selectedId ?? ""} disabled={options.loading || !!options.error}
         onChange={event => {

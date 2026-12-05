@@ -8,6 +8,7 @@ import {PlayerShell} from "./player-shell";
 import {loadProviderRuntime} from "./runtime/provider-dispatcher";
 import type {RuntimeEventV1, RuntimeStateV1} from "./runtime/contract";
 import type {SaveDraft} from "./save-drafts";
+import {BACKGROUND_SYNC_QUIET_MS} from "./use-save-session";
 import {runFixture, runtimeFixture} from "./player-test-fixture";
 
 vi.mock("next/navigation", () => ({useRouter: () => ({replace: vi.fn()})}));
@@ -41,7 +42,7 @@ function browserStorage() {
 }
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(() => {cleanup(); vi.unstubAllGlobals();});
+afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
 
 async function player() {
   const records = browserStorage();
@@ -110,7 +111,10 @@ async function player() {
 
 it("keeps repeated native exports and uploads quiet without revealing the hidden Player toolbar", async () => {
   const p = await player();
+  const baseNow = Date.now();
+  const now = vi.spyOn(Date, "now");
   for (let count = 1; count <= 3; count++) {
+    now.mockReturnValue(baseNow + count * (BACKGROUND_SYNC_QUIET_MS + 100));
     await act(async () => {p.change();});
     expect(p.runtime.getState()).toBe("CHECKPOINTING");
     expect(p.toolbar()).not.toHaveClass("is-visible");

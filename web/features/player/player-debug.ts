@@ -19,6 +19,11 @@ function boundedRuntimeNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+function positiveDimension(value: unknown) {
+  const number = typeof value === "string" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) && number > 0 ? Math.round(number) : null;
+}
+
 function readFrameCount(runtime: PlayerRuntimeV1 | null) {
   try {
     return boundedRuntimeNumber(runtime?.getFrameCount());
@@ -45,14 +50,14 @@ export function samplePlayerDebugMetrics(
 ): { metrics: PlayerDebugMetrics; sample: PlayerDebugSample } {
   const frameCount = readFrameCount(runtime);
   const fps = sampledFPS(previous, frameCount, sampledAtMs);
-  const width = boundedRuntimeNumber(canvas?.width);
-  const height = boundedRuntimeNumber(canvas?.height);
+  const width = positiveDimension(canvas?.dataset?.logicalWidth) ?? positiveDimension(canvas?.width);
+  const height = positiveDimension(canvas?.dataset?.logicalHeight) ?? positiveDimension(canvas?.height);
   return {
     metrics: {
       fps,
       frameCount,
-      canvasWidth: width && width > 0 ? width : null,
-      canvasHeight: height && height > 0 ? height : null,
+      canvasWidth: width,
+      canvasHeight: height,
       viewportWidth: Math.max(0, Math.round(viewport.width)),
       viewportHeight: Math.max(0, Math.round(viewport.height)),
       devicePixelRatio: Math.max(0, viewport.devicePixelRatio),
