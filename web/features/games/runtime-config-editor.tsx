@@ -182,6 +182,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
 const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",
   "BGI_PROJECT",
+  "SHIINA_PROJECT",
 ]);
 
 const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
