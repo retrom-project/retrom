@@ -668,7 +668,7 @@
       "path": "project/retrom-core/ethornell-rs",
       "role": "core",
       "gitlink": "git@github.com:retrom-project/ethornell-rs.git",
-      "defaultBranch": "retrom/g0b870c3574ed",
+      "defaultBranch": "retrom/gf789215aec81",
       "submodules": false,
       "dependsOn": []
     },
