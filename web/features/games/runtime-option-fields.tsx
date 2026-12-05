@@ -185,6 +185,8 @@ const optionChoices: Record<string, Record<string, string>> = {
     auto: "自动识别（推荐）",
     renpy8: "Ren'Py 8（Python 3）",
     renpy7: "Ren'Py 7（Python 2.7）",
+    love11: "LÖVE 11.5",
+    love12: "LÖVE 12.0",
   },
   engineMode: {KIRIKIRI2: "吉里吉里 2", KIRIKIRI_Z: "吉里吉里 Z"},
   steamService: {DISABLED: "禁用", LOCAL: "本地兼容服务"},

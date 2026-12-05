@@ -41,3 +41,19 @@ it("presents engine and Steam choices in Chinese while preserving configuration 
   fireEvent.change(engine, {target: {value: ""}});
   expect(onChange).toHaveBeenLastCalledWith({steamService: "DISABLED", overlayRoot: "locale"});
 });
+
+it("presents LÖVE engineVersion choices in Chinese while preserving option values", () => {
+  const fields = optionDescriptors({properties: {
+    engineVersion: {type: "string", enum: ["auto", "love11", "love12"]},
+  }});
+  const onChange = vi.fn();
+  render(<RuntimeOptionFields fields={fields} options={{engineVersion: "auto"}} onChange={onChange} />);
+  const select = screen.getByRole("combobox", {name: "引擎版本"});
+  expect(within(select).getByRole("option", {name: "自动识别（推荐）"})).toHaveValue("auto");
+  expect(within(select).getByRole("option", {name: "LÖVE 11.5"})).toHaveValue("love11");
+  expect(within(select).getByRole("option", {name: "LÖVE 12.0"})).toHaveValue("love12");
+  fireEvent.change(select, {target: {value: "love12"}});
+  expect(onChange).toHaveBeenLastCalledWith({engineVersion: "love12"});
+  fireEvent.change(select, {target: {value: ""}});
+  expect(onChange).toHaveBeenLastCalledWith({});
+});

@@ -358,6 +358,18 @@ func TestContractAcceptsLoveConfigurationForReviewEdits(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("LOVE content rejected before reaching runtime: %v", err)
 	}
+	for _, version := range []string{"auto", "love11", "love12"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "LOVE_PROJECT"},
+			"cores": map[string]any{
+				"love": map[string]any{
+					"options": map[string]any{"engineVersion": version},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("LOVE engineVersion=%s config rejected before reaching runtime: %v", version, err)
+		}
+	}
 }
 
 func TestContractAcceptsShiinaConfigurationForReviewEdits(t *testing.T) {
