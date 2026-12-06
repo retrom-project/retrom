@@ -175,6 +175,7 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "BGI_PROJECT",
   "SHIINA_PROJECT",
   "SOFTPAL_PROJECT",
+  "TYRANOSCRIPT_PROJECT",
 ]);
 
 const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
