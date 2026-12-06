@@ -10,6 +10,7 @@ import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
 import { targetContentLoading } from "@/features/player/content-loading";
 import type { ContentLoading } from "@/features/player/content-loading";
+import { CoreSelector, directoryCoreSelection } from "./core-selection";
 async function loadCatalog() {
   return result(await api.GET("/api/v1/runtime/catalog"));
 }
@@ -28,24 +29,17 @@ export function DetailLaunch({
   const [options, setOptions] = useState(false);
   const phone = usePhoneLayout();
   const catalog = useResource(loadCatalog);
+  const available = directoryCoreSelection(detail.coreIds, core, detail.defaultCoreId, catalog.data);
+  const selectedCore = available.coreId;
   const loadingCapability = targetContentLoading(
     catalog.data,
-    core,
+    selectedCore,
     detail.runtimeConfig,
   );
   const latest = detail.saves.find((save) => save.restorable);
   const coreField = (
-      <label className="field">
-        运行核心
-        <select value={core} onChange={(event) => setCore(event.target.value)}>
-          {detail.coreIds.map((id) => (
-            <option value={id} key={id}>
-              {catalog.data?.cores.find((item) => item.id === id)?.name ?? id}
-              {id === detail.defaultCoreId ? "（默认）" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+    <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading}
+      defaultId={detail.defaultCoreId} onChange={setCore} />
   );
   const loadingField = (
     <ContentLoadingField
@@ -57,7 +51,8 @@ export function DetailLaunch({
   const start = (
     <LaunchButton
       gameId={detail.game.id}
-      coreId={core}
+      coreId={selectedCore}
+      disabled={!selectedCore}
       purpose={review ? "review" : "play"}
       variant={latest && !review ? "secondary" : "primary"}
       contentLoading={contentLoading}
@@ -106,7 +101,7 @@ export function DetailLaunch({
   }
   return (
     <DesktopDetailLaunch
-      coreName={catalog.data?.cores.find((item) => item.id === core)?.name ?? core}
+      coreName={catalog.data?.cores.find((item) => item.id === selectedCore)?.name ?? ""}
       coreField={coreField}
       loadingField={loadingField}
       resume={resume}
@@ -144,7 +139,7 @@ function DesktopDetailLaunch({
       <div className="launch-runtime-row">
         <div className="launch-runtime-choice">
           <small>运行方式</small>
-          <strong>{coreName || "—"}</strong>
+          <strong>{coreName || "暂无可用运行核心"}</strong>
           <button className="button secondary option-tab" onClick={() => setOptions(true)}>
             更换
           </button>

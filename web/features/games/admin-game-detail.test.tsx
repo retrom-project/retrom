@@ -43,7 +43,7 @@ it("keeps the second selected core through upload's version reload and shows tha
   await screen.findByText("1941.zip", { selector: "li" });
   fireEvent.change(screen.getByLabelText("上传父包", { selector: "input" }), { target: { files: [new File(["zip"], "1941.zip")] } });
   await waitFor(() => expect(screen.getByRole("listbox", { name: "Parent 文件" })).toHaveValue(["1941.zip"]));
-  expect(screen.getByRole("combobox", { name: "运行核心" })).toHaveValue("mame2003_plus");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "运行核心" })).toHaveValue("mame2003_plus"));
   expect(await screen.findByText("已保存配置未发现缺失父包。")).toBeVisible();
   expect(calls.upload.mock.calls[0][1].get("coreId")).toBe("mame2003_plus");
   expect(calls.get).toHaveBeenLastCalledWith("/api/v1/admin/games/{gameId}/runtime-options/arcade", { params: { path: { gameId: "child" }, query: { coreId: "mame2003_plus" } } });

@@ -9,6 +9,12 @@ import { GameEditor } from "./game-editor";
 import { GameManagement } from "./game-management";
 import { ReviewBiosStatus } from "./review-bios-status";
 import { ReviewSummary } from "./review-summary";
+import { api, result } from "@/lib/api/client";
+import { useResource } from "@/lib/use-resource";
+import { directoryCoreSelection } from "./core-selection";
+async function loadCatalog() {
+  return result(await api.GET("/api/v1/runtime/catalog"));
+}
 export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWithdraw }: {
   detail: Schema<"GameDetail">;
   mode: "admin" | "review";
@@ -19,7 +25,8 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
 }) {
   const { game } = detail;
   const [selectedCore, setSelectedCore] = useState(detail.defaultCoreId);
-  const coreId = detail.coreIds.includes(selectedCore) ? selectedCore : detail.defaultCoreId;
+  const catalog = useResource(loadCatalog);
+  const {coreId} = directoryCoreSelection(detail.coreIds, selectedCore, detail.defaultCoreId, catalog.data);
   const review = mode === "review";
   return <div className="admin-detail-page">
     <PageHeader

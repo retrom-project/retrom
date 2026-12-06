@@ -216,6 +216,8 @@ select[multiple], select[size]:not([size=&quot;0&quot;], [size=&quot;1&quot;]) {
 &lt;body&gt;
 &lt;!-- Static UI review examples. Product behavior is implemented against the formal OpenAPI contract. --&gt;
 &lt;div id=&quot;retrom-ui-review&quot;&gt;
+  &lt;!-- Core selectors keep directory order and intersect allowed IDs with current runtime declarations. An empty set disables selection/new launch; declared on-demand cores remain selectable and save restoration keeps runtime authority. --&gt;
+  &lt;!-- SoftPAL / sena-rs review/management forms edit complete projects without a single-file entry selector. Keep the shared project label, core and option fields. SoftPAL labels soundApi as 音效接口 with 自动识别 / 合并加载与播放 / 独立加载与播放; persist the Runtime enum values. --&gt;
   &lt;!-- Mobile admin and user pages retain bottom navigation clearance so the final content and controls remain reachable. --&gt;
   &lt;!-- Collection organizer: portal the shared dialog to body, above card hearts and phone navigation. Keep its heading/actions visible at short viewport heights; only the folder list scrolls. Restore focus to the opening control. Card/cover/navigation geometry stays unchanged. --&gt;
   &lt;!-- Shared confirmations: constrain the panel to the viewport, keep heading/actions visible, and scroll only the body. Portrait actions stack; landscape &lt;=500px uses a wrapping horizontal row with &gt;=44px controls. Cancel retains initial focus and Tab/Escape behavior. --&gt;
@@ -472,7 +474,8 @@ select[multiple], select[size]:not([size=&quot;0&quot;], [size=&quot;1&quot;]) {
           &lt;/form&gt;
           &lt;p class=&quot;rt-login-footnote&quot;&gt;新账号需要管理员邀请。本阶段不提供自助找回密码。&lt;/p&gt;
         &lt;/div&gt;
-      &lt;/section&gt;
+      &lt;p class=&quot;workspace-note&quot;&gt;资源补丁启动方案与运行选项共享网格并顶部对齐，说明文字不拉伸相邻控件；覆盖路径统一由方案管理，无补丁时也不提供路径输入、方案控件或占位。切换保留独立音效与语言选项，玩家使用审核后单一入口。&lt;/p&gt;
+&lt;/section&gt;
       &lt;section class=&quot;rt-page&quot; data-page=&quot;home&quot;&gt;
         &lt;header class=&quot;rt-head&quot;&gt;&lt;div&gt;&lt;h1&gt;今天，玩点什么？&lt;/h1&gt;&lt;p class=&quot;rt-muted&quot;&gt;继续上次的冒险，发现下一款心头好。&lt;/p&gt;&lt;/div&gt;&lt;button class=&quot;rt-button&quot; data-open=&quot;immersive&quot;&gt;&lt;i data-lucide=&quot;maximize&quot;&gt;&lt;/i&gt;沉浸模式&lt;/button&gt;&lt;/header&gt;
         &lt;article class=&quot;rt-panel rt-feature&quot;&gt;&lt;div&gt;&lt;p class=&quot;rt-muted&quot;&gt;继续上次的冒险&lt;/p&gt;&lt;h2&gt;重装机兵&lt;/h2&gt;&lt;p&gt;NES / Famicom · 即时存档：2026年10月16日 20:28&lt;/p&gt;&lt;div class=&quot;rt-actions&quot;&gt;&lt;button class=&quot;rt-button rt-button-primary&quot; data-open=&quot;detail&quot;&gt;从存档继续&lt;/button&gt;&lt;button class=&quot;rt-button&quot; data-open=&quot;detail&quot;&gt;查看游戏详情&lt;/button&gt;&lt;/div&gt;&lt;p class=&quot;rt-muted&quot;&gt;本次将从存档位置启动&lt;/p&gt;&lt;button class=&quot;rt-button&quot; data-open=&quot;saves&quot;&gt;查看存档&lt;/button&gt;&lt;/div&gt;&lt;/article&gt;

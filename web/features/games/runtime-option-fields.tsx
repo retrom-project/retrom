@@ -154,6 +154,7 @@ function StringArrayField({field, value, onChange}: {
   </label>;
 }
 const optionChoices: Record<string, Record<string, string>> = {
+  soundApi: {auto: "自动识别", combined: "合并加载与播放", preloaded: "独立加载与播放"},
   textEncoding: {
     auto: "自动识别（推荐）",
     original: "原版（日文 CP932）",
@@ -192,6 +193,7 @@ const optionChoices: Record<string, Record<string, string>> = {
   steamService: {DISABLED: "禁用", LOCAL: "本地兼容服务"},
 };
 const optionLabels: Record<string, string> = {
+  soundApi: "音效接口",
   textEncoding: "脚本文字编码",
   engineProfile: "引擎构建版本",
   nls: "脚本文字编码",
