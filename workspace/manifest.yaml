@@ -84,6 +84,7 @@
         "love",
         "love12",
         "openshiina",
+        "wolf-web",
         "emulatorjs-frontend"
       ]
     },
@@ -796,6 +797,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/OpenShiina.git",
       "defaultBranch": "retrom/0.9.1.1",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "wolf-web",
+      "path": "project/retrom-core/wolf-web",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/wolf-web.git",
+      "defaultBranch": "main",
       "submodules": false,
       "dependsOn": []
     },
