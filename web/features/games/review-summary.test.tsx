@@ -22,6 +22,23 @@ function Screen({ coreId = "fbneo", game = detail, approve = vi.fn() }: { coreId
   return <ReviewBiosStatus detail={game} coreId={coreId}>{check => <ReviewSummary detail={game} coreId={coreId} busy={false} onReview={approve} check={check} />}</ReviewBiosStatus>;
 }
 
+it("waits for the catalog core selection before checking readiness or allowing approval", async () => {
+  calls.post.mockResolvedValue(response({ crcWarnings: [] }));
+  const approve = vi.fn();
+  const view = render(<Screen coreId="" approve={approve} />);
+  await act(async () => {});
+  expect(calls.post).not.toHaveBeenCalled();
+  expect(within(screen.getByRole("region", { name: "审核条目概览" })).getByRole("button", { name: "正在检查…" })).toBeDisabled();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  view.rerender(<Screen coreId="fbneo" approve={approve} />);
+  expect(await screen.findByRole("button", { name: "通过并发布" })).toBeEnabled();
+  expect(calls.post).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/reviews/readiness", {
+    body: { gameIds: ["game"], coreId: "fbneo" }, signal: expect.any(AbortSignal),
+  });
+  expect(approve).not.toHaveBeenCalled();
+});
+
 it("requires explicit CRC risk confirmation, defaults focus to cancel and allows approval without trial", async () => {
   calls.post.mockResolvedValue(response());
   const approve = vi.fn();
@@ -92,4 +109,16 @@ it("ignores a late safe result after changing cores", async () => {
   expect(await screen.findByRole("button", { name: "通过并发布" })).toBeDisabled();
   await act(async () => resolve(response({ crcWarnings: [] })));
   expect(screen.getByRole("button", { name: "通过并发布" })).toBeDisabled();
+});
+
+it("blocks approval and discards a late check when no core remains available", async () => {
+  let resolve!: (value: ReturnType<typeof response>) => void;
+  calls.post.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  const view = render(<Screen />);
+  view.rerender(<Screen coreId="" />);
+  await act(async () => resolve(response({ crcWarnings: [] })));
+  expect(calls.post).toHaveBeenCalledTimes(1);
+  expect(within(screen.getByRole("region", { name: "审核条目概览" })).getByRole("button", { name: "正在检查…" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "通过并发布" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

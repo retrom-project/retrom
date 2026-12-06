@@ -24,13 +24,17 @@ export function ReviewBiosStatus({ detail, coreId = detail.defaultCoreId, childr
 function ReviewBiosCheck({ gameId, coreId, version, onReload, children }: {
   gameId: string; coreId: string; version: number; onReload: () => void; children?: ReviewActions;
 }) {
-  const load = useCallback(async (signal?: AbortSignal) => result(await api.POST("/api/v1/admin/reviews/readiness", {
-    body: { gameIds: [gameId], coreId }, signal,
-  })).items.find((item) => item.id === gameId), [gameId, coreId]);
+  const load = useCallback(async (signal?: AbortSignal) => {
+    if (!coreId) { return undefined; }
+    return result(await api.POST("/api/v1/admin/reviews/readiness", {
+      body: { gameIds: [gameId], coreId }, signal,
+    })).items.find((item) => item.id === gameId);
+  }, [gameId, coreId]);
   const check = useResource(load);
-  const outcome = check.loading ? { message: "正在检查已保存配置的运行条件…", error: false, missing: [] }
+  const loading = !coreId || check.loading;
+  const outcome = loading ? { message: "正在检查已保存配置的运行条件…", error: false, missing: [] }
     : biosOutcome(check.data, check.error, version);
-  return <>{children?.(approvalCheck(check.data, check.loading, outcome.error))}
+  return <>{children?.(approvalCheck(check.data, loading, outcome.error))}
   <section className="review-bios-status" aria-label="运行条件检查">
     <div className="review-bios-status-head">
       <div><h2>运行条件检查</h2>
@@ -38,12 +42,12 @@ function ReviewBiosCheck({ gameId, coreId, version, onReload, children }: {
       </div>
       <div className="review-bios-status-actions">
         <Link className="button secondary" href="/admin/bios">管理运行依赖</Link>
-        <button className="button secondary" disabled={check.loading} onClick={onReload}>{check.loading ? "正在检查…" : "重新检查"}</button>
+        <button className="button secondary" disabled={loading} onClick={onReload}>{loading ? "正在检查…" : "重新检查"}</button>
       </div>
     </div>
     {outcome.missing.length > 0 ? <MissingBiosList items={outcome.missing} /> : null}
-    {!check.loading && !outcome.error && check.data ? <MissingRomMembers items={check.data.missingRomMembers} /> : null}
-    {!check.loading && !outcome.error && check.data ? <ReviewCRCWarnings warnings={check.data.crcWarnings} /> : null}
+    {!loading && !outcome.error && check.data ? <MissingRomMembers items={check.data.missingRomMembers} /> : null}
+    {!loading && !outcome.error && check.data ? <ReviewCRCWarnings warnings={check.data.crcWarnings} /> : null}
     <p className="review-bios-note">按当前所选核心的已保存配置检查。补齐文件后可重新检查。</p>
   </section></>;
 }
