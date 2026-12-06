@@ -79,6 +79,7 @@
         "xsystem4",
         "xsystem35-sdl2",
         "system3-sdl2",
+        "softpal-rs",
         "rfvp",
         "ai5-sdl2",
         "love",
@@ -86,6 +87,15 @@
         "openshiina",
         "emulatorjs-frontend"
       ]
+    },
+    {
+      "id": "softpal-rs",
+      "path": "project/retrom-core/softpal-rs",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/softpal-rs.git",
+      "defaultBranch": "retrom/g5ea58b0a02bd",
+      "submodules": false,
+      "dependsOn": []
     },
     {
       "id": "mame",

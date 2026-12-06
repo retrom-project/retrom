@@ -31,6 +31,61 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it.each([
+  {kind: "SOFTPAL_PROJECT", core: "softpal", name: "SoftPAL / sena-rs 游戏项目"},
+] as const)("edits $kind without requiring a single entry file", ({kind, core, name}) => {
+  mocks.post.mockResolvedValue({data: {items: []}, response: new Response()});
+  render(<RuntimeConfigEditor coreId={core} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={{content: {kind}}} gameId="game" coreIds={[core]} files={[]} onChange={vi.fn()} />);
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  expect(screen.getByText(name)).toBeInTheDocument();
+});
+
+it.each([
+  {kind: "SOFTPAL_PROJECT", core: "softpal"},
+] as const)("preserves native options with the shared manual paths when no patches are recognized", async ({kind, core}) => {
+  mocks.post.mockResolvedValue({data: {items: []}, response: new Response()});
+  mocks.catalog = {
+    items: [],
+    bindings: [{coreId: core, providerId: "native", targetId: core, contentKinds: [kind]}],
+    providers: [{providerId: "native", targets: [{id: core, targetOptionsSchema: {properties: {
+      overlayRoot: {type: "string"}, overlayFontPath: {type: "string"},
+      textEncoding: {type: "string", enum: ["sjis", "gbk"]},
+    }}}]}],
+    cores: [{id: core, name: core}],
+  } as unknown as Schema<"RuntimeCatalog">;
+  const onChange = vi.fn();
+  const value: Schema<"RuntimeConfig"> = {content: {kind},
+    cores: {[core]: {options: {language: "tc", soundApi: "preloaded"}}}};
+  render(<RuntimeConfigEditor coreId={core} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={value} gameId="game" coreIds={[core]} files={[]} onChange={onChange} />);
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  expect(screen.getByLabelText("资源覆盖目录")).toBeInTheDocument();
+  expect(screen.getByLabelText("覆盖字体路径")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("脚本文字编码"), {target: {value: "gbk"}});
+  expect(onChange).toHaveBeenLastCalledWith({...value,
+    cores: {[core]: {options: {language: "tc", soundApi: "preloaded", textEncoding: "gbk"}}}});
+});
+
+it.each([false, true])("limits editable cores to current catalog declarations without requiring an installed fingerprint (declared=%s)", declared => {
+  mocks.catalog = {bindings: [], providers: [], cores: declared
+    ? [{id: "declared-core", name: "Declared core", fingerprint: null}]
+    : [{id: "unrelated-core", name: "Unrelated core", fingerprint: null}]} as unknown as Schema<"RuntimeCatalog">;
+  render(<RuntimeConfigEditor coreId={declared ? "declared-core" : "retired-core"} onCoreChange={vi.fn()}
+    version={1} onUploaded={vi.fn()} value={{content: {kind: "SINGLE_FILE", entryFile: "game.bin"}}}
+    gameId="game" coreIds={["retired-core", "declared-core"]} files={[]} onChange={vi.fn()} />);
+  const selector = screen.getByRole("combobox", {name: "运行核心"});
+  expect(screen.queryByRole("option", {name: /retired-core|Unrelated core/})).toBeNull();
+  if (declared) {
+    expect(selector).toBeEnabled();
+    expect(selector).toHaveValue("declared-core");
+    expect(screen.getByRole("option", {name: "Declared core"})).toBeInTheDocument();
+  } else {
+    expect(selector).toBeDisabled();
+    expect(screen.getByRole("option", {name: "暂无可用运行核心"})).toBeInTheDocument();
+  }
+});
+
 it("removes an optional DOS program while retaining its archive and per-core options", () => {
   const original: Schema<"RuntimeConfig"> = {
     content: {
