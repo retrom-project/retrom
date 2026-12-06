@@ -257,8 +257,11 @@ def _validate_launch_resources(value: object, runtime: Mapping[str, object]) -> 
             if resource["rangeRequired"] is not expected_range:
                 _fail("resource.rangeRequired is invalid")
         elif kind == "FILE_TREE":
-            _launch_keys(resource, {"contentDigest", "indexUrl", "kind", "ordinal", "role"}, "resource")
+            _launch_keys(resource, {"contentDigest", "indexUrl", "kind", "ordinal", "role"} |
+                         ({"indexDigest"} if "indexDigest" in resource else set()), "resource")
             _launch_digest(resource["contentDigest"], "resource.contentDigest")
+            if "indexDigest" in resource:
+                _launch_digest(resource["indexDigest"], "resource.indexDigest")
             _launch_relative_url(resource["indexUrl"], "resource.indexUrl")
         elif kind in {"NATIVE_WEB", "ISOLATED_WEB"}:
             _launch_keys(resource, {"bridgeUrl", "contentDigest", "entryFile", "entryUrl", "indexUrl", "kind", "ordinal", "origin", "role"}, "resource")

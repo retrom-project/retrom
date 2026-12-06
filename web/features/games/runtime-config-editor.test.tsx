@@ -100,6 +100,7 @@ function overlayCatalog(
   if (includeOverlayFields) {
     properties.overlayRoot = { type: "string" };
     properties.overlayFontPath = { type: "string" };
+    if (coreId === "catsystem2_web") {properties.textCodepagePath = {type: "string"};}
   }
   return {
     platforms: [{ id: platformId, name: platformName }],
@@ -173,6 +174,35 @@ it("shows LaunchSchemeSelector for BGI projects and hides managed overlay fields
   expect(selector.closest(".form-grid")).toBe(optionGrid);
 
   fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
+  expect(onChange).toHaveBeenCalledWith(patched);
+});
+
+it("reuses the shared launch scheme grid for CatSystem2 without adding an entry selector", async () => {
+  mocks.catalog = overlayCatalog("catsystem2", "CatSystem2", "catsystem2_web", "CatSystem2 Web", "CATSYSTEM2_PROJECT",
+    ["auto", "cp932", "gbk", "big5"], true);
+  const original: Schema<"RuntimeConfig"> = {content: {kind: "CATSYSTEM2_PROJECT"},
+    cores: {catsystem2_web: {options: {enginePath: "engine.exe", textEncoding: "auto"}}}};
+  const patched: Schema<"RuntimeConfig"> = {...original, cores: {catsystem2_web: {options: {
+    enginePath: "engine.exe", textEncoding: "gbk", overlayRoot: ".retrom/patches/chs",
+    overlayFontPath: ".retrom/patches/chs/font.otf",
+    textCodepagePath: ".retrom/patches/chs/metadata/text-codepage.bin",
+  }}}};
+  mocks.post.mockResolvedValue({data: {selectedId: "original", items: [
+    {id: "original", label: "原版资源", configuration: original},
+    {id: ".retrom/patches/chs", label: "中文补丁", configuration: patched},
+  ]}, response: new Response()});
+  const onChange = vi.fn();
+  render(<RuntimeConfigEditor coreId="catsystem2_web" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={original} gameId="catsystem2-game" coreIds={["catsystem2_web"]} files={[]} onChange={onChange} />);
+  const selector = await screen.findByRole("combobox", {name: "启动方案"});
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", {name: "资源覆盖目录"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", {name: "覆盖字体路径"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", {name: "补丁文字码表"})).not.toBeInTheDocument();
+  });
+  expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", {name: "脚本文字编码"}).closest(".form-grid"));
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  fireEvent.change(selector, {target: {value: ".retrom/patches/chs"}});
   expect(onChange).toHaveBeenCalledWith(patched);
 });
 

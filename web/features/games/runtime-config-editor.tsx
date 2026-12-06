@@ -183,9 +183,10 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",
   "BGI_PROJECT",
   "SHIINA_PROJECT",
+  "CATSYSTEM2_PROJECT",
 ]);
 
-const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
+const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath", "textCodepagePath"]);
 
 const projectKindsWithoutEntry = new Set([
   "SCUMMVM_PROJECT",

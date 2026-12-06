@@ -303,12 +303,14 @@ function validFileTreeResource(value: Record<string, unknown>) {
   return (
     exactKeys(value, [
       "contentDigest",
+      ...(Object.hasOwn(value, "indexDigest") ? ["indexDigest"] : []),
       "indexUrl",
       "kind",
       "ordinal",
       "role",
     ]) &&
     validDigest(value.contentDigest) &&
+    (!Object.hasOwn(value, "indexDigest") || validDigest(value.indexDigest)) &&
     relativeURL(value.indexUrl)
   );
 }
