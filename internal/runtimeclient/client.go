@@ -78,6 +78,7 @@ type (
 		BridgeAssetPath string            `json:"bridgeAssetPath,omitempty"`
 		Encoding        string            `json:"encoding,omitempty"`
 		Paths           map[string]string `json:"paths,omitempty"`
+		IndexDigest     string            `json:"indexDigest,omitempty"`
 	}
 	Prepared struct {
 		CoreID           string            `json:"coreId"`

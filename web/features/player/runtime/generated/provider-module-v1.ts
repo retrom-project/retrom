@@ -324,6 +324,8 @@ export type RuntimeFileTreeResourceV1 = RuntimeResourceIdentityV1 & {
   kind: "FILE_TREE";
   indexUrl: string;
   contentDigest: string;
+  /** Verified digest of the delivered mapped index facts, when projected independently. */
+  indexDigest?: string;
 };
 export type RuntimeWebResourceV1 = RuntimeResourceIdentityV1 & {
   kind: "NATIVE_WEB" | "ISOLATED_WEB";
