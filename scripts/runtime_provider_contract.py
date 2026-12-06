@@ -47,6 +47,7 @@ _RESOURCE_KINDS = {
     "EXTERNAL_FILE_SET", "WASM4_CART",
 }
 _VIDEO_MODES = {"original", "pixel", "smooth", "sharp-bilinear", "adaptive-sharpen"}
+_RENDER_RESOLUTIONS = {"auto", "720p", "1080p", "1440p", "native"}
 _SCHEMA_PROPERTY = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,63}$")
 _AUTHORITY_FILES = (
     "common.schema.json",
@@ -210,8 +211,9 @@ def _validate_launch_capabilities(value: object) -> Mapping[str, object]:
         "pause", "requiresThreads", "screenshot", "standardGamepad", "videoModes", "volume",
     }
     keys |= _content_loading_keys(capabilities, "runtime.capabilities")
+    keys |= _render_resolution_keys(capabilities, "runtime.capabilities")
     _launch_keys(capabilities, keys, "runtime.capabilities")
-    for key in keys - {"frameMode", "videoModes", "contentLoading"}:
+    for key in keys - {"frameMode", "videoModes", "contentLoading", "renderResolutions"}:
         if not isinstance(capabilities[key], bool):
             _fail(f"runtime.capabilities.{key} must be boolean")
     if capabilities["frameMode"] not in {
@@ -673,9 +675,23 @@ def _content_loading_keys(capabilities: Mapping[str, object], label: str) -> set
     return {"contentLoading"}
 
 
+def _render_resolution_keys(capabilities: Mapping[str, object], label: str) -> set[str]:
+    if "renderResolutions" not in capabilities:
+        return set()
+    modes = _string_array(capabilities["renderResolutions"], f"{label}.renderResolutions", allow_empty=False)
+    _sorted_unique(modes, f"{label}.renderResolutions")
+    if any(mode not in _RENDER_RESOLUTIONS for mode in modes):
+        _fail(f"{label}.renderResolutions contains an unsupported mode")
+    return {"renderResolutions"}
+
+
 def _validate_capabilities(capabilities: Mapping[str, object], target_label: str) -> None:
     label = f"{target_label}.capabilities"
-    _exact_keys(capabilities, _CAPABILITY_KEYS | _content_loading_keys(capabilities, label), label)
+    _exact_keys(
+        capabilities,
+        _CAPABILITY_KEYS | _content_loading_keys(capabilities, label) | _render_resolution_keys(capabilities, label),
+        label,
+    )
     for key in _CAPABILITY_KEYS - {"frameMode", "videoModes"}:
         if not isinstance(capabilities[key], bool):
             _fail(f"{label}.{key} must be a boolean")

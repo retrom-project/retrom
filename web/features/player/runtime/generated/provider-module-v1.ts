@@ -17,10 +17,13 @@ export type RuntimeVideoModeV1 =
   | "adaptive-sharpen";
 
 export type RuntimeContentLoadingV1 = "ON_DEMAND_AND_PRELOAD" | "PRELOAD_ONLY";
+export type RuntimeRenderResolutionV1 = "auto" | "720p" | "1080p" | "1440p" | "native";
 
 export type RuntimeCapabilitiesV1 = {
   /** Omitted when game content is not managed by the persistent cache. */
   contentLoading?: RuntimeContentLoadingV1;
+  /** Omitted when the core does not expose selectable render resolution limits. */
+  renderResolutions?: RuntimeRenderResolutionV1[];
   pause: boolean;
   screenshot: boolean;
   checkpoint: boolean;
@@ -255,6 +258,8 @@ export interface PlayerRuntimeV1 {
   screenshot(): Promise<Blob>;
   setVolume(value: number): Promise<void>;
   setVideoMode(mode: RuntimeVideoModeV1): Promise<void>;
+  /** Supported when capabilities.renderResolutions is declared. */
+  setRenderResolution?(mode: RuntimeRenderResolutionV1): Promise<void>;
   openNativeSettings(panel: "controls" | "display" | "core"): Promise<void>;
   closeNativeSettings(): Promise<void>;
   setInputFilter(policy: RuntimeInputFilterPolicyV1 | null): Promise<void>;
@@ -295,6 +300,8 @@ export interface RuntimeHostV1 {
   touchGamepadEnabled?: boolean;
   /** On-screen stick behaviour for this launch. Defaults to FLOATING. */
   touchStickMode?: RuntimeTouchStickModeV1;
+  /** Initial render resolution limit preference, applied before mount when supported. */
+  renderResolution?: RuntimeRenderResolutionV1;
   /** Stable authenticated account UUID for local persistence partitioning. */
   storageOwner?: string;
   mountFrame(target: HTMLElement, input: { resourceRole: string | null }): Promise<RuntimeFrameV1>;

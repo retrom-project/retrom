@@ -266,6 +266,26 @@ class RuntimeProviderAuthorityTests(unittest.TestCase):
                     with self.assertRaises(ContractError):
                         validate_provider_manifest(candidate)
 
+    def test_render_resolutions_capability_is_optional_sorted_and_closed(self) -> None:
+        validate_provider_manifest(valid_manifest())
+        valid_cases = (
+            ["auto"],
+            ["1080p", "1440p", "720p", "auto", "native"],
+            ["720p", "auto", "native"],
+        )
+        for modes in valid_cases:
+            with self.subTest(valid=modes):
+                candidate = deepcopy(valid_manifest())
+                candidate["targets"][0]["capabilities"]["renderResolutions"] = modes
+                validate_provider_manifest(candidate)
+        invalid_cases = ([], ["auto", "720p"], ["auto", "auto"], ["4k"], "auto", None)
+        for modes in invalid_cases:
+            with self.subTest(invalid=modes):
+                candidate = deepcopy(valid_manifest())
+                candidate["targets"][0]["capabilities"]["renderResolutions"] = modes
+                with self.assertRaises(ContractError):
+                    validate_provider_manifest(candidate)
+
     def test_checkpoint_capability_and_formats_are_atomic(self) -> None:
         no_checkpoint = deepcopy(valid_manifest())
         no_checkpoint["targets"][0]["capabilities"]["checkpoint"] = False  # type: ignore[index]

@@ -189,6 +189,21 @@
             "ON_DEMAND_AND_PRELOAD",
             "PRELOAD_ONLY"
           ]
+        },
+        "renderResolutions": {
+          "description": "Supported user-selectable render resolution limits. Omitted when the core manages a fixed output resolution.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "auto",
+              "720p",
+              "1080p",
+              "1440p",
+              "native"
+            ]
+          }
         }
       }
     },

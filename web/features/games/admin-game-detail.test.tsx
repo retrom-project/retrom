@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render } from "@/components/toast-test-utils";
@@ -26,6 +26,25 @@ function Editor() {
   const [detail, setDetail] = useState(original);
   return <AdminGameDetail key={detail.game.id} detail={detail} mode="review" busy={false} onReview={vi.fn()} onChange={() => setDetail(updated)} />;
 }
+it("does not send an empty-core readiness request while the runtime catalog is loading", async () => {
+  let finishCatalog!: (value: unknown) => void;
+  calls.get.mockImplementation((path: string) => path === "/api/v1/runtime/catalog"
+    ? new Promise(done => { finishCatalog = done; })
+    : Promise.resolve({ data: { coreId: "fbneo", parentFiles: [], missingParents: [] }, response: new Response() }));
+  calls.post.mockResolvedValue({ data: { items: [{ id: "child", version: 1, biosSatisfied: true, error: null, missingBios: [], missingRomMembers: [], crcWarnings: [] }] }, response: new Response() });
+  render(<Editor />);
+  await act(async () => {});
+  expect(screen.getByRole("combobox", { name: "运行核心" })).toBeDisabled();
+  expect(calls.post).not.toHaveBeenCalled();
+  expect(within(screen.getByRole("region", { name: "审核条目概览" })).getByRole("button", { name: "正在检查…" })).toBeDisabled();
+
+  await act(async () => finishCatalog({ data: { platforms: [], cores: original.coreIds.map(id => ({ id, name: id, platformIds: ["arcade"], fingerprint: null })), providers: [], bindings: [] }, response: new Response() }));
+  expect(await screen.findByRole("button", { name: "通过并发布" })).toBeEnabled();
+  expect(calls.post).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/reviews/readiness", {
+    body: { gameIds: ["child"], coreId: "fbneo" }, signal: expect.any(AbortSignal),
+  });
+});
+
 it("keeps the second selected core through upload's version reload and shows that core's new parent binding", async () => {
   let uploaded = false;
   calls.get.mockImplementation(async (path: string, init?: { params: { query: { coreId: string } } }) => ({
@@ -43,7 +62,7 @@ it("keeps the second selected core through upload's version reload and shows tha
   await screen.findByText("1941.zip", { selector: "li" });
   fireEvent.change(screen.getByLabelText("上传父包", { selector: "input" }), { target: { files: [new File(["zip"], "1941.zip")] } });
   await waitFor(() => expect(screen.getByRole("listbox", { name: "Parent 文件" })).toHaveValue(["1941.zip"]));
-  expect(screen.getByRole("combobox", { name: "运行核心" })).toHaveValue("mame2003_plus");
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "运行核心" })).toHaveValue("mame2003_plus"));
   expect(await screen.findByText("已保存配置未发现缺失父包。")).toBeVisible();
   expect(calls.upload.mock.calls[0][1].get("coreId")).toBe("mame2003_plus");
   expect(calls.get).toHaveBeenLastCalledWith("/api/v1/admin/games/{gameId}/runtime-options/arcade", { params: { path: { gameId: "child" }, query: { coreId: "mame2003_plus" } } });

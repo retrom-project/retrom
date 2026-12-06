@@ -5,6 +5,7 @@ import { AppIcon } from "@/components/app-icon";
 import { PlayerFullscreenControl } from "./player-fullscreen-control";
 import { PlayerHudHandle } from "./player-hud-handle";
 import { useMobilePlayerLayout } from "./player-layout";
+import { hasEmulatorSettings } from "./player-settings";
 import type { PlayerTouchStick } from "./use-player-touch-stick";
 
 type Props = {
@@ -100,7 +101,7 @@ function controlState(capabilities: LaunchEnvelopeV1["runtime"]["capabilities"],
     pauseDisabled: !ready || !capabilities.pause,
     saveDisabled: !ready || !availability.available || busy,
     coverDisabled: !ready || !capabilities.screenshot || busy,
-    settingsAvailable: capabilities.nativeSettings || capabilities.volume || capabilities.videoModes.length > 0,
+    settingsAvailable: hasEmulatorSettings(capabilities),
   };
 }
 function PlayerSyncStatus(props: StatusProps) {

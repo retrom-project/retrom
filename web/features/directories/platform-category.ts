@@ -114,6 +114,7 @@ const platformCategory: Record<string, DirectoryCategory> = {
   sgb: "handheld",
   shiina: "visual-novel",
   snes: "console",
+  softpal: "visual-novel",
   supergrafx: "console",
   supervision: "handheld",
   system3: "visual-novel",
