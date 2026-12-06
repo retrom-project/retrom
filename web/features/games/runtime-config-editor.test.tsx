@@ -354,3 +354,80 @@ it("omits the launch scheme grid cell when a ShiinaRio project has no launch sch
   expect(screen.getByRole("textbox", { name: "资源覆盖目录" })).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
 });
+
+function tyranoCatalog(): Schema<"RuntimeCatalog"> {
+  return {
+    platforms: [{ id: "tyranoscript", name: "TyranoScript" }],
+    cores: [{ id: "tyranoscript", name: "TyranoScript" }],
+    bindings: [{
+      coreId: "tyranoscript",
+      providerId: "retrom-runtime",
+      targetId: "tyranoscript",
+      platformIds: ["tyranoscript"],
+      contentKinds: ["TYRANOSCRIPT_PROJECT"],
+    }],
+    providers: [{
+      providerId: "retrom-runtime",
+      targets: [{
+        id: "tyranoscript",
+        displayName: "TyranoScript",
+        targetOptionsSchema: {
+          type: "object",
+          required: [],
+          properties: {
+            overlayRoot: { type: "string", format: "safe-path", maxLength: 240 },
+          },
+        },
+      }],
+    }],
+  } as unknown as Schema<"RuntimeCatalog">;
+}
+
+it("shows LaunchSchemeSelector for TyranoScript projects with patches and hides managed overlayRoot", async () => {
+  mocks.catalog = tyranoCatalog();
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" },
+    cores: { tyranoscript: { options: { overlayRoot: ".retrom/patches/sonoyome" } } },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: ".retrom/patches/sonoyome",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/sonoyome", label: "资源补丁：sonoyome", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="tyranoscript" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={patched} gameId="tyrano-game" coreIds={["tyranoscript"]} files={[]} onChange={onChange}
+    />,
+  );
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue(".retrom/patches/sonoyome");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+  });
+  fireEvent.change(selector, { target: { value: "original" } });
+  expect(onChange).toHaveBeenCalledWith(original);
+});
+
+it("omits LaunchSchemeSelector when a TyranoScript project has no patches", async () => {
+  mocks.catalog = tyranoCatalog();
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  render(
+    <RuntimeConfigEditor
+      coreId="tyranoscript" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" } }}
+      gameId="single-tyrano" coreIds={["tyranoscript"]} files={[]} onChange={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  expect(screen.queryByRole("combobox", { name: "启动方案" })).not.toBeInTheDocument();
+});
