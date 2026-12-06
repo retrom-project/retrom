@@ -8,6 +8,10 @@ import { prepareBlankFrame } from "./blank-frame";
 import type { ContentLoading } from "../content-loading";
 import {readTouchGamepadPreference} from "../touch-gamepad-preference";
 import {readTouchStickPreference} from "../touch-stick-preference";
+import {
+  readRenderResolutionPreference,
+  resolveRenderResolution,
+} from "../render-resolution";
 export function createRuntimeHost(
   envelope: LaunchEnvelopeV1,
   signal: AbortSignal,
@@ -26,11 +30,16 @@ export function createRuntimeHost(
     },
     { once: true },
   );
+  const renderResolution = resolveRenderResolution(
+    envelope.runtime.capabilities.renderResolutions,
+    readRenderResolutionPreference(envelope.runtime.coreId),
+  );
   return {
     signal,
     storageOwner,
     touchGamepadEnabled: readTouchGamepadPreference(envelope.runtime.coreId),
     touchStickMode: readTouchStickPreference(envelope.runtime.coreId),
+    ...(renderResolution ? { renderResolution } : {}),
     contentLoading:
       envelope.runtime.capabilities.contentLoading === "PRELOAD_ONLY"
         ? "PRELOAD"

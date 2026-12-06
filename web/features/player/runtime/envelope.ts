@@ -6,6 +6,7 @@ import type {
 } from "./contract";
 import { parseCanonicalJSON } from "./canonical-json";
 import { playerRuntimeError } from "./errors";
+import { isRenderResolutionMode } from "../render-resolution";
 
 const digest = /^[0-9a-f]{64}$/u;
 const identity = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
@@ -164,6 +165,7 @@ function validCapabilities(value: unknown): value is RuntimeCapabilitiesV1 {
       "inputFilter",
       "nativeSettings",
       "pause",
+      ...(Object.hasOwn(value, "renderResolutions") ? ["renderResolutions"] : []),
       "requiresThreads",
       "screenshot",
       "standardGamepad",
@@ -173,11 +175,7 @@ function validCapabilities(value: unknown): value is RuntimeCapabilitiesV1 {
   ) {
     return false;
   }
-  if (
-    Object.hasOwn(value, "contentLoading") &&
-    value.contentLoading !== "ON_DEMAND_AND_PRELOAD" &&
-    value.contentLoading !== "PRELOAD_ONLY"
-  ) {
+  if (!validOptionalCapabilities(value)) {
     return false;
   }
   for (const key of [
@@ -214,6 +212,26 @@ function validCapabilities(value: unknown): value is RuntimeCapabilitiesV1 {
       ].includes(mode),
     )
   );
+}
+
+function validOptionalCapabilities(value: Record<string, unknown>) {
+  if (
+    Object.hasOwn(value, "contentLoading") &&
+    value.contentLoading !== "ON_DEMAND_AND_PRELOAD" &&
+    value.contentLoading !== "PRELOAD_ONLY"
+  ) {
+    return false;
+  }
+  if (
+    Object.hasOwn(value, "renderResolutions") &&
+    (!Array.isArray(value.renderResolutions) ||
+      value.renderResolutions.length === 0 ||
+      !sortedUnique(value.renderResolutions) ||
+      !value.renderResolutions.every(isRenderResolutionMode))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function validCheckpoint(value: unknown, enabled: boolean) {

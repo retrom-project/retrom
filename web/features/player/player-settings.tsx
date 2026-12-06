@@ -5,11 +5,12 @@ import {AppIcon} from "@/components/app-icon";
 export type EmulatorSettingsPanel = "controls" | "display" | "core";
 import type {PlayerRuntimeV1, RuntimeCapabilitiesV1} from "./runtime/contract";
 import {videoRenderingModeOptions, type VideoRenderingMode} from "./video-rendering";
+import {renderResolutionOptions, resolveRenderResolution, type RenderResolutionMode} from "./render-resolution";
 
-export type EmulatorSettingsCapabilities = Pick<RuntimeCapabilitiesV1, "nativeSettings" | "volume" | "videoModes" | "standardGamepad">;
+export type EmulatorSettingsCapabilities = Pick<RuntimeCapabilitiesV1, "nativeSettings" | "volume" | "videoModes" | "renderResolutions" | "standardGamepad">;
 
 export function hasEmulatorSettings(capabilities?: EmulatorSettingsCapabilities) {
-  return Boolean(capabilities && (capabilities.nativeSettings || capabilities.volume || capabilities.videoModes.length));
+  return Boolean(capabilities && (capabilities.nativeSettings || capabilities.volume || capabilities.videoModes.length || capabilities.renderResolutions?.length));
 }
 
 // Capabilities are immutable for a runtime instance; Player's readiness transition
@@ -37,11 +38,13 @@ type Props = {
   mobile: boolean;
   capabilities: EmulatorSettingsCapabilities;
   volume: number; muted: boolean; renderingMode: VideoRenderingMode;
+  renderResolution?: RenderResolutionMode;
   onHold: () => void;
   onOpenPanel: (panel: EmulatorSettingsPanel | null) => Promise<boolean>;
   onClose: () => Promise<boolean>;
   onVolume: (volume: number) => void;
   onRenderingMode: (mode: VideoRenderingMode) => void;
+  onRenderResolution?: (mode: RenderResolutionMode) => void;
   onMute: () => void;
 };
 
@@ -90,11 +93,17 @@ export function EmulatorSettingsLayer({open, capabilities, ...props}: Omit<Props
   return open && capabilities ? <PlayerEmulatorSettings {...props} capabilities={capabilities} /> : null;
 }
 
-function PictureSetting({capabilities, renderingMode, onRenderingMode, busy}: Props & {busy: boolean}) {
+function PictureSetting({capabilities, renderingMode, renderResolution, onRenderingMode, onRenderResolution, busy}: Props & {busy: boolean}) {
   const modes = videoRenderingModeOptions.filter((option) => capabilities.videoModes.includes(option.value));
-  if (!modes.length) {return null;}
-  const selected = modes.some((option) => option.value === renderingMode) ? renderingMode : modes[0].value;
-  return <label className="player-emulator-rendering"><span className="player-emulator-label">画面</span><select aria-label="画面模式" disabled={busy} value={selected} onChange={(event) => onRenderingMode(event.currentTarget.value as VideoRenderingMode)}>{modes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+  const supportedResolutions = capabilities.renderResolutions ?? [];
+  const resolutions = renderResolutionOptions.filter((option) => supportedResolutions.includes(option.value));
+  if (!modes.length && !resolutions.length) {return null;}
+  const selectedMode = modes.some((option) => option.value === renderingMode) ? renderingMode : modes[0]?.value;
+  const selectedResolution = resolveRenderResolution(supportedResolutions, renderResolution);
+  return <div className="player-emulator-picture">
+    {modes.length && selectedMode ? <label className="player-emulator-rendering"><span className="player-emulator-label">画面</span><select aria-label="画面模式" disabled={busy} value={selectedMode} onChange={(event) => onRenderingMode(event.currentTarget.value as VideoRenderingMode)}>{modes.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label> : null}
+    {resolutions.length && selectedResolution ? <label className="player-emulator-rendering player-emulator-resolution"><span className="player-emulator-label">清晰度</span><select aria-label="渲染清晰度" disabled={busy} value={selectedResolution} onChange={(event) => onRenderResolution?.(event.currentTarget.value as RenderResolutionMode)}>{resolutions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label> : null}
+  </div>;
 }
 
 function AudioSetting({capabilities, volume, muted, onVolume, onMute, busy}: Props & {busy: boolean}) {

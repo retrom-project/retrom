@@ -63,3 +63,15 @@ it("accepts revision-scoped development assets and rejects another module revisi
   envelope.runtime.moduleUrl = `${envelope.runtime.runtimeBaseUrl}client.mjs`;
   expect(() => validateLaunchEnvelopeBoundary(envelope)).toThrow("PLAYER_LAUNCH_ENVELOPE_INVALID");
 });
+
+it("validates optional renderResolutions capability as a sorted unique non-empty enum set", () => {
+  const envelope = parseLaunchEnvelopeJSON(readFileSync(resolve(fixtureRoot, "valid/single-minimal.json"), "utf8"));
+  envelope.runtime.capabilities.renderResolutions = ["1080p", "1440p", "720p", "auto", "native"];
+  expect(validateLaunchEnvelopeBoundary(envelope)).toBe(envelope);
+
+  for (const invalid of [[], ["auto", "720p"], ["auto", "auto"], ["4k"]]) {
+    const candidate = structuredClone(envelope);
+    Reflect.set(candidate.runtime.capabilities, "renderResolutions", invalid);
+    expect(() => validateLaunchEnvelopeBoundary(candidate)).toThrow("PLAYER_LAUNCH_ENVELOPE_INVALID");
+  }
+});

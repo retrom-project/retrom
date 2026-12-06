@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import { samplePlayerDebugMetrics } from "./player-debug";
+import { formatFps } from "./player-debug-panel";
 import type {PlayerRuntimeV1} from "./runtime/contract";
 
 function runtime(frame: number | (() => number)): PlayerRuntimeV1 {
@@ -26,6 +27,10 @@ describe("samplePlayerDebugMetrics", () => {
     expect(paused.metrics).toMatchObject({ fps: 0, frameCount: 55, canvasWidth: null, canvasHeight: null, viewportWidth: 800, viewportHeight: 600 });
     expect(unavailable.metrics.frameCount).toBeNull();
     expect(unavailable.metrics.fps).toBeNull();
+    expect(formatFps(null)).toBe("采样中…");
+    expect(formatFps(unavailable.metrics)).toBe("不可用");
+    expect(formatFps({ ...unavailable.metrics, frameCount: 10 })).toBe("采样中…");
+    expect(formatFps(paused.metrics)).toBe("0.0 FPS");
   });
 
   it("prefers logical canvas dataset dimensions over frozen OffscreenCanvas placeholder attributes", () => {
