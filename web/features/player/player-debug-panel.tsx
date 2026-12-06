@@ -23,6 +23,7 @@ export function PlayerDebugPanel({ open, runtime, envelope, state, onClose }: {
       previous = next.sample;
       setMetrics(next.metrics);
     };
+    sample();
     const timer = window.setInterval(sample, 500);
     return () => window.clearInterval(timer);
   }, [runtime, open]);
@@ -31,7 +32,7 @@ export function PlayerDebugPanel({ open, runtime, envelope, state, onClose }: {
     <header><div><span>实时运行诊断</span><h2>调试信息</h2></div><button className="button ghost icon-only player-debug-close" aria-label="关闭调试信息" onClick={onClose}><AppIcon name="x" /></button></header>
     <PlayerInputDebug runtimeRef={runtime} ready={state === "RUNNING" || state === "PAUSED"} coreName={envelope.session.coreName} version={envelope.runtime.providerVersion} />
     <section><h3>实时</h3><dl>
-      <div><dt>画面呈现率</dt><dd>{formatFps(metrics?.fps)}</dd></div>
+      <div><dt>画面呈现率</dt><dd>{formatFps(metrics)}</dd></div>
       <div><dt>核心帧计数</dt><dd>{metrics?.frameCount ?? "不可用"}</dd></div>
       <div><dt>运行状态</dt><dd>{state === "PAUSED" ? "暂停" : state === "RUNNING" ? "运行中" : "加载中"}</dd></div>
       <div><dt>画布分辨率</dt><dd>{metrics?.canvasWidth && metrics.canvasHeight ? `${metrics.canvasWidth} × ${metrics.canvasHeight}` : "等待画面"}</dd></div>
@@ -40,4 +41,8 @@ export function PlayerDebugPanel({ open, runtime, envelope, state, onClose }: {
   </aside>;
 }
 
-function formatFps(value: number | null | undefined) { return typeof value === "number" ? `${value.toFixed(1)} FPS` : "采样中…"; }
+export function formatFps(metrics: PlayerDebugMetrics | null) {
+  if (!metrics) { return "采样中…"; }
+  if (typeof metrics.fps === "number") { return `${metrics.fps.toFixed(1)} FPS`; }
+  return metrics.frameCount === null ? "不可用" : "采样中…";
+}

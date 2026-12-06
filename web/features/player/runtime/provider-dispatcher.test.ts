@@ -87,4 +87,53 @@ describe("verified Provider content-cache recovery", () => {
     expect(f.environment.fetcher).not.toHaveBeenCalled();
     expect(f.provider.reclaimContentCache).not.toHaveBeenCalled();
   });
+
+  it("requires setRenderResolution and matching renderResolutions when declared", async () => {
+    const f = fixture();
+    f.envelope.runtime.capabilities.renderResolutions = ["1080p", "720p", "auto", "native"];
+    const baseRuntime = {
+      mount: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      checkpoint: vi.fn(),
+      screenshot: vi.fn(),
+      exit: vi.fn(),
+      getState: () => "CREATED",
+      getCapabilities: () => ({ ...f.envelope.runtime.capabilities }),
+      getCheckpointAvailability: vi.fn(),
+      getInputCapabilities: vi.fn(),
+      getCanvas: vi.fn(),
+      getFrameCount: vi.fn(),
+      setVolume: vi.fn(),
+      setVideoMode: vi.fn(),
+      openNativeSettings: vi.fn(),
+      closeNativeSettings: vi.fn(),
+      setInputFilter: vi.fn(),
+      setHostShortcutPolicy: vi.fn(),
+      subscribe: vi.fn(),
+    };
+    const host = {
+      signal: new AbortController().signal,
+      mountFrame: vi.fn(),
+      loadRestore: vi.fn(),
+      reportDiagnostic: vi.fn(),
+    };
+    f.provider.createRuntime.mockResolvedValueOnce(baseRuntime);
+    await expect(dispatcher.loadProviderRuntime(f.envelope, host, f.importer, f.environment))
+      .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
+
+    const mismatchedRuntime = {
+      ...baseRuntime,
+      setRenderResolution: vi.fn(),
+      getCapabilities: () => ({ ...f.envelope.runtime.capabilities, renderResolutions: ["720p", "auto"] }),
+    };
+    f.provider.createRuntime.mockResolvedValueOnce(mismatchedRuntime);
+    await expect(dispatcher.loadProviderRuntime(f.envelope, host, f.importer, f.environment))
+      .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
+
+    const validRuntime = { ...baseRuntime, setRenderResolution: vi.fn() };
+    f.provider.createRuntime.mockResolvedValueOnce(validRuntime);
+    await expect(dispatcher.loadProviderRuntime(f.envelope, host, f.importer, f.environment))
+      .resolves.toBe(validRuntime);
+  });
 });

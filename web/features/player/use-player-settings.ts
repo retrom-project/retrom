@@ -1,10 +1,39 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
-import type { PlayerRuntimeV1, RuntimeStateV1, RuntimeVideoModeV1 } from "./runtime/contract";
+import type {
+  PlayerRuntimeV1,
+  RuntimeCapabilitiesV1,
+  RuntimeRenderResolutionV1,
+  RuntimeStateV1,
+  RuntimeVideoModeV1,
+} from "./runtime/contract";
 import type { EmulatorSettingsPanel } from "./player-settings";
-export function usePlayerSettings(runtime: RefObject<PlayerRuntimeV1 | null>, state: RuntimeStateV1, onError: (message: string) => void) {
+import {
+  readRenderResolutionPreference,
+  resolveRenderResolution,
+  writeRenderResolutionPreference,
+} from "./render-resolution";
+
+export function usePlayerSettings(
+  runtime: RefObject<PlayerRuntimeV1 | null>,
+  state: RuntimeStateV1,
+  coreId: string,
+  capabilities: RuntimeCapabilitiesV1,
+  onError: (message: string) => void,
+) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<RuntimeVideoModeV1>("pixel");
+  const [resolutionPreference, setResolutionPreference] = useState<{
+    coreId: string;
+    mode: RuntimeRenderResolutionV1;
+  } | null>(null);
+  const renderResolution =
+    resolveRenderResolution(
+      capabilities.renderResolutions,
+      resolutionPreference?.coreId === coreId
+        ? resolutionPreference.mode
+        : readRenderResolutionPreference(coreId),
+    ) ?? "auto";
   const applied = useRef<PlayerRuntimeV1 | null>(null);
   const report = useEffectEvent(onError);
   useEffect(() => {
@@ -38,5 +67,16 @@ export function usePlayerSettings(runtime: RefObject<PlayerRuntimeV1 | null>, st
     try { await runtime.current?.setVideoMode(value); setMode(value); }
     catch (failure) { onError(failure instanceof Error ? failure.message : "无法调整画面。"); }
   }
-  return { open, mode, show, navigate, changeVideo };
+  async function changeRenderResolution(value: RuntimeRenderResolutionV1) {
+    const instance = runtime.current;
+    if (!instance?.setRenderResolution) { return; }
+    try {
+      await instance.setRenderResolution(value);
+      writeRenderResolutionPreference(coreId, value);
+      setResolutionPreference({ coreId, mode: value });
+    } catch (failure) {
+      onError(failure instanceof Error ? failure.message : "无法调整清晰度。");
+    }
+  }
+  return { open, mode, renderResolution, show, navigate, changeVideo, changeRenderResolution };
 }

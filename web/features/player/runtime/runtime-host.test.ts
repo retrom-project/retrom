@@ -63,5 +63,13 @@ it("passes the per-core touch gamepad preference before a runtime mounts", () =>
   expect(createRuntimeHost(envelope, new AbortController().signal).touchStickMode).toBe("FLOATING");
   localStorage.setItem(`retrom:touch-stick:${envelope.runtime.coreId}`, "FIXED");
   expect(createRuntimeHost(envelope, new AbortController().signal).touchStickMode).toBe("FIXED");
+  expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBeUndefined();
+
+  envelope.runtime.capabilities.renderResolutions = ["1080p", "720p", "auto", "native"];
+  expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBe("auto");
+  localStorage.setItem(`retrom:render-resolution:${envelope.runtime.coreId}`, "720p");
+  expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBe("720p");
+  localStorage.setItem(`retrom:render-resolution:${envelope.runtime.coreId}`, "1440p");
+  expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBe("auto");
   localStorage.clear();
 });

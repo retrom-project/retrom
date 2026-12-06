@@ -264,6 +264,12 @@ function validatePlayerRuntime(
     throw invalidModule();
   }
   if (
+    envelope.runtime.capabilities.renderResolutions?.length &&
+    typeof runtime.setRenderResolution !== "function"
+  ) {
+    throw invalidModule();
+  }
+  if (
     runtime.getState() !== "CREATED" ||
     !validSessionCapabilities(
       runtime.getCapabilities(),
@@ -288,6 +294,7 @@ function validSessionCapabilities(
       "inputFilter",
       "nativeSettings",
       "pause",
+      ...(Object.hasOwn(actual, "renderResolutions") ? ["renderResolutions"] : []),
       "requiresThreads",
       "screenshot",
       "standardGamepad",
@@ -312,8 +319,19 @@ function validSessionCapabilities(
   return (
     actual.contentLoading === expected.contentLoading &&
     scalarKeys.every((key) => actual[key] === expected[key]) &&
+    optionalStringArraysEqual(actual.renderResolutions, expected.renderResolutions) &&
     stringArraysEqual(actual.videoModes, expected.videoModes)
   );
+}
+
+function optionalStringArraysEqual(
+  actual: unknown,
+  expected: readonly string[] | undefined,
+) {
+  if (actual === undefined || expected === undefined) {
+    return actual === expected;
+  }
+  return stringArraysEqual(actual, expected);
 }
 
 function stringArraysEqual(actual: unknown, expected: readonly string[]) {

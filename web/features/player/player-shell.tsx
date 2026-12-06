@@ -152,7 +152,7 @@ function PlayerContent({
   const { menu, setMenu, toggle: toggleMenu, pauseForTouch } = usePlayerMenu({ immersive, desktopPointer, running: () => runtime.current?.getState() === "RUNNING",
     onImmersive: () => requestExitMenu(), onPause: () => command(pause()) });
   const volume = usePlayerVolume(runtime, state, returnTo.startsWith("/immersive"), reportError);
-  const settings = usePlayerSettings(runtime, state, reportError);
+  const settings = usePlayerSettings(runtime, state, envelope.runtime.coreId, envelope.runtime.capabilities, reportError);
   const editor = usePlayerEditor(runtime, state, reportError);
   const touchGamepad = usePlayerTouchGamepad(runtime, state, envelope.runtime.coreId, reportError);
   const stick = usePlayerStickRestart({runtime, state, envelope, availability, onOpen: () => setMenu(false), onRestore: setRestore, onError: reportError});
@@ -287,9 +287,9 @@ function PlayerContent({
       <PlayerHudDismiss visible={hud.visible} enabled={overlays.surfaceDismissible} state={state} immersive={immersive} onDismiss={resumeFromSurface} />
       <PlayerOrientationLayer blocked={orientation.blocked} portrait={orientation.portrait} known={orientation.known} presentation={presentation} exitActive={exit.active} title={envelope.session.title} state={state} immersive={immersive} settingsOpen={settings.open} onReturn={requestExitMenu} onResume={resumeFromSurface} />
       <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} onClose={() => setDebugOpen(false)} />
-      <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} onHold={hud.show}
+      <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} renderResolution={settings.renderResolution} onHold={hud.show}
         onVolume={volume.change} onMute={() => { if (volume.volume) { unmutedVolume.current = volume.volume; volume.change(0); } else { volume.change(unmutedVolume.current); } }}
-        onRenderingMode={(value) => void settings.changeVideo(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
+        onRenderingMode={(value) => void settings.changeVideo(value)} onRenderResolution={(value) => void settings.changeRenderResolution(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
       <PlayerSaveChoice
         open={saveChoice}
         save={saves.currentSave}
