@@ -177,12 +177,14 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   AI5WIN_PROJECT: "AI5WIN 游戏项目",
   LOVE_PROJECT: "LÖVE 游戏项目",
   SHIINA_PROJECT: "ShiinaRio 游戏项目",
+  WOLF_PROJECT: "WOLF RPG Editor 游戏项目",
 };
 
 const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",
   "BGI_PROJECT",
   "SHIINA_PROJECT",
+  "WOLF_PROJECT",
 ]);
 
 const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
@@ -204,6 +206,7 @@ const projectKindsWithoutEntry = new Set([
   "AI5WIN_PROJECT",
   "LOVE_PROJECT",
   "SHIINA_PROJECT",
+  "WOLF_PROJECT",
 ]);
 
 function ContentFields({
