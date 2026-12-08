@@ -5891,7 +5891,7 @@ export interface operations {
                     payload: string;
                     /**
                      * Format: binary
-                     * @description Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format.
+                     * @description Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format.
                      */
                     screenshot?: string;
                 };
@@ -5981,7 +5981,7 @@ export interface operations {
                     payload: string;
                     /**
                      * Format: binary
-                     * @description Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot.
+                     * @description Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot.
                      */
                     screenshot?: string;
                 };
@@ -6335,7 +6335,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Original validated PNG or JPEG screenshot bytes */
+            /** @description Original validated PNG, JPEG, or WebP screenshot bytes */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6343,9 +6343,10 @@ export interface operations {
                 content: {
                     "image/png": string;
                     "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
-            /** @description Original validated PNG or JPEG screenshot bytes; partial Range response */
+            /** @description Original validated PNG, JPEG, or WebP screenshot bytes; partial Range response */
             206: {
                 headers: {
                     [name: string]: unknown;
@@ -6353,6 +6354,7 @@ export interface operations {
                 content: {
                     "image/png": string;
                     "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
             /** @description Request failed */

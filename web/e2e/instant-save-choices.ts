@@ -20,7 +20,7 @@ async function verifySaveScreenshot(page: Page, save: Schema<"Save">) {
     } finally { bitmap.close(); }
   }, save.screenshotUrl);
   expect(image.status).toBe(200);
-  expect(image.type).toBe("image/jpeg");
+  expect(image.type).toBe("image/webp");
   expect(image.width).toBeGreaterThan(0);
   expect(image.height).toBeGreaterThan(0);
   expect(image.height).toBeLessThanOrEqual(540);

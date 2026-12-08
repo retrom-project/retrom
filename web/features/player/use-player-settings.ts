@@ -21,8 +21,12 @@ export function usePlayerSettings(
   capabilities: RuntimeCapabilitiesV1,
   onError: (message: string) => void,
 ) {
+  const defaultMode: RuntimeVideoModeV1 = capabilities.videoModes.includes("pixel")
+    ? "pixel"
+    : (capabilities.videoModes[0] ?? "pixel");
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<RuntimeVideoModeV1>("pixel");
+  const [mode, setMode] = useState<RuntimeVideoModeV1>(defaultMode);
+  const effectiveMode = capabilities.videoModes.includes(mode) ? mode : defaultMode;
   const [resolutionPreference, setResolutionPreference] = useState<{
     coreId: string;
     mode: RuntimeRenderResolutionV1;
@@ -78,5 +82,5 @@ export function usePlayerSettings(
       onError(failure instanceof Error ? failure.message : "无法调整清晰度。");
     }
   }
-  return { open, mode, renderResolution, show, navigate, changeVideo, changeRenderResolution };
+  return { open, mode: effectiveMode, renderResolution, show, navigate, changeVideo, changeRenderResolution };
 }

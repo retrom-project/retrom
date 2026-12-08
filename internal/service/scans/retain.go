@@ -3,6 +3,7 @@ package scans
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"retrom/internal/model"
 )
@@ -98,34 +99,81 @@ func retainCoreOptions(previous, next json.RawMessage) (json.RawMessage, bool, e
 
 // mergeCoreOptions reports false when nothing was saved for this core.
 func mergeCoreOptions(saved json.RawMessage, target rawObject) (rawObject, bool, error) {
-	var savedOptions rawObject
-	if len(saved) == 0 {
-		return target, false, nil
-	}
-	if err := json.Unmarshal(saved, &savedOptions); err != nil {
-		return nil, false, fmt.Errorf("read saved core options: %w", err)
-	}
-	if len(savedOptions) == 0 {
-		return target, false, nil
+	savedOptions, ok, err := decodeSavedCoreOptions(saved)
+	if err != nil || !ok {
+		return target, false, err
 	}
 	if target == nil {
 		target = rawObject{}
 	}
-	options := rawObject{}
-	if len(target["options"]) != 0 {
-		if err := json.Unmarshal(target["options"], &options); err != nil {
-			return nil, false, fmt.Errorf("read replacement core options: %w", err)
-		}
+	options, err := decodeTargetCoreOptions(target["options"])
+	if err != nil {
+		return nil, false, err
 	}
-	for key, value := range savedOptions {
-		options[key] = value
-	}
+	applyRetainedCoreOptions(savedOptions, options)
 	encoded, err := json.Marshal(options)
 	if err != nil {
 		return nil, false, fmt.Errorf("encode core options: %w", err)
 	}
 	target["options"] = encoded
 	return target, true, nil
+}
+
+func decodeSavedCoreOptions(saved json.RawMessage) (rawObject, bool, error) {
+	if len(saved) == 0 {
+		return nil, false, nil
+	}
+	var savedOptions rawObject
+	if err := json.Unmarshal(saved, &savedOptions); err != nil {
+		return nil, false, fmt.Errorf("read saved core options: %w", err)
+	}
+	return savedOptions, len(savedOptions) > 0, nil
+}
+
+func decodeTargetCoreOptions(raw json.RawMessage) (rawObject, error) {
+	options := rawObject{}
+	if len(raw) == 0 {
+		return options, nil
+	}
+	if err := json.Unmarshal(raw, &options); err != nil {
+		return nil, fmt.Errorf("read replacement core options: %w", err)
+	}
+	return options, nil
+}
+
+func applyRetainedCoreOptions(savedOptions, options rawObject) {
+	savedOverlay := optionalStringOption(savedOptions["overlayRoot"])
+	newOverlay := optionalStringOption(options["overlayRoot"])
+	overlayChanged := savedOverlay != newOverlay
+	managedOverlay := isManagedPatchOverlay(savedOverlay) || isManagedPatchOverlay(newOverlay)
+	for key, value := range savedOptions {
+		if shouldSkipManagedOverlayOption(key, managedOverlay, overlayChanged) {
+			continue
+		}
+		options[key] = value
+	}
+}
+
+func shouldSkipManagedOverlayOption(key string, managedOverlay, overlayChanged bool) bool {
+	if !managedOverlay {
+		return false
+	}
+	if key == "overlayFontPath" {
+		return true
+	}
+	return overlayChanged && (key == "overlayRoot" || key == "textEncoding")
+}
+
+func optionalStringOption(raw json.RawMessage) string {
+	var value string
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+func isManagedPatchOverlay(path string) bool {
+	return strings.HasPrefix(path, ".retrom/patches/")
 }
 
 func decodeObjects(firstRaw json.RawMessage, first any, secondRaw json.RawMessage, second any) error {

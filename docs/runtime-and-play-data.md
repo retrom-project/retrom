@@ -20,9 +20,9 @@ RPG Maker 的 MV/MZ、XP/VX/VX Ace、2000/2003 均使用 GAME_SAVE。用户先�
 
 切换通过 `003_rpgmaker_native_saves` 一次性退役当前全部 RPG Maker 服务端存档，不转换或保留为可用存档；其他核心存档不受影响。退役记录沿现有删除流程在 24 小时宽限后清理文件。迁移只执行一次，切换后新建的原生存档在后续启动时保留。该数据清理须与提供上述 GAME_SAVE 契约的 Provider 一起上线。
 
-保存multipart metadata+payload+可选PNG/JPEG截图。commitId为浏览器持久草稿ID：创建save ID取commitId；覆盖保存last_commit_id。相同commit/payload hash/extinfo重试返回同一版本，其他提交按CAS竞争。IO完成后短事务锁Game确认published，再保存CAS；游戏删除后不能提交新存档。列表按distinct game/core一次batch-identity和一次batch-restorable，不逐存档调用Prepare/Node。筛选分页与count采用同条件。
+保存multipart metadata+payload+可选PNG/JPEG/WebP截图。commitId为浏览器持久草稿ID：创建save ID取commitId；覆盖保存last_commit_id。相同commit/payload hash/extinfo重试返回同一版本，其他提交按CAS竞争。IO完成后短事务锁Game确认published，再保存CAS；游戏删除后不能提交新存档。列表按distinct game/core一次batch-identity和一次batch-restorable，不逐存档调用Prepare/Node。筛选分页与count采用同条件。
 
-正式游玩新生成的存档截图在写入浏览器草稿前统一编码为JPEG，质量参数0.95，高度最多540像素、宽度等比取整，仅缩小、不放大；透明区域以黑色填充。状态存档、原生存档后台同步、核心自带保存点图片和退出最终截图共用此处理。重试复用草稿中的已编码字节；无新增保存点时继续保留已有截图。图片解码或编码失败仅省略本次截图，不阻止进度保存。服务端仍校验并原样保存收到的PNG/JPEG，不转换已有截图。
+正式游玩新生成的存档截图在写入浏览器草稿前统一编码为WebP，质量参数0.90，高度最多540像素、宽度等比取整，仅缩小、不放大；透明区域以黑色填充。状态存档、原生存档后台同步、核心自带保存点图片和退出最终截图共用此处理。重试复用草稿中的已编码字节；无新增保存点时继续保留已有截图。图片解码或编码失败仅省略本次截图，不阻止进度保存。服务端仍校验并原样保存收到的PNG/JPEG/WebP，不转换已有截图。
 
 退出立即撤销PG会话、清cookie和释放运行资源，不整站Clear-Site-Data storage。未同步IndexedDB/OPFS草稿按User隔离，只有服务端明确成功或用户丢弃才删除。网络失败、Redis失效或响应丢失不能假成功、删除草稿或提前ack。
 
