@@ -15,6 +15,7 @@ const view = () => render(<PwaProvider><PwaNotice /><PwaSettings /></PwaProvider
 
 test("offers installation only after the browser supplies a usable prompt", async () => {
   view();
+  expect(screen.getByText("浏览器打开")).toBeVisible();
   expect(screen.queryByRole("button", { name: "安装 Retrom" })).not.toBeInTheDocument();
   const prompt = vi.fn(async () => {});
   const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
@@ -22,7 +23,10 @@ test("offers installation only after the browser supplies a usable prompt", asyn
   });
   act(() => { window.dispatchEvent(event); });
   expect(event.defaultPrevented).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "安装 Retrom" }));
+  expect(screen.getByText("可安装")).toBeVisible();
+  const installButton = screen.getByRole("button", { name: "安装 Retrom" });
+  expect(installButton.closest(".panel-head")).not.toBeNull();
+  fireEvent.click(installButton);
   await screen.findByText("请完成浏览器的安装提示。");
   expect(prompt).toHaveBeenCalledOnce();
   expect(screen.queryByText("已安装")).not.toBeInTheDocument();

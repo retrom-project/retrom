@@ -20,7 +20,31 @@ it("shows separate browser and content-cache values after client-side loading", 
   render(<BrowserStorageSettings />);
   expect(await screen.findByText("约 4MB")).toBeVisible();
   expect(screen.getByText("2MB · 2 项")).toBeVisible();
-  expect(screen.getByRole("button", { name: "清理资源缓存" })).toBeEnabled();
+  const refresh = screen.getByRole("button", { name: "刷新" });
+  const clear = screen.getByRole("button", { name: "清理资源缓存" });
+  expect(clear).toBeEnabled();
+  expect(refresh.closest(".panel-head")).not.toBeNull();
+  expect(clear.closest(".panel-head")).toBe(refresh.closest(".panel-head"));
+});
+
+it("swaps the header clear button to stop while clearing and restores it after stopping", async () => {
+  let rejectClear!: (reason: unknown) => void;
+  clearContentCache.mockImplementationOnce(({ signal }: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
+    rejectClear = reject;
+    signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+  }));
+  render(<BrowserStorageSettings />);
+  await screen.findByText("2MB · 2 项");
+  fireEvent.click(screen.getByRole("button", { name: "清理资源缓存" }));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "清理缓存" }));
+  const stop = screen.getByRole("button", { name: "停止清理" });
+  expect(stop.closest(".panel-head")).not.toBeNull();
+  expect(screen.queryByRole("button", { name: "清理资源缓存" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "刷新" })).toBeDisabled();
+  fireEvent.click(stop);
+  expect(await screen.findByText(/已停止清理/)).toBeVisible();
+  expect(await screen.findByRole("button", { name: "清理资源缓存" })).toBeEnabled();
+  expect(rejectClear).toBeDefined();
 });
 
 it("keeps an unavailable estimate distinct from an empty cache", async () => {
