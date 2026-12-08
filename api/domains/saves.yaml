@@ -263,7 +263,7 @@
                   "screenshot": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format."
+                    "description": "Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format."
                   }
                 }
               }
@@ -575,7 +575,7 @@
                   "screenshot": {
                     "type": "string",
                     "format": "binary",
-                    "description": "Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot."
+                    "description": "Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot."
                   }
                 }
               }
@@ -783,7 +783,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Original validated PNG or JPEG screenshot bytes",
+            "description": "Original validated PNG, JPEG, or WebP screenshot bytes",
             "content": {
               "image/png": {
                 "schema": {
@@ -792,6 +792,12 @@
                 }
               },
               "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -800,7 +806,7 @@
             }
           },
           "206": {
-            "description": "Original validated PNG or JPEG screenshot bytes; partial Range response",
+            "description": "Original validated PNG, JPEG, or WebP screenshot bytes; partial Range response",
             "content": {
               "image/png": {
                 "schema": {
@@ -809,6 +815,12 @@
                 }
               },
               "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"

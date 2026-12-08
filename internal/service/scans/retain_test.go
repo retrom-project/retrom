@@ -304,3 +304,58 @@ func TestReplacementRejectsMalformedSavedConfiguration(t *testing.T) {
 		t.Fatal("malformed saved cores accepted")
 	}
 }
+
+func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
+	t.Parallel()
+	// Unpatched -> Patched: new managed overlay options win while unrelated options stay.
+	previous := json.RawMessage(`{"cores":{"softpal":{"options":{"language":"jp","textEncoding":"sjis"}}},` +
+		`"content":{"kind":"SOFTPAL_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"softpal":{"options":{"language":"jp","textEncoding":"utf8","overlayRoot":".retrom/patches/cn","overlayFontPath":".retrom/patches/cn/Font.ttf"}}},` +
+		`"content":{"kind":"SOFTPAL_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("data.pac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cores := decodeConfig(t, result)
+	options := cores["softpal"]["options"]
+	if options["textEncoding"] != "utf8" || options["overlayRoot"] != ".retrom/patches/cn" ||
+		options["overlayFontPath"] != ".retrom/patches/cn/Font.ttf" || options["language"] != "jp" {
+		t.Fatalf("new patch overlay options overwritten by previous unpatched options: %s", result)
+	}
+
+	// Patched -> Unpatched: stale overlayRoot/overlayFontPath/textEncoding must not leak onto unpatched replacement.
+	reverted, err := retainReviewerSelections(next, previous, replacementFiles("data.pac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, revCores := decodeConfig(t, reverted)
+	revOpts := revCores["softpal"]["options"]
+	if revOpts["textEncoding"] != "sjis" || revOpts["overlayRoot"] != nil || revOpts["overlayFontPath"] != nil || revOpts["language"] != "jp" {
+		t.Fatalf("stale patch overlay options leaked onto unpatched replacement: %s", reverted)
+	}
+
+	// Same overlayRoot with removed font: stale overlayFontPath must not survive.
+	noFont := json.RawMessage(`{"cores":{"softpal":{"options":{"language":"jp","textEncoding":"utf8","overlayRoot":".retrom/patches/cn"}}},` +
+		`"content":{"kind":"SOFTPAL_PROJECT"}}`)
+	updated, err := retainReviewerSelections(next, noFont, replacementFiles("data.pac"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, updCores := decodeConfig(t, updated)
+	if updCores["softpal"]["options"]["overlayFontPath"] != nil || updCores["softpal"]["options"]["overlayRoot"] != ".retrom/patches/cn" {
+		t.Fatalf("stale overlayFontPath leaked across patch update: %s", updated)
+	}
+
+	// Manual non-.retrom custom overlay must stay preserved when replacing with another non-managed package.
+	manualPrev := json.RawMessage(`{"cores":{"kirikiri2":{"options":{"overlayRoot":"localization","engineMode":"KIRIKIRI_Z"}}},` +
+		`"content":{"kind":"KIRIKIRI_PROJECT","entryFile":"data.xp3"}}`)
+	manualNext := json.RawMessage(`{"content":{"kind":"KIRIKIRI_PROJECT","entryFile":"data.xp3"}}`)
+	kept, err := retainReviewerSelections(manualPrev, manualNext, replacementFiles("data.xp3", "localization/patch.xp3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, keptCores := decodeConfig(t, kept)
+	if keptCores["kirikiri2"]["options"]["overlayRoot"] != "localization" || keptCores["kirikiri2"]["options"]["engineMode"] != "KIRIKIRI_Z" {
+		t.Fatalf("manual custom overlayRoot lost across non-managed replacement: %s", kept)
+	}
+}

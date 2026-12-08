@@ -3,6 +3,7 @@ package scans
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"retrom/internal/model"
 )
@@ -117,7 +118,16 @@ func mergeCoreOptions(saved json.RawMessage, target rawObject) (rawObject, bool,
 			return nil, false, fmt.Errorf("read replacement core options: %w", err)
 		}
 	}
+	savedOverlay, newOverlay := optionalStringOption(savedOptions["overlayRoot"]), optionalStringOption(options["overlayRoot"])
+	overlayChanged := savedOverlay != newOverlay
+	managedOverlay := isManagedPatchOverlay(savedOverlay) || isManagedPatchOverlay(newOverlay)
 	for key, value := range savedOptions {
+		if managedOverlay && overlayChanged && (key == "overlayRoot" || key == "overlayFontPath" || key == "textEncoding") {
+			continue
+		}
+		if managedOverlay && key == "overlayFontPath" {
+			continue
+		}
 		options[key] = value
 	}
 	encoded, err := json.Marshal(options)
@@ -126,6 +136,18 @@ func mergeCoreOptions(saved json.RawMessage, target rawObject) (rawObject, bool,
 	}
 	target["options"] = encoded
 	return target, true, nil
+}
+
+func optionalStringOption(raw json.RawMessage) string {
+	var value string
+	if len(raw) == 0 || json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return value
+}
+
+func isManagedPatchOverlay(path string) bool {
+	return strings.HasPrefix(path, ".retrom/patches/")
 }
 
 func decodeObjects(firstRaw json.RawMessage, first any, secondRaw json.RawMessage, second any) error {

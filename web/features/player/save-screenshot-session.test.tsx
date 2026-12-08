@@ -15,10 +15,10 @@ vi.mock("./save-drafts", async () => {
 });
 
 const source = new Blob(["source"], { type: "image/png" });
-const jpeg = new Blob(["compressed"], { type: "image/jpeg" });
+const webp = new Blob(["compressed"], { type: "image/webp" });
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(prepareSaveScreenshot).mockResolvedValue(jpeg);
+  vi.mocked(prepareSaveScreenshot).mockResolvedValue(webp);
   vi.mocked(uploadDraft).mockResolvedValue({ id: "save-id", version: 1 } as Awaited<ReturnType<typeof uploadDraft>>);
 });
 afterEach(cleanup);
@@ -29,8 +29,8 @@ it.each([false, true])("retains and uploads the encoded screenshot for native=%s
   const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", native));
   await act(() => result.current.capture(runtime, native ? "EXPORT" : "CAPTURE"));
   expect(prepareSaveScreenshot).toHaveBeenCalledExactlyOnceWith(source);
-  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(jpeg);
-  expect(vi.mocked(uploadDraft).mock.calls[0][0].screenshot).toBe(jpeg);
+  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(webp);
+  expect(vi.mocked(uploadDraft).mock.calls[0][0].screenshot).toBe(webp);
 });
 
 it("encodes a checkpoint's own save-point image instead of taking another frame", async () => {
@@ -41,14 +41,14 @@ it("encodes a checkpoint's own save-point image instead of taking another frame"
   await act(() => result.current.capture(runtime, "EXPORT"));
   expect(capture).not.toHaveBeenCalled();
   expect(prepareSaveScreenshot).toHaveBeenCalledExactlyOnceWith(source);
-  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(jpeg);
+  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(webp);
 });
 
 it("encodes final native snapshots after the runtime has exited", async () => {
   const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
   await act(() => result.current.commit({ checkpoint, screenshot: source }, null));
   expect(prepareSaveScreenshot).toHaveBeenCalledExactlyOnceWith(source);
-  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(jpeg);
+  expect(vi.mocked(putDraft).mock.calls[0][0].screenshot).toBe(webp);
 });
 
 it("encodes automatic native saves through the same draft boundary", async () => {
@@ -57,7 +57,7 @@ it("encodes automatic native saves through the same draft boundary", async () =>
   const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
   await act(async () => { result.current.nativeChanged(runtime); await result.current.settle(); });
   expect(prepareSaveScreenshot).toHaveBeenCalledExactlyOnceWith(source);
-  expect(vi.mocked(uploadDraft).mock.calls[0][0].screenshot).toBe(jpeg);
+  expect(vi.mocked(uploadDraft).mock.calls[0][0].screenshot).toBe(webp);
 });
 
 it("reuses the encoded draft when upload is retried", async () => {
@@ -71,7 +71,7 @@ it("reuses the encoded draft when upload is retried", async () => {
   await act(() => result.current.retry(runtime));
   expect(prepareSaveScreenshot).toHaveBeenCalledOnce();
   expect(vi.mocked(uploadDraft).mock.calls.map(([draft]) => draft)).toEqual([original, original]);
-  expect(original?.screenshot).toBe(jpeg);
+  expect(original?.screenshot).toBe(webp);
 });
 
 it("preserves checkpoint bytes and existing-image semantics if encoding is unavailable", async () => {
