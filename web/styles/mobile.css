@@ -407,7 +407,13 @@
   .auth-submit { width: 100%; }
   .auth-route-message { min-height: 100dvh; padding: 28px 16px; overflow-y: auto; }
   .auth-route-message .button { width: 100%; max-width: 360px; }
-  .account-facts { grid-template-columns: minmax(0, 1fr); }
+  .account-panel-head { align-items: stretch; gap: var(--space-3); }
+  .account-panel-actions { width: 100%; justify-content: flex-start; }
+  .account-panel-actions > button { flex: 1 1 0; }
+  .account-facts { padding: var(--space-1) var(--space-4) var(--space-3); }
+  .account-facts > div { grid-template-columns: 88px minmax(0, 1fr); }
+  .pwa-status-wrap { padding: 0 var(--space-4) var(--space-4); }
+  .browser-storage-metrics { grid-template-columns: minmax(0, 1fr); }
 
   /* Home */
 
