@@ -118,6 +118,13 @@ func (s *Service) treeResource(run *Context, resource map[string]any, selected [
 		}
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].LogicalPath < selected[j].LogicalPath })
+	if plan.IndexDigest != "" {
+		digest, err := projectIndexDigest(selected)
+		if plan.Kind != "FILE_TREE" || err != nil || digest != plan.IndexDigest {
+			return model.ErrInvalid
+		}
+		resource["indexDigest"] = digest
+	}
 	run.Indexes[index] = selected
 	resource["indexUrl"] = "/api/v1/runs/" + run.Run.ID + "/resources/index/" + index
 	resource["contentDigest"] = prepared.ROMHash

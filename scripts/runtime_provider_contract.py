@@ -64,12 +64,14 @@ _AUTHORITY_FILES = (
     "fixtures/invalid/float-json-input.json",
     "fixtures/invalid/invalid-unicode.json",
     "fixtures/invalid/missing-capability.json",
+    "fixtures/invalid/projected-file-tree-digest.json",
     "fixtures/invalid/unknown-top-level.json",
     "fixtures/invalid/unsafe-integer-json-input.json",
     "fixtures/target-options/schema-validation.json",
     "fixtures/valid/checkpoint-restore.json",
     "fixtures/valid/single-minimal.json",
     "fixtures/valid/isolated-web.json",
+    "fixtures/valid/projected-file-tree.json",
     "fixtures/invalid/bridge-outside-provider.json",
     "fixtures/valid/core-identifier.json",
     "fixtures/valid/development-assets.json",
@@ -259,8 +261,11 @@ def _validate_launch_resources(value: object, runtime: Mapping[str, object]) -> 
             if resource["rangeRequired"] is not expected_range:
                 _fail("resource.rangeRequired is invalid")
         elif kind == "FILE_TREE":
-            _launch_keys(resource, {"contentDigest", "indexUrl", "kind", "ordinal", "role"}, "resource")
+            _launch_keys(resource, {"contentDigest", "indexUrl", "kind", "ordinal", "role"} |
+                         ({"indexDigest"} if "indexDigest" in resource else set()), "resource")
             _launch_digest(resource["contentDigest"], "resource.contentDigest")
+            if "indexDigest" in resource:
+                _launch_digest(resource["indexDigest"], "resource.indexDigest")
             _launch_relative_url(resource["indexUrl"], "resource.indexUrl")
         elif kind in {"NATIVE_WEB", "ISOLATED_WEB"}:
             _launch_keys(resource, {"bridgeUrl", "contentDigest", "entryFile", "entryUrl", "indexUrl", "kind", "ordinal", "origin", "role"}, "resource")
