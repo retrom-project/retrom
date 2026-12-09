@@ -1849,13 +1849,36 @@
           }
         }
       },
+      "TitleLetterPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "coverUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "coverUrl": {
+            "type": "string",
+            "description": "Compact cover thumbnail URL (?variant=thumb) when an active cover exists, otherwise empty."
+          }
+        }
+      },
       "TitleLetter": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "letter",
           "offset",
-          "count"
+          "count",
+          "previews"
         ],
         "properties": {
           "letter": {
@@ -1869,6 +1892,13 @@
           "count": {
             "type": "integer",
             "minimum": 1
+          },
+          "previews": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/TitleLetterPreview"
+            }
           }
         }
       },

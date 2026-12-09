@@ -43,6 +43,11 @@ func (s *Service) media(ctx context.Context, root *os.Root, id string, candidate
 		if mediaType == "" {
 			return nil, model.ErrInvalid
 		}
+		if source.kind == "cover" {
+			if _, thumbErr := s.Storage.EnsureCoverThumbnail(ctx, file.Key, file.SHA256); thumbErr != nil {
+				slog.Warn("prebuild scanned cover thumbnail", "gameId", id, "error", thumbErr)
+			}
+		}
 		result = append(result,
 			model.Media{
 				ID:         uuid.NewString(),

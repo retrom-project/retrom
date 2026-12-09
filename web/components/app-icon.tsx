@@ -11,6 +11,7 @@ export type AppIconName =
   | "clock"
   | "check"
   | "history"
+  | "grid"
   | "list"
   | "menu"
   | "chip"
@@ -21,6 +22,7 @@ export type AppIconName =
   | "filter"
   | "arrow-left"
   | "arrow-right"
+  | "arrow-up"
   | "chevron-down"
   | "search"
   | "pencil"
@@ -109,6 +111,14 @@ const paths: Record<AppIconName, ReactNode> = {
       <path d="M3 3v5h5M12 7v5l3 2" />
     </>
   ),
+  grid: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
   list: (
     <>
       <path d="M8 6h13M8 12h13M8 18h13" />
@@ -152,6 +162,7 @@ const paths: Record<AppIconName, ReactNode> = {
   ),
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "arrow-right": <path d="m9 18 6-6-6-6" />,
+  "arrow-up": <path d="M12 19V5m-6 6 6-6 6 6" />,
   search: (
     <>
       <circle cx="11" cy="11" r="7" />

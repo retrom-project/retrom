@@ -4,22 +4,28 @@ import type { ReactNode } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
 import { useAuth } from "@/features/auth/auth-provider";
+import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 export function PhoneShell({
   pathname,
+  search = "",
   children,
 }: {
   pathname: string;
+  search?: string;
   children: ReactNode;
 }) {
   const { context } = useAuth();
   const detail = pathname.startsWith("/games/");
+  const gameId = detail ? pathname.slice("/games/".length).split("/")[0] ?? "" : "";
+  const explicitReturn = detail ? (new URLSearchParams(search).get("returnTo") ?? undefined) : undefined;
+  const backHref = useGameReturnPath(gameId, explicitReturn);
   return (
     <div className="phone-app-frame">
       <header className="phone-app-header">
         {detail ? (
-          <Link className="phone-back" href="/library">
+          <Link className="phone-back" href={backHref}>
             <AppIcon name="arrow-left" />
-            <strong>游戏库</strong>
+            <strong>{returnBackLabel(backHref)}</strong>
           </Link>
         ) : (
           <Link className="phone-brand" href="/">

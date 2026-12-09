@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { GameQuery } from "./api";
 
@@ -12,8 +12,10 @@ export type ListFilters = {
   offset?: string;
   sort?: string;
   scanId?: string;
+  all?: string;
 };
-type FilterValues = {
+
+export type FilterValues = {
   q: string;
   directory: string;
   platform: string;
@@ -21,40 +23,80 @@ type FilterValues = {
   folder: string;
   sort: "title" | "recent";
   offset: number;
+  all: boolean;
 };
 
 export function useLibraryQuery(initial: ListFilters) {
-  const [values, setValues] = useState(() => initialValues(initial));
+  const key = initialKey(initial);
+  const [sync, setSync] = useState(() => ({
+    trackedKey: key,
+    committedKey: key,
+    navRevision: 0,
+    values: initialValues(initial),
+  }));
+  if (sync.trackedKey !== key) {
+    if (key === sync.committedKey) {
+      setSync({ ...sync, trackedKey: key });
+    } else {
+      setSync({
+        trackedKey: key,
+        committedKey: key,
+        navRevision: sync.navRevision + 1,
+        values: initialValues(initial),
+      });
+    }
+  }
+  const { values, navRevision } = sync;
+  const valuesRef = useRef(values);
+  useLayoutEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+
   const router = useRouter();
   const pathname = usePathname();
   const query = useMemo(() => gameQuery(values), [values]);
-  function update(changes: Partial<FilterValues>, resetPage = true) {
-    const next = { ...values, ...changes };
-    if (resetPage) {
-      next.offset = 0;
-    }
-    setValues(next);
-    const params = new URLSearchParams();
-    const address = {
-      q: next.q,
-      platformInstanceId: next.directory,
-      platformId: next.platform,
-      tagId: next.tag,
-      folderId: next.folder,
-      sort: next.sort,
-      offset: next.offset ? String(next.offset) : "",
-    };
-    for (const [key, value] of Object.entries(address)) {
-      if (value) {
-        params.set(key, value);
+
+  const update = useCallback(
+    (changes: Partial<FilterValues>, resetPage = true, options?: { push?: boolean }) => {
+      const next: FilterValues = { ...valuesRef.current, ...changes };
+      if (resetPage) {
+        next.offset = 0;
       }
-    }
-    if (pathname === "/admin/reviews" && initial.scanId) {
-      params.set("scanId", initial.scanId);
-    }
-    router.replace(`${pathname}?${params}`, { scroll: false });
-  }
-  return { values, query, update };
+      valuesRef.current = next;
+      const nextKey = valuesKey(next, initial.scanId);
+      setSync((current) => ({ ...current, committedKey: nextKey, values: next }));
+      const url = buildUrl(pathname, next, initial.scanId);
+      if (options?.push && typeof router.push === "function") {
+        router.push(url, { scroll: false });
+      } else {
+        router.replace(url, { scroll: false });
+      }
+    },
+    [pathname, initial.scanId, router],
+  );
+
+  /** Updates URL offset silently without triggering an RSC reload or resetting loaders. */
+  const replaceOffset = useCallback(
+    (offset: number) => {
+      const next: FilterValues = { ...valuesRef.current, offset };
+      valuesRef.current = next;
+      const url = buildUrl(pathname, next, initial.scanId);
+      window.history.replaceState(window.history.state, "", url);
+    },
+    [pathname, initial.scanId],
+  );
+
+  const currentHref = useCallback(
+    (offsetOverride?: number) =>
+      buildUrl(
+        pathname,
+        offsetOverride === undefined ? values : { ...values, offset: offsetOverride },
+        initial.scanId,
+      ),
+    [pathname, values, initial.scanId],
+  );
+
+  return { values, query, update, replaceOffset, currentHref, navRevision };
 }
 
 function initialValues(initial: ListFilters): FilterValues {
@@ -66,7 +108,50 @@ function initialValues(initial: ListFilters): FilterValues {
     folder: initial.folderId ?? "",
     sort: initial.sort === "recent" ? "recent" : "title",
     offset: Math.max(0, Number(initial.offset) || 0),
+    all: initial.all === "1" || initial.all === "true",
   };
+}
+
+function initialKey(initial: ListFilters): string {
+  return valuesKey(initialValues(initial), initial.scanId);
+}
+
+function valuesKey(values: FilterValues, scanId?: string): string {
+  return JSON.stringify([
+    values.q,
+    values.directory,
+    values.platform,
+    values.tag,
+    values.folder,
+    values.sort,
+    values.offset,
+    values.all,
+    scanId ?? "",
+  ]);
+}
+
+function buildUrl(pathname: string, next: FilterValues, scanId?: string): string {
+  const params = new URLSearchParams();
+  const address = {
+    q: next.q,
+    platformInstanceId: next.directory,
+    platformId: next.platform,
+    tagId: next.tag,
+    folderId: next.folder,
+    sort: next.sort !== "title" ? next.sort : "",
+    offset: next.offset ? String(next.offset) : "",
+    all: next.all ? "1" : "",
+  };
+  for (const [key, value] of Object.entries(address)) {
+    if (value) {
+      params.set(key, value);
+    }
+  }
+  if (pathname === "/admin/reviews" && scanId) {
+    params.set("scanId", scanId);
+  }
+  const search = params.toString();
+  return search ? `${pathname}?${search}` : pathname;
 }
 
 function gameQuery(values: FilterValues): GameQuery {

@@ -113,11 +113,15 @@ func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request, p model.Principal) error {
-	key, err := s.Library.Media(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"))
+	resolved, err := s.Library.Media(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"),
+		r.URL.Query().Get("variant"))
 	if err != nil {
 		return wrap(err)
 	}
-	return s.serveManaged(w, r, key)
+	if resolved.Immutable {
+		return s.serveManagedImmutable(w, r, resolved.StorageKey, resolved.MediaType, resolved.ETag)
+	}
+	return s.serveManaged(w, r, resolved.StorageKey)
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request, p model.Principal) error {

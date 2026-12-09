@@ -106,7 +106,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
   return phone && !pathname.startsWith("/admin") ? (
-    <PhoneShell pathname={pathname}><PwaNotice />{children}</PhoneShell>
+    <PhoneShell pathname={pathname} search={search}><PwaNotice />{children}</PhoneShell>
   ) : (
     <StandardShell pathname={pathname}><PwaNotice />{children}</StandardShell>
   );
