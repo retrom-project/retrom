@@ -46,14 +46,14 @@ func TestContentFileExtractsNormalizedZipAndLoveArchives(t *testing.T) {
 				}}},
 			}
 			target := model.Directory{PlatformID: "love2d", DefaultCoreID: "love"}
-			content, _, err := s.contentFile(t.Context(), root, "11111111-1111-4111-8111-111111111111", tc.file, target)
+			files, _, err := s.contentFile(t.Context(), root, "11111111-1111-4111-8111-111111111111", tc.file, target)
 			if err != nil {
 				t.Fatalf("extract %s failed: %v", tc.file, err)
 			}
-			if len(content.Files) != len(want) {
-				t.Fatalf("got %d files, want %d", len(content.Files), len(want))
+			if len(files) != len(want) {
+				t.Fatalf("got %d files, want %d", len(files), len(want))
 			}
-			for _, file := range content.Files {
+			for _, file := range files {
 				payload, ok := want[file.LogicalKey]
 				if !ok {
 					t.Fatalf("unexpected member %q", file.LogicalKey)
@@ -89,10 +89,10 @@ func TestContentFileRespectsKeepArchiveAndRejectsCorruptLoveArchive(t *testing.T
 	}
 	target := model.Directory{PlatformID: "love2d", DefaultCoreID: "love"}
 	kept, _, err := keepService.contentFile(t.Context(), root, "22222222-2222-4222-8222-222222222222", "kept.love", target)
-	if err != nil || len(kept.Files) != 1 || kept.Files[0].LogicalKey != "kept.love" {
-		t.Fatalf("keepArchive failed: files=%+v err=%v", kept.Files, err)
+	if err != nil || len(kept) != 1 || kept[0].LogicalKey != "kept.love" {
+		t.Fatalf("keepArchive failed: files=%+v err=%v", kept, err)
 	}
-	assertStoredBytes(t, store, kept.Files[0].StorageKey, raw)
+	assertStoredBytes(t, store, kept[0].StorageKey, raw)
 
 	extractService := &Service{Storage: store, Runtime: &runtimeclient.Client{}}
 	if _, _, err = extractService.contentFile(

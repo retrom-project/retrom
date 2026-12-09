@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"archive/zip"
 	"context"
 	"errors"
 	"io"
@@ -29,19 +28,13 @@ func originTestStore(t *testing.T) *Store {
 	return s
 }
 
-func TestOriginalBundleAndExclusiveOwnership(t *testing.T) {
+func TestOriginalInspectCopyAndExclusiveOwnership(t *testing.T) {
 	s := originTestStore(t)
 	operation, gameID, fileID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	expected := map[string]string{"selected/raw.zip": "unmodified outer archive", "companion/patch.bin": "original companion"}
-	inputs := make([]model.ContentFile, 0, len(expected))
-	for name, body := range expected {
-		file, err := s.Stage(t.Context(), operation, strings.NewReader(body))
-		if err != nil {
-			t.Fatal(err)
-		}
-		inputs = append(inputs, model.ContentFile{LogicalKey: name, StorageKey: file.Key, SHA256: file.SHA256, SizeBytes: file.Size})
-	}
-	staged, err := s.BundleOrigin(t.Context(), operation, inputs)
+	assertInspectOrigin(t, s, gameID, fileID, 0, false)
+
+	payload := "unmodified outer archive"
+	staged, err := s.Stage(t.Context(), operation, strings.NewReader(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,23 +42,29 @@ func TestOriginalBundleAndExclusiveOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertOriginalBundle(t, s, info, expected)
+	assertInspectOrigin(t, s, gameID, fileID, int64(len(payload)), true)
+
 	source := model.GameFile{ID: fileID, ExtInfo: model.GameFileTabExtInfo{
 		ConversionInfo: &model.GameFileConversionInfo{OriginInfo: info},
 	}}
-	targetID := uuid.NewString()
-	copied, err := s.CopyOrigin(t.Context(), gameID, source, targetID)
+	copied, err := s.CopyOrigin(t.Context(), gameID, source, uuid.NewString())
 	if err != nil || copied.OriginInfo.SHA256 != info.SHA256 || copied.OriginInfo.StorageKey == info.StorageKey {
 		t.Fatalf("exclusive copy=%+v err=%v", copied, err)
 	}
 	if err = s.RemoveOrigin(gameID, fileID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.root.Stat(info.StorageKey); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("old attachment retained: %v", err)
-	}
+	assertInspectOrigin(t, s, gameID, fileID, 0, false)
 	if _, err = s.root.Stat(copied.OriginInfo.StorageKey); err != nil {
 		t.Fatalf("deleting old owner removed new attachment: %v", err)
+	}
+}
+
+func assertInspectOrigin(t *testing.T, s *Store, gameID, fileID string, wantSize int64, wantExists bool) {
+	t.Helper()
+	size, exists, err := s.InspectOrigin(gameID, fileID)
+	if err != nil || exists != wantExists || size != wantSize {
+		t.Fatalf("inspect origin=(%d,%v,%v) want=(%d,%v,nil)", size, exists, err, wantSize, wantExists)
 	}
 }
 
@@ -132,30 +131,6 @@ func TestOriginalArchiveAdmissionDoesNotWidenOrdinaryLimits(t *testing.T) {
 	}
 }
 
-func assertOriginalBundle(t *testing.T, s *Store, info *model.OriginGameInfo, expected map[string]string) {
-	t.Helper()
-	f, err := s.Read(info.StorageKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeFile(f)
-	archive, err := zip.NewReader(f, info.SizeBytes)
-	if err != nil || len(archive.File) != len(expected) {
-		t.Fatalf("original bundle=%+v err=%v", archive, err)
-	}
-	for _, member := range archive.File {
-		r, openErr := member.Open()
-		if openErr != nil {
-			t.Fatal(openErr)
-		}
-		body, readErr := io.ReadAll(r)
-		closeFile(r)
-		if readErr != nil || string(body) != expected[member.Name] {
-			t.Fatalf("original member %s changed: %v", member.Name, readErr)
-		}
-	}
-}
-
 func TestOriginalPublicationRejectsChangedStaging(t *testing.T) {
 	s := originTestStore(t)
 	staged, err := s.Stage(t.Context(), uuid.NewString(), strings.NewReader("original"))
@@ -194,6 +169,9 @@ func TestOriginalParentsCannotAliasAnotherOwner(t *testing.T) {
 	fileID := uuid.NewString()
 	if _, err = s.PublishOrigin(t.Context(), gameID, fileID, "raw.zip", staged); !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("published original into another owner's tree: %v", err)
+	}
+	if _, _, err = s.InspectOrigin(gameID, fileID); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("inspect followed cross-owner directory alias: %v", err)
 	}
 	if err = s.RemoveOrigin(gameID, fileID); !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("removal followed cross-owner directory alias: %v", err)
