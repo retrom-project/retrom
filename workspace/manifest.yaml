@@ -697,7 +697,7 @@
       "path": "project/retrom-core/art3m1s-core",
       "role": "core",
       "gitlink": "git@github.com:retrom-project/art3m1s-core.git",
-      "defaultBranch": "retrom/g2c222784776e",
+      "defaultBranch": "retrom/g9c5670d45e99",
       "submodules": false,
       "dependsOn": []
     },
@@ -706,7 +706,7 @@
       "path": "project/retrom-core/yuris-kernel",
       "role": "core",
       "gitlink": "git@github.com:retrom-project/yuris-kernel.git",
-      "defaultBranch": "retrom/g21c5d1c24c4e",
+      "defaultBranch": "retrom/v0.5.9",
       "submodules": false,
       "dependsOn": []
     },
