@@ -74,7 +74,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible, .import-direc
 }
 select:disabled, input:disabled, textarea:disabled { cursor: not-allowed; opacity: .65; }
 select[multiple], select[size]:not([size="0"], [size="1"]) { background-image: none; padding-right: 12px; }
-:is(.search, .home-search, .library-search, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) input {
+:is(.search, .home-search, .library-search, .library-tree-filter, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) input {
   min-width: 0;
   min-height: 0;
   height: 100%;
@@ -84,9 +84,9 @@ select[multiple], select[size]:not([size="0"], [size="1"]) { background-image: n
   background: transparent;
   box-shadow: none;
 }
-:is(.search, .home-search, .library-search, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) input:focus-visible { outline: 0; }
-:where(.search, .home-search, .library-search, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) { height: var(--control-height); border-color: var(--control-line); background: var(--surface); }
-:where(.search, .home-search, .library-search, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control):focus-within { border-color: var(--purple); outline: 2px solid var(--purple); outline-offset: 2px; box-shadow: var(--focus-ring); }
+:is(.search, .home-search, .library-search, .library-tree-filter, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) input:focus-visible { outline: 0; }
+:where(.search, .home-search, .library-search, .library-tree-filter, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control) { height: var(--control-height); border-color: var(--control-line); background: var(--surface); }
+:where(.search, .home-search, .library-search, .library-tree-filter, .favorite-search, .admin-game-search > span:last-child, .save-library-search > span:last-child, .import-workflow-search > span:last-child, .platform-directory-search > span:last-child, .phone-home-search, .recent-input-shell, .password-control):focus-within { border-color: var(--purple); outline: 2px solid var(--purple); outline-offset: 2px; box-shadow: var(--focus-ring); }
 .password-control input { padding-inline: 12px; }
 .import-directory-trigger { position: relative; background-image: none; }
 .import-directory-trigger > svg { position: absolute; right: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--purple-dark); stroke-width: 1.6; }

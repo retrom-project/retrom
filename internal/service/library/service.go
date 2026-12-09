@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"retrom/internal/model"
@@ -166,17 +167,34 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id, status stri
 	return wrap(s.Repository.TransitionGame(ctx, id, status, "deleted", version, s.Now().UnixMilli()))
 }
 
-func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID string) (string, error) {
+func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,
+	variant string,
+) (model.ResolvedMedia, error) {
 	if _, err := s.Repository.Game(ctx, p.User.ID, id, "published"); err != nil {
 		if p.Admin() != nil {
-			return "", wrap(err)
+			return model.ResolvedMedia{}, wrap(err)
 		}
 		if _, err = s.Repository.Game(ctx, p.User.ID, id, "pending_review"); err != nil {
-			return "", wrap(err)
+			return model.ResolvedMedia{}, wrap(err)
 		}
 	}
-	key, err := s.Repository.MediaKey(ctx, id, mediaID)
-	return key, wrap(err)
+	ref, err := s.Repository.MediaRef(ctx, id, mediaID)
+	if err != nil {
+		return model.ResolvedMedia{}, wrap(err)
+	}
+	if variant == "thumb" && ref.Kind == "cover" {
+		thumbKey, thumbErr := s.Storage.EnsureCoverThumbnail(ctx, ref.StorageKey, ref.SHA256)
+		if thumbErr == nil {
+			return model.ResolvedMedia{
+				StorageKey: thumbKey,
+				MediaType:  "image/webp",
+				ETag:       `"thumb-` + model.CoverSmallThumbnailVariant + `-` + ref.SHA256 + `"`,
+				Immutable:  true,
+			}, nil
+		}
+		slog.Warn("generate on-demand cover thumbnail", "gameId", id, "mediaId", mediaID, "error", thumbErr)
+	}
+	return model.ResolvedMedia{StorageKey: ref.StorageKey, MediaType: ref.MediaType}, nil
 }
 
 func wrap(err error) error {

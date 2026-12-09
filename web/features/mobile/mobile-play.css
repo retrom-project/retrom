@@ -51,16 +51,22 @@
 .phone-welcome .button { margin-top: 6px; }
 
 /* Search remains visible; metadata stays in the game detail. */
-.phone-app-frame .library-toolbar { position: relative; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.phone-app-frame .library-toolbar { position: relative; margin-bottom: 14px; padding: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .phone-app-frame .library-tool-row { display: flex; flex-wrap: nowrap; gap: 8px; }
+.phone-app-frame .library-tablet-tree-trigger,
+.phone-app-frame .library-tree-expand-trigger { display: none; }
 .phone-app-frame .library-search { flex: 1; min-width: 0; height: var(--control-height); background: var(--surface); border-radius: var(--radius-control); }
 .phone-app-frame .library-desktop-filter { display: none; }
 .phone-app-frame .library-mobile-filter-trigger { display: inline-flex; flex: 0 0 var(--control-height); width: var(--control-height); height: var(--control-height); min-width: var(--control-height); padding: 0; gap: 0; align-items: center; justify-content: center; border-radius: var(--radius-control); box-shadow: none; }
 .phone-app-frame .library-mobile-filter-trigger svg { width: 20px; height: 20px; }
-.phone-app-frame .library-platform-row { margin-top: 12px; padding: 0; flex-wrap: nowrap; overflow-x: auto; border: 0; }
-.phone-app-frame .library-platform-row > button { min-height: 44px; flex-shrink: 0; white-space: nowrap; }
-.phone-app-frame .library-platform-label, .phone-app-frame .library-result-count, .phone-app-frame .library-section-head { display: none; }
-.phone-app-frame .library-game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; margin-top: 16px; }
+.phone-app-frame .library-game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; margin-top: 12px; }
+.phone-app-frame .library-game-list { margin-top: 10px; }
+.phone-app-frame .library-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px; }
+.phone-app-frame .library-list-main { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
+.phone-app-frame .library-list-thumb { width: 40px; }
+.phone-app-frame .library-list-played { display: none; }
+.phone-app-frame .library-list-action { width: 44px; height: 44px; }
+.phone-app-frame .letter-section-heading { scroll-margin-top: 16px; }
 .phone-app-frame .library-game-card { min-width: 0; width: auto; overflow: visible; border: 0; background: transparent; box-shadow: none; }
 .phone-app-frame .library-game-cover { overflow: hidden; border-radius: var(--radius-cover); }
 .phone-app-frame .library-game-body { min-height: 0; padding: 8px 0 0; }
@@ -106,7 +112,7 @@
 .phone-admin-notice .button { margin-top: 8px; }
 
 @media (min-width: 480px) {
-  .phone-game-grid, .phone-app-frame .library-game-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .phone-game-grid, .phone-app-frame .library-game-grid, .phone-app-frame .library-directory-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 767px) {

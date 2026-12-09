@@ -108,3 +108,24 @@ test("recent: mobile directory and date filters stay inside the viewport", async
   await readableControl(page.getByLabel("最后游玩日期之后"), page);
   await search(page, input, "/api/v1/recent-games");
 });
+
+test("library: mobile landing shows directory cards, enters a directory, toggles compact list and returns", async ({
+  page,
+}) => {
+  await page.goto("/library");
+  const allCard = page.locator(".library-all-games-card");
+  await expect(allCard).toBeVisible();
+  const directoryCard = page.locator(".library-directory-card").first();
+  if (await directoryCard.isVisible()) {
+    await directoryCard.click();
+  } else {
+    await allCard.click();
+  }
+  await expect(page.getByRole("button", { name: "全部目录", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "紧凑列表视图", exact: true }).click();
+  await expect(page.locator(".library-game-list")).toBeVisible();
+  await page.getByRole("button", { name: "封面网格视图", exact: true }).click();
+  await expect(page.locator(".library-game-grid")).toBeVisible();
+  await page.getByRole("button", { name: "全部目录", exact: true }).click();
+  await expect(allCard).toBeVisible();
+});

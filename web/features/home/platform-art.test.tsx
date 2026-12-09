@@ -6,11 +6,18 @@ import { platformArt, platformArtwork } from "./platform-art";
 import { HomePlatformArt } from "./home-platform-art";
 
 afterEach(cleanup);
-it("serves real local SVG files for every mapped platform, including family illustrations", () => {
-  expect(platformArt("atom")).toBe("/images/platforms/bbc.svg");
-  expect(platformArt("fds")).toBe("/images/platforms/nes.svg");
+it("serves distinct real local SVG files for every mapped platform, including visual novels", () => {
+  expect(platformArt("atom")).toBe("/images/platforms/atom.svg");
+  expect(platformArt("fds")).toBe("/images/platforms/fds.svg");
+  expect(platformArt("kirikiri")).toBe("/images/platforms/kirikiri.svg");
+  expect(platformArt("renpy")).toBe("/images/platforms/renpy.svg");
+  expect(platformArt("siglus")).toBe("/images/platforms/siglus.svg");
+  expect(platformArt("catsystem2")).toBe("/images/platforms/catsystem2.svg");
+  expect(platformArt("love2d")).toBe("/images/platforms/love2d.svg");
+  const assets = Object.values(platformArtwork);
+  expect(new Set(assets).size).toBe(assets.length);
   let totalBytes = 0;
-  for (const asset of new Set(Object.values(platformArtwork))) {
+  for (const asset of assets) {
     const source = readFileSync(resolve("public/images/platforms", `${asset}.svg`));
     expect(source.toString()).toContain("<svg");
     expect(source.byteLength).toBeLessThanOrEqual(4096);
@@ -30,7 +37,7 @@ it("never requests a guessed asset for an unknown platform", () => {
 it("keeps the same artwork slot if a known local image fails to load", () => {
   const view = render(<HomePlatformArt platformId="atom" />);
   const image = view.container.querySelector("img")!;
-  expect(new URL(image.src).pathname).toBe("/images/platforms/bbc.svg");
+  expect(new URL(image.src).pathname).toBe("/images/platforms/atom.svg");
   fireEvent.error(image);
   expect(view.container.querySelector("img")).toBeNull();
   expect(view.container.querySelector("svg")).toBeInTheDocument();

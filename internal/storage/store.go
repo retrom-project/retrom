@@ -17,12 +17,14 @@ import (
 	"retrom/internal/model"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 )
 
 type (
 	Store struct {
 		root      *os.Root
 		directory string
+		thumbs    singleflight.Group
 	}
 	File struct {
 		Key        string
@@ -197,6 +199,9 @@ func (s *Store) Remove(key string) error {
 			}
 		}
 		return nil
+	}
+	if _, _, ok := model.ParseThumbnailStorageKey(key); ok {
+		return s.removeEmptyDirectory(path.Dir(key))
 	}
 	parts := strings.Split(key, "/")
 	if len(parts) != 3 {

@@ -7,6 +7,7 @@ export function LibraryFilterFields({
   sort,
   directories,
   tags,
+  showDirectory = true,
   onDirectory,
   onTag,
   onSort,
@@ -16,27 +17,30 @@ export function LibraryFilterFields({
   sort: "title" | "recent";
   directories: Schema<"Directory">[];
   tags: Schema<"Tag">[];
+  showDirectory?: boolean;
   onDirectory: (value: string) => void;
   onTag: (value: string) => void;
   onSort: (value: "title" | "recent") => void;
 }) {
   return (
     <>
-      <label className="library-filter-field">
-        <span>游戏目录</span>
-        <select
-          aria-label="游戏目录"
-          value={directory}
-          onChange={(event) => onDirectory(event.target.value)}
-        >
-          <option value="">全部目录</option>
-          {sortByName(directories).map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      {showDirectory ? (
+        <label className="library-filter-field">
+          <span>游戏目录</span>
+          <select
+            aria-label="游戏目录"
+            value={directory}
+            onChange={(event) => onDirectory(event.target.value)}
+          >
+            <option value="">全部目录</option>
+            {sortByName(directories.filter((item) => item.enabled)).map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <label className="library-filter-field">
         <span>标签</span>
         <select
@@ -58,10 +62,7 @@ export function LibraryFilterFields({
           aria-label="排序"
           value={sort}
           onChange={(event) => {
-            if (
-              event.target.value === "title" ||
-              event.target.value === "recent"
-            ) {
+            if (event.target.value === "title" || event.target.value === "recent") {
               onSort(event.target.value);
             }
           }}

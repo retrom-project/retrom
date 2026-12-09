@@ -335,7 +335,7 @@ func decodeScreenshotConfig(raw []byte) (image.Config, string, bool) {
 		return config, "webp", true
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil {
+	if err != nil || !model.OneOf(format, "png", "jpeg") {
 		return image.Config{}, "", false
 	}
 	return config, format, true

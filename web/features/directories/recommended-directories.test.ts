@@ -79,7 +79,7 @@ it("classifies love2d under runtime engines and recommends the LÖVE directory w
   expect(recommendedDirectories(loveCatalog)).toEqual([{
     platformId: "love2d",
     defaultCoreId: "love",
-    name: "LÖVE 游戏",
+    name: "LÖVE",
     description: "",
     coreIds: ["love"],
     enabled: true,

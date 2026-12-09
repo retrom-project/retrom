@@ -203,19 +203,6 @@ export async function revealPlayerControls(page: Page) {
 
 export async function verifyLibraryFilters(page: Page) {
   const game = await fixtureGame(page);
-  const catalog = await request<Schema<"RuntimeCatalog">>(
-    page,
-    "/api/v1/runtime/catalog",
-  );
-  const platform = catalog.platforms.find(
-    (item) => item.id === game.platformId,
-  );
-  if (!platform) {
-    throw new Error("The fixture platform declaration is missing.");
-  }
-  const directories = await request<Schema<"DirectoryList">>(page, "/api/v1/platform-instances");
-  const count = directories.items.filter(item => item.enabled && item.platformId === platform.id)
-    .reduce((total, item) => total + item.gameCount, 0);
   await page.goto("/library?offset=24");
   const mobileFilters = page.getByRole("button", {
     name: "筛选游戏",
@@ -241,18 +228,39 @@ export async function verifyLibraryFilters(page: Page) {
     const url = new URL(response.url());
     return (
       url.pathname === "/api/v1/games" &&
-      url.searchParams.get("platformId") === game.platformId
+      url.searchParams.get("platformInstanceId") === game.platformInstanceId
     );
   });
-  await page
-    .locator(".library-platform-row")
-    .getByRole("button", { name: `${platform.name}(${count > 1000 ? "999+" : count})`, exact: true })
-    .click();
+  const desktopTree = page.locator(".library-floating-directory");
+  if (await desktopTree.isVisible()) {
+    await desktopTree
+      .locator(".library-tree-item")
+      .filter({ hasText: game.directoryName })
+      .first()
+      .click();
+  } else {
+    const tabletTrigger = page.getByRole("button", { name: "选择游戏目录", exact: true });
+    if (await tabletTrigger.isVisible()) {
+      await tabletTrigger.click();
+      await page
+        .getByRole("dialog", { name: "游戏目录", exact: true })
+        .locator(".library-tree-item")
+        .filter({ hasText: game.directoryName })
+        .first()
+        .click();
+    } else {
+      await mobileFilters.click();
+      await page
+        .getByRole("combobox", { name: "游戏目录", exact: true })
+        .selectOption(game.platformInstanceId);
+      await completeFilters.click();
+    }
+  }
   const response = await filtered;
   expect(response.status()).toBe(200);
   const data = (await response.json()) as Schema<"GamePage">;
   expect(data.items.length).toBeGreaterThan(0);
-  expect(data.items.every((item) => item.platformId === game.platformId)).toBe(
+  expect(data.items.every((item) => item.platformInstanceId === game.platformInstanceId)).toBe(
     true,
   );
   expect(new URL(response.url()).searchParams.get("sort")).toBe("recent");

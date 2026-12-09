@@ -533,6 +533,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "thumb"
+              ]
+            },
+            "description": "Optional derived variant. For cover media, thumb serves a compact cached 5:7 WebP thumbnail generated on upload or on demand."
           }
         ]
       }

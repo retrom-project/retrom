@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useEdgeFadeRail } from "@/lib/use-edge-fade-rail";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
+import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 import { DetailLaunch } from "./detail-launch";
 import { DetailTitle } from "./detail-title";
 import { SaveCard } from "@/features/saves/save-card";
@@ -12,6 +13,7 @@ import type { ContentLoading } from "@/features/player/content-loading";
 type DetailProps = {
   detail: Schema<"GameDetail">;
   mode: "user" | "admin" | "review";
+  returnTo?: string;
   onFavorite: () => void;
   onReview: (action: "approve" | "discard") => void;
   onChange: () => void;
@@ -25,12 +27,15 @@ export function GameDetailContent(props: DetailProps) {
   const latest = detail.saves[0];
   const video = game.media.find((media) => media.kind === "video");
   const cover = game.media.find((media) => media.kind === "cover");
+  const resolvedReturn = useGameReturnPath(game.id, props.returnTo);
+  const backHref = mode === "review" ? "/admin/reviews" : resolvedReturn;
+  const backLabel = mode === "review" ? "返回待审核" : `返回${returnBackLabel(backHref)}`;
   return (
     <div className="game-detail-content">
       <nav className="game-detail-breadcrumb" aria-label="返回导航">
-        <Link href={mode === "review" ? "/admin/reviews" : "/library"}>
+        <Link href={backHref}>
           <AppIcon name="arrow-left" />
-          {mode === "review" ? "返回待审核" : "返回游戏库"}
+          {backLabel}
         </Link>
         {props.onWithdraw ? <button className="button secondary" disabled={props.busy} onClick={props.onWithdraw}
           title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。">退回审核</button> : null}

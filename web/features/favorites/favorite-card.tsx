@@ -2,9 +2,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Game } from "@/lib/api/types";
+import { rememberGameReturnPath } from "@/lib/return-path";
 import { AppIcon } from "@/components/app-icon";
+
 export function FavoriteCard({
   game,
+  returnTo,
   selecting,
   selected,
   onSelect,
@@ -12,6 +15,7 @@ export function FavoriteCard({
   onRemove,
 }: {
   game: Game;
+  returnTo?: string;
   selecting: boolean;
   selected: boolean;
   onSelect: () => void;
@@ -19,10 +23,12 @@ export function FavoriteCard({
   onRemove: () => void;
 }) {
   const cover = game.media.find((media) => media.kind === "cover");
+  const target = `/games/${game.id}`;
+  const remember = () => rememberGameReturnPath(game.id, returnTo);
   return (
-    <article className="favorite-game-card">
+    <article className="favorite-game-card" data-window-item={game.id}>
       <div className="favorite-game-cover">
-        <Link href={`/games/${game.id}`} aria-label={`打开${game.title}`}>
+        <Link href={target} aria-label={`打开${game.title}`} onClick={remember}>
           {cover ? (
             <Image
               src={cover.url}
@@ -69,7 +75,7 @@ export function FavoriteCard({
         )}
       </div>
       <div className="favorite-game-body">
-        <Link href={`/games/${game.id}`}>
+        <Link href={target} onClick={remember}>
           <h3>{game.title}</h3>
         </Link>
         <p>

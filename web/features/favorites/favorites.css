@@ -37,6 +37,12 @@
 .favorite-new-folder:hover { border-style: solid; background: var(--purple-soft); }
 .favorite-content { min-width: 0; }
 .favorite-toolbar { margin-bottom: 10px; padding: 12px; display: grid; grid-template-columns: minmax(260px, 1fr) 180px auto; gap: 9px; align-items: end; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.favorite-toolbar-actions { display: flex; align-items: center; gap: 8px; }
+.favorite-list-row { grid-template-columns: minmax(0, 1fr) auto; }
+.favorite-list-row:has(.favorite-list-select) { grid-template-columns: auto minmax(0, 1fr); }
+.favorite-list-row.is-selected { border-color: var(--purple); box-shadow: 0 0 0 3px rgb(98 80 210 / 12%); }
+.favorite-list-select { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); cursor: pointer; font-weight: var(--weight-semibold); }
+.favorite-list-select.is-selected { color: white; border-color: var(--purple-line); background: var(--purple); }
 .favorite-toolbar label { min-width: 0; display: grid; gap: 5px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
 .favorite-toolbar select { width: 100%; }
 .favorite-search { height: 42px; padding: 0 10px; display: flex; align-items: center; gap: 8px; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }

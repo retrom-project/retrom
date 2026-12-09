@@ -1791,10 +1791,18 @@ export interface components {
             /** Format: int64 */
             limit: number;
         };
+        TitleLetterPreview: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description Compact cover thumbnail URL (?variant=thumb) when an active cover exists, otherwise empty. */
+            coverUrl: string;
+        };
         TitleLetter: {
             letter: string;
             offset: number;
             count: number;
+            previews: components["schemas"]["TitleLetterPreview"][];
         };
         TitleLetters: {
             items: components["schemas"]["TitleLetter"][];
@@ -4054,7 +4062,10 @@ export interface operations {
     };
     ReadGameMedia: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional derived variant. For cover media, thumb serves a compact cached 5:7 WebP thumbnail generated on upload or on demand. */
+                variant?: "thumb";
+            };
             header?: never;
             path: {
                 gameId: string;

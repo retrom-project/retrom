@@ -419,19 +419,18 @@
 
 
   /* Library */
-  .library-toolbar { margin-bottom: 20px; padding: 12px; }
-  .library-tool-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .library-toolbar { margin-bottom: 16px; padding: 12px; }
+  .library-tool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .library-tablet-tree-trigger { display: none; }
   .library-search { min-width: 0; height: var(--control-height); }
   .library-search input { font-size: var(--text-lead); }
   .library-desktop-filter { display: none; }
   .library-mobile-filter-trigger { min-width: var(--control-height); min-height: var(--control-height); padding-inline: 12px; display: inline-flex; box-shadow: none; font-size: var(--text-icon-only); }
   .library-mobile-filter-trigger svg { width: 20px; height: 20px; }
-  .library-platform-row { margin-top: 10px; padding-top: 10px; }
-  .library-platform-row button { min-height: 44px; }
-  .library-platform-label { display: none; }
-  .library-result-count { padding-left: 8px; }
-  .library-section-head { align-items: flex-start; }
-  .library-section-head > span { display: none; }
+  .library-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .library-list-played { display: none; }
+  .library-list-action { width: 44px; height: 44px; }
+  .view-mode-button { width: 40px; height: 40px; }
   .library-game-card:hover,
   .favorite-game-card:hover { transform: none; }
   .library-card-hover { display: none; }

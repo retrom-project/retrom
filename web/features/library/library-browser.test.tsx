@@ -1,0 +1,171 @@
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { render } from "@/components/toast-test-utils";
+import type { Directory, Game } from "@/lib/api/types";
+import { LibraryBrowser } from "./library-browser";
+
+const mocks = vi.hoisted(() => ({
+  phone: false,
+  loadGames: vi.fn(),
+  loadGameLetters: vi.fn(),
+  loadDirectories: vi.fn(),
+  loadCatalog: vi.fn(),
+  loadTags: vi.fn(),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/library",
+  useRouter: () => ({
+    replace: (url: string) => window.history.replaceState(null, "", url),
+    push: (url: string) => window.history.pushState(null, "", url),
+  }),
+}));
+vi.mock("@/lib/use-phone-layout", () => ({ usePhoneLayout: () => mocks.phone }));
+vi.mock("./api", async (original) => ({
+  ...(await original<object>()),
+  loadGames: mocks.loadGames,
+  loadGameLetters: mocks.loadGameLetters,
+  loadDirectories: mocks.loadDirectories,
+  loadCatalog: mocks.loadCatalog,
+  loadTags: mocks.loadTags,
+}));
+
+const directories: Directory[] = [
+  {
+    id: "dir-gba",
+    name: "GBA 汉化",
+    slug: "gba",
+    description: "",
+    platformId: "gba",
+    defaultCoreId: "mgba",
+    coreIds: ["mgba"],
+    enabled: true,
+    gameCount: 30,
+    version: 1,
+  },
+  {
+    id: "dir-nes",
+    name: "红白机经典",
+    slug: "nes",
+    description: "",
+    platformId: "nes",
+    defaultCoreId: "fceumm",
+    coreIds: ["fceumm"],
+    enabled: true,
+    gameCount: 15,
+    version: 1,
+  },
+];
+
+function makeGame(id: string, title: string, titleLetter: string, dir: Directory): Game {
+  return {
+    id,
+    version: 1,
+    title,
+    platformId: dir.platformId,
+    platformInstanceId: dir.id,
+    directoryName: dir.name,
+    titleLetter,
+    sortName: "",
+    description: "",
+    developer: "",
+    publisher: "",
+    genre: "",
+    players: null,
+    releaseYear: 2001,
+    status: "published",
+    source: "server_import",
+    contentHash: id,
+    favorite: false,
+    tags: [],
+    media: [],
+    createdAtMs: 1,
+    updatedAtMs: 1,
+    lastPlayedAtMs: null,
+  };
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.history.replaceState(null, "", "/library");
+  mocks.phone = false;
+  mocks.loadDirectories.mockResolvedValue({ items: directories });
+  mocks.loadCatalog.mockResolvedValue({ platforms: [], cores: [] });
+  mocks.loadTags.mockResolvedValue({ items: [] });
+  mocks.loadGameLetters.mockResolvedValue([
+    { letter: "A", offset: 0, count: 24, previews: [] },
+    { letter: "S", offset: 24, count: 6, previews: [] },
+  ]);
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number; platformInstanceId?: string }) => {
+    const dir = directories.find((item) => item.id === query.platformInstanceId) ?? directories[0];
+    if (query.offset >= 24) {
+      return {
+        items: [makeGame("g-s", "塞尔达传说", "S", dir)],
+        offset: query.offset,
+        limit: 24,
+        total: 30,
+      };
+    }
+    return {
+      items: [makeGame("g-a", "Advance Wars", "A", dir)],
+      offset: 0,
+      limit: 24,
+      total: 30,
+    };
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+it("shows grouped directory cards on mobile landing without fetching games until a directory is selected", async () => {
+  mocks.phone = true;
+  render(<LibraryBrowser kind="library" initial={{}} />);
+
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+  expect(screen.getByRole("button", { name: /红白机经典/u })).toBeVisible();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: /GBA 汉化/u }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Advance Wars" })).toBeVisible());
+  expect(mocks.loadGames).toHaveBeenCalledWith(
+    "library",
+    expect.objectContaining({ platformInstanceId: "dir-gba", offset: 0 }),
+    expect.any(AbortSignal),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "S" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "塞尔达传说" })).toBeVisible());
+  expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "全部目录" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /全部游戏/u })).toBeVisible());
+});
+
+it("shows floating directory panel, flicker-free horizontal letter jump, and grid/list toggle on desktop", async () => {
+  mocks.phone = false;
+  render(<LibraryBrowser kind="library" initial={{}} />);
+
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Advance Wars" })).toBeVisible());
+  const panel = screen.getByRole("complementary", { name: "游戏目录" });
+  expect(panel).toBeVisible();
+  expect(document.querySelector(".library-section-head")).toBeNull();
+  expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("button", { name: "S" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "塞尔达传说" })).toBeVisible());
+  expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
+  expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("navigation", { name: "按字母跳转" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "收起目录树" }));
+  expect(screen.queryByRole("complementary", { name: "游戏目录" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "展开目录树" }));
+  expect(screen.getByRole("complementary", { name: "游戏目录" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
+  expect(document.querySelector(".library-game-list")).not.toBeNull();
+  expect(document.querySelector(".library-list-row")).not.toBeNull();
+});

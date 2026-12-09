@@ -19,6 +19,18 @@ type (
 		SHA256     string `json:"-"`
 		SizeBytes  int64  `json:"-"`
 	}
+	MediaRef struct {
+		StorageKey string
+		SHA256     string
+		Kind       string
+		MediaType  string
+	}
+	ResolvedMedia struct {
+		StorageKey string
+		MediaType  string
+		ETag       string
+		Immutable  bool
+	}
 )
 
 type GameFile struct {
@@ -58,11 +70,19 @@ type Game struct {
 	UpdatedAtMs        int64   `json:"updatedAtMs"`
 }
 
+// TitleLetterPreview is a lightweight game summary shown in mobile fast-scroll letter previews.
+type TitleLetterPreview struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	CoverURL string `json:"coverUrl"`
+}
+
 // TitleLetter is one letter group of a title-ordered game list and where it starts.
 type TitleLetter struct {
-	Letter string `json:"letter"`
-	Offset int    `json:"offset"`
-	Count  int    `json:"count"`
+	Letter   string               `json:"letter"`
+	Offset   int                  `json:"offset"`
+	Count    int                  `json:"count"`
+	Previews []TitleLetterPreview `json:"previews"`
 }
 
 type TitleLetters struct {

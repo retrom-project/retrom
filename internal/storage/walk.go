@@ -29,7 +29,7 @@ type Scanner struct {
 }
 
 func (s *Store) Scanner() *Scanner {
-	return &Scanner{store: s, pending: []string{"games", "saves", "bios", "runs", "temporary"}}
+	return &Scanner{store: s, pending: []string{"games", "saves", "bios", "runs", "thumbnails", "temporary"}}
 }
 
 func (s *Scanner) Close() {
