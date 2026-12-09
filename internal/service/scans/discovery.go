@@ -22,55 +22,48 @@ type contentReference struct {
 	Optional     bool   `json:"optional"`
 }
 
-func (s *Service) discoverContent(ctx context.Context, root *os.Root, id string, content *sourceContent,
+func (s *Service) discoverContent(ctx context.Context, root *os.Root, id string, files []model.ContentFile,
 	origins map[string]string, directory model.Directory, inventory *sourceInventory,
-) error {
-	files := content.Files
+) ([]model.ContentFile, error) {
 	locators := make(map[string]runtimeclient.Locator, len(files))
 	seen := make(map[string]bool, len(files))
 	for _, file := range files {
 		absolute, err := s.Storage.Absolute(file.StorageKey)
 		if err != nil {
-			return wrap(err)
+			return nil, wrap(err)
 		}
 		locators[file.LogicalKey] = runtimeclient.Locator{Path: absolute, Offset: file.Offset, SizeBytes: file.SizeBytes}
 		seen[file.LogicalKey] = true
 	}
 	output, err := s.contentReferences(ctx, root, files, locators, directory, inventory, origins)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(output.Files) > maximumGameFiles {
-		return model.ErrInvalid
+		return nil, model.ErrInvalid
 	}
 	for _, reference := range output.Files {
 		if !validContentReference(reference, locators) {
-			return model.ErrInvalid
+			return nil, model.ErrInvalid
 		}
 		if seen[reference.LogicalKey] {
 			continue
 		}
 		source, exists := origins[reference.RelativeTo]
 		if !exists && reference.SourcePath == "" || len(files) >= maximumGameFiles {
-			return model.ErrInvalid
+			return nil, model.ErrInvalid
 		}
 		file, err := s.copyReference(ctx, root, id, reference, source)
 		if reference.Optional && errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return err
-		}
-		if directory.PlatformID == "kirikiri" {
-			input := file
-			input.LogicalKey = referenceSource(reference, source)
-			content.Inputs = append(content.Inputs, input)
+			return nil, err
 		}
 		files = append(files, file)
 		seen[reference.LogicalKey] = true
 	}
-	content.Files = files
-	return nil
+	return files, nil
 }
 
 func validContentReference(reference contentReference, locators map[string]runtimeclient.Locator) bool {

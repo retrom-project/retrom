@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"sort"
 	"strings"
 
 	"retrom/internal/model"
@@ -38,58 +37,41 @@ func (s *Store) StageOrigin(ctx context.Context, operation string, reader io.Rea
 	return file, err
 }
 
-// BundleOrigin creates an ordinary ZIP64 archive of selected, unconverted inputs.
-// Raw outer archives can be larger than one runtime member; their bytes stay intact.
-func (s *Store) BundleOrigin(ctx context.Context, operation string, files []model.ContentFile) (File, error) {
-	if !model.UUID(operation) {
-		return File{}, model.ErrInvalid
-	}
-	if err := validateOriginInputs(files); err != nil {
-		return File{}, err
-	}
-	if err := s.packageCapacity(files); err != nil {
-		return File{}, err
-	}
-	dir := "temporary/" + operation
-	if err := s.root.MkdirAll(dir, 0o700); err != nil {
-		return File{}, diskFailure("create origin staging", err)
-	}
-	key := dir + "/" + uuid.NewString()
-	f, err := s.root.OpenFile(key, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+// InspectOrigin validates the canonical attachment path without following
+// symlinks and reports its on-disk byte size when present.
+func (s *Store) InspectOrigin(gameID, fileID string) (int64, bool, error) {
+	key, err := model.OriginStorageKey(gameID, fileID)
 	if err != nil {
-		return File{}, diskFailure("create original archive", err)
+		return 0, false, fmt.Errorf("original owner: %w", err)
 	}
-	defer closeFile(f)
-	files = append([]model.ContentFile(nil), files...)
-	sort.Slice(files, func(i, j int) bool { return files[i].LogicalKey < files[j].LogicalKey })
-	written, err := s.writePackage(ctx, f, files)
+	err = s.originParents(gameID, false)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
+	}
 	if err != nil {
-		return File{}, err
+		return 0, false, err
 	}
-	if _, err = verifyPackage(ctx, f, files, written.SizeBytes, true); err != nil {
-		return File{}, err
+	dirInfo, err := s.root.Lstat(path.Dir(key))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
 	}
-	return File{Key: key, SHA256: written.SHA256, Size: written.SizeBytes}, nil
-}
-
-func validateOriginInputs(files []model.ContentFile) error {
-	if len(files) == 0 || len(files) > MaximumMembers {
-		return model.ErrInvalid
+	if err != nil {
+		return 0, false, fmt.Errorf("stat original directory: %w", err)
 	}
-	seen := make(map[string]bool, len(files))
-	var total int64
-	for _, file := range files {
-		if !SafeRelative(file.LogicalKey) || seen[file.LogicalKey] || !model.Hash(file.SHA256) ||
-			file.SizeBytes < 0 || file.SizeBytes > MaximumPackageSize-total {
-			return model.ErrInvalid
-		}
-		total += file.SizeBytes
-		seen[file.LogicalKey] = true
+	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+		return 0, false, model.ErrInvalid
 	}
-	if total+int64(len(files))*(2*1024+256)+1024 > MaximumPackageSize {
-		return model.ErrInvalid
+	fileInfo, err := s.root.Lstat(key)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, false, nil
 	}
-	return nil
+	if err != nil {
+		return 0, false, fmt.Errorf("stat original attachment: %w", err)
+	}
+	if !fileInfo.Mode().IsRegular() || fileInfo.Mode()&os.ModeSymlink != 0 {
+		return 0, false, model.ErrInvalid
+	}
+	return fileInfo.Size(), true, nil
 }
 
 // PublishOrigin consumes operation-owned staging after the result row's ID is known.

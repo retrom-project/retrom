@@ -99,7 +99,8 @@ func (r *Repository) OwnsFile(ctx context.Context, key string) (bool, error) {
 	var owned bool
 	if gameID, fileID, ok := model.ParseOriginStorageKey(key); ok {
 		err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM game_file_tab
- WHERE id=$1 AND game_id=$2 AND status IN ('active','deleted'))`, fileID, gameID).Scan(&owned)
+ WHERE id=$1 AND game_id=$2 AND status IN ('active','deleted')
+ AND jsonb_typeof(ext_info #> '{conversion_info,origin_info}')='object')`, fileID, gameID).Scan(&owned)
 		return owned, failure("read original attachment ownership", err)
 	}
 	err := r.db.QueryRow(ctx, `SELECT EXISTS(
