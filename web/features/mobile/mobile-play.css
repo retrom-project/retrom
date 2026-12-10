@@ -154,7 +154,7 @@
 .phone-app-frame .recent-history-facts { grid-template-columns: minmax(0,1fr); }
 .phone-app-frame .favorite-layout { grid-template-columns: minmax(0,1fr); }
 .phone-app-frame .favorite-game-cover > a > span:last-child:not(.favorite-poster),
-.phone-app-frame .favorite-game-body > .tag-chips, .phone-app-frame .favorite-game-body > p > span:last-child,
+.phone-app-frame .favorite-game-body > .tag-chips, .phone-app-frame .favorite-game-year,
 .phone-app-frame .save-latest-section { display: none; }
 .phone-app-frame .favorite-game-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 14px; }
 .phone-app-frame .favorite-game-card { border: 0; background: transparent; box-shadow: none; }

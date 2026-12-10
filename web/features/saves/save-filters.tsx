@@ -2,10 +2,8 @@
 import { useState } from "react";
 import { AppIcon } from "@/components/app-icon";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
-import { SaveGameFilter } from "./save-game-filter";
 export type SaveFiltersValue = {
   q: string;
-  gameId: string;
   kind: "" | "checkpoint" | "game_save";
   sort: "recent" | "title";
 };
@@ -20,8 +18,7 @@ export function SaveFilters({
 }) {
   const phone = usePhoneLayout();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const activeCount = (value.gameId ? 1 : 0) + (value.kind ? 1 : 0) + (value.sort !== "recent" ? 1 : 0);
-  const resetFilters = () => onChange({ q: value.q, gameId: "", kind: "", sort: "recent" });
+  const activeCount = (value.kind ? 1 : 0) + (value.sort !== "recent" ? 1 : 0);
 
   if (phone) {
     return (
@@ -52,10 +49,6 @@ export function SaveFilters({
         </div>
         {filtersOpen ? (
           <div className="panel save-mobile-filters">
-            <SaveGameFilter
-              gameId={value.gameId}
-              onChange={(gameId) => onChange({ ...value, gameId })}
-            />
             <div className="save-mobile-filter-pair">
               <SaveKindSelect value={value} onChange={onChange} />
               <SaveSortSelect value={value} onChange={onChange} />
@@ -64,11 +57,6 @@ export function SaveFilters({
         ) : null}
         <div className="save-mobile-meta">
           <p>当前共 <strong>{total ?? "—"}</strong> 份</p>
-          {activeCount > 0 ? (
-            <button type="button" className="save-filter-reset" onClick={resetFilters}>
-              重置筛选
-            </button>
-          ) : null}
         </div>
       </section>
     );
@@ -89,19 +77,10 @@ export function SaveFilters({
           />
         </span>
       </label>
-      <SaveGameFilter
-        gameId={value.gameId}
-        onChange={(gameId) => onChange({ ...value, gameId })}
-      />
       <SaveKindSelect value={value} onChange={onChange} />
       <SaveSortSelect value={value} onChange={onChange} />
       <div className="save-library-count">
         <p>当前共 <strong>{total ?? "—"}</strong> 份</p>
-        {activeCount > 0 ? (
-          <button type="button" className="save-filter-reset" onClick={resetFilters}>
-            重置
-          </button>
-        ) : null}
       </div>
     </section>
   );

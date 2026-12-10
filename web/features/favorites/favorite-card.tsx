@@ -48,6 +48,7 @@ export function FavoriteCard({
         </Link>
         {selecting ? (
           <button
+            type="button"
             className={`favorite-select${selected ? " is-selected" : ""}`}
             aria-label={`选择${game.title}`}
             aria-pressed={selected}
@@ -58,6 +59,7 @@ export function FavoriteCard({
         ) : (
           <div className="favorite-actions-favorite-card">
             <button
+              type="button"
               className="favorite-heart is-favorite"
               aria-label={`取消收藏${game.title}`}
               onClick={onRemove}
@@ -65,6 +67,7 @@ export function FavoriteCard({
               <AppIcon name="heart" />
             </button>
             <button
+              type="button"
               className="favorite-manage"
               aria-label={`整理${game.title}的收藏夹`}
               onClick={onOrganize}
@@ -80,7 +83,7 @@ export function FavoriteCard({
         </Link>
         <p>
           <span>{game.directoryName}</span>
-          <span>{game.releaseYear ?? "年份未知"}</span>
+          {game.releaseYear ? <span className="favorite-game-year">{game.releaseYear}</span> : null}
         </p>
       </div>
     </article>

@@ -104,3 +104,22 @@ it("shows letter index when sorted by title, jumps via window offset, and toggle
   fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
   expect(document.querySelector(".favorite-list-row")).not.toBeNull();
 });
+
+it("omits unknown year text and keeps compact mobile toolbar folder sheet and sort controls", async () => {
+  mocks.phone = true;
+  mocks.loadGames.mockResolvedValue({
+    items: [{ ...makeFavorite("fav-nodate", "无年份游戏", "W"), releaseYear: null }],
+    offset: 0,
+    limit: 24,
+    total: 1,
+  });
+
+  render(<FavoriteLibrary initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "无年份游戏" })).toBeVisible());
+  expect(screen.queryByText("年份未知")).toBeNull();
+  expect(screen.getByText("GBA 汉化")).toBeVisible();
+  expect(screen.getByLabelText("排序方式")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "全部收藏" }));
+  expect(screen.getByRole("dialog", { name: "收藏导航" })).toBeVisible();
+});

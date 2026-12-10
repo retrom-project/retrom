@@ -474,20 +474,14 @@
   .save-library-menu { position: fixed; z-index: 230; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); top: auto; left: 16px; min-width: 0; }
   .save-library-menu button { min-height: 48px; }
 
-  /* Favorites: inline navigation stays above the grid, never over game cards. */
-  .favorite-navigation-anchor { height: auto; margin-bottom: var(--space-4); }
-  .favorite-floating-navigation { position: static; width: 100%; max-height: none; visibility: visible; box-shadow: none; }
-  .favorite-navigation-title { display: flex; align-items: center; gap: var(--space-2); flex: 1; padding: 8px; font-weight: var(--weight-semibold); }
-  .favorite-navigation-title svg { width: 18px; height: 18px; }
-
+  /* Favorites: folder navigation opens from the toolbar sheet, never over game cards. */
   .favorite-page { padding-bottom: 92px; }
   .favorite-page > .page-header h1 { font-size: var(--text-heading); }
-  .favorite-navigation-drag, .favorite-navigation-collapse { min-height: 44px; }
   .favorite-rail nav button { min-height: 44px; }
   .favorite-new-folder { min-height: 44px; }
-  .favorite-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .favorite-toolbar:not(.is-phone) { grid-template-columns: minmax(0, 1fr); }
   .favorite-game-cover > a > span:last-child:not(.favorite-poster) { opacity: 1; padding: 9px; justify-content: flex-start; background: linear-gradient(transparent 72%, rgb(7 10 18 / 82%)); }
-  .favorite-game-body { min-height: 78px; }
+  .favorite-game-body { min-height: 0; }
   .favorite-actions-favorite-card .favorite-heart, .favorite-actions-favorite-card .favorite-manage { width: 44px; height: 44px; min-height: 44px; }
   .favorite-popover { display: grid; align-items: end; pointer-events: auto; background: rgb(17 23 39 / 50%); }
   .favorite-popover .favorite-dialog { position: static !important; width: 100%; max-height: 88dvh; padding: 16px; border-radius: var(--radius-dialog) var(--radius-dialog) 0 0; }
@@ -498,22 +492,18 @@
   .favorite-toast { right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); left: 16px; min-width: 0; max-width: none; }
 
   /* Recent */
-  .recent-summary-grid { overflow-x: auto; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; scroll-snap-type: x proximity; }
-  .recent-summary-card { min-height: 92px; padding: 14px; scroll-snap-align: start; }
-  .recent-summary-icon { width: 46px; height: 46px; }
-  .recent-filter-panel { padding: 12px; grid-template-columns: minmax(0, 1fr); }
-  .recent-period-filter > div { width: 100%; }
-  .recent-period-filter button { min-width: 0; min-height: 48px; flex: 1; }
+  .recent-filter-panel { padding: 12px; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .recent-result-count { justify-content: flex-start; }
-  .recent-history-row { min-height: 0; padding: 10px; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; }
-  .recent-history-cover { width: 96px; height: 128px; }
-  .recent-history-content { padding: 2px 0; }
-  .recent-history-main h2 { white-space: normal; font-size: var(--text-lead); }
+  .recent-history-row { min-height: 0; padding: 12px; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .recent-history-cover { width: 76px; height: 106px; }
+  .recent-history-content { min-height: 106px; padding: 2px 0; gap: 8px; }
+  .recent-history-main h2 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-lead); }
   .recent-history-main p { white-space: normal; }
-  .recent-history-facts { margin-top: 12px; padding-top: 8px; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .recent-history-fact { padding: 0; border: 0; }
-  .recent-history-actions { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .recent-history-detail { min-height: 48px; }
+  .recent-history-facts { margin-top: auto; padding-top: 8px; gap: 6px; }
+  .recent-history-actions { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .recent-history-detail { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); background: var(--surface-subtle); }
+  .recent-history-launch .button { width: 100%; min-width: 0; }
+  .favorite-actions-favorite-card { top: 8px; right: 8px; gap: 6px; }
   .favorite-actions-favorite-card .favorite-heart,
   .favorite-actions-favorite-card .favorite-manage,
   .favorite-select { width: 44px; height: 44px; min-height: 44px; }

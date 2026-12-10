@@ -423,25 +423,15 @@ test("save search, kinds and game choice use server filters", async ({
   );
   expect(empty.total).toBe(0);
   expect(empty.gameCount).toBe(0);
-  await page.getByRole("searchbox", { name: "搜索存档", exact: true }).fill("");
+  const game = await fixtureGame(page);
+  await page.goto(`/saves?gameId=${game.id}`);
+  await expect(
+    page.getByRole("button", { name: "查看全部存档", exact: true }),
+  ).toBeVisible();
   const mobileSaveFilters = page.getByRole("button", { name: "筛选存档", exact: true });
   if (await mobileSaveFilters.isVisible()) {
     await mobileSaveFilters.click();
   }
-  await page.getByRole("button", { name: "游戏", exact: true }).click();
-  await page
-    .getByRole("searchbox", { name: "查找游戏", exact: true })
-    .fill(acceptanceTitle);
-  const choice = page.getByRole("combobox", { name: "游戏筛选", exact: true });
-  const game = await fixtureGame(page);
-  await expect(
-    choice.getByRole("option", {
-      name: `${acceptanceTitle} · Browser acceptance`,
-      exact: true,
-    }),
-  ).toBeAttached();
-  await choice.selectOption(game.id);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "存档类型", exact: true })
     .selectOption("checkpoint");
@@ -459,6 +449,8 @@ test("save search, kinds and game choice use server filters", async ({
       (save) => save.kind === "checkpoint" && save.game.id === game.id,
     ),
   ).toBe(true);
+  await page.getByRole("button", { name: "查看全部存档", exact: true }).click();
+  await expect(page).toHaveURL(/\/saves$/);
 });
 
 test("immersive audio and keyboard controls retain their behavior", async ({ page }) => {

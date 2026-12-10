@@ -5,20 +5,15 @@ import type { SaveFiltersValue } from "./save-filters";
 
 const mocks = vi.hoisted(() => ({ phone: false }));
 vi.mock("@/lib/use-phone-layout", () => ({ usePhoneLayout: () => mocks.phone }));
-vi.mock("./save-game-filter", () => ({
-  SaveGameFilter: ({ gameId }: { gameId: string }) => (
-    <button type="button">{gameId ? "已选游戏" : "所有游戏"}</button>
-  ),
-}));
 
 afterEach(() => {
   mocks.phone = false;
   cleanup();
 });
 
-const base: SaveFiltersValue = { q: "", gameId: "", kind: "", sort: "recent" };
+const base: SaveFiltersValue = { q: "", kind: "", sort: "recent" };
 
-it("renders desktop save filters inline and resets active non-search filters", () => {
+it("renders desktop save filters inline without a game dropdown or reset button", () => {
   const onChange = vi.fn();
   render(
     <SaveFilters
@@ -30,8 +25,13 @@ it("renders desktop save filters inline and resets active non-search filters", (
   expect(screen.getByRole("searchbox", { name: "搜索存档" })).toHaveValue("boss");
   expect(screen.getByRole("combobox", { name: "存档类型" })).toHaveValue("checkpoint");
   expect(screen.getByRole("combobox", { name: "排列" })).toHaveValue("title");
-  fireEvent.click(screen.getByRole("button", { name: "重置" }));
-  expect(onChange).toHaveBeenCalledWith({ q: "boss", gameId: "", kind: "", sort: "recent" });
+  expect(screen.queryByRole("button", { name: "游戏" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "重置" })).toBeNull();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "存档类型" }), {
+    target: { value: "game_save" },
+  });
+  expect(onChange).toHaveBeenCalledWith({ q: "boss", kind: "game_save", sort: "title" });
 });
 
 it("collapses mobile save filters behind a filter trigger with an active count badge", () => {
@@ -39,7 +39,7 @@ it("collapses mobile save filters behind a filter trigger with an active count b
   const onChange = vi.fn();
   render(
     <SaveFilters
-      value={{ ...base, gameId: "g1", kind: "checkpoint" }}
+      value={{ ...base, kind: "checkpoint", sort: "title" }}
       total={3}
       onChange={onChange}
     />,
@@ -52,8 +52,6 @@ it("collapses mobile save filters behind a filter trigger with an active count b
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("combobox", { name: "存档类型" })).toHaveValue("checkpoint");
-  expect(screen.getByRole("combobox", { name: "排列" })).toHaveValue("recent");
-
-  fireEvent.click(screen.getByRole("button", { name: "重置筛选" }));
-  expect(onChange).toHaveBeenCalledWith({ q: "", gameId: "", kind: "", sort: "recent" });
+  expect(screen.getByRole("combobox", { name: "排列" })).toHaveValue("title");
+  expect(screen.queryByRole("button", { name: "重置筛选" })).toBeNull();
 });

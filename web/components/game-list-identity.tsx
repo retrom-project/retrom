@@ -26,7 +26,7 @@ export function GameListIdentity({
         <strong title={game.title}>{game.title}</strong>
         <small>
           <span>{game.directoryName}</span>
-          <span>{game.releaseYear || "年份未知"}</span>
+          {game.releaseYear ? <span>{game.releaseYear}</span> : null}
         </small>
       </span>
     </Link>

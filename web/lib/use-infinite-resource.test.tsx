@@ -98,3 +98,20 @@ it("retries the initial page after a failure", async () => {
   expect(result.current.error).toBe("");
   expect(result.current.data?.items).toHaveLength(1);
 });
+
+it("keeps previous list rendered while switching filters and replaces atomically without mixing", async () => {
+  const first = vi.fn(async () => ({ ...page(0, 1), items: [{ id: "old-item" }] }));
+  const next = deferred<ReturnType<typeof page>>();
+  const second = vi.fn(() => next.promise);
+  const { result, rerender } = renderHook(({ loader }) => useInfiniteResource(loader, key), { initialProps: { loader: first } });
+  await waitFor(() => expect(result.current.data?.items).toEqual([{ id: "old-item" }]));
+
+  rerender({ loader: second });
+  expect(result.current.loading).toBe(false);
+  expect(result.current.refreshing).toBe(true);
+  expect(result.current.data?.items).toEqual([{ id: "old-item" }]);
+
+  await act(async () => next.resolve({ ...page(0, 1), items: [{ id: "new-item" }] }));
+  expect(result.current.refreshing).toBe(false);
+  expect(result.current.data?.items).toEqual([{ id: "new-item" }]);
+});
