@@ -1,15 +1,17 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import type { Save } from "@/lib/api/types";
+import type { Save, Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { SaveCard } from "./save-card";
 export function SaveGroups({
   saves,
+  catalog,
   onChange,
 }: {
   saves: Save[];
+  catalog?: Schema<"RuntimeCatalog"> | null;
   onChange: () => void;
 }) {
   const groups = new Map<string, Save[]>();
@@ -21,12 +23,20 @@ export function SaveGroups({
   return (
     <div className="save-library-groups">
       {[...groups].map(([gameId, items]) => (
-        <SaveGroup key={gameId} items={items} onChange={onChange} />
+        <SaveGroup key={gameId} items={items} catalog={catalog} onChange={onChange} />
       ))}
     </div>
   );
 }
-function SaveGroup({ items, onChange }: { items: Save[]; onChange: () => void }) {
+function SaveGroup({
+  items,
+  catalog,
+  onChange,
+}: {
+  items: Save[];
+  catalog?: Schema<"RuntimeCatalog"> | null;
+  onChange: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const latest = Math.max(...items.map((save) => save.createdAtMs));
   return (
@@ -51,7 +61,7 @@ function SaveGroup({ items, onChange }: { items: Save[]; onChange: () => void })
           </header>
           <div className="save-library-grid">
             {items.map((save) => (
-              <SaveCard key={save.id} save={save} onChange={onChange} />
+              <SaveCard key={save.id} save={save} catalog={catalog} onChange={onChange} />
             ))}
             {items.length === 1 ? <div className="save-library-empty-slot">当前结果中只有这一份存档</div> : null}
           </div>

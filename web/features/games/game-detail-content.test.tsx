@@ -72,10 +72,11 @@ it("keeps the directory name as plain text while reviewing an unpublished game",
   expect(screen.getAllByText("PSP").length).toBeGreaterThan(0);
 });
 
-it("renders missing text facts with muted dashes and resolves platform names from catalog", () => {
+it("renders missing text facts with muted dashes and resolves platform and save core names from catalog", () => {
   const view = render(<GameDetailContent detail={detail} mode="user" busy={false}
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
   expect(screen.getByText("PlayStation Portable")).toBeInTheDocument();
+  expect(view.container.querySelector(".save-library-card-meta")).toHaveTextContent("PPSSPP");
   const missing = view.container.querySelectorAll(".game-detail-fact strong.is-missing");
   expect(missing).toHaveLength(5);
   expect(Array.from(missing).every(node => node.textContent === "—")).toBe(true);

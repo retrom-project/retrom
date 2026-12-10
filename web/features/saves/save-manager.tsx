@@ -8,6 +8,8 @@ import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
 import type { PageRequest } from "@/lib/use-infinite-resource";
+import { useResource } from "@/lib/use-resource";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { SaveGroups } from "./save-groups";
 import { SaveFeatured } from "./save-featured";
 import { SaveFilters } from "./save-filters";
@@ -38,6 +40,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
     [filters],
   );
   const saves = useInfiniteResource(loader, saveKey);
+  const catalog = useResource(loadRuntimeCatalog);
   return (
     <>
       <DraftRecovery />
@@ -58,7 +61,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
         }
       />
       {saves.data ? (
-        <SaveFeatured save={saves.data.items.find((save) => save.restorable)} />
+        <SaveFeatured save={saves.data.items.find((save) => save.restorable)} catalog={catalog.data} />
       ) : null}
       <SaveFilters
         value={filters}
@@ -71,7 +74,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
         {(data) =>
           data.items.length ? (
             <div className="stack">
-              <SaveGroups saves={data.items} onChange={saves.reload} />
+              <SaveGroups saves={data.items} catalog={catalog.data} onChange={saves.reload} />
               <InfiniteScrollFooter {...saves} count={data.items.length} total={data.total} />
             </div>
           ) : (

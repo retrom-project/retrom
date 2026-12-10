@@ -3,7 +3,8 @@ import { useToast } from "@/components/toast-provider";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
-import type { Save } from "@/lib/api/types";
+import type { Save, Schema } from "@/lib/api/types";
+import { resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { LaunchButton } from "@/features/player/launch-button";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -21,11 +22,13 @@ const reasons: Record<Save["restoreReason"], string> = {
 };
 export function SaveCard({
   save,
+  catalog,
   onChange,
   compact = false,
   contentLoading = "ON_DEMAND",
 }: {
   save: Save;
+  catalog?: Schema<"RuntimeCatalog"> | null;
   onChange?: () => void;
   compact?: boolean;
   contentLoading?: ContentLoading;
@@ -139,7 +142,7 @@ export function SaveCard({
         </div>
         <div className="save-library-card-meta">
           <span>{save.kind === "checkpoint" ? "即时存档" : "游戏内存档"}</span>
-          <span>{save.extinfo.coreId}</span>
+          <span>{resolveCoreDisplayName(catalog, save.extinfo.coreId)}</span>
         </div>
         <p className="save-library-custom-name" title={save.name}>
           {save.name}

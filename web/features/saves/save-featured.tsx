@@ -1,10 +1,17 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { Save } from "@/lib/api/types";
+import type { Save, Schema } from "@/lib/api/types";
 import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { formatBytes } from "@/lib/format-bytes";
-export function SaveFeatured({ save }: { save: Save | undefined }) {
+import { resolveCoreDisplayName } from "@/lib/runtime-catalog";
+export function SaveFeatured({
+  save,
+  catalog,
+}: {
+  save: Save | undefined;
+  catalog?: Schema<"RuntimeCatalog"> | null;
+}) {
   return (
     <section
       className="save-latest-section"
@@ -38,7 +45,7 @@ export function SaveFeatured({ save }: { save: Save | undefined }) {
               <h3>{save.game.title}</h3>
             </Link>
             <p>
-              {save.game.directoryName} · {save.extinfo.coreId}
+              {save.game.directoryName} · {resolveCoreDisplayName(catalog, save.extinfo.coreId)}
             </p>
             <div className="save-latest-facts">
               <div>

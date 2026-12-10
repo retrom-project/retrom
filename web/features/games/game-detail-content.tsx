@@ -3,18 +3,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { useEdgeFadeRail } from "@/lib/use-edge-fade-rail";
-import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { useResource } from "@/lib/use-resource";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 import { DetailLaunch } from "./detail-launch";
 import { DetailTitle } from "./detail-title";
 import { SaveCard } from "@/features/saves/save-card";
 import type { ContentLoading } from "@/features/player/content-loading";
-async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 type DetailProps = {
   detail: Schema<"GameDetail">;
   mode: "user" | "admin" | "review";
@@ -28,7 +25,7 @@ type DetailProps = {
 export function GameDetailContent(props: DetailProps) {
   const { detail, mode, onChange } = props;
   const [contentLoading, setContentLoading] = useState<ContentLoading>("ON_DEMAND");
-  const catalog = useResource(loadCatalog);
+  const catalog = useResource(loadRuntimeCatalog);
   const { game } = detail;
   const latest = detail.saves[0];
   const video = game.media.find((media) => media.kind === "video");
@@ -71,7 +68,7 @@ export function GameDetailContent(props: DetailProps) {
         <DetailPreview save={latest} video={video} />
       </section>
       <DetailOverview game={game} catalog={catalog.data} />
-      <DetailSaves detail={detail} onChange={onChange} contentLoading={contentLoading} />
+      <DetailSaves detail={detail} catalog={catalog.data} onChange={onChange} contentLoading={contentLoading} />
     </div>
   );
 }
@@ -318,10 +315,12 @@ function DetailOverview({
 }
 function DetailSaves({
   detail,
+  catalog,
   onChange,
   contentLoading,
 }: {
   detail: Schema<"GameDetail">;
+  catalog: Schema<"RuntimeCatalog"> | null;
   onChange: () => void;
   contentLoading: ContentLoading;
 }) {
@@ -337,7 +336,7 @@ function DetailSaves({
       {detail.saves.length ? (
         <div className="game-detail-save-grid">
           {detail.saves.slice(0, 3).map((save) => (
-            <SaveCard compact save={save} key={save.id} onChange={onChange}
+            <SaveCard compact save={save} catalog={catalog} key={save.id} onChange={onChange}
               contentLoading={contentLoading} />
           ))}
         </div>

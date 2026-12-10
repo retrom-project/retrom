@@ -6,14 +6,11 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { LaunchButton } from "@/features/player/launch-button";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { AppIcon } from "@/components/app-icon";
-import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { targetContentLoading } from "@/features/player/content-loading";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
-async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 type DetailLaunchProps = {
   detail: Schema<"GameDetail">;
   review: boolean;
@@ -29,7 +26,7 @@ export function DetailLaunch(props: DetailLaunchProps) {
   );
 }
 function DetailLaunchWithCatalog(props: DetailLaunchProps) {
-  const catalog = useResource(loadCatalog);
+  const catalog = useResource(loadRuntimeCatalog);
   return <DetailLaunchContent {...props} catalog={catalog} />;
 }
 function formatCoreLabel(
