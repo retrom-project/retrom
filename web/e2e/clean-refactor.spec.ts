@@ -111,7 +111,7 @@ test("shared review, real NES save and new-instance restore", async ({
   await verifyGameDetailLayout(page);
   await verifyDetailTitle(page, game.id);
   await verifyDetailDirectoryLink(page, game);
-  const start = page.getByRole("button", { name: "重新开始游戏", exact: true });
+  const start = page.getByRole("button", { name: /^(开始游戏|重新开始游戏)$/u });
   if (!(await start.isVisible())) {
     await page.getByRole("button", { name: "启动选项", exact: true }).click();
   }

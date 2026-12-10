@@ -6,13 +6,22 @@ import type { Schema } from "@/lib/api/types";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { GameDetailContent } from "./game-detail-content";
 
-vi.mock("@/lib/use-resource", () => ({useResource: () => ({data: {cores: []}})}));
+vi.mock("@/lib/use-resource", () => ({
+  useResource: () => ({
+    data: {
+      cores: [{ id: "ppsspp", name: "PPSSPP", fingerprint: "b".repeat(64), platformIds: ["psp"] }],
+      platforms: [{ id: "psp", name: "PlayStation Portable" }],
+    },
+    loading: false,
+    error: "",
+  }),
+}));
 vi.mock("@/lib/use-phone-layout", () => ({usePhoneLayout: () => false}));
 vi.mock("./detail-title", () => ({DetailTitle: ({title}: {title: string}) => <h1>{title}</h1>}));
 vi.mock("@/features/player/content-loading", () => ({targetContentLoading: () => "ON_DEMAND_AND_PRELOAD"}));
 vi.mock("@/features/player/launch-button", () => ({
-  LaunchButton: ({children, contentLoading = "ON_DEMAND"}: {children: ReactNode; contentLoading?: ContentLoading}) =>
-    <button data-content-loading={contentLoading}>{children}</button>,
+  LaunchButton: ({children, contentLoading = "ON_DEMAND", variant}: {children: ReactNode; contentLoading?: ContentLoading; variant?: string}) =>
+    <button data-content-loading={contentLoading} data-variant={variant}>{children}</button>,
 }));
 afterEach(cleanup);
 
@@ -39,6 +48,7 @@ const detail: Schema<"GameDetail"> = {
 it("uses the selected loading mode for every game-detail launch, including individual saved progress", () => {
   render(<GameDetailContent detail={detail} mode="user" busy={false}
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", {name: "启动选项"}));
   const loading = screen.getByRole("combobox", {name: "内容加载"});
   for (const mode of ["PRELOAD", "ON_DEMAND"] as const) {
     fireEvent.change(loading, {target: {value: mode}});
@@ -46,6 +56,7 @@ it("uses the selected loading mode for every game-detail launch, including indiv
       expect(screen.getByRole("button", {name})).toHaveAttribute("data-content-loading", mode);
     }
   }
+  expect(screen.getByRole("button", {name: "从这里继续"})).toHaveAttribute("data-variant", "secondary");
 });
 
 it("links the directory name to the library filtered by that directory", () => {
@@ -59,4 +70,59 @@ it("keeps the directory name as plain text while reviewing an unpublished game",
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
   expect(screen.queryByRole("link", {name: "PSP"})).toBeNull();
   expect(screen.getAllByText("PSP").length).toBeGreaterThan(0);
+});
+
+it("renders missing text facts with muted dashes and resolves platform names from catalog", () => {
+  const view = render(<GameDetailContent detail={detail} mode="user" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.getByText("PlayStation Portable")).toBeInTheDocument();
+  const missing = view.container.querySelectorAll(".game-detail-fact strong.is-missing");
+  expect(missing).toHaveLength(5);
+  expect(Array.from(missing).every(node => node.textContent === "—")).toBe(true);
+  expect(view.container.querySelector(".game-detail-feature-preview")).toHaveAttribute("data-empty", "true");
+});
+
+it("shows a non-interactive badge instead of a single tab when only save screenshot is present", () => {
+  const withShot: Schema<"GameDetail"> = {
+    ...detail,
+    saves: [{ ...save, screenshotUrl: "/shot.png" }],
+  };
+  render(<GameDetailContent detail={withShot} mode="user" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.queryByRole("tablist")).toBeNull();
+  expect(screen.getByText("最近存档")).toBeInTheDocument();
+});
+
+it("renders an integrated tab switcher when both save screenshot and video exist and fades single-source video badge while playing", () => {
+  const videoMedia: Schema<"GameMedia"> = {
+    id: "vid", kind: "video", url: "/preview.mp4", mediaType: "video/mp4", ordinal: 0,
+  };
+  const both: Schema<"GameDetail"> = {
+    ...detail,
+    game: { ...game, media: [videoMedia] },
+    saves: [{ ...save, screenshotUrl: "/shot.png" }],
+  };
+  const bothView = render(<GameDetailContent detail={both} mode="user" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.getByRole("tablist", { name: "游戏预览内容" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "最近存档" })).toHaveAttribute("aria-selected", "true");
+  fireEvent.click(screen.getByRole("tab", { name: "视频预览" }));
+  expect(screen.getByRole("tab", { name: "视频预览" })).toHaveAttribute("aria-selected", "true");
+  expect(bothView.container.querySelector("video")).toHaveAttribute("src", "/preview.mp4");
+  bothView.unmount();
+
+  const videoOnly: Schema<"GameDetail"> = {
+    ...detail,
+    game: { ...game, media: [videoMedia] },
+    saves: [],
+  };
+  const videoView = render(<GameDetailContent detail={videoOnly} mode="user" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  const badge = screen.getByText("视频预览");
+  expect(badge).not.toHaveAttribute("data-hidden");
+  const videoEl = videoView.container.querySelector("video")!;
+  fireEvent.play(videoEl);
+  expect(badge).toHaveAttribute("data-hidden", "true");
+  fireEvent.pause(videoEl);
+  expect(badge).not.toHaveAttribute("data-hidden");
 });

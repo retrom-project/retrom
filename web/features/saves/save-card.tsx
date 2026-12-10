@@ -144,23 +144,7 @@ export function SaveCard({
         <p className="save-library-custom-name" title={save.name}>
           {save.name}
         </p>
-        <div className="save-library-resume">
-          <LaunchButton
-            gameId={save.game.id}
-            coreId={save.extinfo.coreId}
-            saveId={save.id} restoreWarning={save.restoreWarning}
-            disabled={!save.restorable}
-            contentLoading={contentLoading}
-          >
-            从这里继续
-          </LaunchButton>
-        </div>
-        {!save.restorable ? (
-          <p className="save-library-reason">{reasons[save.restoreReason]}</p>
-        ) : null}
-        {save.kind === "game_save" ? (
-          <p className="workspace-note">恢复后使用游戏内读档菜单。</p>
-        ) : null}
+        <SaveResumeAction save={save} compact={compact} contentLoading={contentLoading} />
       </div>
       <ConfirmDialog
         open={dialog !== null}
@@ -187,17 +171,65 @@ export function SaveCard({
   );
 }
 
+function SaveResumeAction({
+  save,
+  compact,
+  contentLoading,
+}: {
+  save: Save;
+  compact: boolean;
+  contentLoading: ContentLoading;
+}) {
+  return (
+    <>
+      <div className="save-library-resume">
+        <LaunchButton
+          gameId={save.game.id}
+          coreId={save.extinfo.coreId}
+          saveId={save.id} restoreWarning={save.restoreWarning}
+          variant={compact ? "secondary" : "primary"}
+          disabled={!save.restorable}
+          contentLoading={contentLoading}
+        >
+          {compact && save.restoreWarning !== "core_changed" ? <AppIcon name="play" /> : null}
+          从这里继续
+        </LaunchButton>
+      </div>
+      {!save.restorable ? (
+        <p className="save-library-reason">{reasons[save.restoreReason]}</p>
+      ) : null}
+      {save.kind === "game_save" ? (
+        <p className="workspace-note">恢复后使用游戏内读档菜单。</p>
+      ) : null}
+    </>
+  );
+}
+
 function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
   return (
     <div className={compact ? "game-detail-save-media" : "save-library-shot"}>
       {save.screenshotUrl ? (
-        <Image
-          src={save.screenshotUrl}
-          alt={`${save.name}的截图`}
-          fill
-          sizes="280px"
-          unoptimized
-        />
+        <>
+          {compact ? (
+            <Image
+              className="game-detail-save-backdrop"
+              src={save.screenshotUrl}
+              alt=""
+              aria-hidden="true"
+              fill
+              sizes="280px"
+              unoptimized
+            />
+          ) : null}
+          <Image
+            className={compact ? "game-detail-save-foreground" : undefined}
+            src={save.screenshotUrl}
+            alt={`${save.name}的截图`}
+            fill
+            sizes="280px"
+            unoptimized
+          />
+        </>
       ) : (
         <span className="save-screenshot-placeholder">暂无截图</span>
       )}

@@ -3,13 +3,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { useEdgeFadeRail } from "@/lib/use-edge-fade-rail";
+import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
+import { useResource } from "@/lib/use-resource";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 import { DetailLaunch } from "./detail-launch";
 import { DetailTitle } from "./detail-title";
 import { SaveCard } from "@/features/saves/save-card";
 import type { ContentLoading } from "@/features/player/content-loading";
+async function loadCatalog() {
+  return result(await api.GET("/api/v1/runtime/catalog"));
+}
 type DetailProps = {
   detail: Schema<"GameDetail">;
   mode: "user" | "admin" | "review";
@@ -23,6 +28,7 @@ type DetailProps = {
 export function GameDetailContent(props: DetailProps) {
   const { detail, mode, onChange } = props;
   const [contentLoading, setContentLoading] = useState<ContentLoading>("ON_DEMAND");
+  const catalog = useResource(loadCatalog);
   const { game } = detail;
   const latest = detail.saves[0];
   const video = game.media.find((media) => media.kind === "video");
@@ -60,11 +66,11 @@ export function GameDetailContent(props: DetailProps) {
             </div>
           </div>
         </div>
-        <DetailControls {...props} contentLoading={contentLoading}
+        <DetailControls {...props} catalog={catalog} contentLoading={contentLoading}
           onContentLoadingChange={setContentLoading} />
         <DetailPreview save={latest} video={video} />
       </section>
-      <DetailOverview game={game} />
+      <DetailOverview game={game} catalog={catalog.data} />
       <DetailSaves detail={detail} onChange={onChange} contentLoading={contentLoading} />
     </div>
   );
@@ -75,9 +81,11 @@ function DetailControls({
   onFavorite,
   onReview,
   busy,
+  catalog,
   contentLoading,
   onContentLoadingChange,
 }: DetailProps & {
+  catalog: { data: Schema<"RuntimeCatalog"> | null; loading: boolean };
   contentLoading: ContentLoading;
   onContentLoadingChange: (value: ContentLoading) => void;
 }) {
@@ -86,14 +94,14 @@ function DetailControls({
   return (
     <div className="game-detail-main">
       {mode === "review" ? (
-        <p className="game-detail-eyebrow" title={game.directoryName}>{game.directoryName}</p>
+        <p className="game-detail-eyebrow" title={game.directoryName}><span>{game.directoryName}</span></p>
       ) : (
         <Link
           className="game-detail-eyebrow"
           href={`/library?platformInstanceId=${encodeURIComponent(game.platformInstanceId)}`}
           title={`在游戏库中查看「${game.directoryName}」`}
         >
-          {game.directoryName}
+          <span>{game.directoryName}</span>
         </Link>
       )}
       <div className="game-detail-title-row">
@@ -112,7 +120,7 @@ function DetailControls({
           </div>
         ) : null}
       </div>
-      <div className="game-detail-tags edge-fade-rail" ref={tagRail}>
+      <div className="game-detail-tags edge-fade-rail" data-empty={game.tags.length === 0 ? "true" : undefined} ref={tagRail}>
         {game.tags.map((tag) => (
           <Link
             className="status neutral"
@@ -124,7 +132,7 @@ function DetailControls({
           </Link>
         ))}
       </div>
-      <DetailLaunch detail={detail} review={mode === "review"} contentLoading={contentLoading}
+      <DetailLaunch detail={detail} review={mode === "review"} catalog={catalog} contentLoading={contentLoading}
         onContentLoadingChange={onContentLoadingChange} />{" "}
       {mode === "review" ? (
         <div className="workspace-actions workspace-section">
@@ -139,6 +147,53 @@ function DetailControls({
     </div>
   );
 }
+function DetailPreviewHeader({
+  hasBoth,
+  isEmpty,
+  showVideo,
+  videoPlaying,
+  onSelect,
+}: {
+  hasBoth: boolean;
+  isEmpty: boolean;
+  showVideo: boolean;
+  videoPlaying: boolean;
+  onSelect: (next: "save" | "video") => void;
+}) {
+  if (hasBoth) {
+    return (
+      <div className="game-detail-preview-bar" role="tablist" aria-label="游戏预览内容">
+        <button
+          type="button"
+          className="game-detail-preview-tab"
+          role="tab"
+          aria-selected={!showVideo}
+          onClick={() => onSelect("save")}
+        >
+          最近存档
+        </button>
+        <button
+          type="button"
+          className="game-detail-preview-tab"
+          role="tab"
+          aria-selected={showVideo}
+          onClick={() => onSelect("video")}
+        >
+          视频预览
+        </button>
+      </div>
+    );
+  }
+  if (isEmpty) { return null; }
+  return (
+    <span
+      className="game-detail-preview-badge"
+      data-hidden={showVideo && videoPlaying ? "true" : undefined}
+    >
+      {showVideo ? "视频预览" : "最近存档"}
+    </span>
+  );
+}
 function DetailPreview({
   save,
   video,
@@ -147,55 +202,65 @@ function DetailPreview({
   video: Schema<"GameMedia"> | undefined;
 }) {
   const [preview, setPreview] = useState<"save" | "video">("save");
-  const showVideo = (preview === "video" || !save?.screenshotUrl) && video;
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const hasSave = Boolean(save?.screenshotUrl);
+  const hasVideo = Boolean(video);
+  const showVideo = (preview === "video" || !hasSave) && hasVideo;
+  const selectPreview = (next: "save" | "video") => {
+    setPreview(next);
+    if (next === "save") { setVideoPlaying(false); }
+  };
   return (
-    <section className="game-detail-feature-preview" aria-label="游戏预览">
+    <section
+      className="game-detail-feature-preview"
+      data-empty={!hasSave && !hasVideo ? "true" : undefined}
+      aria-label="游戏预览"
+    >
       <div className="game-detail-preview-frame">
-        {save?.screenshotUrl || video ? <div className="game-detail-preview-heading is-overlay">
-          <div className="game-detail-preview-tabs" role="tablist" aria-label="游戏预览内容">
-            {save?.screenshotUrl ? (
-              <button
-                className="button secondary option-tab"
-                role="tab"
-                aria-selected={!showVideo}
-                onClick={() => setPreview("save")}
-              >
-                最近存档
-              </button>
-            ) : null}
-            {video ? (
-              <button
-                className="button secondary option-tab"
-                role="tab"
-                aria-selected={!!showVideo}
-                onClick={() => setPreview("video")}
-              >
-                视频预览
-              </button>
-            ) : null}
-          </div>
-        </div> : null}
+        <DetailPreviewHeader
+          hasBoth={hasSave && hasVideo}
+          isEmpty={!hasSave && !hasVideo}
+          showVideo={showVideo}
+          videoPlaying={videoPlaying}
+          onSelect={selectPreview}
+        />
         <div className="game-detail-feature-shot">
-          {showVideo ? (
+          {showVideo && video ? (
             <video
               src={video.url}
               controls
               playsInline
               preload="metadata"
               className="game-detail-media-video is-playing"
+              onPlay={() => setVideoPlaying(true)}
+              onPause={() => setVideoPlaying(false)}
+              onEnded={() => setVideoPlaying(false)}
             />
           ) : save?.screenshotUrl ? (
-            <Image
-              src={save.screenshotUrl}
-              alt="最近存档画面"
-              fill
-              unoptimized
-              sizes="640px"
-            />
+            <>
+              <Image
+                className="game-detail-preview-backdrop"
+                src={save.screenshotUrl}
+                alt=""
+                aria-hidden="true"
+                fill
+                unoptimized
+                sizes="640px"
+              />
+              <Image
+                className="game-detail-preview-foreground"
+                src={save.screenshotUrl}
+                alt="最近存档画面"
+                fill
+                unoptimized
+                sizes="640px"
+              />
+            </>
           ) : (
             <div className="game-detail-preview-placeholder">
-              <AppIcon name="gamepad" />
-              <span>暂无游戏预览</span>
+              <AppIcon name="gamepad-retro" />
+              <strong>暂无画面预览</strong>
+              <span>游玩并保存进度后将在此展示画面</span>
             </div>
           )}
         </div>
@@ -203,33 +268,49 @@ function DetailPreview({
     </section>
   );
 }
-function DetailOverview({ game }: { game: Schema<"Game"> }) {
-  const facts = [
+function DetailOverview({
+  game,
+  catalog,
+}: {
+  game: Schema<"Game">;
+  catalog: Schema<"RuntimeCatalog"> | null;
+}) {
+  const platformName = catalog?.platforms?.find((p) => p.id === game.platformId)?.name
+    ?? game.platformId.toUpperCase();
+  const playersText = game.players?.trim() ?? "";
+  const formattedPlayers = playersText && /^\d+(?:\s*[-–~]\s*\d+)?$/u.test(playersText)
+    ? `${playersText} 人`
+    : playersText;
+  const facts: Array<[string, string | number | null | undefined]> = [
     ["发行年份", game.releaseYear],
-    ["玩家数", game.players],
+    ["玩家数", formattedPlayers],
     ["开发商", game.developer],
     ["发行商", game.publisher],
     ["类型", game.genre],
-    ["游戏平台", game.platformId],
+    ["游戏平台", platformName],
     ["游戏目录", game.directoryName],
   ];
+  const description = game.description.trim();
   return (
     <div className="game-detail-overview">
-      <section className="game-detail-about">
+      <section className="panel game-detail-about">
         <h2>关于游戏</h2>
-        <div className="game-detail-description">
-          <p>{game.description || "暂无介绍。"}</p>
+        <div className={`game-detail-description${description ? "" : " is-empty"}`}>
+          <p>{description || "暂无游戏简介。"}</p>
         </div>
       </section>
-      <section className="game-detail-facts">
+      <section className="panel game-detail-facts">
         <h2>游戏资料</h2>
         <div className="game-detail-info-strip">
-          {facts.map(([label, value]) => (
-            <div className="game-detail-fact" key={label}>
-              <span>{label}</span>
-              <strong>{value ?? "—"}</strong>
-            </div>
-          ))}
+          {facts.map(([label, raw]) => {
+            const text = raw === null || raw === undefined ? "" : String(raw).trim();
+            return (
+              <div className="game-detail-fact" key={label}>
+                <span>{label}</span>
+                <strong className={text ? undefined : "is-missing"}>{text || "—"}</strong>
+              </div>
+            );
+          })}
         </div>
       </section>
     </div>
@@ -251,7 +332,7 @@ function DetailSaves({
           <h2>游戏存档</h2>
           <p>最近 3 份游戏数据；原生存档恢复后请在游戏内读档。</p>
         </div>
-        <Link href={`/saves?gameId=${detail.game.id}`}>查看全部存档</Link>
+        <Link className="game-detail-saves-all" href={`/saves?gameId=${detail.game.id}`}>查看全部存档</Link>
       </div>
       {detail.saves.length ? (
         <div className="game-detail-save-grid">
