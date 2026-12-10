@@ -18,14 +18,19 @@ export function HomeFeatured({ data }: { data: HomeData }) {
     return (
       <article className="panel home-featured-panel home-featured-empty">
         <div className="home-featured-copy">
-          <p className="home-featured-kicker">你的下一场冒险</p>
+          <p className="home-featured-kicker">
+            <AppIcon name="gamepad-retro" />
+            <span>你的下一场冒险</span>
+          </p>
           <h2>挑一款，开始冒险。</h2>
           <p className="home-featured-intro">
             玩过的游戏会留在这里，方便下次回来。
           </p>
-          <Link className="button" href="/library">
-            浏览游戏库
-          </Link>
+          <div className="home-featured-actions">
+            <Link className="button" href="/library">
+              浏览游戏库
+            </Link>
+          </div>
         </div>
       </article>
     );
@@ -38,7 +43,7 @@ export function HomeFeatured({ data }: { data: HomeData }) {
       <div className="home-featured-copy">
         <p className="home-featured-kicker">
           <AppIcon name="history" />
-          {save ? "继续上次的冒险" : "最近玩过"}
+          <span>{save ? "继续上次的冒险" : "最近玩过"}</span>
         </p>
         <h2 title={game.title}>{game.title}</h2>
         <div className="home-featured-meta">
@@ -58,24 +63,32 @@ export function HomeFeatured({ data }: { data: HomeData }) {
             disabled={save ? !save.restorable : false}
             returnTo="/"
           >
+            {save?.restoreWarning === "core_changed" ? null : <AppIcon name="play" />}
             {save ? "从存档继续" : <span className="home-launch-label">
               <span className="home-launch-label-sizer" aria-hidden="true">从存档继续</span>
               <span>新的开始</span>
             </span>}
           </LaunchButton>
-          <Link className="home-detail-link" href={`/games/${game.id}`}>
-            查看游戏详情
-          </Link>
+          <div className="home-featured-secondary-actions">
+            <Link className="button secondary" href={`/games/${game.id}`}>
+              查看游戏详情
+            </Link>
+            <Link className="button secondary" href={`/saves?gameId=${game.id}`}>
+              查看存档
+            </Link>
+          </div>
         </div>
-        <p className="home-launch-note">
+        <p className="home-launch-note" data-tone={launchNoteTone(save)}>
           {launchNote(save)}
         </p>
-        <Link className="home-save-link" href={`/saves?gameId=${game.id}`}>
-          查看存档
-        </Link>
       </div>
     </article>
   );
+}
+function launchNoteTone(save: Schema<"Save"> | undefined): "bad" | "warn" | undefined {
+  if (save && !save.restorable) { return "bad"; }
+  if (save?.restoreWarning === "core_changed") { return "warn"; }
+  return undefined;
 }
 function launchNote(save: Schema<"Save"> | undefined) {
   if (save && !save.restorable) { return "最新存档暂不可恢复，可在“查看存档”中查看详情。"; }
