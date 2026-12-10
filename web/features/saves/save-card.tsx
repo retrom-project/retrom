@@ -140,14 +140,14 @@ export function SaveCard({
             </>
           ) : null}
         </div>
+        <p className="save-library-custom-name" title={save.name}>
+          {save.name}
+        </p>
         <div className="save-library-card-meta">
           <span>{save.kind === "checkpoint" ? "即时存档" : "游戏内存档"}</span>
           <span>{resolveCoreDisplayName(catalog, save.extinfo.coreId)}</span>
         </div>
-        <p className="save-library-custom-name" title={save.name}>
-          {save.name}
-        </p>
-        <SaveResumeAction save={save} compact={compact} contentLoading={contentLoading} />
+        <SaveResumeAction save={save} contentLoading={contentLoading} />
       </div>
       <ConfirmDialog
         open={dialog !== null}
@@ -176,11 +176,9 @@ export function SaveCard({
 
 function SaveResumeAction({
   save,
-  compact,
   contentLoading,
 }: {
   save: Save;
-  compact: boolean;
   contentLoading: ContentLoading;
 }) {
   return (
@@ -190,11 +188,11 @@ function SaveResumeAction({
           gameId={save.game.id}
           coreId={save.extinfo.coreId}
           saveId={save.id} restoreWarning={save.restoreWarning}
-          variant={compact ? "secondary" : "primary"}
+          variant="secondary"
           disabled={!save.restorable}
           contentLoading={contentLoading}
         >
-          {compact && save.restoreWarning !== "core_changed" ? <AppIcon name="play" /> : null}
+          {save.restoreWarning !== "core_changed" ? <AppIcon name="play" /> : null}
           从这里继续
         </LaunchButton>
       </div>
@@ -213,19 +211,17 @@ function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
     <div className={compact ? "game-detail-save-media" : "save-library-shot"}>
       {save.screenshotUrl ? (
         <>
-          {compact ? (
-            <Image
-              className="game-detail-save-backdrop"
-              src={save.screenshotUrl}
-              alt=""
-              aria-hidden="true"
-              fill
-              sizes="280px"
-              unoptimized
-            />
-          ) : null}
           <Image
-            className={compact ? "game-detail-save-foreground" : undefined}
+            className={compact ? "game-detail-save-backdrop" : "save-shot-backdrop"}
+            src={save.screenshotUrl}
+            alt=""
+            aria-hidden="true"
+            fill
+            sizes="280px"
+            unoptimized
+          />
+          <Image
+            className={compact ? "game-detail-save-foreground" : "save-shot-foreground"}
             src={save.screenshotUrl}
             alt={`${save.name}的截图`}
             fill

@@ -2,6 +2,7 @@
 import { useCallback, useDeferredValue, useState } from "react";
 import { loadDetail, loadGames } from "@/features/library/api";
 import { useResource } from "@/lib/use-resource";
+import { AppIcon } from "@/components/app-icon";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 
 export function SaveGameFilter({
@@ -33,8 +34,9 @@ export function SaveGameFilter({
     <div className="save-game-filter">
       <label>
         <span>游戏</span>
-        <button className="save-game-choice" onClick={() => setOpen(true)}>
-          {gameId ? (selected.data?.title ?? "当前游戏") : "所有游戏"}
+        <button type="button" className="save-game-choice" onClick={() => setOpen(true)}>
+          <span>{gameId ? (selected.data?.title ?? "当前游戏") : "所有游戏"}</span>
+          <AppIcon name="chevron-down" />
         </button>
       </label>
       <ResponsiveSheet

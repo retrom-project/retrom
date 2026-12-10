@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Save, Schema } from "@/lib/api/types";
+import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { formatBytes } from "@/lib/format-bytes";
@@ -15,23 +16,31 @@ export function SaveFeatured({
   return (
     <section
       className="save-latest-section"
-      aria-labelledby="save-latest-heading"
+      aria-label="最近保存"
     >
-      <div className="save-section-label">
-        <h2 id="save-latest-heading">最近保存</h2>
-        <p>最近保存的一份可恢复存档</p>
-      </div>
       {save ? (
         <div className="save-latest-card">
           <div className="save-latest-shot">
             {save.screenshotUrl ? (
-              <Image
-                src={save.screenshotUrl}
-                alt={`${save.game.title}最近存档画面`}
-                fill
-                unoptimized
-                sizes="360px"
-              />
+              <>
+                <Image
+                  className="save-shot-backdrop"
+                  src={save.screenshotUrl}
+                  alt=""
+                  aria-hidden="true"
+                  fill
+                  unoptimized
+                  sizes="360px"
+                />
+                <Image
+                  className="save-shot-foreground"
+                  src={save.screenshotUrl}
+                  alt={`${save.game.title}最近存档画面`}
+                  fill
+                  unoptimized
+                  sizes="360px"
+                />
+              </>
             ) : (
               <span className="save-screenshot-placeholder">暂无截图</span>
             )}
@@ -62,7 +71,9 @@ export function SaveFeatured({
               </div>
               <div>
                 <span>存档状态</span>
-                <strong>{save.restoreWarning ? "可尝试加载" : "可以继续"}</strong>
+                <strong data-tone={save.restoreWarning ? "warn" : "good"}>
+                  {save.restoreWarning ? "可尝试加载" : "可以继续"}
+                </strong>
               </div>
             </div>
           </div>
@@ -73,6 +84,7 @@ export function SaveFeatured({
               saveId={save.id} restoreWarning={save.restoreWarning}
               returnTo="/saves"
             >
+              {save.restoreWarning === "core_changed" ? null : <AppIcon name="play" />}
               从这里继续
             </LaunchButton>
             <Link className="button secondary" href={`/games/${save.game.id}`}>

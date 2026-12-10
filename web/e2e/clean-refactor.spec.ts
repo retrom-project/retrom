@@ -424,6 +424,10 @@ test("save search, kinds and game choice use server filters", async ({
   expect(empty.total).toBe(0);
   expect(empty.gameCount).toBe(0);
   await page.getByRole("searchbox", { name: "搜索存档", exact: true }).fill("");
+  const mobileSaveFilters = page.getByRole("button", { name: "筛选存档", exact: true });
+  if (await mobileSaveFilters.isVisible()) {
+    await mobileSaveFilters.click();
+  }
   await page.getByRole("button", { name: "游戏", exact: true }).click();
   await page
     .getByRole("searchbox", { name: "查找游戏", exact: true })

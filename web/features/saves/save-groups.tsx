@@ -63,7 +63,13 @@ function SaveGroup({
             {items.map((save) => (
               <SaveCard key={save.id} save={save} catalog={catalog} onChange={onChange} />
             ))}
-            {items.length === 1 ? <div className="save-library-empty-slot">当前结果中只有这一份存档</div> : null}
+            {items.length === 1 ? (
+              <div className="save-library-empty-slot">
+                <AppIcon name="save" />
+                <strong>当前结果中只有这一份存档</strong>
+                <span>游玩时可随时保存多个进度</span>
+              </div>
+            ) : null}
           </div>
           {items.length > 4 ? <div className="save-library-group-foot"><button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起存档 ↑" : `展开全部 ${items.length} 份 ↓`}</button></div> : null}
         </section>

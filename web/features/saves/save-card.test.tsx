@@ -9,7 +9,9 @@ vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ notify: vi.fn() }),
 }));
 vi.mock("@/features/player/launch-button", () => ({
-  LaunchButton: ({ children }: { children: ReactNode }) => <button>{children}</button>,
+  LaunchButton: ({ children, variant }: { children: ReactNode; variant?: string }) => (
+    <button data-variant={variant}>{children}</button>
+  ),
 }));
 
 afterEach(cleanup);
@@ -44,9 +46,11 @@ it("displays the catalog core display name when provided and falls back to coreI
     cores: [{ id: "fceumm", name: "FCEUmm", fingerprint: "b".repeat(64), platformIds: ["nes"] }],
     platforms: [],
   } as unknown as Schema<"RuntimeCatalog">;
-  const view = render(<SaveCard save={save("1")} catalog={catalog} />);
+  const view = render(<SaveCard save={{ ...save("1"), screenshotUrl: "/shot.png" }} catalog={catalog} />);
   expect(screen.getByText("FCEUmm")).toBeInTheDocument();
   expect(screen.queryByText("fceumm")).toBeNull();
+  expect(screen.getByRole("button", { name: "从这里继续" })).toHaveAttribute("data-variant", "secondary");
+  expect(view.container.querySelector(".save-shot-backdrop")).toBeInTheDocument();
   view.rerender(<SaveCard save={save("1")} catalog={null} />);
   expect(screen.getByText("fceumm")).toBeInTheDocument();
 });
