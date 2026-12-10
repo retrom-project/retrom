@@ -164,14 +164,15 @@ func (r *Repository) GameFiles(ctx context.Context, id string) ([]model.GameFile
 	return files, nil
 }
 
-func (r *Repository) MediaKey(ctx context.Context, gameID, mediaID string) (string, error) {
-	var key string
-	err := r.db.QueryRow(ctx, "SELECT storage_key FROM game_media_tab WHERE id=$1 AND game_id=$2 AND status='active'",
-		mediaID, gameID).Scan(&key)
+func (r *Repository) MediaRef(ctx context.Context, gameID, mediaID string) (model.MediaRef, error) {
+	var ref model.MediaRef
+	err := r.db.QueryRow(ctx,
+		"SELECT storage_key,sha256,kind,media_type FROM game_media_tab WHERE id=$1 AND game_id=$2 AND status='active'",
+		mediaID, gameID).Scan(&ref.StorageKey, &ref.SHA256, &ref.Kind, &ref.MediaType)
 	if err != nil {
-		return "", failure("read media", err)
+		return model.MediaRef{}, failure("read media", err)
 	}
-	return key, nil
+	return ref, nil
 }
 
 func (r *Repository) LockGame(ctx context.Context, id string) (string, int64, error) {

@@ -43,8 +43,8 @@ Game状态pending_review→published→deleted→purged；拒绝待审直接dele
 
 项目包的 game_file_tab.role 为 project_package，size_bytes/sha256 描述整个物理 ZIP。成员表以 (game_file_id, logical_path COLLATE "C") 为复合主键，保存 data_offset、size_bytes、sha256、media_type；没有成员 UUID、role、status、JSON 清单或独立生命周期。原生 ROM/ZIP 仍是普通物理文件，不按扩展名展开成员。一个活动项目包不能与其他活动内容文件混合。
 
-`game_file_tab.ext_info` 为非空 JSONB，默认为 `{}`，由 Go `GameFileTabExtInfo` 编解码。`conversion_info` 将转换相关信息封装在一起：可选 `origin_info` 含 `storage_key`、`logical_key`、`size_bytes`、`sha256`，可选 `fingerprint` 当前不生成、不参与身份判断。历史记录保持 `{}`，不回填无法取得的原档。扩展信息不进入公开 GameFile JSON、逻辑成员或运行配置。
+`game_file_tab.ext_info` 为非空 JSONB，默认为 `{}`，由 Go `GameFileTabExtInfo` 编解码。`conversion_info` 曾用于保存历史 KRKR 离线原档描述（可选 `origin_info` 含 `storage_key`、`logical_key`、`size_bytes`、`sha256`）与可选 `fingerprint`（当前不生成、不参与身份判断）。新导入与内容替换不再生成 `origin_info`；扩展信息不进入公开 GameFile JSON、逻辑成员或运行配置。
 
-仅 KRKR 导入或外部替换中，规范化前后逻辑文件的路径、大小或 SHA 改变时，项目包独占一份原档附件，固定在 `games/<game-id>/origins/<game-file-id>/original`；应用校验规范 UUID、同一拥有者、逻辑名称、大小和摘要。附件没有独立行或生命周期，不跨文件记录共享；按路径中的文件主键和 Game ID 查询 active/deleted 归属，沿用现有主键，不增加 JSON 引用索引、外键或转换任务表。原档与产物、成员和扫描成功进度在同一事务提交。KRKR 内容未改写或其他平台只重打包时不生成原档描述和附件。
+历史版本已入库的 KRKR 离线原档附件位于 `games/<game-id>/origins/<game-file-id>/original`；应用仍校验规范 UUID、同一拥有者、逻辑名称、大小和摘要。附件没有独立行或生命周期，不跨文件记录共享；孤立清理按路径中的文件主键、Game ID 以及 `ext_info` 仍含 `origin_info` 对象来判断 active/deleted 归属，沿用现有主键，不增加 JSON 引用索引、外键或转换任务表。管理员可通过显式 CLI `retrom content prune-origins` 按需清理历史 `origin_info` 与对应磁盘文件。
 
 成员按 1000 行一批在包发布事务内插入；点查及路径游标分页使用复合主键。普通游戏列表与详情不加载整个成员表，配置解释和启动通过逻辑内容目录读取，进程目录缓存最多 16 包、估算 32 MiB。包的物理摘要及打包排列不进入项目 ROM 身份。退休包的物理删除成功后，成员索引每轮最多删除 1000 行；父记录保留以支持中断后继续清理。

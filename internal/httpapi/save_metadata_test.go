@@ -12,6 +12,37 @@ import (
 
 const validSaveMetadata = `{"commitId":"11111111-1111-4111-8111-111111111111","runId":"22222222-2222-4222-8222-222222222222","name":"Checkpoint","kind":"checkpoint","slot":null,"extinfo":{"coreId":"bsnes","providerId":"emulatorjs","targetId":"bsnes","coreFingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","romHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","checkpointFormat":"bsnes-state-v1-storage-v1","runtimeOptions":{},"content":{"kind":"SINGLE_FILE","entryFile":"game.sfc"}}}`
 
+func TestSaveMetadataAcceptsNativeVisualNovelProjects(t *testing.T) {
+	t.Parallel()
+	decode, err := saveMetadataValidator()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"SOFTPAL_PROJECT"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			var metadata map[string]any
+			if err := json.Unmarshal([]byte(validSaveMetadata), &metadata); err != nil {
+				t.Fatal(err)
+			}
+			metadata["kind"] = "game_save"
+			extinfo, ok := metadata["extinfo"].(map[string]any)
+			if !ok {
+				t.Fatal("missing save extinfo")
+			}
+			extinfo["content"] = map[string]any{"kind": kind}
+			raw, err := json.Marshal(metadata)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var output model.SaveInput
+			if err = decode(string(raw), &output); err != nil {
+				t.Fatalf("runtime project kind rejected: %v", err)
+			}
+		})
+	}
+}
+
 func TestSaveMetadataUsesRequiredNullableAuthority(t *testing.T) {
 	t.Parallel()
 	decode, err := saveMetadataValidator()

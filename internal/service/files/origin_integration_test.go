@@ -127,6 +127,31 @@ func TestOriginalRemovalFailureKeepsDeletedOwnerUntilRetry(t *testing.T) {
 	}
 }
 
+func TestClearedOriginMetadataReleasesOrphanProtection(t *testing.T) {
+	f, store := testsupport.Library(t), retirementStore(t)
+	now := time.Now().Truncate(time.Millisecond)
+	file := managedOriginal(t, store, f.Game.ID)
+	f.Game.Files = []model.GameFile{file}
+	f.Publish(t)
+	key := file.ExtInfo.ConversionInfo.OriginInfo.StorageKey
+	age(t, store, key, now.Add(-48*time.Hour))
+	service := &Service{Repository: f.Repository, Storage: store, Now: func() time.Time { return now }, Grace: 24 * time.Hour}
+	sweepOrphans(t, service)
+	if !exists(t, store, key) {
+		t.Fatal("active origin with metadata was reclaimed prematurely")
+	}
+	if err := f.Repository.Execute(t.Context(), "UPDATE game_file_tab SET ext_info='{}'::jsonb WHERE id=$1", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	sweepOrphans(t, service)
+	if exists(t, store, key) {
+		t.Fatal("unreferenced origin survived orphan cleanup after metadata was cleared")
+	}
+	if !exists(t, store, file.StorageKey) {
+		t.Fatal("clearing origin metadata removed active runtime payload")
+	}
+}
+
 func managedOriginal(t *testing.T, store *storage.Store, gameID string) model.GameFile {
 	t.Helper()
 	return managedOriginalWithID(t, store, gameID, uuid.NewString())

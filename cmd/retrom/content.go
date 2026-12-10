@@ -17,23 +17,31 @@ import (
 )
 
 type contentOptions struct {
-	apply bool
-	all   bool
-	id    string
-	limit int
+	command string
+	apply   bool
+	all     bool
+	id      string
+	limit   int
 }
 
 func parseContentOptions(args []string) (contentOptions, error) {
 	options := contentOptions{}
-	if len(args) == 0 || args[0] != "pack-existing" {
-		return options, fmt.Errorf("content pack-existing requires --all or --game-id: %w", model.ErrInvalid)
+	if len(args) == 0 || !model.OneOf(args[0], "pack-existing", "prune-origins") {
+		return options, fmt.Errorf("content requires pack-existing or prune-origins: %w", model.ErrInvalid)
 	}
-	flags := flag.NewFlagSet("pack-existing", flag.ContinueOnError)
-	flags.BoolVar(&options.apply, "apply", false, "atomically switch verified games to STORE ZIP")
-	dry := flags.Bool("dry-run", false, "preview without writing content")
+	options.command = args[0]
+	flags := flag.NewFlagSet(options.command, flag.ContinueOnError)
+	if options.command == "pack-existing" {
+		flags.BoolVar(&options.apply, "apply", false, "atomically switch verified games to STORE ZIP")
+		flags.StringVar(&options.id, "game-id", "", "convert one game")
+		flags.IntVar(&options.limit, "limit", 20, "maximum project games (1..1000)")
+	} else {
+		flags.BoolVar(&options.apply, "apply", false, "clear origin metadata and delete retained offline originals")
+		flags.StringVar(&options.id, "game-id", "", "prune offline originals for one game")
+		flags.IntVar(&options.limit, "limit", 20, "maximum games with origins (1..1000)")
+	}
+	dry := flags.Bool("dry-run", false, "preview without modifying data")
 	flags.BoolVar(&options.all, "all", false, "consider pending and published games")
-	flags.StringVar(&options.id, "game-id", "", "convert one game")
-	flags.IntVar(&options.limit, "limit", 20, "maximum project games (1..1000)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return options, fmt.Errorf("parse content options: %w", err)
 	}
@@ -53,7 +61,7 @@ func contentCLI(ctx context.Context, args []string) error {
 	}
 	repo, err := persistence.Open(ctx, os.Getenv("RETROM_DATABASE_URL"))
 	if err != nil {
-		return fmt.Errorf("open conversion database: %w", err)
+		return fmt.Errorf("open content database: %w", err)
 	}
 	defer repo.Close()
 	managed, err := storage.Open(environment("RETROM_DATA_DIR", ".pfb/workspace/data") + "/managed")
@@ -65,6 +73,21 @@ func contentCLI(ctx context.Context, args []string) error {
 			slog.Error("close managed content", "error", closeErr)
 		}
 	}()
+	encoder := json.NewEncoder(os.Stdout)
+	if options.command == "prune-origins" {
+		service := content.Service{Repository: repo, Storage: managed, Now: time.Now}
+		err = service.PruneOriginsBatch(ctx, options.id, options.limit, options.apply,
+			func(result content.PruneOriginResult) error {
+				if encodeErr := encoder.Encode(result); encodeErr != nil {
+					return fmt.Errorf("write origin cleanup result: %w", encodeErr)
+				}
+				return nil
+			})
+		if err != nil {
+			return fmt.Errorf("prune offline originals: %w", err)
+		}
+		return nil
+	}
 	runtime, err := runtimeclient.Open(ctx, environment("RETROM_RUNTIME_ROOT", "../retrom-runtime"),
 		environment("RETROM_NODE", "node"), environment("RETROM_PROVIDER_ROOT", ".pfb/workspace/providers"))
 	if err != nil {
@@ -72,10 +95,9 @@ func contentCLI(ctx context.Context, args []string) error {
 	}
 	defer runtime.Close()
 	service := content.Service{Repository: repo, Storage: managed, Runtime: runtime, Now: time.Now}
-	encoder := json.NewEncoder(os.Stdout)
 	err = service.PackBatch(ctx, options.id, options.limit, options.apply, func(result content.PackResult) error {
-		if err := encoder.Encode(result); err != nil {
-			return fmt.Errorf("write conversion result: %w", err)
+		if encodeErr := encoder.Encode(result); encodeErr != nil {
+			return fmt.Errorf("write conversion result: %w", encodeErr)
 		}
 		return nil
 	})

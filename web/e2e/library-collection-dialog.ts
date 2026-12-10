@@ -11,6 +11,11 @@ export async function verifyLibraryCollectionDialog(
   const trigger = page.getByRole("button", {
     name: `整理${game.title}的收藏夹`, exact: true,
   });
+  const allGamesCard = page.locator(".library-all-games-card");
+  await expect(allGamesCard.or(trigger)).toBeVisible();
+  if (await allGamesCard.isVisible()) {
+    await allGamesCard.click();
+  }
   await trigger.click();
   const dialog = page.getByRole("alertdialog", { name: "整理收藏夹", exact: true });
   const cancel = dialog.getByRole("button", { name: "取消", exact: true });

@@ -12,18 +12,20 @@ export function AccountPage() {
     <>
       <PageHeader
         title="账户设置"
-        description="查看当前账号资料并更新登录密码。"
+        description="查看账号资料、管理 Retrom 应用与本浏览器存储。"
       />
       <div className="account-settings-grid">
         <section className="panel">
-          <div className="panel-head account-profile-head">
+          <div className="panel-head account-panel-head">
             <div>
               <h2>账号资料</h2>
               <p>本版本不提供自行修改用户名或显示名称。</p>
             </div>
-            <button className="button secondary" type="button" onClick={() => setPasswordOpen(true)}>
-              修改密码
-            </button>
+            <div className="account-panel-actions">
+              <button className="button secondary" type="button" onClick={() => setPasswordOpen(true)}>
+                修改密码
+              </button>
+            </div>
           </div>
           <dl className="account-facts">
             <div>

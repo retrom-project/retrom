@@ -27,7 +27,7 @@ export function ReviewSummary({ detail, coreId, busy, onReview, check }: {
         <p>{detail.game.directoryName} · {detail.game.platformId}</p>
       </div>
       <div className="review-summary-actions">
-        <LaunchButton gameId={detail.game.id} coreId={coreId} purpose="review" variant="secondary" disabled={busy}>运行游戏</LaunchButton>
+        <LaunchButton gameId={detail.game.id} coreId={coreId} purpose="review" variant="secondary" disabled={busy || !coreId}>运行游戏</LaunchButton>
         <button className="button secondary" disabled={busy} onClick={() => onReview("discard")}>丢弃条目</button>
         <button className="button" disabled={busy || !check.approvable} onClick={approve}
           title={!check.approvable ? "请先完成下方运行条件检查并修复阻断问题" : undefined}>

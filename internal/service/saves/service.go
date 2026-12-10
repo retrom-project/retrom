@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -317,8 +318,8 @@ func (s *Service) screenshot(ctx context.Context, id string, screenshot io.Reade
 	if len(raw) > 10*1024*1024 {
 		return "", model.ErrInvalid
 	}
-	config, format, decodeErr := image.DecodeConfig(bytes.NewReader(raw))
-	if decodeErr != nil || !model.OneOf(format, "png", "jpeg") ||
+	config, format, ok := decodeScreenshotConfig(raw)
+	if !ok || !model.OneOf(format, "png", "jpeg", "webp") ||
 		config.Width < 1 || config.Height < 1 || config.Width > 8192 || config.Height > 8192 {
 		return "", model.ErrInvalid
 	}
@@ -327,4 +328,111 @@ func (s *Service) screenshot(ctx context.Context, id string, screenshot io.Reade
 		return "", wrap(writeErr)
 	}
 	return image.Key, nil
+}
+
+func decodeScreenshotConfig(raw []byte) (image.Config, string, bool) {
+	if config, ok := decodeWebPConfig(raw); ok {
+		return config, "webp", true
+	}
+	config, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || !model.OneOf(format, "png", "jpeg") {
+		return image.Config{}, "", false
+	}
+	return config, format, true
+}
+
+// decodeWebPConfig validates a bounded RFC 9649 RIFF/WEBP image container and
+// extracts its canvas dimensions without adding an external image decoder.
+func decodeWebPConfig(raw []byte) (image.Config, bool) {
+	if len(raw) < 20 || string(raw[0:4]) != "RIFF" || string(raw[8:12]) != "WEBP" {
+		return image.Config{}, false
+	}
+	riffSize := binary.LittleEndian.Uint32(raw[4:8])
+	if riffSize < 12 || uint64(riffSize)+8 != uint64(len(raw)) {
+		return image.Config{}, false
+	}
+	fourCC := string(raw[12:16])
+	chunkSize := binary.LittleEndian.Uint32(raw[16:20])
+	padded := uint64(chunkSize) + uint64(chunkSize&1)
+	if 20+padded > uint64(len(raw)) {
+		return image.Config{}, false
+	}
+	payload := raw[20 : 20+chunkSize]
+	switch fourCC {
+	case "VP8 ":
+		if 20+padded != uint64(len(raw)) {
+			return image.Config{}, false
+		}
+		return decodeVP8Config(payload)
+	case "VP8L":
+		if 20+padded != uint64(len(raw)) {
+			return image.Config{}, false
+		}
+		return decodeVP8LConfig(payload)
+	case "VP8X":
+		return decodeVP8XConfig(payload, raw, uint64(20)+padded)
+	default:
+		return image.Config{}, false
+	}
+}
+
+func decodeVP8Config(payload []byte) (image.Config, bool) {
+	if len(payload) < 10 || payload[0]&1 != 0 ||
+		payload[3] != 0x9d || payload[4] != 0x01 || payload[5] != 0x2a {
+		return image.Config{}, false
+	}
+	width := int(binary.LittleEndian.Uint16(payload[6:8]) & 0x3fff)
+	height := int(binary.LittleEndian.Uint16(payload[8:10]) & 0x3fff)
+	return image.Config{Width: width, Height: height}, width > 0 && height > 0
+}
+
+func decodeVP8LConfig(payload []byte) (image.Config, bool) {
+	if len(payload) < 5 || payload[0] != 0x2f {
+		return image.Config{}, false
+	}
+	bits := binary.LittleEndian.Uint32(payload[1:5])
+	width := int(bits&0x3fff) + 1
+	height := int((bits>>14)&0x3fff) + 1
+	return image.Config{Width: width, Height: height}, true
+}
+
+func decodeVP8XConfig(payload, raw []byte, nextOffset uint64) (image.Config, bool) {
+	if len(payload) != 10 || payload[0]&0xc1 != 0 ||
+		payload[1] != 0 || payload[2] != 0 || payload[3] != 0 {
+		return image.Config{}, false
+	}
+	width := (int(payload[4]) | int(payload[5])<<8 | int(payload[6])<<16) + 1
+	height := (int(payload[7]) | int(payload[8])<<8 | int(payload[9])<<16) + 1
+	hasBitstream := false
+	for offset := nextOffset; offset < uint64(len(raw)); {
+		if offset+8 > uint64(len(raw)) {
+			return image.Config{}, false
+		}
+		tag := string(raw[offset : offset+4])
+		size := binary.LittleEndian.Uint32(raw[offset+4 : offset+8])
+		next := offset + 8 + uint64(size) + uint64(size&1)
+		if next > uint64(len(raw)) {
+			return image.Config{}, false
+		}
+		chunkPayload := raw[offset+8 : offset+8+uint64(size)]
+		switch tag {
+		case "VP8 ":
+			if _, ok := decodeVP8Config(chunkPayload); !ok {
+				return image.Config{}, false
+			}
+			hasBitstream = true
+		case "VP8L":
+			if _, ok := decodeVP8LConfig(chunkPayload); !ok {
+				return image.Config{}, false
+			}
+			hasBitstream = true
+		case "ANMF":
+			if len(chunkPayload) < 16 {
+				return image.Config{}, false
+			}
+			hasBitstream = true
+		}
+		offset = next
+	}
+	return image.Config{Width: width, Height: height}, hasBitstream
 }

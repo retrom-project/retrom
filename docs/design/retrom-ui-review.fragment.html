@@ -1,5 +1,7 @@
 <!-- Static UI review examples. Product behavior is implemented against the formal OpenAPI contract. -->
 <div id="retrom-ui-review">
+  <!-- Core selectors keep directory order and intersect allowed IDs with current runtime declarations. An empty set disables selection/new launch; declared on-demand cores remain selectable and save restoration keeps runtime authority. -->
+  <!-- SoftPAL / sena-rs review/management forms edit complete projects without a single-file entry selector. Keep the shared project label, core and option fields. SoftPAL labels soundApi as 音效接口 with 自动识别 / 合并加载与播放 / 独立加载与播放; persist the Runtime enum values. -->
   <!-- Mobile admin and user pages retain bottom navigation clearance so the final content and controls remain reachable. -->
   <!-- Collection organizer: portal the shared dialog to body, above card hearts and phone navigation. Keep its heading/actions visible at short viewport heights; only the folder list scrolls. Restore focus to the opening control. Card/cover/navigation geometry stays unchanged. -->
   <!-- Shared confirmations: constrain the panel to the viewport, keep heading/actions visible, and scroll only the body. Portrait actions stack; landscape <=500px uses a wrapping horizontal row with >=44px controls. Cancel retains initial focus and Tab/Escape behavior. -->
@@ -256,7 +258,8 @@
           </form>
           <p class="rt-login-footnote">新账号需要管理员邀请。本阶段不提供自助找回密码。</p>
         </div>
-      </section>
+      <p class="workspace-note">资源补丁启动方案与运行选项共享网格并顶部对齐，说明文字不拉伸相邻控件；覆盖路径统一由方案管理，无补丁时也不提供路径输入、方案控件或占位。切换保留独立音效与语言选项，玩家使用审核后单一入口。</p>
+</section>
       <section class="rt-page" data-page="home">
         <header class="rt-head"><div><h1>今天，玩点什么？</h1><p class="rt-muted">继续上次的冒险，发现下一款心头好。</p></div><button class="rt-button" data-open="immersive"><i data-lucide="maximize"></i>沉浸模式</button></header>
         <article class="rt-panel rt-feature"><div><p class="rt-muted">继续上次的冒险</p><h2>重装机兵</h2><p>NES / Famicom · 即时存档：2026年10月16日 20:28</p><div class="rt-actions"><button class="rt-button rt-button-primary" data-open="detail">从存档继续</button><button class="rt-button" data-open="detail">查看游戏详情</button></div><p class="rt-muted">本次将从存档位置启动</p><button class="rt-button" data-open="saves">查看存档</button></div></article>

@@ -31,6 +31,61 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it.each([
+  {kind: "SOFTPAL_PROJECT", core: "softpal", name: "SoftPAL / sena-rs 游戏项目"},
+] as const)("edits $kind without requiring a single entry file", ({kind, core, name}) => {
+  mocks.post.mockResolvedValue({data: {items: []}, response: new Response()});
+  render(<RuntimeConfigEditor coreId={core} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={{content: {kind}}} gameId="game" coreIds={[core]} files={[]} onChange={vi.fn()} />);
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  expect(screen.getByText(name)).toBeInTheDocument();
+});
+
+it.each([
+  {kind: "SOFTPAL_PROJECT", core: "softpal"},
+] as const)("preserves native options with the shared manual paths when no patches are recognized", async ({kind, core}) => {
+  mocks.post.mockResolvedValue({data: {items: []}, response: new Response()});
+  mocks.catalog = {
+    items: [],
+    bindings: [{coreId: core, providerId: "native", targetId: core, contentKinds: [kind]}],
+    providers: [{providerId: "native", targets: [{id: core, targetOptionsSchema: {properties: {
+      overlayRoot: {type: "string"}, overlayFontPath: {type: "string"},
+      textEncoding: {type: "string", enum: ["sjis", "gbk"]},
+    }}}]}],
+    cores: [{id: core, name: core}],
+  } as unknown as Schema<"RuntimeCatalog">;
+  const onChange = vi.fn();
+  const value: Schema<"RuntimeConfig"> = {content: {kind},
+    cores: {[core]: {options: {language: "tc", soundApi: "preloaded"}}}};
+  render(<RuntimeConfigEditor coreId={core} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={value} gameId="game" coreIds={[core]} files={[]} onChange={onChange} />);
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  expect(screen.getByLabelText("资源覆盖目录")).toBeInTheDocument();
+  expect(screen.getByLabelText("覆盖字体路径")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("脚本文字编码"), {target: {value: "gbk"}});
+  expect(onChange).toHaveBeenLastCalledWith({...value,
+    cores: {[core]: {options: {language: "tc", soundApi: "preloaded", textEncoding: "gbk"}}}});
+});
+
+it.each([false, true])("limits editable cores to current catalog declarations without requiring an installed fingerprint (declared=%s)", declared => {
+  mocks.catalog = {bindings: [], providers: [], cores: declared
+    ? [{id: "declared-core", name: "Declared core", fingerprint: null}]
+    : [{id: "unrelated-core", name: "Unrelated core", fingerprint: null}]} as unknown as Schema<"RuntimeCatalog">;
+  render(<RuntimeConfigEditor coreId={declared ? "declared-core" : "retired-core"} onCoreChange={vi.fn()}
+    version={1} onUploaded={vi.fn()} value={{content: {kind: "SINGLE_FILE", entryFile: "game.bin"}}}
+    gameId="game" coreIds={["retired-core", "declared-core"]} files={[]} onChange={vi.fn()} />);
+  const selector = screen.getByRole("combobox", {name: "运行核心"});
+  expect(screen.queryByRole("option", {name: /retired-core|Unrelated core/})).toBeNull();
+  if (declared) {
+    expect(selector).toBeEnabled();
+    expect(selector).toHaveValue("declared-core");
+    expect(screen.getByRole("option", {name: "Declared core"})).toBeInTheDocument();
+  } else {
+    expect(selector).toBeDisabled();
+    expect(screen.getByRole("option", {name: "暂无可用运行核心"})).toBeInTheDocument();
+  }
+});
+
 it("removes an optional DOS program while retaining its archive and per-core options", () => {
   const original: Schema<"RuntimeConfig"> = {
     content: {
@@ -100,6 +155,7 @@ function overlayCatalog(
   if (includeOverlayFields) {
     properties.overlayRoot = { type: "string" };
     properties.overlayFontPath = { type: "string" };
+    if (coreId === "catsystem2_web") {properties.textCodepagePath = {type: "string"};}
   }
   return {
     platforms: [{ id: platformId, name: platformName }],
@@ -173,6 +229,35 @@ it("shows LaunchSchemeSelector for BGI projects and hides managed overlay fields
   expect(selector.closest(".form-grid")).toBe(optionGrid);
 
   fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
+  expect(onChange).toHaveBeenCalledWith(patched);
+});
+
+it("reuses the shared launch scheme grid for CatSystem2 without adding an entry selector", async () => {
+  mocks.catalog = overlayCatalog("catsystem2", "CatSystem2", "catsystem2_web", "CatSystem2 Web", "CATSYSTEM2_PROJECT",
+    ["auto", "cp932", "gbk", "big5"], true);
+  const original: Schema<"RuntimeConfig"> = {content: {kind: "CATSYSTEM2_PROJECT"},
+    cores: {catsystem2_web: {options: {enginePath: "engine.exe", textEncoding: "auto"}}}};
+  const patched: Schema<"RuntimeConfig"> = {...original, cores: {catsystem2_web: {options: {
+    enginePath: "engine.exe", textEncoding: "gbk", overlayRoot: ".retrom/patches/chs",
+    overlayFontPath: ".retrom/patches/chs/font.otf",
+    textCodepagePath: ".retrom/patches/chs/metadata/text-codepage.bin",
+  }}}};
+  mocks.post.mockResolvedValue({data: {selectedId: "original", items: [
+    {id: "original", label: "原版资源", configuration: original},
+    {id: ".retrom/patches/chs", label: "中文补丁", configuration: patched},
+  ]}, response: new Response()});
+  const onChange = vi.fn();
+  render(<RuntimeConfigEditor coreId="catsystem2_web" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+    value={original} gameId="catsystem2-game" coreIds={["catsystem2_web"]} files={[]} onChange={onChange} />);
+  const selector = await screen.findByRole("combobox", {name: "启动方案"});
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", {name: "资源覆盖目录"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", {name: "覆盖字体路径"})).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", {name: "补丁文字码表"})).not.toBeInTheDocument();
+  });
+  expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", {name: "脚本文字编码"}).closest(".form-grid"));
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  fireEvent.change(selector, {target: {value: ".retrom/patches/chs"}});
   expect(onChange).toHaveBeenCalledWith(patched);
 });
 
@@ -336,4 +421,81 @@ it("omits the launch scheme grid cell when a WOLF project has no launch schemes"
   const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
   expect(optionGrid?.children).toHaveLength(3);
   expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+});
+
+function tyranoCatalog(): Schema<"RuntimeCatalog"> {
+  return {
+    platforms: [{ id: "tyranoscript", name: "TyranoScript" }],
+    cores: [{ id: "tyranoscript", name: "TyranoScript" }],
+    bindings: [{
+      coreId: "tyranoscript",
+      providerId: "retrom-runtime",
+      targetId: "tyranoscript",
+      platformIds: ["tyranoscript"],
+      contentKinds: ["TYRANOSCRIPT_PROJECT"],
+    }],
+    providers: [{
+      providerId: "retrom-runtime",
+      targets: [{
+        id: "tyranoscript",
+        displayName: "TyranoScript",
+        targetOptionsSchema: {
+          type: "object",
+          required: [],
+          properties: {
+            overlayRoot: { type: "string", format: "safe-path", maxLength: 240 },
+          },
+        },
+      }],
+    }],
+  } as unknown as Schema<"RuntimeCatalog">;
+}
+
+it("shows LaunchSchemeSelector for TyranoScript projects with patches and hides managed overlayRoot", async () => {
+  mocks.catalog = tyranoCatalog();
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" },
+    cores: { tyranoscript: { options: { overlayRoot: ".retrom/patches/sonoyome" } } },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: ".retrom/patches/sonoyome",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/sonoyome", label: "资源补丁：sonoyome", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="tyranoscript" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={patched} gameId="tyrano-game" coreIds={["tyranoscript"]} files={[]} onChange={onChange}
+    />,
+  );
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue(".retrom/patches/sonoyome");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+  });
+  fireEvent.change(selector, { target: { value: "original" } });
+  expect(onChange).toHaveBeenCalledWith(original);
+});
+
+it("omits LaunchSchemeSelector when a TyranoScript project has no patches", async () => {
+  mocks.catalog = tyranoCatalog();
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  render(
+    <RuntimeConfigEditor
+      coreId="tyranoscript" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "TYRANOSCRIPT_PROJECT", entryFile: "index.html" } }}
+      gameId="single-tyrano" coreIds={["tyranoscript"]} files={[]} onChange={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  expect(screen.queryByRole("combobox", { name: "启动方案" })).not.toBeInTheDocument();
 });

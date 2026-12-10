@@ -1,48 +1,50 @@
-import { expect, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Schema } from "../lib/api/types";
 import { request } from "./clean-refactor-support";
 
+async function expectButtonInsideHead(panel: Locator, button: Locator) {
+  const [headingBox, buttonBox] = await Promise.all([
+    panel.locator(".panel-head").boundingBox(),
+    button.boundingBox(),
+  ]);
+  expect(headingBox).not.toBeNull();
+  expect(buttonBox).not.toBeNull();
+  expect(buttonBox!.x).toBeGreaterThanOrEqual(headingBox!.x - 1);
+  expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(headingBox!.x + headingBox!.width + 1);
+  expect(buttonBox!.y).toBeGreaterThanOrEqual(headingBox!.y - 1);
+  expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(headingBox!.y + headingBox!.height + 1);
+}
+
 export async function verifyAccountSettings(page: Page, testInfo: TestInfo) {
   const profile = page.locator(".account-settings-grid > .panel").first();
   const application = page.getByRole("region", { name: "Retrom 应用" });
+  const storage = page.getByRole("region", { name: "本浏览器存储" });
   const trigger = profile.getByRole("button", { name: "修改密码", exact: true });
+  const updateButton = application.getByRole("button", { name: "检查更新", exact: true });
+  const refreshButton = storage.getByRole("button", { name: "刷新", exact: true });
+  const clearButton = storage.getByRole("button", { name: "清理资源缓存", exact: true });
   await expect(trigger).toBeVisible();
   await expect(page.getByLabel("当前密码", { exact: true })).toHaveCount(0);
-  const heading = profile.locator(".panel-head");
-  const [profileBox, applicationBox, headingBox, triggerBox] = await Promise.all(
-    [profile, application, heading, trigger].map(element => element.boundingBox()),
+  await Promise.all([
+    expectButtonInsideHead(profile, trigger),
+    expectButtonInsideHead(application, updateButton),
+    expectButtonInsideHead(storage, refreshButton),
+    expectButtonInsideHead(storage, clearButton),
+  ]);
+  const [profileBox, applicationBox] = await Promise.all(
+    [profile, application].map(element => element.boundingBox()),
   );
   expect(profileBox).not.toBeNull();
   expect(applicationBox).not.toBeNull();
-  expect(headingBox).not.toBeNull();
-  expect(triggerBox).not.toBeNull();
-  expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(headingBox!.x + headingBox!.width);
-  expect(triggerBox!.y).toBeGreaterThan(headingBox!.y);
   if ((page.viewportSize()?.width ?? 0) > 900) {
     expect(Math.abs(profileBox!.y - applicationBox!.y)).toBeLessThan(1);
     expect(Math.abs(profileBox!.height - applicationBox!.height)).toBeLessThan(1);
+    expect(Math.abs(profileBox!.width - applicationBox!.width)).toBeLessThan(1);
     expect(applicationBox!.x).toBeGreaterThan(profileBox!.x + profileBox!.width);
   } else {
     expect(applicationBox!.y).toBeGreaterThan(profileBox!.y + profileBox!.height);
   }
-  const updateButton = application.getByRole("button", { name: "检查更新", exact: true });
-  const actionInsets = await updateButton.evaluate(button => {
-    const panel = button.closest(".panel")!;
-    const body = button.closest(".panel-body")!;
-    const panelBox = panel.getBoundingClientRect();
-    const buttonBox = button.getBoundingClientRect();
-    const panelStyle = getComputedStyle(panel);
-    const bodyStyle = getComputedStyle(body);
-    return {
-      bottom: panelBox.bottom - buttonBox.bottom,
-      right: panelBox.right - buttonBox.right,
-      expectedBottom: parseFloat(panelStyle.borderBottomWidth) + parseFloat(bodyStyle.paddingBottom),
-      expectedRight: parseFloat(panelStyle.borderRightWidth) + parseFloat(bodyStyle.paddingRight),
-    };
-  });
-  expect(Math.abs(actionInsets.bottom - actionInsets.expectedBottom)).toBeLessThan(1);
-  expect(Math.abs(actionInsets.right - actionInsets.expectedRight)).toBeLessThan(1);
   await expect(application.getByText(/离线提示/u)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("account-settings.png"), fullPage: true });
 

@@ -1791,10 +1791,18 @@ export interface components {
             /** Format: int64 */
             limit: number;
         };
+        TitleLetterPreview: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @description Compact cover thumbnail URL (?variant=thumb) when an active cover exists, otherwise empty. */
+            coverUrl: string;
+        };
         TitleLetter: {
             letter: string;
             offset: number;
             count: number;
+            previews: components["schemas"]["TitleLetterPreview"][];
         };
         TitleLetters: {
             items: components["schemas"]["TitleLetter"][];
@@ -1884,7 +1892,7 @@ export interface components {
         };
         RuntimeContent: {
             /** @enum {string} */
-            kind: "SINGLE_FILE" | "DOS_BUNDLE" | "ARCADE" | "RPG_MAKER_PROJECT" | "SCUMMVM_PROJECT" | "ONS_PROJECT" | "KIRIKIRI_PROJECT" | "BUTTERSCOTCH_PROJECT" | "TYRANOSCRIPT_PROJECT" | "NXENGINE_PROJECT" | "DAPHNE_PROJECT" | "BGI_PROJECT" | "SIGLUS_PROJECT" | "CATSYSTEM2_PROJECT" | "ARTEMIS_PROJECT" | "YURIS_PROJECT" | "RENPY_PROJECT" | "CMVS_PROJECT" | "SYSTEMNNN_PROJECT" | "REALLIVE_PROJECT" | "AVG32_PROJECT" | "XSYSTEM4_PROJECT" | "XSYSTEM35_PROJECT" | "SYSTEM3_PROJECT" | "FVP_PROJECT" | "AI5WIN_PROJECT" | "LOVE_PROJECT" | "SHIINA_PROJECT" | "WOLF_PROJECT";
+            kind: "SINGLE_FILE" | "DOS_BUNDLE" | "ARCADE" | "RPG_MAKER_PROJECT" | "SCUMMVM_PROJECT" | "ONS_PROJECT" | "KIRIKIRI_PROJECT" | "BUTTERSCOTCH_PROJECT" | "TYRANOSCRIPT_PROJECT" | "NXENGINE_PROJECT" | "DAPHNE_PROJECT" | "BGI_PROJECT" | "SIGLUS_PROJECT" | "CATSYSTEM2_PROJECT" | "ARTEMIS_PROJECT" | "YURIS_PROJECT" | "RENPY_PROJECT" | "CMVS_PROJECT" | "SYSTEMNNN_PROJECT" | "REALLIVE_PROJECT" | "AVG32_PROJECT" | "XSYSTEM4_PROJECT" | "XSYSTEM35_PROJECT" | "SYSTEM3_PROJECT" | "FVP_PROJECT" | "AI5WIN_PROJECT" | "LOVE_PROJECT" | "SHIINA_PROJECT" | "SOFTPAL_PROJECT" | "WOLF_PROJECT";
             entryFile?: string;
             entryPath?: string;
             /** @enum {string} */
@@ -4054,7 +4062,10 @@ export interface operations {
     };
     ReadGameMedia: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional derived variant. For cover media, thumb serves a compact cached 5:7 WebP thumbnail generated on upload or on demand. */
+                variant?: "thumb";
+            };
             header?: never;
             path: {
                 gameId: string;
@@ -5891,7 +5902,7 @@ export interface operations {
                     payload: string;
                     /**
                      * Format: binary
-                     * @description Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format.
+                     * @description Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format.
                      */
                     screenshot?: string;
                 };
@@ -5981,7 +5992,7 @@ export interface operations {
                     payload: string;
                     /**
                      * Format: binary
-                     * @description Optional bounded PNG or JPEG screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot.
+                     * @description Optional bounded PNG, JPEG, or WebP screenshot. Preserve the original image bytes; the server validates the actual image format. Omitting it keeps the save's current screenshot.
                      */
                     screenshot?: string;
                 };
@@ -6335,7 +6346,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Original validated PNG or JPEG screenshot bytes */
+            /** @description Original validated PNG, JPEG, or WebP screenshot bytes */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6343,9 +6354,10 @@ export interface operations {
                 content: {
                     "image/png": string;
                     "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
-            /** @description Original validated PNG or JPEG screenshot bytes; partial Range response */
+            /** @description Original validated PNG, JPEG, or WebP screenshot bytes; partial Range response */
             206: {
                 headers: {
                     [name: string]: unknown;
@@ -6353,6 +6365,7 @@ export interface operations {
                 content: {
                     "image/png": string;
                     "image/jpeg": string;
+                    "image/webp": string;
                 };
             };
             /** @description Request failed */

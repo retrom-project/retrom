@@ -27,7 +27,9 @@ test("a manual check with no new worker confirms the latest version in a toast",
   const registration = environment();
   await view();
   expect(screen.queryByText("当前已经是最新版本了。")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
+  const checkButton = screen.getByRole("button", { name: "检查更新" });
+  expect(checkButton.closest(".panel-head")).not.toBeNull();
+  fireEvent.click(checkButton);
   await waitFor(() => expect(registration.update).toHaveBeenCalledOnce());
   expect((await screen.findByText("当前已经是最新版本了。")).closest(".app-toast")).not.toBeNull();
 });

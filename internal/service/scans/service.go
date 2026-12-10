@@ -202,7 +202,7 @@ func (s *Service) importGame(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	files, err := s.normalize(ctx, id, directory.PlatformID, source.Files)
+	files, err := s.normalize(ctx, id, directory.PlatformID, source)
 	if err != nil {
 		return err
 	}
@@ -225,7 +225,7 @@ func (s *Service) importGame(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	physical, err := s.finalizeSourceContent(ctx, id, id, directory, config, files, source)
+	physical, err := s.finalizeContent(ctx, id, directory, config, files)
 	if err != nil {
 		return err
 	}

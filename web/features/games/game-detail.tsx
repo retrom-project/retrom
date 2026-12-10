@@ -13,9 +13,11 @@ import { usePwa } from "@/features/pwa/pwa-provider";
 export function GameDetail({
   gameId,
   mode = "user",
+  returnTo,
 }: {
   gameId: string;
   mode?: "user" | "admin" | "review";
+  returnTo?: string;
 }) {
   const router = useRouter();
   const loader = useCallback(() => loadDetail(gameId, mode), [gameId, mode]);
@@ -108,6 +110,7 @@ export function GameDetail({
           mode === "user" ? <GameDetailContent
             detail={data}
             mode={mode}
+            returnTo={returnTo}
             onFavorite={() => void favorite()}
             onReview={(action) => void review(action)}
             onWithdraw={canWithdraw ? () => void withdraw() : undefined}

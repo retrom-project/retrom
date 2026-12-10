@@ -11,6 +11,14 @@ export type GameQuery = {
   folderId?: string;
   unclassified?: boolean;
 };
+export type LetterQuery = {
+  q?: string;
+  platformInstanceId?: string;
+  platformId?: string;
+  tagId?: string;
+  folderId?: string;
+  unclassified?: boolean;
+};
 export async function loadGames(
   kind: "library" | "favorites" | "admin" | "review",
   query: GameQuery,
@@ -28,6 +36,16 @@ export async function loadGames(
     );
   }
   return result(await api.GET("/api/v1/games", { params: { query }, signal }));
+}
+export async function loadGameLetters(
+  kind: "library" | "favorites",
+  query: LetterQuery,
+  signal?: AbortSignal,
+) {
+  const response = kind === "favorites"
+    ? await api.GET("/api/v1/favorites/letters", { params: { query }, signal })
+    : await api.GET("/api/v1/games/letters", { params: { query }, signal });
+  return result(response).items;
 }
 export async function loadCatalog() {
   return result(await api.GET("/api/v1/runtime/catalog"));

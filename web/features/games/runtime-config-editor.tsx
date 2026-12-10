@@ -10,6 +10,7 @@ import { ROMSetSelector } from "./rom-set-selector";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { CoreSelector, directoryCoreSelection } from "./core-selection";
 import {
   optionDescriptors,
   RuntimeOptionFields,
@@ -42,6 +43,7 @@ export function RuntimeConfigEditor({
 }) {
   const [hasLaunchOptions, setHasLaunchOptions] = useState(false);
   const catalog = useResource(loadCatalog);
+  const available = directoryCoreSelection(coreIds, coreId, coreId, catalog.data);
   const binding = catalog.data?.bindings.find(
     (item) =>
       item.coreId === coreId &&
@@ -78,19 +80,7 @@ export function RuntimeConfigEditor({
       <p className="workspace-note">{contentNames[value.content.kind]}</p>
       <div className="form-grid runtime-content-fields">
         <ContentFields gameId={gameId} value={value} files={files} onEdit={content} />{" "}
-        <label className="field">
-          运行核心
-          <select
-            value={coreId}
-            onChange={(event) => onCoreChange(event.target.value)}
-          >
-            {coreIds.map((id) => (
-              <option key={id} value={id}>
-                {catalog.data?.cores.find((item) => item.id === id)?.name ?? id}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading} onChange={onCoreChange} />
       </div>
       {catalog.error ? <p role="alert">{catalog.error}</p> : null}
       <ROMSetField binding={binding} gameId={gameId} coreId={coreId} version={version} value={value} core={core} onUpdate={updateCore} />
@@ -175,6 +165,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   SYSTEM3_PROJECT: "AliceSoft System 1-3 游戏项目",
   FVP_PROJECT: "FAVORITE FVP 游戏项目",
   AI5WIN_PROJECT: "AI5WIN 游戏项目",
+  SOFTPAL_PROJECT: "SoftPAL / sena-rs 游戏项目",
   LOVE_PROJECT: "LÖVE 游戏项目",
   SHIINA_PROJECT: "ShiinaRio 游戏项目",
   WOLF_PROJECT: "WOLF RPG Editor 游戏项目",
@@ -184,10 +175,13 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",
   "BGI_PROJECT",
   "SHIINA_PROJECT",
+  "CATSYSTEM2_PROJECT",
+  "SOFTPAL_PROJECT",
+  "TYRANOSCRIPT_PROJECT",
   "WOLF_PROJECT",
 ]);
 
-const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath"]);
+const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath", "textCodepagePath"]);
 
 const projectKindsWithoutEntry = new Set([
   "SCUMMVM_PROJECT",
@@ -206,6 +200,7 @@ const projectKindsWithoutEntry = new Set([
   "AI5WIN_PROJECT",
   "LOVE_PROJECT",
   "SHIINA_PROJECT",
+  "SOFTPAL_PROJECT",
   "WOLF_PROJECT",
 ]);
 

@@ -3,12 +3,10 @@
 package scans
 
 import (
-	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -20,7 +18,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestConvertedUploadRetainsOnlySelectedOriginalAfterStagingDeletion(t *testing.T) {
+func TestConvertedKRKRUploadDoesNotRetainOriginalAfterStagingDeletion(t *testing.T) {
 	s, f, _, originals := krkrOriginFixture(t)
 	var err error
 	s.Uploads, err = storage.OpenUploads(t.TempDir())
@@ -63,17 +61,17 @@ func TestConvertedUploadRetainsOnlySelectedOriginalAfterStagingDeletion(t *testi
 	if _, err = os.Stat(source); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("upload staging survived completion: %v", err)
 	}
-	detail := importedOriginGame(t, f)
-	assertOriginal(t, s.Storage, detail.Files[0], "data.xp3", originals["data.xp3"])
+	detail := importedKRKRGameWithoutOrigin(t, f)
 	assertConvertedXP3(t, s, detail, originals["data.xp3"])
+	assertManagedFileCount(t, s.Storage, 1)
 	assertNoStaging(t, s)
 }
 
-func TestArchiveAndDirectoryOriginalsStayIndependentOfConvertedPackage(t *testing.T) {
+func TestConvertedKRKRArchiveAndDirectoryDoNotRetainOriginals(t *testing.T) {
 	for _, directory := range []bool{false, true} {
-		t.Run(map[bool]string{false: "raw archive", true: "directory ZIP"}[directory], func(t *testing.T) {
+		t.Run(map[bool]string{false: "raw archive", true: "directory"}[directory], func(t *testing.T) {
 			s, f, source, originals := krkrOriginFixture(t)
-			name, body := originalCandidateSource(t, source, originals, directory)
+			name := originalCandidateSource(t, source, originals, directory)
 			root, err := s.Sources.Open(source)
 			if err != nil {
 				t.Fatal(err)
@@ -90,20 +88,55 @@ func TestArchiveAndDirectoryOriginalsStayIndependentOfConvertedPackage(t *testin
 			if scan.ImportedCount != 1 || scan.SkippedCount != 1 {
 				t.Fatalf("duplicate scan=%+v", scan)
 			}
-			detail := importedOriginGame(t, f)
-			if directory {
-				assertDirectoryOriginal(t, s.Storage, detail.Files[0], originals["data.xp3"])
-			} else {
-				assertOriginal(t, s.Storage, detail.Files[0], name, body)
-			}
-			assertManagedFileCount(t, s.Storage, 2)
+			detail := importedKRKRGameWithoutOrigin(t, f)
+			assertConvertedXP3(t, s, detail, originals["data.xp3"])
+			assertManagedFileCount(t, s.Storage, 1)
 			assertSourceUnchanged(t, source, originals)
 			assertNoStaging(t, s)
 		})
 	}
 }
 
-func TestFailedPublicationRemovesBothPackageAndOriginal(t *testing.T) {
+func TestConvertedKRKRReplacementDoesNotRetainOriginal(t *testing.T) {
+	s, f, source, originals := krkrOriginFixture(t)
+	s.Redis, s.Context = &memoryTemporary{}, t.Context()
+	root, err := s.Sources.Open(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeRoot(root)
+	scan := normalizationScan(t, f)
+	if err = s.importGame(t.Context(), root, f.Principal, ".", Candidate{Input: f.Game.Input, Files: []string{"data.xp3"}},
+		model.SourceMapping{DirectoryID: f.DirectoryID}, &scan, nil); err != nil {
+		t.Fatal(err)
+	}
+	detail := importedKRKRGameWithoutOrigin(t, f)
+	if err = f.Repository.TransitionGame(t.Context(), detail.Game.ID, "pending_review", "published", 1, 3000); err != nil {
+		t.Fatal(err)
+	}
+	replacementSource := filepath.Join(source, "replacement.zip")
+	if err = os.WriteFile(replacementSource, originalXP3Zip(t, originals["data.xp3"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	progress, err := s.Replace(t.Context(), f.Principal, detail.Game.ID, replacementSource, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Wait()
+	final, err := s.ContentReplacement(t.Context(), f.Principal, detail.Game.ID, progress.ID)
+	if err != nil || final.Status != "completed" {
+		t.Fatalf("replacement=%+v err=%v", final, err)
+	}
+	updated, err := f.Repository.GameDetail(t.Context(), f.Principal.User.ID, detail.Game.ID, "published")
+	if err != nil || len(updated.Files) != 1 || updated.Files[0].ExtInfo.ConversionInfo != nil {
+		t.Fatalf("replacement retained original: %+v err=%v", updated.Files, err)
+	}
+	assertConvertedXP3(t, s, updated, originals["data.xp3"])
+	assertManagedFileCount(t, s.Storage, 2) // old retired package + new active package, zero origins
+	assertNoStaging(t, s)
+}
+
+func TestFailedKRKRPublicationRemovesPackageWithoutOriginals(t *testing.T) {
 	s, f, source, _ := krkrOriginFixture(t)
 	root, err := s.Sources.Open(source)
 	if err != nil {
@@ -121,50 +154,20 @@ func TestFailedPublicationRemovesBothPackageAndOriginal(t *testing.T) {
 	assertNoStaging(t, s)
 }
 
-func importedOriginGame(t *testing.T, f testsupport.Fixture) model.GameDetail {
+func importedKRKRGameWithoutOrigin(t *testing.T, f testsupport.Fixture) model.GameDetail {
 	t.Helper()
 	games, err := f.Repository.Games(t.Context(), f.Principal.User.ID, "pending_review", model.Query{Limit: 10})
 	if err != nil || len(games.Items) != 1 {
 		t.Fatalf("games=%+v err=%v", games, err)
 	}
 	detail, err := f.Repository.GameDetail(t.Context(), f.Principal.User.ID, games.Items[0].ID, "pending_review")
-	if err != nil || len(detail.Files) != 1 || detail.Files[0].ExtInfo.ConversionInfo == nil {
-		t.Fatalf("original metadata absent: %+v err=%v", detail.Files, err)
+	if err != nil || len(detail.Files) != 1 || detail.Files[0].Role != "project_package" {
+		t.Fatalf("managed package=%+v err=%v", detail.Files, err)
+	}
+	if detail.Files[0].ExtInfo.ConversionInfo != nil {
+		t.Fatalf("converted KRKR game retained offline original: %+v", detail.Files[0].ExtInfo)
 	}
 	return detail
-}
-
-func assertOriginal(t *testing.T, store *storage.Store, file model.GameFile, name string, expected []byte) {
-	t.Helper()
-	info := file.ExtInfo.ConversionInfo.OriginInfo
-	hash := sha256.Sum256(expected)
-	if info == nil || info.LogicalKey != name || info.SizeBytes != int64(len(expected)) || info.SHA256 != hex.EncodeToString(hash[:]) {
-		t.Fatalf("original facts=%+v", info)
-	}
-	assertStoredBytes(t, store, info.StorageKey, expected)
-}
-
-func assertDirectoryOriginal(t *testing.T, store *storage.Store, file model.GameFile, expected []byte) {
-	t.Helper()
-	info := file.ExtInfo.ConversionInfo.OriginInfo
-	f, err := store.Read(info.StorageKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeFile(f)
-	archive, err := zip.NewReader(f, info.SizeBytes)
-	if err != nil || len(archive.File) != 1 || archive.File[0].Name != "project/data.xp3" {
-		t.Fatalf("directory original includes unrelated input: %+v err=%v", archive, err)
-	}
-	r, err := archive.File[0].Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeFile(r)
-	body, err := io.ReadAll(r)
-	if err != nil || !bytes.Equal(body, expected) {
-		t.Fatal("original directory bytes changed")
-	}
 }
 
 func assertManagedFileCount(t *testing.T, store *storage.Store, expected int) {
@@ -205,7 +208,7 @@ func attachOriginal(t *testing.T, store *storage.Store, gameID string, file *mod
 	}
 }
 
-func originalCandidateSource(t *testing.T, source string, originals map[string][]byte, directory bool) (string, []byte) {
+func originalCandidateSource(t *testing.T, source string, originals map[string][]byte, directory bool) string {
 	t.Helper()
 	name := "original.zip"
 	body := originalXP3Zip(t, originals["data.xp3"])
@@ -220,7 +223,7 @@ func originalCandidateSource(t *testing.T, source string, originals map[string][
 	} else if err := os.WriteFile(filepath.Join(source, name), body, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return name, body
+	return name
 }
 
 func assertConvertedXP3(t *testing.T, s *Service, detail model.GameDetail, original []byte) {
@@ -250,14 +253,7 @@ func TestUnmodifiedKRKRRepackDoesNotRetainOriginal(t *testing.T) {
 	if err = s.importGame(t.Context(), root, f.Principal, ".", Candidate{Input: f.Game.Input, Files: []string{"data.xp3"}}, model.SourceMapping{DirectoryID: f.DirectoryID}, &scan, nil); err != nil {
 		t.Fatal(err)
 	}
-	games, err := f.Repository.Games(t.Context(), f.Principal.User.ID, "pending_review", model.Query{Limit: 10})
-	if err != nil || len(games.Items) != 1 {
-		t.Fatalf("games=%+v err=%v", games, err)
-	}
-	files, err := f.Repository.GameFiles(t.Context(), games.Items[0].ID)
-	if err != nil || len(files) != 1 || files[0].ExtInfo.ConversionInfo != nil {
-		t.Fatalf("repack retained original: %+v err=%v", files, err)
-	}
+	importedKRKRGameWithoutOrigin(t, f)
 	assertManagedFileCount(t, s.Storage, 1)
 	assertNoStaging(t, s)
 }

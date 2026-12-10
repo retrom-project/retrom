@@ -1,17 +1,24 @@
 import { AppIcon } from "@/components/app-icon";
+import { LibraryViewToggle } from "@/components/library-view-toggle";
+import type { LibraryViewMode } from "@/lib/use-view-mode";
+
 export function FavoriteFilters({
   query,
   sort,
   selecting,
+  viewMode,
   onQuery,
   onSort,
+  onViewMode,
   onToggle,
 }: {
   query: string;
   sort: "title" | "recent";
   selecting: boolean;
+  viewMode: LibraryViewMode;
   onQuery: (value: string) => void;
   onSort: (value: "title" | "recent") => void;
+  onViewMode: (value: LibraryViewMode) => void;
   onToggle: () => void;
 }) {
   return (
@@ -26,6 +33,16 @@ export function FavoriteFilters({
             value={query}
             onChange={(event) => onQuery(event.target.value)}
           />
+          {query ? (
+            <button
+              type="button"
+              className="library-search-clear"
+              aria-label="清空搜索"
+              onClick={() => onQuery("")}
+            >
+              <AppIcon name="x" />
+            </button>
+          ) : null}
         </span>
       </label>
       <label>
@@ -40,9 +57,12 @@ export function FavoriteFilters({
           <option value="title">游戏名称</option>
         </select>
       </label>
-      <button className="button secondary" onClick={onToggle}>
-        {selecting ? "结束整理" : "批量整理"}
-      </button>
+      <div className="favorite-toolbar-actions">
+        <LibraryViewToggle mode={viewMode} onChange={onViewMode} />
+        <button className="button secondary" onClick={onToggle}>
+          {selecting ? "结束整理" : "批量整理"}
+        </button>
+      </div>
     </div>
   );
 }

@@ -68,6 +68,8 @@ it("does not create remaining directories after navigation aborts or permission 
 it("classifies love2d under runtime engines and recommends the LÖVE directory when installed", () => {
   expect(categoryForPlatform("love2d")).toBe("runtime");
   expect(categoryLabelForPlatform("love2d")).toBe("游戏引擎与运行环境");
+  expect(categoryForPlatform("softpal")).toBe("visual-novel");
+  expect(categoryLabelForPlatform("softpal")).toBe("视觉小说");
   const loveCatalog: Schema<"RuntimeCatalog"> = {
     platforms: [{ id: "love2d", name: "LÖVE" }],
     cores: [{ id: "love", name: "LÖVE (love.js)", fingerprint: "installed", platformIds: ["love2d"] }],
@@ -77,7 +79,7 @@ it("classifies love2d under runtime engines and recommends the LÖVE directory w
   expect(recommendedDirectories(loveCatalog)).toEqual([{
     platformId: "love2d",
     defaultCoreId: "love",
-    name: "LÖVE 游戏",
+    name: "LÖVE",
     description: "",
     coreIds: ["love"],
     enabled: true,
@@ -97,7 +99,7 @@ it("classifies wolf under runtime engines and recommends the WOLF RPG Editor dir
   expect(recommendedDirectories(wolfCatalog)).toEqual([{
     platformId: "wolf",
     defaultCoreId: "wolf_web",
-    name: "WOLF RPG Editor 游戏",
+    name: "WOLF RPG Editor",
     description: "",
     coreIds: ["wolf_web"],
     enabled: true,

@@ -1,29 +1,83 @@
 "use client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useHorizontalWheel } from "@/lib/use-horizontal-wheel";
 import { useToast } from "@/components/toast-provider";
-import { useCallback, useState } from "react";
-import { useRouter } from "next/navigation";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { FavoriteFilters } from "./favorite-filters";
 import { ResourceState } from "@/components/resource-state";
-import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
-import { useInfiniteResource } from "@/lib/use-infinite-resource";
-import type { PageRequest } from "@/lib/use-infinite-resource";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import {
-  loadGames,
-  toggleFavorite,
-} from "@/features/library/api";
+import { LetterIndex } from "@/components/letter-index";
+import { MobileBackToTop } from "@/components/mobile-back-to-top";
+import { WindowedGameCollection } from "@/components/windowed-game-collection";
+import type { PageRequest } from "@/lib/use-infinite-resource";
+import { useResource } from "@/lib/use-resource";
+import { useWindowedResource } from "@/lib/use-windowed-resource";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useLibraryViewMode } from "@/lib/use-view-mode";
+import { useLetterJump } from "@/lib/use-letter-jump";
+import { loadGameLetters, loadGames, toggleFavorite } from "@/features/library/api";
 import type { Game } from "@/lib/api/types";
 import type { ListFilters } from "@/features/library/library-browser";
+import { FavoriteFilters } from "./favorite-filters";
 import { FolderManager } from "./folder-manager";
 import { FavoriteCard } from "./favorite-card";
+import { FavoriteListRow } from "./favorite-list-row";
 import { FavoriteCollectionDialog } from "./favorite-collection-dialog";
+
+function useFavoriteData(
+  query: string,
+  folder: string,
+  sort: "recent" | "title",
+  initialOffset: number,
+  collectionRef: React.RefObject<HTMLDivElement | null>,
+  onOffsetChange: (offset: number) => void,
+) {
+  const filterParams = useMemo(() => toFavoriteFilter(query, folder, sort), [query, folder, sort]);
+  const loader = useCallback(
+    ({ offset, limit, signal }: PageRequest) =>
+      loadGames("favorites", { ...filterParams, offset, limit }, signal),
+    [filterParams],
+  );
+  const games = useWindowedResource(loader, gameKey, initialOffset);
+
+  const lettersEnabled = sort === "title";
+  const letterParams = useMemo(() => toFavoriteLetters(query, folder), [query, folder]);
+  const lettersLoader = useCallback(
+    (signal?: AbortSignal) =>
+      lettersEnabled ? loadGameLetters("favorites", letterParams, signal) : Promise.resolve([]),
+    [lettersEnabled, letterParams],
+  );
+  const lettersResource = useResource(lettersLoader);
+  const letters = useMemo(
+    () => (lettersEnabled ? (lettersResource.data ?? []) : []),
+    [lettersEnabled, lettersResource.data],
+  );
+
+  const jump = useLetterJump({
+    enabled: lettersEnabled,
+    letters,
+    firstItemLetter: games.data?.items[0]?.titleLetter ?? "",
+    base: games.base,
+    itemCount: games.data?.items.length ?? 0,
+    containerRef: collectionRef,
+    moveTo: games.moveTo,
+    onOffsetChange,
+  });
+
+  const showLetterRail = lettersEnabled && letters.length >= 2 && (games.data?.items.length ?? 0) > 0;
+  return { games, letters, lettersResource, showLetterRail, jump };
+}
+
 export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
   const batchRail = useHorizontalWheel<HTMLDivElement>();
-  const [query, setQuery] = useState(initial.q ?? "");
+  const phone = usePhoneLayout();
+  const [viewMode, setViewMode] = useLibraryViewMode();
+  const [queryInput, setQueryInput] = useState(initial.q ?? "");
+  const query = useDebouncedValue(queryInput, 220);
   const [folder, setFolder] = useState(initial.folderId ?? "");
-  const [sort, setSort] = useState<"recent" | "title">("recent");
+  const [sort, setSort] = useState<"recent" | "title">(initial.sort === "title" ? "title" : "recent");
+  const initialOffset = Math.max(0, Number(initial.offset) || 0);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [organizing, setOrganizing] = useState<string[] | null>(null);
@@ -32,79 +86,100 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const router = useRouter();
-  const loader = useCallback(
-    ({ offset, limit, signal }: PageRequest) =>
-      loadGames("favorites", {
-        q: query,
-        folderId: folder && folder !== "unclassified" ? folder : undefined,
-        unclassified: folder === "unclassified" || undefined,
-        sort,
-        offset,
-        limit,
-      }, signal),
+  const collectionRef = useRef<HTMLDivElement>(null);
+
+  const syncUrl = useCallback(
+    (next: { q?: string; folder?: string; sort?: "recent" | "title"; offset?: number }) => {
+      router.replace(
+        favoritesHref({
+          q: next.q ?? query,
+          folder: next.folder ?? folder,
+          sort: next.sort ?? sort,
+          offset: next.offset ?? 0,
+        }),
+        { scroll: false },
+      );
+    },
+    [query, folder, sort, router],
+  );
+
+  const lastSyncedQuery = useRef(initial.q ?? "");
+  useEffect(() => {
+    if (query === lastSyncedQuery.current) {
+      return;
+    }
+    lastSyncedQuery.current = query;
+    syncUrl({ q: query, offset: 0 });
+  }, [query, syncUrl]);
+
+  const handleOffsetChange = useCallback(
+    (offset: number) => {
+      const url = favoritesHref({ q: query, folder, sort, offset });
+      window.history.replaceState(window.history.state, "", url);
+    },
     [query, folder, sort],
   );
-  const games = useInfiniteResource(loader, gameKey);
+  const { games, letters, lettersResource, showLetterRail, jump } = useFavoriteData(
+    query,
+    folder,
+    sort,
+    initialOffset,
+    collectionRef,
+    handleOffsetChange,
+  );
+  const returnTo = favoritesHref({ q: query, folder, sort, offset: games.base });
+
   function changed() {
     games.reload();
+    lettersResource.reload();
     setRevision((value) => value + 1);
     setSelected([]);
     setSelecting(false);
     setOrganizing(null);
     setRemoving(null);
   }
-  function filter(next: { q?: string; folder?: string }) {
-    const parameters = new URLSearchParams();
-    const values = {
-      q: next.q ?? query,
-      folderId: next.folder ?? folder,
-    };
-    for (const [key, value] of Object.entries(values)) {
-      if (value) {
-        parameters.set(key, value);
-      }
+
+  async function runMutation(action: () => Promise<void>, successMessage: string, errorFallback: string) {
+    setBusy(true);
+    try {
+      await action();
+      notify({ tone: "good", message: successMessage });
+      changed();
+    } catch (failure) {
+      notify({ tone: "bad", message: failure instanceof Error ? failure.message : errorFallback });
+      games.reload();
+    } finally {
+      setBusy(false);
     }
-    router.replace(`/favorites?${parameters}`, { scroll: false });
-    setSelected([]);
   }
-  async function remove(ids = removing) {
+
+  function remove(ids = removing) {
     if (!ids) {
       return;
     }
-    setBusy(true);
-    try {
-      await Promise.all(ids.map((id) => toggleFavorite(id, false)));
-      notify({ tone: "good", message: `已取消 ${ids.length} 款游戏的收藏` });
-      changed();
-    } catch (failure) {
-      notify({ tone: "bad", message: failure instanceof Error ? failure.message : "取消收藏失败，请重试。" });
-      games.reload();
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function clearFolders() {
-    setBusy(true);
-    try {
-      await Promise.all(selected.map((id) => toggleFavorite(id, true, [])));
-      notify({ tone: "good", message: `已将 ${selected.length} 款游戏移至未分类` });
-      changed();
-    } catch (failure) {
-      notify({ tone: "bad", message: failure instanceof Error ? failure.message : "整理失败，请重试。" });
-      games.reload();
-    } finally {
-      setBusy(false);
-    }
-  }
-  function choose(id: string) {
-    setSelected((values) =>
-      values.includes(id)
-        ? values.filter((value) => value !== id)
-        : [...values, id],
+    void runMutation(
+      () => Promise.all(ids.map((id) => toggleFavorite(id, false))).then(() => undefined),
+      `已取消 ${ids.length} 款游戏的收藏`,
+      "取消收藏失败，请重试。",
     );
   }
+
+  function clearFolders() {
+    void runMutation(
+      () => Promise.all(selected.map((id) => toggleFavorite(id, true, []))).then(() => undefined),
+      `已将 ${selected.length} 款游戏移至未分类`,
+      "整理失败，请重试。",
+    );
+  }
+
+  function choose(id: string) {
+    setSelected((values) =>
+      values.includes(id) ? values.filter((value) => value !== id) : [...values, id],
+    );
+  }
+
   return (
-    <div className="favorite-page">
+    <div className={`favorite-page${phone && showLetterRail ? " has-letter-rail" : ""}`}>
       <PageHeader
         title="我的收藏"
         description="整理喜欢的游戏，按收藏夹分类，随时找到下一款想玩的游戏。"
@@ -119,80 +194,96 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
         revision={revision}
         onSelect={(value) => {
           setFolder(value);
-          filter({ folder: value });
+          setSelected([]);
+          syncUrl({ folder: value, offset: 0 });
         }}
-        onChange={games.reload}
+        onChange={() => {
+          games.reload();
+          lettersResource.reload();
+        }}
       />
       <FavoriteFilters
-        query={query}
+        query={queryInput}
         sort={sort}
         selecting={selecting}
+        viewMode={viewMode}
         onQuery={(value) => {
-          setQuery(value);
-          filter({ q: value });
+          setQueryInput(value);
+          setSelected([]);
         }}
         onSort={(value) => {
           setSort(value);
           setSelected([]);
+          syncUrl({ sort: value, offset: 0 });
         }}
+        onViewMode={setViewMode}
         onToggle={() => {
           setSelecting(!selecting);
           setSelected([]);
         }}
       />
+      {!phone && showLetterRail ? (
+        <LetterIndex
+          letters={letters}
+          current={jump.activeLetter}
+          variant="horizontal"
+          onPick={(offset, letter) => void jump.jumpToLetter(offset, letter)}
+        />
+      ) : null}
       <ResourceState resource={games}>
         {(data) =>
           data.items.length ? (
             <>
-              <div
-                className={`favorite-game-grid${selecting ? " is-selecting" : ""}`}
-              >
-                {data.items.map((game) => (
-                  <FavoriteCard
-                    key={game.id}
-                    game={game}
-                    selecting={selecting}
-                    selected={selected.includes(game.id)}
-                    onSelect={() => choose(game.id)}
-                    onOrganize={() => setOrganizing([game.id])}
-                    onRemove={() => void remove([game.id])}
-                  />
-                ))}
-              </div>
-              <InfiniteScrollFooter {...games} count={data.items.length} total={data.total} />
+              <WindowedGameCollection
+                items={data.items}
+                total={data.total}
+                base={games.base}
+                hasMore={games.hasMore}
+                loadingMore={games.loadingMore}
+                moreError={games.moreError}
+                loadMore={games.loadMore}
+                viewMode={viewMode}
+                gridClassName={`favorite-game-grid${selecting ? " is-selecting" : ""}`}
+                listClassName={`library-game-list favorite-game-list${selecting ? " is-selecting" : ""}`}
+                showLetterHeadings={showLetterRail}
+                letters={letters}
+                containerRef={collectionRef}
+                renderItem={(game) =>
+                  viewMode === "list" ? (
+                    <FavoriteListRow
+                      key={game.id}
+                      game={game}
+                      returnTo={returnTo}
+                      selecting={selecting}
+                      selected={selected.includes(game.id)}
+                      onSelect={() => choose(game.id)}
+                      onOrganize={() => setOrganizing([game.id])}
+                      onRemove={() => remove([game.id])}
+                    />
+                  ) : (
+                    <FavoriteCard
+                      key={game.id}
+                      game={game}
+                      returnTo={returnTo}
+                      selecting={selecting}
+                      selected={selected.includes(game.id)}
+                      onSelect={() => choose(game.id)}
+                      onOrganize={() => setOrganizing([game.id])}
+                      onRemove={() => remove([game.id])}
+                    />
+                  )
+                }
+              />
               {selecting ? (
-                <div ref={batchRail} className="favorite-batch">
-                  <strong>已选 {selected.length} 款</strong>
-                  <button
-                    onClick={() =>
-                      setSelected(data.items.map((game) => game.id))
-                    }
-                  >
-                    全选已加载
-                  </button>
-                  <button
-                    disabled={!selected.length || busy}
-                    className="is-primary"
-                    onClick={() => setOrganizing(selected)}
-                  >
-                    加入收藏夹
-                  </button>
-                  <button
-                    disabled={!selected.length || busy}
-                    onClick={() => void clearFolders()}
-                  >
-                    设为未分类
-                  </button>
-                  <button
-                    disabled={!selected.length || busy}
-                    className="is-danger"
-                    onClick={() => {
-                                        setRemoving(selected);
-                    }}
-                  >
-                    取消收藏
-                  </button>
-                </div>
+                <FavoriteBatchBar
+                  batchRail={batchRail}
+                  selectedCount={selected.length}
+                  busy={busy}
+                  onSelectLoaded={() => setSelected(data.items.map((game) => game.id))}
+                  onOrganize={() => setOrganizing(selected)}
+                  onClearFolders={clearFolders}
+                  onRemove={() => setRemoving(selected)}
+                />
               ) : null}
             </>
           ) : (
@@ -203,12 +294,83 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
           )
         }
       </ResourceState>
-      {organizing ? (
-        <FavoriteCollectionDialog
-          ids={organizing}
-          onClose={() => setOrganizing(null)}
-          onSaved={changed}
+      {phone && showLetterRail ? (
+        <LetterIndex
+          letters={letters}
+          current={jump.activeLetter}
+          variant="vertical"
+          onPick={(offset, letter) => void jump.jumpToLetter(offset, letter)}
         />
+      ) : null}
+      <MobileBackToTop enabled={phone} />
+      <FavoriteDialogs
+        organizing={organizing}
+        removing={removing}
+        busy={busy}
+        onCloseOrganizing={() => setOrganizing(null)}
+        onSaved={changed}
+        onCancelRemoving={() => setRemoving(null)}
+        onConfirmRemoving={() => remove()}
+      />
+    </div>
+  );
+}
+
+function FavoriteBatchBar({
+  batchRail,
+  selectedCount,
+  busy,
+  onSelectLoaded,
+  onOrganize,
+  onClearFolders,
+  onRemove,
+}: {
+  batchRail: React.Ref<HTMLDivElement>;
+  selectedCount: number;
+  busy: boolean;
+  onSelectLoaded: () => void;
+  onOrganize: () => void;
+  onClearFolders: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div ref={batchRail} className="favorite-batch">
+      <strong>已选 {selectedCount} 款</strong>
+      <button onClick={onSelectLoaded}>全选已加载</button>
+      <button disabled={!selectedCount || busy} className="is-primary" onClick={onOrganize}>
+        加入收藏夹
+      </button>
+      <button disabled={!selectedCount || busy} onClick={onClearFolders}>
+        设为未分类
+      </button>
+      <button disabled={!selectedCount || busy} className="is-danger" onClick={onRemove}>
+        取消收藏
+      </button>
+    </div>
+  );
+}
+
+function FavoriteDialogs({
+  organizing,
+  removing,
+  busy,
+  onCloseOrganizing,
+  onSaved,
+  onCancelRemoving,
+  onConfirmRemoving,
+}: {
+  organizing: string[] | null;
+  removing: string[] | null;
+  busy: boolean;
+  onCloseOrganizing: () => void;
+  onSaved: () => void;
+  onCancelRemoving: () => void;
+  onConfirmRemoving: () => void;
+}) {
+  return (
+    <>
+      {organizing ? (
+        <FavoriteCollectionDialog ids={organizing} onClose={onCloseOrganizing} onSaved={onSaved} />
       ) : null}
       <ConfirmDialog
         open={!!removing}
@@ -217,12 +379,58 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
         confirmLabel="取消收藏"
         tone="danger"
         busy={busy}
-        onCancel={() => setRemoving(null)}
-        onConfirm={() => void remove()}
-      >
-      </ConfirmDialog>
-    </div>
+        onCancel={onCancelRemoving}
+        onConfirm={onConfirmRemoving}
+      />
+    </>
   );
 }
 
-function gameKey(game: Game) { return game.id; }
+function toFavoriteFilter(q: string, folder: string, sort: "recent" | "title") {
+  return {
+    q,
+    folderId: folder && folder !== "unclassified" ? folder : undefined,
+    unclassified: folder === "unclassified" || undefined,
+    sort,
+  };
+}
+
+function toFavoriteLetters(q: string, folder: string) {
+  return {
+    q: q || undefined,
+    folderId: folder && folder !== "unclassified" ? folder : undefined,
+    unclassified: folder === "unclassified" || undefined,
+  };
+}
+
+function favoritesHref({
+  q,
+  folder,
+  sort,
+  offset,
+}: {
+  q: string;
+  folder: string;
+  sort: "recent" | "title";
+  offset: number;
+}) {
+  const params = new URLSearchParams();
+  if (q) {
+    params.set("q", q);
+  }
+  if (folder) {
+    params.set("folderId", folder);
+  }
+  if (sort === "title") {
+    params.set("sort", "title");
+  }
+  if (offset > 0) {
+    params.set("offset", String(offset));
+  }
+  const search = params.toString();
+  return search ? `/favorites?${search}` : "/favorites";
+}
+
+function gameKey(game: Game) {
+  return game.id;
+}

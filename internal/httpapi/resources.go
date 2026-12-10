@@ -80,6 +80,16 @@ func (s *Server) runIndex(w http.ResponseWriter, r *http.Request, p model.Princi
 }
 
 func (s *Server) serveManaged(w http.ResponseWriter, r *http.Request, key string) error {
+	return s.serveManagedFile(w, r, key, "private, no-store, no-transform", "", "")
+}
+
+func (s *Server) serveManagedImmutable(w http.ResponseWriter, r *http.Request, key, mediaType, etag string) error {
+	return s.serveManagedFile(w, r, key, "private, max-age=31536000, immutable, no-transform", mediaType, etag)
+}
+
+func (s *Server) serveManagedFile(w http.ResponseWriter, r *http.Request, key, cacheControl,
+	mediaType, etag string,
+) error {
 	file, err := s.Storage.Read(key)
 	if errors.Is(err, os.ErrNotExist) {
 		return model.ErrNotFound
@@ -95,7 +105,13 @@ func (s *Server) serveManaged(w http.ResponseWriter, r *http.Request, key string
 	if !info.Mode().IsRegular() {
 		return model.ErrNotFound
 	}
-	w.Header().Set("Cache-Control", "private, no-store, no-transform")
+	w.Header().Set("Cache-Control", cacheControl)
+	if mediaType != "" {
+		w.Header().Set("Content-Type", mediaType)
+	}
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+	}
 	http.ServeContent(w, r, "", info.ModTime(), file)
 	return nil
 }

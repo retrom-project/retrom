@@ -10,15 +10,16 @@ afterEach(() => {
 });
 
 describe("save multipart transport", () => {
-  it("keeps a provider JPEG screenshot's media type, bytes and filename in the actual multipart request", async () => {
-    const jpeg = new Blob([Uint8Array.of(255, 216, 255, 217)], {
-      type: "image/jpeg",
-    });
+  it.each([
+    { label: "WebP", type: "image/webp", filename: "screenshot.webp", bytes: Uint8Array.of(82, 73, 70, 70) },
+    { label: "JPEG", type: "image/jpeg", filename: "screenshot.jpg", bytes: Uint8Array.of(255, 216, 255, 217) },
+  ])("keeps a provider $label screenshot's media type, bytes and filename in the actual multipart request", async ({ type, filename, bytes }) => {
+    const image = new Blob([bytes], { type });
     const draft = makeDraft(
       "owner",
       runFixture(),
       checkpoint,
-      jpeg,
+      image,
       null,
       false,
     );
@@ -37,9 +38,9 @@ describe("save multipart transport", () => {
     if (!(screenshot instanceof File)) {
       throw new Error("Expected the original screenshot file.");
     }
-    expect(screenshot.name).toBe("screenshot.jpg");
-    expect(screenshot.type).toBe("image/jpeg");
-    expect(await screenshot.arrayBuffer()).toEqual(await jpeg.arrayBuffer());
+    expect(screenshot.name).toBe(filename);
+    expect(screenshot.type).toBe(type);
+    expect(await screenshot.arrayBuffer()).toEqual(await image.arrayBuffer());
   });
   it("overwrites through the canonical PUT route with the frozen CAS metadata", async () => {
     const draft = makeDraft(

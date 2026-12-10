@@ -15,7 +15,7 @@ export async function prepareSaveScreenshot(image: Blob | null): Promise<Blob | 
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((blob) => resolve(blob?.size && blob.type === "image/jpeg" ? blob : null), "image/jpeg", 0.95);
+      canvas.toBlob((blob) => resolve(blob?.size && blob.type === "image/webp" ? blob : null), "image/webp", 0.9);
     });
   } catch {
     // Screenshot failure must not discard the player's checkpoint.

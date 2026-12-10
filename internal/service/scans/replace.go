@@ -68,7 +68,7 @@ func (s *Service) buildReplacement(ctx context.Context, task *replacementTask,
 	if err = s.replacementPhase(ctx, task, "normalizing"); err != nil {
 		return model.PreparedGame{}, err
 	}
-	files, err := s.normalize(ctx, operation, directory.PlatformID, source.Files)
+	files, err := s.normalize(ctx, operation, directory.PlatformID, source)
 	if err != nil {
 		return model.PreparedGame{}, err
 	}
@@ -90,8 +90,8 @@ func (s *Service) buildReplacement(ctx context.Context, task *replacementTask,
 	if err = s.replacementPhase(ctx, task, "packaging"); err != nil {
 		return model.PreparedGame{}, err
 	}
-	physical, err := s.finalizeSourceContent(ctx, operation, task.session.Progress.GameID,
-		directory, config, files, source)
+	physical, err := s.finalizeContent(ctx, task.session.Progress.GameID,
+		directory, config, files)
 	if err != nil {
 		return model.PreparedGame{}, err
 	}
