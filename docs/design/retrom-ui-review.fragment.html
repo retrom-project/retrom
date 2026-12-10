@@ -24,7 +24,8 @@
       #retrom-ui-review .rt-app { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
       #retrom-ui-review .rt-sidebar { padding: var(--space-5) var(--space-3); display: flex; flex-direction: column; color: white; background: var(--navy-950); }
       #retrom-ui-review .rt-brand { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); }
-      #retrom-ui-review .rt-brand-mark { width: 36px; height: 36px; display: grid; place-items: center; color: white; border-radius: var(--radius-control); background: var(--purple); }
+      #retrom-ui-review .rt-brand-mark { width: 36px; height: 36px; flex: 0 0 auto; display: block; }
+      #retrom-ui-review .rt-brand-mark svg { width: 100%; height: 100%; display: block; }
       #retrom-ui-review .rt-brand small { display: block; margin-top: var(--space-1); color: var(--muted); }
       #retrom-ui-review .rt-nav { display: grid; gap: var(--space-2); }
       #retrom-ui-review .rt-nav button { min-height: 44px; padding: 0 var(--space-3); display: flex; align-items: center; gap: var(--space-3); color: inherit; border: 0; border-radius: var(--radius-control); background: transparent; text-align: left; cursor: pointer; }
@@ -53,7 +54,6 @@
       #retrom-ui-review .rt-login[hidden] { display: none; }
       #retrom-ui-review .rt-login-panel { width: min(480px, 100%); padding: 34px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow); }
       #retrom-ui-review .rt-login-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 26px; font-size: var(--text-section); }
-      #retrom-ui-review .rt-login-brand .rt-brand-mark { font-weight: var(--weight-semibold); background: linear-gradient(145deg, #7864e9, #4d3ab6); }
       #retrom-ui-review .rt-login-eyebrow { margin: 0 0 5px; color: var(--purple-dark); font-size: var(--text-caption); font-weight: var(--weight-semibold); letter-spacing: .14em; }
       #retrom-ui-review .rt-login h1 { font-weight: var(--weight-regular); line-height: var(--leading-heading); letter-spacing: -.02em; }
       #retrom-ui-review .rt-login-form { display: grid; gap: 16px; margin-top: 24px; }
@@ -227,7 +227,7 @@
   </style>
   <div class="rt-app">
     <aside class="rt-sidebar">
-      <div class="rt-brand"><span class="rt-brand-mark">R</span><div><strong>Retrom</strong><small>复古游戏管理平台</small></div></div>
+      <div class="rt-brand"><span class="rt-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="rt-sb-bg" x1="8" y1="6" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#856FF6"/><stop offset="52%" stop-color="#5E46D2"/><stop offset="100%" stop-color="#35248E"/></linearGradient><radialGradient id="rt-sb-glow" cx="0.25" cy="0.2" r="0.7"><stop offset="0%" stop-color="#A898FF" stop-opacity="0.34"/><stop offset="100%" stop-color="#35248E" stop-opacity="0"/></radialGradient><linearGradient id="rt-sb-cyan" x1="37" y1="21" x2="50" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#96FBF0"/><stop offset="100%" stop-color="#3DC8C6"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#rt-sb-bg)"/><rect width="64" height="64" rx="14" fill="url(#rt-sb-glow)"/><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/><rect x="9" y="15" width="46" height="34" rx="17" fill="#14192E" fill-opacity="0.36" stroke="#FFFFFF" stroke-width="3.6"/><path d="M20.5 26.15C20.5 24.65 22.1 23.65 23.4 24.45L33.4 30.25C34.7 31.05 34.7 32.95 33.4 33.75L23.4 39.55C22.1 40.35 20.5 39.35 20.5 37.85V26.15Z" fill="#FFFFFF"/><circle cx="44" cy="27.2" r="4.3" fill="url(#rt-sb-cyan)"/><circle cx="39.4" cy="36.8" r="3.9" fill="#FFFFFF" fill-opacity="0.94"/></svg></span><div><strong>Retrom</strong><small>复古游戏管理平台</small></div></div>
       <nav class="rt-nav" aria-label="评审页面">
         <button data-view="home" aria-current="page"><i data-lucide="house"></i>首页</button>
         <button data-view="library"><i data-lucide="library"></i>游戏库</button>
@@ -249,7 +249,7 @@
     <main class="rt-main">
       <section class="rt-page rt-login" data-page="login" hidden>
         <div class="rt-login-panel">
-          <div class="rt-login-brand"><span class="rt-brand-mark" aria-hidden="true">R</span><strong>Retrom</strong></div>
+          <div class="rt-login-brand"><span class="rt-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><defs><linearGradient id="rt-lg-bg" x1="8" y1="6" x2="58" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#856FF6"/><stop offset="52%" stop-color="#5E46D2"/><stop offset="100%" stop-color="#35248E"/></linearGradient><radialGradient id="rt-lg-glow" cx="0.25" cy="0.2" r="0.7"><stop offset="0%" stop-color="#A898FF" stop-opacity="0.34"/><stop offset="100%" stop-color="#35248E" stop-opacity="0"/></radialGradient><linearGradient id="rt-lg-cyan" x1="37" y1="21" x2="50" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#96FBF0"/><stop offset="100%" stop-color="#3DC8C6"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#rt-lg-bg)"/><rect width="64" height="64" rx="14" fill="url(#rt-lg-glow)"/><rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/><rect x="9" y="15" width="46" height="34" rx="17" fill="#14192E" fill-opacity="0.36" stroke="#FFFFFF" stroke-width="3.6"/><path d="M20.5 26.15C20.5 24.65 22.1 23.65 23.4 24.45L33.4 30.25C34.7 31.05 34.7 32.95 33.4 33.75L23.4 39.55C22.1 40.35 20.5 39.35 20.5 37.85V26.15Z" fill="#FFFFFF"/><circle cx="44" cy="27.2" r="4.3" fill="url(#rt-lg-cyan)"/><circle cx="39.4" cy="36.8" r="3.9" fill="#FFFFFF" fill-opacity="0.94"/></svg></span><strong>Retrom</strong></div>
           <p class="rt-login-eyebrow">欢迎回来</p><h1>登录</h1>
           <form class="rt-login-form" onsubmit="event.preventDefault()">
             <label>用户名<input name="username" autocomplete="username" required></label>

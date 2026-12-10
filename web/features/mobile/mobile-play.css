@@ -4,7 +4,7 @@
 .phone-app-header { min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .phone-brand, .phone-back { min-height: 44px; display: flex; align-items: center; gap: 10px; }
 .phone-brand strong { font-size: var(--text-title); letter-spacing: -.5px; }
-.phone-brand .brand-mark { width: 28px; height: 28px; font-size: var(--text-title); border-radius: var(--radius-control); }
+.phone-brand .brand-mark { width: 28px; height: 28px; }
 .phone-back { font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .phone-back svg { width: 22px; height: 22px; }
 .phone-avatar { min-width: 44px; min-height: 44px; display: grid; place-items: center; }

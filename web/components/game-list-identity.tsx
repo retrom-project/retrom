@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { BrandMark } from "./brand-mark";
 import type { Game } from "@/lib/api/types";
 
 export function GameListIdentity({
@@ -19,7 +20,7 @@ export function GameListIdentity({
         {cover ? (
           <Image src={cover.url} alt="" fill sizes="48px" unoptimized />
         ) : (
-          <span className="library-list-thumb-fallback" aria-hidden="true">R</span>
+          <BrandMark variant="glyph" className="library-list-thumb-fallback" />
         )}
       </span>
       <span className="library-list-copy">

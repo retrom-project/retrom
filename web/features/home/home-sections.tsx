@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Directory, Game, Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
+import { BrandMark } from "@/components/brand-mark";
 import { LaunchButton } from "@/features/player/launch-button";
 import { BrowserTime } from "@/components/browser-time";
 import { HomePlatformArt } from "./home-platform-art";
@@ -153,7 +154,7 @@ export function HomeFavorites({ games }: { games: Game[] }) {
                   {game.media.some((media) => media.kind === "cover") ? (
                     <Cover game={game} />
                   ) : (
-                    <span aria-hidden="true">R</span>
+                    <BrandMark variant="glyph" className="home-favorite-cover-fallback" />
                   )}
                 </span>
                 <span className="home-favorite-copy">

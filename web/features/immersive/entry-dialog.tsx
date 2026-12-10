@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BrandMark } from "@/components/brand-mark";
 import { useModalFocus } from "@/components/modal-focus";
 import { getActiveImmersiveGamepadIndex, setActiveImmersiveGamepadIndex } from "./active-gamepad";
 import { browserGamepadSource, type GamepadFrame, type GamepadFrameSource } from "./gamepad-source";
@@ -170,7 +171,7 @@ export function ImmersiveEntryDialog({ source = browserGamepadSource }: { source
       if (event.currentTarget === event.target) {cancel();}
     }}>
       <header className={styles.entryHeader}>
-        <div><span aria-hidden="true">R</span><strong>RETROM</strong><small>沉浸模式</small></div>
+        <div><BrandMark className={styles.entryMark} /><strong>RETROM</strong><small>沉浸模式</small></div>
         <div className={styles.entryControls} aria-label="手柄操作提示">
           <span><kbd data-button="A">A</kbd>确认</span><span><kbd data-button="B">B</kbd>取消</span>
         </div>

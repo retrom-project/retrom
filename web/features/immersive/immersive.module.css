@@ -55,17 +55,19 @@
 }
 
 .brandMark {
-  display: grid;
+  display: block;
   width: 32px;
   height: 32px;
-  place-items: center;
-  color: white;
-  font-size: var(--text-title);
-  font-weight: var(--weight-semibold);
-  line-height: 1;
-  background: linear-gradient(145deg, #7864e9, #4d3ab6);
-  border-radius: var(--radius-control);
+  flex: 0 0 auto;
+  border-radius: 22%;
   box-shadow: 0 6px 18px rgb(117 96 255 / 0.32);
+}
+
+.brandMark svg,
+.dialogMark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .shellHeader strong {
@@ -488,7 +490,8 @@
 
 .dialogBackdrop, .controllerOverlay, .viewportOverlay { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(3 5 10 / 0.82); backdrop-filter: blur(10px); }
 .choiceDialog, .controllerOverlay > div, .viewportOverlay > div { width: min(760px, calc(100vw - 80px)); padding: clamp(34px, 4vw, 70px); text-align: center; background: linear-gradient(145deg, #1a2236, #101522); border: 1px solid rgb(255 255 255 / 0.14); border-radius: var(--radius-dialog); box-shadow: 0 34px 120px rgb(0 0 0 / 0.62); }
-.dialogMark, .controllerGlyph { display: inline-grid; width: 58px; height: 58px; margin-bottom: 16px; place-items: center; color: white; font-size: var(--text-heading); font-weight: var(--weight-semibold); background: var(--immersive-purple); border-radius: var(--radius-control); box-shadow: 0 0 0 8px rgb(117 96 255 / 0.16), 0 12px 32px rgb(117 96 255 / 0.34); }
+.dialogMark { display: inline-block; width: 58px; height: 58px; margin-bottom: 16px; border-radius: 22%; box-shadow: 0 0 0 8px rgb(117 96 255 / 0.16), 0 12px 32px rgb(117 96 255 / 0.34); }
+.controllerGlyph { display: inline-grid; width: 58px; height: 58px; margin-bottom: 16px; place-items: center; color: white; font-size: var(--text-heading); font-weight: var(--weight-semibold); background: var(--immersive-purple); border-radius: var(--radius-control); box-shadow: 0 0 0 8px rgb(117 96 255 / 0.16), 0 12px 32px rgb(117 96 255 / 0.34); }
 .choiceDialog h2, .controllerOverlay h2, .viewportOverlay h2 { margin: 0 0 12px; font-size: var(--text-immersive-title); }
 .choiceDialog > p, .controllerOverlay p, .viewportOverlay p { margin: 0 0 30px; color: var(--immersive-muted); font-size: var(--text-immersive-body); }
 .dialogActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 28px 0 22px; }

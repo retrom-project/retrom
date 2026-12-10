@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { BrandMark } from "@/components/brand-mark";
 
 export function LoginForm({ busy, error, onSubmit }: {
   busy: boolean;
@@ -9,7 +10,7 @@ export function LoginForm({ busy, error, onSubmit }: {
     <main className="auth-canvas">
       <section className="auth-panel">
         <div className="auth-brand">
-          <span className="brand-mark" aria-hidden="true">R</span>
+          <BrandMark />
           <strong>Retrom</strong>
         </div>
         <p className="eyebrow">欢迎回来</p>

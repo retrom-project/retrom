@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
+import { BrandMark } from "@/components/brand-mark";
 import type { View } from "./immersive-data";
 import { useImmersiveAudioContext } from "./immersive-audio-provider";
 import styles from "./immersive.module.css";
@@ -37,7 +38,7 @@ export function ImmersiveChrome({ view, fullscreen, onMenu }: { view: View; full
   return <>
     <header className={styles.shellHeader}>
       <div className={styles.brandTitle}>
-        <span className={styles.brandMark} aria-hidden="true">R</span>
+        <BrandMark className={styles.brandMark} />
         <strong>RETROM</strong>
         <span>/</span>
         <span>沉浸模式</span>
