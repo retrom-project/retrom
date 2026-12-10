@@ -5,7 +5,7 @@ import { BrandMark } from "@/components/brand-mark";
 import type { View } from "./immersive-data";
 import { useImmersiveAudioContext } from "./immersive-audio-provider";
 import styles from "./immersive.module.css";
-function HelpButton({ button }: { button: string }) {
+export function HelpButton({ button }: { button: string }) {
   if (button === "Select") { return <kbd data-button={button}><AppIcon name="more" /></kbd>; }
   if (button !== "horizontal" && button !== "vertical") { return <kbd data-button={button}>{button}</kbd>; }
   return <kbd data-button={button}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={button === "horizontal" ? "M8 12h8M10 8l-4 4 4 4M14 8l4 4-4 4" : "M12 8v8M8 10l4-4 4 4M8 14l4 4 4-4"} /></svg></kbd>;
