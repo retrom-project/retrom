@@ -44,3 +44,74 @@ it("keeps screenshot and thumbnail elements mounted across game switches and blo
   expect(mocks.POST).not.toHaveBeenCalled();
   expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
 });
+
+it("renders visible video preview, screenshot showcase fallback, and metadata pills in game view", () => {
+  const playSpy = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  const baseGame = saveFixture("demo", "g1").game;
+  const withVideo = {
+    ...baseGame,
+    genre: "动作",
+    developer: "Hudson Soft",
+    tags: [{ id: "t1", name: "横版过关", version: 1, gameCount: 1 }],
+    media: [
+      { id: "c1", kind: "cover" as const, url: "/cover.png", mediaType: "image/png", ordinal: 0 },
+      { id: "s1", kind: "screenshot" as const, url: "/shot.png", mediaType: "image/png", ordinal: 0 },
+      { id: "v1", kind: "video" as const, url: "/clip.mp4", mediaType: "video/mp4", ordinal: 0 },
+    ],
+  };
+  const emptySaves = {
+    resource: { data: null, loading: false, error: "", reload: () => {} },
+    save: undefined,
+    previewSave: undefined,
+    index: 0,
+    requestKey: "",
+    select: () => {},
+    move: () => {},
+    hasPrevious: false,
+    hasNext: false,
+  };
+  const view = render(
+    <ImmersiveGames
+      entries={[{ game: withVideo }]}
+      resource={idle}
+      total={1}
+      title="全部游戏"
+      saveView={false}
+      saves={emptySaves}
+      selected={0}
+      onSelect={() => {}}
+      onLaunch={() => {}}
+      returnTo="/immersive"
+    />,
+  );
+  const video = view.container.querySelector("video");
+  expect(video).not.toBeNull();
+  expect(video).toHaveAttribute("src", "/clip.mp4");
+  expect(video).toHaveAttribute("poster", "/shot.png");
+  expect(playSpy).toHaveBeenCalled();
+  expect(screen.getByText("动作")).toBeVisible();
+  expect(screen.getByText("Hudson Soft")).toBeVisible();
+  expect(screen.getByText("横版过关")).toBeVisible();
+
+  const shotOnly = {
+    ...withVideo,
+    media: withVideo.media.filter((item) => item.kind !== "video"),
+  };
+  view.rerender(
+    <ImmersiveGames
+      entries={[{ game: shotOnly }]}
+      resource={idle}
+      total={1}
+      title="全部游戏"
+      saveView={false}
+      saves={emptySaves}
+      selected={0}
+      onSelect={() => {}}
+      onLaunch={() => {}}
+      returnTo="/immersive"
+    />,
+  );
+  expect(view.container.querySelector("video")).toBeNull();
+  expect(screen.getByRole("img", { name: `${shotOnly.title} 游戏截图` })).toBeVisible();
+  playSpy.mockRestore();
+});

@@ -44,6 +44,8 @@ export type AppIconName =
   | "keyboard"
   | "ban"
   | "music"
+  | "volume-2"
+  | "volume-x"
   | "warning";
 
 // Lucide gamepad-2; license: /licenses/lucide-icons.txt.
@@ -207,6 +209,19 @@ const paths: Record<AppIconName, ReactNode> = {
       <path d="M9 18V5l11-2v13" />
       <circle cx="6" cy="18" r="3" />
       <circle cx="17" cy="16" r="3" />
+    </>
+  ),
+  "volume-2": (
+    <>
+      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M19 5a9.5 9.5 0 0 1 0 14" />
+    </>
+  ),
+  "volume-x": (
+    <>
+      <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+      <path d="m22 9-6 6M16 9l6 6" />
     </>
   ),
   "eye-off": (

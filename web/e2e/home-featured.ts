@@ -23,20 +23,26 @@ export async function verifyHomeFeatured(page: Page) {
   const placement = await hero.evaluate(element => {
     const copy = element.querySelector(".home-featured-copy")!;
     const rect = (selector: string) => copy.querySelector(selector)!.getBoundingClientRect();
+    const actionsRect = rect(".home-featured-actions");
+    const secondary = Array.from(copy.querySelectorAll(".home-featured-secondary-actions a"))
+      .map(link => link.getBoundingClientRect());
     return {
       flow: getComputedStyle(copy).display,
-      actionGap: rect(".home-featured-actions").top - rect(".home-featured-meta").bottom,
-      noteGap: rect(".home-launch-note").top - rect(".home-featured-actions").bottom,
-      saveLinkGap: rect(".home-save-link").top - rect(".home-launch-note").bottom,
+      actionGap: Math.round(actionsRect.top - rect(".home-featured-meta").bottom),
+      noteGap: Math.round(rect(".home-launch-note").top - actionsRect.bottom),
+      secondaryCount: secondary.length,
+      secondaryInsideActions: secondary.every(box => box.top >= actionsRect.top - 1 && box.bottom <= actionsRect.bottom + 1),
     };
   });
-  expect(placement).toEqual({ flow: "block", actionGap: 24, noteGap: 8, saveLinkGap: 0 });
-  // Narrow layouts intentionally hide this decorative area; lazy images there
-  // need not request bytes, so network-error fallback is a desktop assertion.
-  if ((page.viewportSize()?.width ?? 0) < 1280) {
-    await expect(hero.locator(".home-featured-media")).toBeHidden();
-    return;
-  }
+  const phone = (page.viewportSize()?.width ?? 0) < 768;
+  expect(placement).toEqual({
+    flow: "flex",
+    actionGap: phone ? 16 : 24,
+    noteGap: 12,
+    secondaryCount: 2,
+    secondaryInsideActions: true,
+  });
+  await expect(hero.locator(".home-featured-media")).toBeVisible();
   const bounds = await hero.boundingBox();
   const actions = await hero.locator(".home-featured-actions").boundingBox();
   // A genuine failed image request must not move the copy/actions or remove the

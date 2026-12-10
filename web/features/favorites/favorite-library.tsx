@@ -201,26 +201,30 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
           games.reload();
           lettersResource.reload();
         }}
-      />
-      <FavoriteFilters
-        query={queryInput}
-        sort={sort}
-        selecting={selecting}
-        viewMode={viewMode}
-        onQuery={(value) => {
-          setQueryInput(value);
-          setSelected([]);
-        }}
-        onSort={(value) => {
-          setSort(value);
-          setSelected([]);
-          syncUrl({ sort: value, offset: 0 });
-        }}
-        onViewMode={setViewMode}
-        onToggle={() => {
-          setSelecting(!selecting);
-          setSelected([]);
-        }}
+        renderToolbar={(folderTrigger) => (
+          <FavoriteFilters
+            phone={phone}
+            query={queryInput}
+            sort={sort}
+            selecting={selecting}
+            viewMode={viewMode}
+            folderTrigger={folderTrigger}
+            onQuery={(value) => {
+              setQueryInput(value);
+              setSelected([]);
+            }}
+            onSort={(value) => {
+              setSort(value);
+              setSelected([]);
+              syncUrl({ sort: value, offset: 0 });
+            }}
+            onViewMode={setViewMode}
+            onToggle={() => {
+              setSelecting(!selecting);
+              setSelected([]);
+            }}
+          />
+        )}
       />
       {!phone && showLetterRail ? (
         <LetterIndex

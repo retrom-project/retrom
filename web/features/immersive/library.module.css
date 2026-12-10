@@ -143,7 +143,9 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
-  background: #4435a7;
+  background: rgb(16 21 33 / 82%);
+  border: 1px solid rgb(255 255 255 / 16%);
+  backdrop-filter: blur(6px);
   border-radius: var(--radius-cover);
 }
 
@@ -177,8 +179,8 @@
 .savePaging button { min-width: 44px; }
 .saveActions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) clamp(18px, 1.8vw, 34px) 0; }
 .saveActions > div { min-width: 0; }
-.saveActions strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-immersive-caption); }
-.saveActions p { margin: 0; color: var(--immersive-muted); font-size: var(--text-caption); }
+.saveActions strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--immersive-text); font-size: var(--text-immersive-body); font-weight: var(--weight-semibold); }
+.saveActions p { margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--immersive-muted); font-size: var(--text-immersive-caption); }
 .saveActions > :last-child { flex-shrink: 0; }
 .saveState { margin: var(--space-4); color: var(--immersive-muted); font-size: var(--text-immersive-body); }
 .saveNotice { position: absolute; z-index: 3; top: 48px; right: var(--space-4); display: flex; align-items: center; gap: var(--space-2); max-width: calc(100% - 32px); margin: 0; padding: var(--space-2); color: var(--immersive-muted); background: var(--immersive-panel); border-radius: var(--radius-control); font-size: var(--text-small); }

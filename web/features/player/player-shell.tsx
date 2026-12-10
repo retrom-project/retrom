@@ -30,7 +30,7 @@ import {PlayerHudDismiss} from "./player-hud-dismiss";
 import { usePlayerEditor } from "./use-player-editor";
 import { GameEditorPanel } from "./game-editor-panel";
 import { usePlayerSettings } from "./use-player-settings";
-import { EmulatorSettingsLayer } from "./player-settings";
+import { EmulatorSettingsLayer, type EmulatorSettingsCapabilities } from "./player-settings";
 import { useMobilePlayerLayout, usePlayerDebugState, useDesktopPlayerPointer } from "./player-layout";
 import { usePlayerSurfacePause } from "./use-player-surface-pause";
 import { PlayerDebugPanel } from "./player-debug-panel";
@@ -105,7 +105,6 @@ function PlayerContent({
   const mobile = useMobilePlayerLayout();
   const desktopPointer = useDesktopPlayerPointer();
   const [debugOpen, setDebugOpen] = usePlayerDebugState();
-  const unmutedVolume = useRef(1);
   const { notify } = useToast();
   const reportError = useCallback((message: string) => notify({ tone: "bad", message }), [notify]);
   const immersive = returnTo.startsWith("/immersive");
@@ -152,6 +151,7 @@ function PlayerContent({
   const { menu, setMenu, toggle: toggleMenu, pauseForTouch } = usePlayerMenu({ immersive, desktopPointer, running: () => runtime.current?.getState() === "RUNNING",
     onImmersive: () => requestExitMenu(), onPause: () => command(pause()) });
   const volume = usePlayerVolume(runtime, state, returnTo.startsWith("/immersive"), reportError);
+  const toggleMute = usePlayerMute(volume);
   const settings = usePlayerSettings(runtime, state, envelope.runtime.coreId, envelope.runtime.capabilities, reportError);
   const editor = usePlayerEditor(runtime, state, reportError);
   const touchGamepad = usePlayerTouchGamepad(runtime, state, envelope.runtime.coreId, reportError);
@@ -227,16 +227,7 @@ function PlayerContent({
       focusPlayerMenu();
     }
   }, [menu]);
-  useEffect(() => {
-    function guard(event: BeforeUnloadEvent) {
-      if (saves.draft || saves.busy || saves.scheduled) {
-        event.preventDefault();
-        event.returnValue = "";
-      }
-    }
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, [saves.draft, saves.busy, saves.scheduled]);
+  useBeforeUnloadGuard(hasPendingSaveWork(saves));
   return (
     <div className={`player-shell${immersive ? " is-immersive" : ""}`}>
       <div className="player-stage" inert={orientation.blocked}>
@@ -288,7 +279,7 @@ function PlayerContent({
       <PlayerOrientationLayer blocked={orientation.blocked} portrait={orientation.portrait} known={orientation.known} presentation={presentation} exitActive={exit.active} title={envelope.session.title} state={state} immersive={immersive} settingsOpen={settings.open} onReturn={requestExitMenu} onResume={resumeFromSurface} />
       <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} onClose={() => setDebugOpen(false)} />
       <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} renderResolution={settings.renderResolution} onHold={hud.show}
-        onVolume={volume.change} onMute={() => { if (volume.volume) { unmutedVolume.current = volume.volume; volume.change(0); } else { volume.change(unmutedVolume.current); } }}
+        onVolume={volume.change} onMute={toggleMute}
         onRenderingMode={(value) => void settings.changeVideo(value)} onRenderResolution={(value) => void settings.changeRenderResolution(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
       <PlayerSaveChoice
         open={saveChoice}
@@ -326,16 +317,59 @@ function PlayerContent({
       />
 
       <PlayerStickRestartDialog {...stick.dialog} onContinue={() => {stick.dialog.onContinue(); resumeFromSurface();}} />
-      {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} onRestart={restartFrom(exitSnapshot, state)} /> : null}
+      {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={restartFrom(exitSnapshot, state)} /> : null}
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
     </div>
   );
+}
+
+function usePlayerMute(volume: { volume: number; change: (value: number) => void }) {
+  const remembered = useRef(1);
+  return () => {
+    if (volume.volume) { remembered.current = volume.volume; volume.change(0); }
+    else { volume.change(remembered.current); }
+  };
+}
+
+function hasPendingSaveWork(saves: { draft: unknown; busy: boolean; scheduled: boolean }) {
+  return Boolean(saves.draft || saves.busy || saves.scheduled);
+}
+
+function useBeforeUnloadGuard(active: boolean) {
+  useEffect(() => {
+    if (!active) { return; }
+    const guard = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [active]);
 }
 
 function readyRuntime(instance: PlayerRuntimeV1 | null) {
   return instance && ["RUNNING", "PAUSED"].includes(instance.getState())
     ? instance
     : null;
+}
+
+function immersiveEmulatorSettings(
+  immersive: boolean,
+  capabilities: EmulatorSettingsCapabilities,
+  volume: number,
+  settings: ReturnType<typeof usePlayerSettings>,
+  onVolume: (value: number) => void,
+  onMute: () => void,
+) {
+  if (!immersive) { return undefined; }
+  return {
+    capabilities,
+    volume,
+    muted: volume === 0,
+    renderingMode: settings.mode,
+    renderResolution: settings.renderResolution,
+    onVolume,
+    onMute,
+    onRenderingMode: (value: Parameters<typeof settings.changeVideo>[0]) => void settings.changeVideo(value),
+    onRenderResolution: (value: Parameters<typeof settings.changeRenderResolution>[0]) => void settings.changeRenderResolution(value),
+  };
 }
 
 function playerHudPinned(desktopPointer: boolean, overlays: {dialogOpen: boolean; pinned: boolean}, settingsOpen: boolean, menuOpen: boolean) {

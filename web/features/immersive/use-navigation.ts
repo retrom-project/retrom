@@ -96,7 +96,12 @@ export function useImmersiveNavigation(
       window.removeEventListener("keydown", keyboard);
     };
   }, [returnFocus]);
-  return { controller, message, ready: controller !== null || keyboardReady };
+  return {
+    controller,
+    message,
+    ready: controller !== null || keyboardReady,
+    enterKeyboard: () => setKeyboardReady(true),
+  };
 }
 const keys: Record<string, NavigationAction> = {
   ArrowLeft: "left",

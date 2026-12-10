@@ -6,147 +6,220 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { LaunchButton } from "@/features/player/launch-button";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { AppIcon } from "@/components/app-icon";
-import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { targetContentLoading } from "@/features/player/content-loading";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
-async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
-export function DetailLaunch({
-  detail,
-  review,
-  contentLoading,
-  onContentLoadingChange,
-}: {
+type DetailLaunchProps = {
   detail: Schema<"GameDetail">;
   review: boolean;
+  catalog?: { data: Schema<"RuntimeCatalog"> | null; loading: boolean };
   contentLoading: ContentLoading;
   onContentLoadingChange: (value: ContentLoading) => void;
+};
+export function DetailLaunch(props: DetailLaunchProps) {
+  return props.catalog ? (
+    <DetailLaunchContent {...props} catalog={props.catalog} />
+  ) : (
+    <DetailLaunchWithCatalog {...props} />
+  );
+}
+function DetailLaunchWithCatalog(props: DetailLaunchProps) {
+  const catalog = useResource(loadRuntimeCatalog);
+  return <DetailLaunchContent {...props} catalog={catalog} />;
+}
+function formatCoreLabel(
+  catalog: { data: Schema<"RuntimeCatalog"> | null; loading: boolean },
+  selectedCore: string,
+) {
+  const name = catalog.data?.cores.find((item) => item.id === selectedCore)?.name;
+  if (name) { return name; }
+  return catalog.loading ? "正在读取…" : "暂无可用运行核心";
+}
+
+function formatLoadingLabel(
+  capability: ReturnType<typeof targetContentLoading>,
+  value: ContentLoading,
+) {
+  if (!capability) { return ""; }
+  if (capability === "PRELOAD_ONLY" || value === "PRELOAD") { return "下载完成后开始"; }
+  return "按需加载";
+}
+
+function DetailLaunchContent({
+  detail,
+  review,
+  catalog,
+  contentLoading,
+  onContentLoadingChange,
+}: Omit<DetailLaunchProps, "catalog"> & {
+  catalog: { data: Schema<"RuntimeCatalog"> | null; loading: boolean };
 }) {
   const [core, setCore] = useState(detail.defaultCoreId);
-  const [options, setOptions] = useState(false);
   const phone = usePhoneLayout();
-  const catalog = useResource(loadCatalog);
   const available = directoryCoreSelection(detail.coreIds, core, detail.defaultCoreId, catalog.data);
   const selectedCore = available.coreId;
-  const loadingCapability = targetContentLoading(
-    catalog.data,
-    selectedCore,
-    detail.runtimeConfig,
-  );
-  const latest = detail.saves.find((save) => save.restorable);
+  const loadingCapability = targetContentLoading(catalog.data, selectedCore, detail.runtimeConfig);
+  const latest = review ? undefined : detail.saves.find((save) => save.restorable);
   const coreField = (
     <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading}
       defaultId={detail.defaultCoreId} onChange={setCore} />
   );
   const loadingField = (
-    <ContentLoadingField
-      capability={loadingCapability}
-      value={contentLoading}
-      onChange={onContentLoadingChange}
-    />
+    <ContentLoadingField capability={loadingCapability} value={contentLoading} onChange={onContentLoadingChange} />
   );
+  const startLabel = review ? "试玩" : latest ? "重新开始游戏" : "开始游戏";
+  const startVariant = latest ? "secondary" : "primary";
   const start = (
     <LaunchButton
       gameId={detail.game.id}
       coreId={selectedCore}
       disabled={!selectedCore}
       purpose={review ? "review" : "play"}
-      variant={latest && !review ? "secondary" : "primary"}
+      variant={startVariant}
       contentLoading={contentLoading}
     >
-      {review ? "试玩" : "重新开始游戏"}
+      {startVariant === "primary" ? <AppIcon name="play" /> : null}
+      {startLabel}
     </LaunchButton>
   );
-  const resume =
-    latest && !review ? (
-      <LaunchButton
-        gameId={detail.game.id}
-        saveId={latest.id} restoreWarning={latest.restoreWarning}
-        coreId={latest.extinfo.coreId}
-        contentLoading={contentLoading}
-      >
-        从存档继续
-      </LaunchButton>
-    ) : null;
+  const resume = latest ? (
+    <LaunchButton
+      gameId={detail.game.id}
+      saveId={latest.id} restoreWarning={latest.restoreWarning}
+      coreId={latest.extinfo.coreId}
+      contentLoading={contentLoading}
+    >
+      {latest.restoreWarning === "core_changed" ? null : <AppIcon name="play" />}
+      从存档继续
+    </LaunchButton>
+  ) : null;
   if (phone) {
     return (
-      <>
-        <div className="phone-detail-launch">
-          <button
-            className="phone-launch-options"
-            onClick={() => setOptions(true)}
-          >
-            <AppIcon name="settings" />
-            <span>启动选项</span>
-          </button>
-          {resume ?? start}
-        </div>
-        <ResponsiveSheet
-          open={options}
-          title="启动选项"
-          placement="bottom"
-          onClose={() => setOptions(false)}
-        >
-          <div className="phone-launch-fields">
-            {coreField}
-            {loadingField}
-            {start}
-          </div>
-        </ResponsiveSheet>
-      </>
+      <PhoneDetailLaunch
+        coreField={coreField}
+        loadingField={loadingField}
+        primary={resume ?? start}
+        secondaryStart={latest ? start : null}
+      />
     );
   }
+  const hasSaves = detail.saves.length > 0;
   return (
     <DesktopDetailLaunch
-      coreName={catalog.data?.cores.find((item) => item.id === selectedCore)?.name ?? ""}
+      coreLabel={formatCoreLabel(catalog, selectedCore)}
+      loadingLabel={formatLoadingLabel(loadingCapability, contentLoading)}
       coreField={coreField}
       loadingField={loadingField}
       resume={resume}
       start={start}
-      review={review}
+      hint={detailLaunchHint(latest, hasSaves, review)}
+      hintTone={detailLaunchTone(latest, hasSaves, review)}
     />
   );
 }
 
-function DesktopDetailLaunch({
-  coreName, coreField, loadingField, resume, start, review,
+function PhoneDetailLaunch({
+  coreField, loadingField, primary, secondaryStart,
 }: {
-  coreName: string;
+  coreField: ReactNode;
+  loadingField: ReactNode;
+  primary: ReactNode;
+  secondaryStart: ReactNode;
+}) {
+  const [options, setOptions] = useState(false);
+  return (
+    <>
+      <div className="phone-detail-launch">
+        <button className="phone-launch-options" onClick={() => setOptions(true)}>
+          <AppIcon name="settings" />
+          <span>启动选项</span>
+        </button>
+        {primary}
+      </div>
+      <ResponsiveSheet open={options} title="启动选项" placement="bottom" onClose={() => setOptions(false)}>
+        <div className="phone-launch-fields">
+          {coreField}
+          {loadingField}
+          {secondaryStart}
+        </div>
+      </ResponsiveSheet>
+    </>
+  );
+}
+
+function detailLaunchHint(
+  latest: Schema<"Save"> | undefined,
+  hasSaves: boolean,
+  review: boolean,
+): string {
+  if (review) { return "试玩不会发布游戏，可先确认画面、输入与核心表现。"; }
+  if (latest?.restoreWarning === "core_changed") { return "核心版本已变化，确认后尝试恢复。"; }
+  if (latest?.kind === "game_save") { return "恢复最近存档，启动后请在游戏内读取进度。"; }
+  if (latest) { return "恢复最近存档，使用保存时的运行核心。"; }
+  if (hasSaves) { return "现有存档暂不可恢复，可在下方查看详情。"; }
+  return "尚无存档，将使用当前运行方式开始全新游戏。";
+}
+
+function detailLaunchTone(
+  latest: Schema<"Save"> | undefined,
+  hasSaves: boolean,
+  review: boolean,
+): "warn" | "bad" | undefined {
+  if (review) { return undefined; }
+  if (latest?.restoreWarning === "core_changed") { return "warn"; }
+  if (!latest && hasSaves) { return "bad"; }
+  return undefined;
+}
+
+function DesktopDetailLaunch({
+  coreLabel, loadingLabel, coreField, loadingField, resume, start, hint, hintTone,
+}: {
+  coreLabel: string;
+  loadingLabel: string;
   coreField: ReactNode;
   loadingField: ReactNode;
   resume: ReactNode;
   start: ReactNode;
-  review: boolean;
+  hint: string;
+  hintTone?: "warn" | "bad";
 }) {
   const [options, setOptions] = useState(false);
   return (
     <div className="launch-panel">
-      <div className="launch-options">
-        <div className="launch-option-panel">{loadingField}</div>
-      </div>
       <div className="launch-actions">
-        {resume ?? (!review ? (
-          <button className="button secondary" disabled>从存档继续</button>
-        ) : null)}
+        {resume}
         {start}
       </div>
-      <p className="launch-hint">
-        {resume ? "恢复最近存档，使用保存时的运行核心。" : "暂无可恢复的存档。"}
+      <p className="launch-hint" data-tone={hintTone}>
+        {hint}
       </p>
       <div className="launch-runtime-row">
         <div className="launch-runtime-choice">
-          <small>运行方式</small>
-          <strong>{coreName || "暂无可用运行核心"}</strong>
-          <button className="button secondary option-tab" onClick={() => setOptions(true)}>
-            更换
+          <div className="launch-runtime-summary">
+            <span className="launch-runtime-item">
+              <small>运行方式</small>
+              <strong>{coreLabel}</strong>
+            </span>
+            {loadingLabel ? (
+              <span className="launch-runtime-item">
+                <small>内容加载</small>
+                <strong>{loadingLabel}</strong>
+              </span>
+            ) : null}
+          </div>
+          <button className="button secondary" onClick={() => setOptions(true)}>
+            <AppIcon name="settings" />
+            启动选项
           </button>
         </div>
       </div>
-      <ResponsiveSheet open={options} title="运行核心" onClose={() => setOptions(false)}>
-        <div className="stack">{coreField}</div>
+      <ResponsiveSheet open={options} title="启动选项" onClose={() => setOptions(false)}>
+        <div className="stack">
+          {coreField}
+          {loadingField}
+        </div>
       </ResponsiveSheet>
     </div>
   );

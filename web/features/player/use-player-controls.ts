@@ -169,6 +169,15 @@ function dispatchImmersiveGamepad(gamepad: GamepadSnapshot | null, nowMs: number
   navigation.reset();
   if (!config.suppressInput && chord.update(buttonPressed(gamepad?.buttons[8]), buttonPressed(gamepad?.buttons[9]), nowMs).openMenu) { config.onMenu(); }
 }
+const dialogArrowKeys: Record<string, string> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" };
+function dispatchDialogArrow(panel: HTMLElement, buttons: readonly HTMLElement[], action: string) {
+  const arrow = new KeyboardEvent("keydown", { key: dialogArrowKeys[action], bubbles: true, cancelable: true });
+  panel.dispatchEvent(arrow);
+  if (arrow.defaultPrevented || !buttons.length) { return; }
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const direction = action === "left" || action === "up" ? -1 : 1;
+  buttons[(index + direction + buttons.length) % buttons.length]?.focus();
+}
 function dispatchDialog(actions: readonly string[], onCancel: () => void) {
   const panel = document.activeElement?.closest<HTMLElement>('[role="dialog"], [role="alertdialog"]') ?? document.querySelector<HTMLElement>('.player-shell [role="dialog"], .player-shell [role="alertdialog"]') ?? document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]');
   if (!panel) { return; }
@@ -182,11 +191,7 @@ function dispatchDialog(actions: readonly string[], onCancel: () => void) {
     }
     const active = document.activeElement;
     if (action === "confirm" && active instanceof HTMLButtonElement && buttons.includes(active)) { active.click(); }
-    if (["left", "right", "up", "down"].includes(action)) {
-      const index = buttons.indexOf(active as HTMLButtonElement);
-      const direction = action === "left" || action === "up" ? -1 : 1;
-      buttons[(index + direction + buttons.length) % buttons.length]?.focus();
-    }
+    if (action in dialogArrowKeys) { dispatchDialogArrow(panel, buttons, action); }
   }
 }
 

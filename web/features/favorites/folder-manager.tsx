@@ -1,6 +1,6 @@
 "use client";
 import { useToast } from "@/components/toast-provider";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
@@ -28,11 +28,13 @@ export function FolderManager({
   onSelect,
   onChange,
   revision = 0,
+  renderToolbar,
 }: {
   selected: string;
   onSelect: (id: string) => void;
   onChange: () => void;
   revision?: number;
+  renderToolbar?: (folderTrigger: ReactNode) => ReactNode;
 }) {
   const resource = useResource(loadFolders);
   const { reload } = resource;
@@ -53,6 +55,7 @@ export function FolderManager({
   const current = resource.data?.folders.find(
     (folder) => folder.id === selected,
   );
+  const folderLabel = current?.name ?? (selected ? "未分类" : "全部收藏");
   function edit(folder: Schema<"FavoriteFolder"> | "new") {
     setName(folder === "new" ? "" : folder.name);
     setEditing(folder);
@@ -121,30 +124,33 @@ export function FolderManager({
       onSelect={select}
       onEdit={edit}
       onDelete={(folder) => {
-            setDeleting(folder);
+        setDeleting(folder);
       }}
     />
   );
+  const folderTrigger = (
+    <button
+      type="button"
+      className="button secondary favorite-folder-trigger"
+      onClick={() => setSheet(true)}
+    >
+      <AppIcon name="heart" />
+      <span>{folderLabel}</span>
+      {!phone ? <AppIcon className="favorite-folder-trigger-chevron" name="chevron-down" /> : null}
+    </button>
+  );
   return (
     <>
-      {phone ? (
-        <>
-          <button className="button secondary" onClick={() => setSheet(true)}>
-            <AppIcon name="heart" />
-            {current?.name ?? (selected ? "未分类" : "全部收藏")}
-          </button>
-          <ResponsiveSheet
-            open={sheet}
-            title="收藏导航"
-            placement="bottom"
-            onClose={() => setSheet(false)}
-          >
-            <aside className="favorite-rail">{navigation}</aside>
-          </ResponsiveSheet>
-        </>
-      ) : (
-        <FloatingFolderPanel>{navigation}</FloatingFolderPanel>
-      )}
+      {!phone ? <FloatingFolderPanel>{navigation}</FloatingFolderPanel> : null}
+      {renderToolbar ? renderToolbar(folderTrigger) : folderTrigger}
+      <ResponsiveSheet
+        open={sheet}
+        title="收藏导航"
+        placement={phone ? "bottom" : "left"}
+        onClose={() => setSheet(false)}
+      >
+        <aside className="favorite-rail">{navigation}</aside>
+      </ResponsiveSheet>
       <ConfirmDialog
         open={!!editing}
         title={editing === "new" ? "新建收藏夹" : "收藏夹改名"}
@@ -198,44 +204,53 @@ function FolderNavigation({
     <div className="favorite-navigation-body">
       <nav aria-label="收藏夹导航">
         <button
+          type="button"
           className={!selected ? "is-active" : ""}
           onClick={() => onSelect("")}
         >
-          <span>♥</span>
+          <span className="favorite-rail-icon"><AppIcon name="heart" /></span>
           <span>全部收藏</span>
           <strong>{data?.total ?? "—"}</strong>
         </button>
         <button
+          type="button"
           className={selected === "unclassified" ? "is-active" : ""}
           onClick={() => onSelect("unclassified")}
         >
-          <span>○</span>
+          <span className="favorite-rail-icon"><AppIcon name="list" /></span>
           <span>未分类</span>
           <strong>{data?.unclassified ?? "—"}</strong>
         </button>
         <p className="favorite-rail-label">收藏夹</p>
-        {data?.folders.map((folder) => (
-          <button
-            key={folder.id}
-            className={selected === folder.id ? "is-active" : ""}
-            onClick={() => onSelect(folder.id)}
-          >
-            <span aria-hidden="true">▣</span>
-            <span>{folder.name}</span>
-            <strong>{folder.gameCount}</strong>
-          </button>
-        ))}
+        {data?.folders.length ? (
+          data.folders.map((folder) => (
+            <button
+              type="button"
+              key={folder.id}
+              className={selected === folder.id ? "is-active" : ""}
+              onClick={() => onSelect(folder.id)}
+            >
+              <span className="favorite-rail-icon" aria-hidden="true"><AppIcon name="folder" /></span>
+              <span>{folder.name}</span>
+              <strong>{folder.gameCount}</strong>
+            </button>
+          ))
+        ) : data ? (
+          <p className="favorite-rail-empty">暂无自定义收藏夹</p>
+        ) : null}
       </nav>
       {current ? (
-        <div className="workspace-actions">
+        <div className="favorite-folder-actions">
           <button
+            type="button"
             className="favorite-edit-folder"
             onClick={() => onEdit(current)}
           >
             改名
           </button>
           <button
-            className="favorite-edit-folder"
+            type="button"
+            className="favorite-edit-folder is-danger"
             onClick={() => {
               onDelete(current);
             }}
@@ -245,8 +260,9 @@ function FolderNavigation({
         </div>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
-      <button className="favorite-new-folder" onClick={() => onEdit("new")}>
-        ＋ 新建收藏夹
+      <button type="button" className="favorite-new-folder" onClick={() => onEdit("new")}>
+        <AppIcon name="plus" />
+        <span>新建收藏夹</span>
       </button>
     </div>
   );

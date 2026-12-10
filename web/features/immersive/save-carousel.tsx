@@ -1,16 +1,20 @@
 "use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
+import type { Schema } from "@/lib/api/types";
 import { formatBytes } from "@/lib/format-bytes";
+import { resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import type { ImmersiveSaveSelection } from "./use-save-selection";
 import { SaveRestoreWarning } from "./save-restore-warning";
 import styles from "./library.module.css";
 
-export function ImmersiveSaveCarousel({ gameTitle, selection, returnTo }: {
+export function ImmersiveSaveCarousel({ gameTitle, selection, catalog, returnTo }: {
   gameTitle: string;
   selection: ImmersiveSaveSelection;
+  catalog?: Schema<"RuntimeCatalog"> | null;
   returnTo: string;
 }) {
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -57,11 +61,15 @@ export function ImmersiveSaveCarousel({ gameTitle, selection, returnTo }: {
       <div className={styles.saveActions}>
         <div>
           <strong title={save.name}>{save.name}</strong>
-          <p>{save.kind === "checkpoint" ? "即时存档" : "游戏内存档"} · {formatBytes(save.sizeBytes)}</p>
-          <p><BrowserTime value={save.updatedAtMs} /></p>
+          <p>
+            {save.kind === "checkpoint" ? "即时存档" : "游戏内存档"} · {resolveCoreDisplayName(catalog, save.extinfo.coreId)} · {formatBytes(save.sizeBytes)} · <BrowserTime value={save.updatedAtMs} />
+          </p>
           {save.restorable && save.kind === "game_save" ? <p>进入游戏后，请在游戏内读取存档。</p> : null}
         </div>
-        <LaunchButton gameId={save.game.id} coreId={save.extinfo.coreId} saveId={save.id} restoreWarning={save.restoreWarning} disabled={!ready || !save.restorable} returnTo={returnTo}>从存档继续</LaunchButton>
+        <LaunchButton gameId={save.game.id} coreId={save.extinfo.coreId} saveId={save.id} restoreWarning={save.restoreWarning} disabled={!ready || !save.restorable} returnTo={returnTo}>
+          <AppIcon name="play" />
+          从存档继续
+        </LaunchButton>
       </div>
     </> : null}
   </section>;

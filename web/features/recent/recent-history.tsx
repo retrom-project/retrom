@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
@@ -16,6 +17,8 @@ export function RecentHistory() {
   const [directory, setDirectory] = useState("");
   const [sort, setSort] = useState<"title" | "recent">("recent");
   const [after, setAfter] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const phone = usePhoneLayout();
   const loader = useCallback(
     async ({ offset, limit, signal }: PageRequest) =>
       result(
@@ -37,81 +40,39 @@ export function RecentHistory() {
   );
   const recent = useInfiniteResource(loader, recentKey);
   const directories = useResource(loadDirectories);
+  const activeCount = (directory ? 1 : 0) + (sort !== "recent" ? 1 : 0) + (after ? 1 : 0);
   return (
     <>
       <PageHeader
         title="最近游玩"
         description="查看最近打开的游戏与最后游玩时间。"
       />
-      <div className="recent-filter-panel recent-query-controls">
-        <label className="recent-filter-search">
-          搜索游戏
-          <span className="recent-input-shell">
-            <AppIcon name="search" />
-        <input
-          value={q}
-          aria-label="搜索最近游戏"
-          placeholder="搜索游戏…"
-          onChange={(event) => {
-            setQ(event.target.value);
-          }}
-        />
-          </span>
-        </label>
-        <label className="recent-filter-select">
-          游戏目录
-        <select
-          value={directory}
-          aria-label="游戏目录"
-          onChange={(event) => {
-            setDirectory(event.target.value);
-          }}
-        >
-          <option value="">全部目录</option>
-          {directories.data?.items.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-        </label>
-        <label className="recent-filter-select">
-          排序方式
-        <select
-          value={sort}
-          aria-label="排序"
-          onChange={(event) => {
-            if (
-              event.target.value === "title" ||
-              event.target.value === "recent"
-            ) {
-              setSort(event.target.value);
-            }
-          }}
-        >
-          <option value="recent">最近时间</option>
-          <option value="title">游戏标题</option>
-        </select>
-        </label>
-        <label className="recent-filter-select">
-          最后游玩日期之后
-          <input
-            type="date"
-            value={after}
-            onChange={(event) => {
-              setAfter(event.target.value);
-            }}
-          />
-        </label>
-        <p className="recent-result-count">共 <strong>{recent.data?.total ?? "—"}</strong> 款</p>
-      </div>
+      <RecentFilterBar
+        phone={phone}
+        q={q}
+        directory={directory}
+        sort={sort}
+        after={after}
+        total={recent.data?.total}
+        activeCount={activeCount}
+        filtersOpen={filtersOpen}
+        directories={directories.data?.items ?? []}
+        onSearch={setQ}
+        onDirectory={setDirectory}
+        onSort={setSort}
+        onAfter={setAfter}
+        onToggleFilters={() => setFiltersOpen((open) => !open)}
+      />
       {directories.error ? <p role="alert">{directories.error}</p> : null}
       <ResourceState resource={recent}>
         {(data) =>
           data.items.length ? (
-            <div className="stack">
-              {data.items.map((item) => (
-                <RecentCard item={item} key={item.game.id} />
+            <div
+              className={`recent-history-list${recent.refreshing ? " is-refreshing" : ""}`}
+              aria-busy={recent.refreshing}
+            >
+              {data.items.map((item, index) => (
+                <RecentCard item={item} primary={index === 0} key={item.game.id} />
               ))}
               <InfiniteScrollFooter {...recent} count={data.items.length} total={data.total} />
             </div>
@@ -124,6 +85,146 @@ export function RecentHistory() {
         }
       </ResourceState>
     </>
+  );
+}
+
+function RecentFilterBar({
+  phone,
+  q,
+  directory,
+  sort,
+  after,
+  total,
+  activeCount,
+  filtersOpen,
+  directories,
+  onSearch,
+  onDirectory,
+  onSort,
+  onAfter,
+  onToggleFilters,
+}: {
+  phone: boolean;
+  q: string;
+  directory: string;
+  sort: "title" | "recent";
+  after: string;
+  total: number | undefined;
+  activeCount: number;
+  filtersOpen: boolean;
+  directories: Array<{ id: string; name: string }>;
+  onSearch: (value: string) => void;
+  onDirectory: (value: string) => void;
+  onSort: (value: "title" | "recent") => void;
+  onAfter: (value: string) => void;
+  onToggleFilters: () => void;
+}) {
+  const directorySelect = (
+    <label className="recent-filter-select">
+      <span>游戏目录</span>
+      <select
+        value={directory}
+        aria-label="游戏目录"
+        onChange={(event) => onDirectory(event.target.value)}
+      >
+        <option value="">全部目录</option>
+        {directories.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const sortSelect = (
+    <label className="recent-filter-select">
+      <span>排序方式</span>
+      <select
+        value={sort}
+        aria-label="排序"
+        onChange={(event) => {
+          if (event.target.value === "title" || event.target.value === "recent") {
+            onSort(event.target.value);
+          }
+        }}
+      >
+        <option value="recent">最近时间</option>
+        <option value="title">游戏标题</option>
+      </select>
+    </label>
+  );
+  const dateInput = (
+    <label className="recent-filter-select">
+      <span>最后游玩日期之后</span>
+      <input
+        type="date"
+        value={after}
+        onChange={(event) => onAfter(event.target.value)}
+      />
+    </label>
+  );
+
+  if (phone) {
+    return (
+      <section className="recent-filter-panel recent-query-controls is-phone" aria-label="筛选最近游玩">
+        <div className="recent-mobile-bar">
+          <label className="recent-filter-search">
+            <span className="recent-input-shell">
+              <AppIcon name="search" />
+              <input
+                value={q}
+                aria-label="搜索最近游戏"
+                placeholder="搜索游戏…"
+                onChange={(event) => onSearch(event.target.value)}
+              />
+            </span>
+          </label>
+          <button
+            type="button"
+            className="button secondary icon-only recent-mobile-filter-trigger"
+            aria-label="筛选记录"
+            aria-expanded={filtersOpen}
+            data-filter-count={activeCount > 0 ? String(activeCount) : undefined}
+            onClick={onToggleFilters}
+          >
+            <AppIcon name="filter" />
+          </button>
+        </div>
+        {filtersOpen ? (
+          <div className="panel recent-mobile-filters">
+            {directorySelect}
+            {sortSelect}
+            {dateInput}
+          </div>
+        ) : null}
+        <div className="recent-mobile-meta">
+          <p className="recent-result-count">共 <strong>{total ?? "—"}</strong> 款</p>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="recent-filter-panel recent-query-controls" aria-label="筛选最近游玩">
+      <label className="recent-filter-search">
+        <span>搜索游戏</span>
+        <span className="recent-input-shell">
+          <AppIcon name="search" />
+          <input
+            value={q}
+            aria-label="搜索最近游戏"
+            placeholder="搜索游戏…"
+            onChange={(event) => onSearch(event.target.value)}
+          />
+        </span>
+      </label>
+      {directorySelect}
+      {sortSelect}
+      {dateInput}
+      <div className="recent-filter-summary">
+        <p className="recent-result-count">共 <strong>{total ?? "—"}</strong> 款</p>
+      </div>
+    </section>
   );
 }
 

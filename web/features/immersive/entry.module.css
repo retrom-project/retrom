@@ -57,17 +57,19 @@
   letter-spacing: normal;
 }
 
-.entryHeader > div:first-child > span {
-  display: grid;
+.entryMark {
+  display: block;
   width: 48px;
   height: 48px;
-  place-items: center;
-  color: white;
-  font-size: var(--text-section);
-  font-weight: var(--weight-semibold);
-  background: linear-gradient(145deg, #806dff, #5339ce);
-  border-radius: var(--radius-panel);
+  flex: 0 0 auto;
+  border-radius: 22%;
   box-shadow: 0 10px 30px rgb(77 55 197 / 0.42);
+}
+
+.entryMark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .entryHeader strong, .entryHeader small {font: inherit;}
