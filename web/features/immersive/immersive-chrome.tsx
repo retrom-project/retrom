@@ -36,7 +36,12 @@ function helpItems(view: View): readonly { buttons: readonly string[]; label: st
 export function ImmersiveChrome({ view, fullscreen, onMenu }: { view: View; fullscreen: Fullscreen; onMenu: () => void }) {
   return <>
     <header className={styles.shellHeader}>
-      <div><strong>RETROM</strong><span>/</span><span>沉浸模式</span></div>
+      <div className={styles.brandTitle}>
+        <span className={styles.brandMark} aria-hidden="true">R</span>
+        <strong>RETROM</strong>
+        <span>/</span>
+        <span>沉浸模式</span>
+      </div>
       <HeaderControls fullscreen={fullscreen} />
     </header>
     <footer className={styles.helpBar} aria-label="手柄操作提示">

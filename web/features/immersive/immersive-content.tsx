@@ -1,7 +1,8 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
-import type { Schema } from "@/lib/api/types";
+import type { Game, Schema } from "@/lib/api/types";
 import { LaunchButton } from "@/features/player/launch-button";
 import { BrowserTime } from "@/components/browser-time";
 import styles from "./immersive.module.css";
@@ -23,6 +24,7 @@ export function ImmersiveGames({
   filter,
   saveView,
   saves,
+  catalog,
   selected,
   onSelect,
   title,
@@ -39,6 +41,7 @@ export function ImmersiveGames({
   filter?: ReactNode;
   saveView: boolean;
   saves: ImmersiveSaveSelection;
+  catalog?: Schema<"RuntimeCatalog"> | null;
   selected: number;
   onSelect: (index: number) => void;
   title: string;
@@ -85,17 +88,28 @@ export function ImmersiveGames({
             >
               <span>{String(resource.base + index + 1).padStart(2, "0")}</span>
               <strong>{item.game.title}</strong>
-              {item.game.favorite ? <small className={styles.favoriteIndicator}>♥</small> : null}
+              {item.game.favorite ? (
+                <small className={styles.favoriteIndicator} aria-label="已收藏">
+                  <AppIcon name="heart" />
+                </small>
+              ) : null}
             </button>
           ))}
-          <InfiniteScrollFooter count={resource.base + entries.length} total={total} {...resource} scrollRoot={list} />
+          <div className={styles.listFooter}>
+            <InfiniteScrollFooter count={resource.base + entries.length} total={total} {...resource} scrollRoot={list} />
+          </div>
         </div>
         {onLetter ? <LetterIndex letters={letters} current={entry?.game.titleLetter ?? ""} onPick={onLetter} /> : null}
         </div>
         {overlay}
       </section>
       {entry ? (
-        <GamePresentation entry={entry} returnTo={returnTo} saves={saveView ? saves : undefined} />
+        <GamePresentation
+          entry={entry}
+          returnTo={returnTo}
+          saves={saveView ? saves : undefined}
+          catalog={catalog}
+        />
       ) : (
         <div className={styles.centerState}>
           <h2>{saveView ? "这里还没有存档" : "这里还没有游戏"}</h2>
@@ -105,69 +119,139 @@ export function ImmersiveGames({
     </div>
   );
 }
-function GamePresentation({ entry, returnTo, saves }: { entry: ImmersiveEntry; returnTo: string; saves?: ImmersiveSaveSelection }) {
+function GamePresentation({
+  entry,
+  returnTo,
+  saves,
+  catalog,
+}: {
+  entry: ImmersiveEntry;
+  returnTo: string;
+  saves?: ImmersiveSaveSelection;
+  catalog?: Schema<"RuntimeCatalog"> | null;
+}) {
   const { game, save } = entry;
+  const pills = gamePills(game);
+  const subtitle = [game.directoryName, game.releaseYear ? String(game.releaseYear) : ""].filter(Boolean).join(" · ");
   return (
     <section className={`${styles.gameDetails} ${saves ? libraryStyles.saveGameDetails : ""}`}>
       <GameMedia entry={saves ? { game, save: saves.previewSave } : entry} saveView={!!saves} />
-      {saves ? <ImmersiveSaveCarousel gameTitle={game.title} selection={saves} returnTo={returnTo} /> : <div className={styles.descriptionPanel}>
-        <header className={styles.descriptionHeading}>
-          <div>
-            <p>{game.directoryName} {game.releaseYear ?? ""}</p>
-            <h2 title={game.title}>{game.title}</h2>
-          </div>
-          <LaunchButton
-            gameId={game.id}
-            coreId={save?.extinfo.coreId}
-            saveId={save?.id} restoreWarning={save?.restoreWarning}
-            disabled={!!save && !save.restorable}
-            returnTo={returnTo}
-          >
-            {save ? "从存档继续" : "开始游戏"}
-          </LaunchButton>
-        </header>
-        <WholeLines key={game.id}><GameSynopsis entry={entry} /></WholeLines>
-        {save?.kind === "game_save" ? (
-          <p>进入游戏后，请在游戏内读取存档。</p>
-        ) : null}
-      </div>}
+      {saves ? (
+        <ImmersiveSaveCarousel gameTitle={game.title} selection={saves} catalog={catalog} returnTo={returnTo} />
+      ) : (
+        <div className={styles.descriptionPanel}>
+          <header className={styles.descriptionHeading}>
+            <div>
+              <p>{subtitle}</p>
+              <h2 title={game.title}>{game.title}</h2>
+            </div>
+            <div className={styles.launchAction}>
+              <LaunchButton
+                gameId={game.id}
+                coreId={save?.extinfo.coreId}
+                saveId={save?.id}
+                restoreWarning={save?.restoreWarning}
+                disabled={!!save && !save.restorable}
+                returnTo={returnTo}
+              >
+                <AppIcon name="play" />
+                {save ? "从存档继续" : "开始游戏"}
+              </LaunchButton>
+            </div>
+          </header>
+          {pills.length ? (
+            <div className={styles.gameMetadata}>
+              {pills.map((label) => <span key={label}>{label}</span>)}
+            </div>
+          ) : null}
+          <WholeLines key={game.id}><GameSynopsis entry={entry} /></WholeLines>
+          {save?.kind === "game_save" ? (
+            <p className={styles.gameSaveHint}>进入游戏后，请在游戏内读取存档。</p>
+          ) : null}
+        </div>
+      )}
     </section>
   );
 }
 function GameMedia({ entry: { game, save }, saveView = false }: { entry: ImmersiveEntry; saveView?: boolean }) {
+  const { artwork, backdrop, video, screenshot } = resolveStageMedia(game, save, saveView);
+  return (
+    <div className={`${styles.mediaStage} ${video || screenshot ? styles.withVideo : styles.coverOnly}`}>
+      {backdrop ? (
+        <div key={backdrop} className={styles.mediaBackdrop} aria-hidden="true">
+          <Image src={backdrop} fill sizes="20vw" alt="" unoptimized />
+        </div>
+      ) : null}
+      <div className={saveView ? styles.savePreview : styles.poster}>
+        {artwork ? (
+          <Image src={artwork} fill sizes="40vw" alt={game.title} unoptimized />
+        ) : (
+          <div className={styles.mediaPlaceholder}>
+            <span>RETROM CLASSICS</span>
+            <strong>{game.title}</strong>
+            <small>{game.platformId.toUpperCase()}</small>
+          </div>
+        )}
+      </div>
+      <SecondaryMedia videoUrl={video?.url} screenshotUrl={screenshot?.url} title={game.title} />
+      {save ? <SaveRestoreWarning save={save} /> : null}
+    </div>
+  );
+}
+
+function resolveStageMedia(game: Game, save: Schema<"Save"> | undefined, saveView: boolean) {
   const cover = game.media.find((item) => item.kind === "cover");
   const video = saveView ? undefined : game.media.find((item) => item.kind === "video");
+  const screenshot = saveView ? undefined : game.media.find((item) => item.kind === "screenshot");
   const artwork = saveView ? save?.screenshotUrl : cover?.url;
+  return { artwork, backdrop: artwork ?? screenshot?.url, video, screenshot };
+}
+
+function SecondaryMedia({
+  videoUrl,
+  screenshotUrl,
+  title,
+}: {
+  videoUrl?: string;
+  screenshotUrl?: string;
+  title: string;
+}) {
+  if (videoUrl) {
+    return <ImmersiveVideo key={videoUrl} url={videoUrl} poster={screenshotUrl} />;
+  }
+  if (!screenshotUrl) {
+    return null;
+  }
   return (
-      <div
-        className={`${styles.mediaStage} ${video ? styles.withVideo : styles.coverOnly}`}
-      >
-        {artwork ? <div key={artwork} className={styles.mediaBackdrop} aria-hidden="true">
-          <Image src={artwork} fill sizes="20vw" alt="" unoptimized />
-        </div> : null}
-        <div className={saveView ? styles.savePreview : styles.poster}>
-          {artwork ? (
-            <Image
-              src={artwork}
-              fill
-              sizes="40vw"
-              alt={game.title}
-              unoptimized
-            />
-          ) : (
-            <div className={styles.mediaPlaceholder}>
-              <strong>{game.title}</strong>
-            </div>
-          )}
-        </div>
-        {video ? (
-          <div className={styles.videoPanel}>
-            <video src={video.url} controls playsInline preload="metadata" />
-          </div>
-        ) : null}
-        {save ? <SaveRestoreWarning save={save} /> : null}
-      </div>
+    <div className={styles.screenshotPanel}>
+      <Image src={screenshotUrl} fill sizes="45vw" alt={`${title} 游戏截图`} unoptimized />
+    </div>
   );
+}
+
+function ImmersiveVideo({ url, poster }: { url: string; poster?: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const element = videoRef.current;
+    if (!element || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    void element.play()?.catch(() => {});
+  }, [url]);
+  return (
+    <div className={styles.videoPanel}>
+      <video ref={videoRef} src={url} poster={poster} controls muted loop playsInline preload="metadata" />
+    </div>
+  );
+}
+
+function gamePills(game: Game): string[] {
+  const values = [
+    game.genre.trim(),
+    game.developer.trim(),
+    ...game.tags.slice(0, 2).map((tag) => tag.name.trim()),
+  ].filter(Boolean);
+  return [...new Set(values)].slice(0, 4);
 }
 const restoreMessages: Record<Schema<"Save">["restoreReason"], string> = {
   "": "",

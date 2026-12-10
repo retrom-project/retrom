@@ -78,6 +78,7 @@
   text-align: left;
   background: transparent;
   border: 0;
+  cursor: pointer;
 }
 
 .option > button:focus-visible {outline: none;}
@@ -95,14 +96,25 @@
 }
 
 .volumeControl button {
+  display: grid;
+  place-items: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   color: #f7f5f0;
   font: inherit;
   font-size: var(--text-heading);
+  line-height: 1;
   background: rgb(255 255 255 / 0.08);
   border: 1px solid rgb(255 255 255 / 0.16);
   border-radius: 50%;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.volumeControl button:hover {
+  background: rgb(117 96 255 / 0.28);
+  border-color: rgb(141 124 255 / 0.72);
 }
 
 .volumeControl div {
@@ -168,6 +180,7 @@
   background: rgb(255 255 255 / 0.08);
   border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: var(--radius-control);
+  cursor: pointer;
 }
 
 @media (height <= 720px) {

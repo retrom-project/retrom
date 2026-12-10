@@ -50,9 +50,29 @@
   align-items: center;
 }
 
+.brandTitle {
+  gap: 10px;
+}
+
+.brandMark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: white;
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  background: linear-gradient(145deg, #7864e9, #4d3ab6);
+  border-radius: var(--radius-control);
+  box-shadow: 0 6px 18px rgb(117 96 255 / 0.32);
+}
+
 .shellHeader strong {
   color: var(--immersive-text);
   font: inherit;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
 }
 
 .shellHeader time {
@@ -179,32 +199,10 @@
   margin: 0 0 28px;
 }
 
-.centerState button,
-.controllerOverlay a,
-.viewportOverlay button {
-  display: inline-grid;
-  min-height: 52px;
-  padding: 0 26px;
-  place-items: center;
-  color: white;
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-  background: var(--immersive-purple);
-  border: 0;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-}
-
-.spinner {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 18px;
-  border: 4px solid rgb(255 255 255 / 0.15);
-  border-top-color: var(--immersive-cyan);
-  border-radius: 50%;
-  animation: immersive-spin 0.8s linear infinite;
-}
+.centerState button, .controllerOverlay button, .viewportOverlay button { display: inline-grid; min-height: 52px; padding: 0 26px; place-items: center; color: white; font: inherit; font-weight: var(--weight-semibold); text-decoration: none; background: var(--immersive-purple); border: 0; border-radius: var(--radius-control); cursor: pointer; }
+.controllerActions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: center; }
+.controllerOverlay a { display: inline-grid; min-height: 52px; padding: 0 24px; place-items: center; color: var(--immersive-text); font: inherit; font-weight: var(--weight-semibold); text-decoration: none; background: rgb(255 255 255 / 0.07); border: 1px solid rgb(255 255 255 / 0.18); border-radius: var(--radius-control); cursor: pointer; }
+.controllerOverlay a:hover { background: rgb(255 255 255 / 0.12); border-color: rgb(255 255 255 / 0.3); }
 
 .gameListView {
   display: grid;
@@ -236,10 +234,23 @@
 .titleList {
   min-height: 0;
   margin-top: clamp(14px, 2dvh, 32px);
+  padding-bottom: 18px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  mask-image: linear-gradient(#000 0%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(#000 0%, #000 94%, transparent 100%);
+}
+
+.listFooter {
+  padding: 6px 18px 2px;
+}
+
+.listFooter :global(.workspace-paging) {
+  margin-top: 0;
+  min-height: 32px;
+  justify-content: flex-start;
+  color: rgb(174 183 202 / 0.72);
+  font-size: var(--text-immersive-caption);
 }
 
 .titleList::-webkit-scrollbar {
@@ -300,11 +311,19 @@
   grid-column: 3;
   grid-row: 1 / span 2;
   align-self: center;
+  display: grid;
+  place-items: center;
   padding-left: 12px;
   overflow: visible;
-  color: #ff4f64;
-  font-size: var(--text-immersive-heading);
+  color: #ff6b81;
   line-height: 1;
+}
+
+.titleList > button .favoriteIndicator svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  fill: currentcolor;
 }
 
 .titleList > .selectedGame {
@@ -346,7 +365,8 @@
 }
 
 .withVideo .poster,
-.withVideo .videoPanel {
+.withVideo .videoPanel,
+.withVideo .screenshotPanel {
   width: auto;
   height: 92%;
   max-width: 100%;
@@ -383,7 +403,8 @@
 
 .mediaStage > .poster,
 .mediaStage > .savePreview,
-.mediaStage > .videoPanel {
+.mediaStage > .videoPanel,
+.mediaStage > .screenshotPanel {
   position: relative;
   z-index: 1;
 }
@@ -395,8 +416,9 @@
 
 .poster {
   position: relative;
-  width: min(100%, calc(48dvh * 5 / 7));
-  height: 100%;
+  width: auto;
+  height: 92%;
+  max-width: 100%;
   max-height: 92%;
   aspect-ratio: 5 / 7;
   align-self: center;
@@ -444,314 +466,67 @@
   color: var(--immersive-muted);
 }
 
-.videoPanel {
-  position: relative;
-  align-self: center;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  background: #05070c;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: var(--radius-cover);
-}
+.videoPanel, .screenshotPanel { position: relative; align-self: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #05070c; border: 1px solid rgb(255 255 255 / 0.14); border-radius: var(--radius-panel); box-shadow: 0 20px 50px rgb(0 0 0 / 0.44); }
+.videoPanel video { display: block; width: 100%; height: 100%; object-fit: contain; background: #05070c; }
+.screenshotPanel img { object-fit: contain; }
 
-.videoPanel video {
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 200ms ease;
-}
-
-.videoPanel .videoPlaying {
-  opacity: 1;
-}
-
-.videoPoster {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-content: center;
-  justify-items: center;
-  color: var(--immersive-muted);
-  background: radial-gradient(circle, rgb(117 96 255 / 0.2), transparent 54%);
-}
-
-.videoPoster span {
-  display: grid;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 12px;
-  place-items: center;
-  color: var(--immersive-text);
-  background: rgb(255 255 255 / 0.12);
-  border-radius: 50%;
-}
-
-.descriptionPanel {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  padding: clamp(18px, 2vw, 36px);
-  overflow: hidden;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
-}
-
-.descriptionHeading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: clamp(14px, 1.6vw, 28px);
-  align-items: end;
-  min-width: 0;
-}
-
-.descriptionHeading > div {min-width: 0;}
-
-.descriptionHeading p {
-  margin: 0 0 6px;
-  color: var(--immersive-cyan);
-  font-size: var(--text-immersive-caption);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.05em;
-}
-
-.descriptionPanel h2 {
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--text-immersive-title);
-  line-height: 1.05;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gameMetadata {
-  display: flex;
-  gap: 9px;
-  margin: 11px 0;
-}
-
-.gameMetadata span {
-  padding: 4px 10px;
-  color: var(--immersive-muted);
-  font-size: var(--text-immersive-caption);
-  background: rgb(255 255 255 / 0.07);
-  border-radius: 999px;
-}
-
-.description {
-  position: relative;
-  margin: 0;
-  min-height: 0;
-  padding-right: 12px;
-  overflow: hidden;
-  color: var(--immersive-muted);
-  font-size: var(--text-immersive-body);
-  line-height: 1.55;
-}
+.descriptionPanel { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: clamp(16px, 1.8vw, 32px); overflow: hidden; border-top: 1px solid rgb(255 255 255 / 0.08); }
+.descriptionHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(14px, 1.6vw, 28px); align-items: center; flex: 0 0 auto; min-width: 0; }
+.launchAction { flex: 0 0 auto; }
+.launchAction :global(.button) { min-width: 144px; }
+.descriptionHeading > div { min-width: 0; }
+.descriptionHeading p { margin: 0 0 6px; color: var(--immersive-cyan); font-size: var(--text-immersive-caption); font-weight: var(--weight-semibold); letter-spacing: 0.05em; }
+.descriptionPanel h2 { margin: 0; overflow: hidden; font-size: var(--text-immersive-title); line-height: 1.08; text-overflow: ellipsis; white-space: nowrap; }
+.gameMetadata { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; overflow: hidden; margin: 0; }
+.gameMetadata span { flex: 0 0 auto; padding: 3px 10px; color: var(--immersive-muted); font-size: var(--text-caption); font-weight: var(--weight-medium); white-space: nowrap; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 999px; }
+.description { position: relative; flex: 1 1 0; margin: 0; min-height: 0; padding-right: 12px; overflow: hidden; color: var(--immersive-muted); font-size: var(--text-immersive-body); line-height: 1.55; }
+.gameSaveHint { flex: 0 0 auto; margin: 0; color: var(--immersive-cyan); font-size: var(--text-immersive-caption); }
 
 /* Only whole lines are shown; the measured count keeps the last line from being cut. */
-.description > p:last-child {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--description-lines, 3);
-}
+.description > p:last-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--description-lines, 3); }
+.description[data-lines="0"] > p:last-child { display: none; }
 
-.description[data-lines="0"] > p:last-child {display: none;}
+.dialogBackdrop, .controllerOverlay, .viewportOverlay { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(3 5 10 / 0.82); backdrop-filter: blur(10px); }
+.choiceDialog, .controllerOverlay > div, .viewportOverlay > div { width: min(760px, calc(100vw - 80px)); padding: clamp(34px, 4vw, 70px); text-align: center; background: linear-gradient(145deg, #1a2236, #101522); border: 1px solid rgb(255 255 255 / 0.14); border-radius: var(--radius-dialog); box-shadow: 0 34px 120px rgb(0 0 0 / 0.62); }
+.dialogMark, .controllerGlyph { display: inline-grid; width: 58px; height: 58px; margin-bottom: 16px; place-items: center; color: white; font-size: var(--text-heading); font-weight: var(--weight-semibold); background: var(--immersive-purple); border-radius: var(--radius-control); box-shadow: 0 0 0 8px rgb(117 96 255 / 0.16), 0 12px 32px rgb(117 96 255 / 0.34); }
+.choiceDialog h2, .controllerOverlay h2, .viewportOverlay h2 { margin: 0 0 12px; font-size: var(--text-immersive-title); }
+.choiceDialog > p, .controllerOverlay p, .viewportOverlay p { margin: 0 0 30px; color: var(--immersive-muted); font-size: var(--text-immersive-body); }
+.dialogActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 28px 0 22px; }
+.dialogButton { min-height: 66px; padding: 10px 18px; color: var(--immersive-text); font: inherit; font-size: var(--text-immersive-body); font-weight: var(--weight-semibold); background: rgb(255 255 255 / 0.07); border: 2px solid rgb(255 255 255 / 0.11); border-radius: var(--radius-control); }
+.dialogButton.selected { background: var(--immersive-purple); border-color: #a69aff; box-shadow: 0 0 0 5px rgb(117 96 255 / 0.2); }
+.dialogButton.danger.selected { background: #9b3f4c; border-color: #e6919d; box-shadow: 0 0 0 5px rgb(155 63 76 / 0.2); }
+.dialogButton:focus-visible, .centerState button:focus-visible, .controllerOverlay button:focus-visible, .controllerOverlay a:focus-visible, .viewportOverlay button:focus-visible { outline: 4px solid var(--immersive-cyan); outline-offset: 4px; }
+.titleList > button:focus-visible { outline: 3px solid var(--immersive-cyan); outline-offset: -3px; }
+.choiceDialog small { color: var(--immersive-muted); font-size: var(--text-lead); }
+.controllerOverlay { z-index: 24; }
+.viewportOverlay { z-index: 30; }
+.fullscreenRestore { position: relative; z-index: 12; display: inline-flex; gap: 9px; align-items: center; min-height: 44px; padding: 0 15px; color: var(--immersive-text); font: inherit; font-weight: var(--weight-semibold); background: rgb(18 24 39 / 0.92); border: 1px solid rgb(255 255 255 / 0.18); border-radius: var(--radius-control); box-shadow: 0 14px 42px rgb(0 0 0 / 0.42); opacity: 0; pointer-events: none; transform: translateY(-18px); transition: opacity 160ms ease, transform 160ms ease; }
+.fullscreenRestoreVisible { opacity: 1; pointer-events: auto; transform: translateY(0); }
+.fullscreenRestore:focus-visible { outline: 4px solid var(--immersive-cyan); outline-offset: 4px; }
 
-.dialogBackdrop,
-.launchOverlay,
-.controllerOverlay,
-.viewportOverlay {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  background: rgb(3 5 10 / 0.82);
-  backdrop-filter: blur(10px);
-}
-
-.choiceDialog,
-.controllerOverlay > div,
-.viewportOverlay > div {
-  width: min(760px, calc(100vw - 80px));
-  padding: clamp(34px, 4vw, 70px);
-  text-align: center;
-  background: linear-gradient(145deg, #1a2236, #101522);
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: var(--radius-dialog);
-  box-shadow: 0 34px 120px rgb(0 0 0 / 0.62);
-}
-
-.dialogMark,
-.controllerGlyph {
-  display: inline-grid;
-  width: 58px;
-  height: 58px;
-  margin-bottom: 16px;
-  place-items: center;
-  color: white;
-  font-size: var(--text-heading);
-  font-weight: var(--weight-semibold);
-  background: var(--immersive-purple);
-  border-radius: var(--radius-control);
-}
-
-.choiceDialog h2,
-.controllerOverlay h2,
-.viewportOverlay h2,
-.launchOverlay h2 {
-  margin: 0 0 12px;
-  font-size: var(--text-immersive-title);
-}
-
-.choiceDialog > p,
-.controllerOverlay p,
-.viewportOverlay p,
-.launchOverlay p {
-  margin: 0 0 30px;
-  color: var(--immersive-muted);
-  font-size: var(--text-immersive-body);
-}
-
-.dialogActions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-  margin: 28px 0 22px;
-}
-
-.dialogButton {
-  min-height: 66px;
-  padding: 10px 18px;
-  color: var(--immersive-text);
-  font: inherit;
-  font-size: var(--text-immersive-body);
-  font-weight: var(--weight-semibold);
-  background: rgb(255 255 255 / 0.07);
-  border: 2px solid rgb(255 255 255 / 0.11);
-  border-radius: var(--radius-control);
-}
-
-.dialogButton.selected {
-  background: var(--immersive-purple);
-  border-color: #a69aff;
-  box-shadow: 0 0 0 5px rgb(117 96 255 / 0.2);
-}
-
-.dialogButton.danger.selected {
-  background: #9b3f4c;
-  border-color: #e6919d;
-  box-shadow: 0 0 0 5px rgb(155 63 76 / 0.2);
-}
-
-.dialogButton:focus-visible,
-.centerState button:focus-visible,
-.controllerOverlay a:focus-visible,
-.viewportOverlay button:focus-visible {
-  outline: 4px solid var(--immersive-cyan);
-  outline-offset: 4px;
-}
-
-.titleList > button:focus-visible {
-  outline: 3px solid var(--immersive-cyan);
-  outline-offset: -3px;
-}
-
-.choiceDialog small {
-  color: var(--immersive-muted);
-  font-size: var(--text-lead);
-}
-
-.launchOverlay {
-  z-index: 18;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
-}
-
-.controllerOverlay {
-  z-index: 24;
-}
-
-.viewportOverlay {
-  z-index: 30;
-}
-
-.fullscreenRestore {
-  position: relative;
-  z-index: 12;
-  display: inline-flex;
-  gap: 9px;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 15px;
-  color: var(--immersive-text);
-  font: inherit;
-  font-weight: var(--weight-semibold);
-  background: rgb(18 24 39 / 0.92);
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-radius: var(--radius-control);
-  box-shadow: 0 14px 42px rgb(0 0 0 / 0.42);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-18px);
-  transition: opacity 160ms ease, transform 160ms ease;
-}
-
-.fullscreenRestoreVisible {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-.fullscreenRestore:focus-visible {
-  outline: 4px solid var(--immersive-cyan);
-  outline-offset: 4px;
-}
-
-@keyframes immersive-spin {
-  to {transform: rotate(360deg);}
-}
+.helpBar span.helpPair { gap: 6px; }
+.helpBar kbd[data-button="LB"], .helpBar kbd[data-button="RB"], .helpBar kbd[data-button="LT"], .helpBar kbd[data-button="RT"] { width: auto; min-width: 42px; padding: 0 8px; font-size: var(--text-immersive-caption); border-radius: var(--radius-control); }
+.helpPair kbd + kbd { margin-right: 4px; }
 
 @media (width <= 1279px) {
-  .shellHeader,
-  .shellContent {
-    width: calc(100% - 56px);
-  }
-
-  .helpBar {
-    right: 28px;
-    left: 28px;
-    gap: 14px;
-    font-size: var(--text-immersive-caption);
-  }
-
-  .helpBar span {gap: 6px;}
-
-  .helpBar kbd {
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
-    min-height: 30px;
-  }
-
-  .gameListView {
-    grid-template-columns: minmax(270px, 35fr) minmax(0, 65fr);
-    gap: 22px;
-  }
+  .shellHeader, .shellContent { width: calc(100% - 56px); }
+  .helpBar { right: 28px; left: 28px; gap: 12px; font-size: var(--text-immersive-caption); }
+  .helpBar span { gap: 6px; }
+  .helpBar span.helpPair { gap: 4px; }
+  .helpBar kbd { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
+  .helpBar kbd[data-button="LB"], .helpBar kbd[data-button="RB"], .helpBar kbd[data-button="LT"], .helpBar kbd[data-button="RT"] { min-width: 32px; padding: 0 5px; }
+  .helpPair kbd + kbd { margin-right: 2px; }
+  .gameListView { grid-template-columns: minmax(270px, 35fr) minmax(0, 65fr); gap: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner,
-  .mediaBackdrop {animation: none;}
-  .videoPanel video,
-  .fullscreenRestore {transition: none;}
-  .titleList > button {scroll-behavior: auto;}
+  .mediaBackdrop { animation: none; }
+  .fullscreenRestore { transition: none; }
+  .titleList > button { scroll-behavior: auto; }
 }
 
-
-.description > p { margin: var(--space-3) 0; }
+.description > p { margin: 0; }
+.description > p + p { margin-top: 6px; }
 .viewportOverlay { display: none; }
 .viewportOverlay svg { width: 32px; height: 32px; }
 .viewportOverlay a { display: inline-flex; align-items: center; justify-content: center; }
@@ -762,36 +537,21 @@
 }
 
 .gameTitles :global(.field) { margin-top: var(--space-3); }
-
+.folderFilter { max-width: 280px; }
 .controllerGlyph svg { width: 32px; height: 32px; }
 .fullscreenRestore svg { width: 18px; height: 18px; }
 .menuTrigger { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .notice { position: absolute; z-index: 5; right: 0; bottom: 0; max-width: 440px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
-
 .savePreview { position: relative; width: 100%; height: 100%; min-height: 0; }
-.savePreview img { object-fit: contain; }
+.savePreview img { object-fit: contain; filter: drop-shadow(0 20px 44px rgb(0 0 0 / 56%)); }
 
-.helpBar span.helpPair {gap: 6px;}
-
-.helpBar kbd[data-button="LB"],
-.helpBar kbd[data-button="RB"],
-.helpBar kbd[data-button="LT"],
-.helpBar kbd[data-button="RT"] {
-  width: auto;
-  min-width: 42px;
-  padding: 0 8px;
-  font-size: var(--text-immersive-caption);
-  border-radius: var(--radius-control);
-}
-
-.helpPair kbd + kbd {margin-right: 4px;}
-
-@media (width <= 1279px) {
-  .helpBar {gap: 12px;}
-  .helpBar span.helpPair {gap: 4px;}
-  .helpBar kbd[data-button="LB"],
-  .helpBar kbd[data-button="RB"],
-  .helpBar kbd[data-button="LT"],
-  .helpBar kbd[data-button="RT"] {min-width: 32px; padding: 0 5px;}
-  .helpPair kbd + kbd {margin-right: 2px;}
+@media (height <= 640px) {
+  .shellHeader { height: 48px; }
+  .shellContent { height: calc(100dvh - 48px - 52px); }
+  .helpBar { bottom: max(8px, env(safe-area-inset-bottom)); min-height: 40px; }
+  .viewHeading { display: flex; align-items: baseline; gap: 12px; }
+  .viewHeading p { margin: 0; }
+  .viewHeading h1 { font-size: var(--text-heading); }
+  .gameTitles { padding: 2px 0; }
+  .titleList { margin-top: 8px; }
 }

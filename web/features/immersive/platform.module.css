@@ -28,8 +28,15 @@
 
 .platformCarousel > :first-child,
 .platformCarousel > :last-child {
-  opacity: 0.34;
-  filter: saturate(0.52) brightness(0.72);
+  opacity: 0.52;
+  filter: saturate(0.72) brightness(0.86);
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+
+.platformCarousel > :first-child:hover,
+.platformCarousel > :last-child:hover {
+  opacity: 0.74;
+  filter: saturate(0.88) brightness(0.95);
 }
 
 .platformCarousel > :first-child {
@@ -75,8 +82,8 @@
   flex-direction: column;
   justify-content: flex-end;
   height: clamp(250px, 39dvh, 560px);
-  padding: clamp(26px, 3vw, 58px);
-  padding-block: min(clamp(26px, 3vw, 58px), 4dvh);
+  padding: clamp(22px, 2.4vw, 46px);
+  padding-block: min(clamp(24px, 2.8vw, 52px), 3.6dvh);
   overflow: hidden;
   color: var(--immersive-text);
   text-align: left;
@@ -93,9 +100,9 @@
 .currentPlatform {
   display: grid;
   container-type: size;
-  grid-template-columns: minmax(0, 1fr) clamp(142px, 36%, 300px);
+  grid-template-columns: minmax(0, 1.35fr) clamp(132px, 31%, 260px);
   grid-template-rows: minmax(0, 1fr);
-  gap: clamp(18px, 2vw, 42px);
+  gap: clamp(16px, 2vw, 36px);
   align-items: stretch;
   height: clamp(330px, 48dvh, 680px);
   background:
@@ -150,11 +157,11 @@
 }
 
 .platformCard h2 {
-  margin: 0 0 16px;
+  margin: 0 0 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--text-immersive-title);
+  font-size: var(--text-page);
   line-height: var(--leading-heading);
 }
 
@@ -287,22 +294,22 @@
 
 @keyframes platform-shift-to-left {
   from {opacity: 1;filter: saturate(1) brightness(1);transform: translateX(74%) scale(1.08);}
-  to {opacity: 0.34;filter: saturate(0.52) brightness(0.72);transform: translateX(14%) scale(0.76) rotateY(10deg);}
+  to {opacity: 0.52;filter: saturate(0.72) brightness(0.86);transform: translateX(14%) scale(0.76) rotateY(10deg);}
 }
 
 @keyframes platform-shift-to-right {
   from {opacity: 1;filter: saturate(1) brightness(1);transform: translateX(-74%) scale(1.08);}
-  to {opacity: 0.34;filter: saturate(0.52) brightness(0.72);transform: translateX(-14%) scale(0.76) rotateY(-10deg);}
+  to {opacity: 0.52;filter: saturate(0.72) brightness(0.86);transform: translateX(-14%) scale(0.76) rotateY(-10deg);}
 }
 
 @keyframes platform-edge-from-right {
   from {opacity: 0;filter: saturate(0.35) brightness(0.55);transform: translateX(12%) scale(0.62) rotateY(-14deg);}
-  to {opacity: 0.34;filter: saturate(0.52) brightness(0.72);transform: translateX(-14%) scale(0.76) rotateY(-10deg);}
+  to {opacity: 0.52;filter: saturate(0.72) brightness(0.86);transform: translateX(-14%) scale(0.76) rotateY(-10deg);}
 }
 
 @keyframes platform-edge-from-left {
   from {opacity: 0;filter: saturate(0.35) brightness(0.55);transform: translateX(-12%) scale(0.62) rotateY(14deg);}
-  to {opacity: 0.34;filter: saturate(0.52) brightness(0.72);transform: translateX(14%) scale(0.76) rotateY(10deg);}
+  to {opacity: 0.52;filter: saturate(0.72) brightness(0.86);transform: translateX(14%) scale(0.76) rotateY(10deg);}
 }
 
 @media (width <= 1279px) {
@@ -310,6 +317,11 @@
     grid-template-columns: minmax(120px, 0.65fr) minmax(380px, 1.8fr) minmax(120px, 0.65fr);
     gap: 22px;
   }
+}
+
+@media (height <= 640px) {
+  .platformCarousel { padding: 4px 0; }
+  .platformPosition { padding-bottom: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
