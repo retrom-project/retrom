@@ -86,3 +86,23 @@ it("classifies love2d under runtime engines and recommends the LÖVE directory w
     slug: "love2d-love",
   }]);
 });
+
+it("classifies wolf under runtime engines and recommends the WOLF RPG Editor directory when installed", () => {
+  expect(categoryForPlatform("wolf")).toBe("runtime");
+  expect(categoryLabelForPlatform("wolf")).toBe("游戏引擎与运行环境");
+  const wolfCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "wolf", name: "WOLF RPG Editor" }],
+    cores: [{ id: "wolf_web", name: "WOLF RPG Editor (wolf-web)", fingerprint: "installed", platformIds: ["wolf"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(wolfCatalog)).toEqual([{
+    platformId: "wolf",
+    defaultCoreId: "wolf_web",
+    name: "WOLF RPG Editor",
+    description: "",
+    coreIds: ["wolf_web"],
+    enabled: true,
+    slug: "wolf-wolf-web",
+  }]);
+});

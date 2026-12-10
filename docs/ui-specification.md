@@ -106,7 +106,7 @@ J2ME 在具备触屏指针的设备上由 runtime 显示触屏控件：横屏左
 
 目录管理按街机、家用主机、掌机、电脑、视觉小说、游戏引擎与运行环境、其他的顺序分组。视觉小说平台范围见[游戏目录](platform-instance.md#浏览分类)，同平台的自定义目录继承分类；分类不依赖目录名称、默认核心或启用状态。分组保留现有目录数量、展开／收起、全部展开／收起与键盘焦点交互，搜索或筛选后隐藏空分组，保留目录表格与共享控件样式。顶部“一键创建推荐目录”和“新建游戏目录”在手机端等宽横向并排，两个按钮等高且点击高度至少44px；窄屏或创建中的长文字使用共享 multiline 按钮样式自然换行，不造成页面横向溢出。桌面继续使用原有横排操作区。
 
-目录管理提供“一键创建推荐目录”，按推荐模板与当前已安装的平台/核心交集创建；已有slug、相同平台与默认核心、或相同平台与推荐名称的目录均跳过（改过默认核心的同名目录仍保留），保留禁用状态和用户配置，部分失败可重试。推荐目录名称直接使用平台或引擎名（不再追加“ 游戏”后缀，例如“Apple II”“NES”“KiriKiri”“DOS”“BBK RPG”等；其中 BGI 默认核心为 Ethornell（ethornell-rs），YU-RIS 为 YU-RIS（yuris-kernel），FVP 为 FAVORITE FVP（rfvp），AliceSoft System 4 / 3.x / 1-3 分别为 xsystem4 / xsystem35-sdl2 / system3-sdl2，Ren'Py 为 renpy_web，CMVS / CVNS 为 cmvs-rs，SystemNNN 为 SystemNNN-Emberfall，RealLive 与 AVG32 共用 siglus_rs，AI5WIN 为 AI5-SDL2（ai5），LÖVE 为 LÖVE (love.js)（love），ShiinaRio 为 OpenShiina（openshiina））。标签管理提供“一键创建推荐标签”，补齐旧10个常用类型；现有有效标签跳过，删除后同名标签新建且不恢复历史关联。只有精确的名称冲突才计为并发已存在，其余错误必须报告。
+目录管理提供“一键创建推荐目录”，按推荐模板与当前已安装的平台/核心交集创建；已有slug、相同平台与默认核心、或相同平台与推荐名称的目录均跳过（改过默认核心的同名目录仍保留），保留禁用状态和用户配置，部分失败可重试。推荐目录名称直接使用平台或引擎名（不再追加“ 游戏”后缀，例如“Apple II”“NES”“KiriKiri”“DOS”“BBK RPG”等；其中 BGI 默认核心为 Ethornell（ethornell-rs），YU-RIS 为 YU-RIS（yuris-kernel），FVP 为 FAVORITE FVP（rfvp），AliceSoft System 4 / 3.x / 1-3 分别为 xsystem4 / xsystem35-sdl2 / system3-sdl2，Ren'Py 为 renpy_web，CMVS / CVNS 为 cmvs-rs，SystemNNN 为 SystemNNN-Emberfall，RealLive 与 AVG32 共用 siglus_rs，AI5WIN 为 AI5-SDL2（ai5），LÖVE 为 LÖVE (love.js)（love），ShiinaRio 为 OpenShiina（openshiina），WOLF RPG Editor 为 WOLF RPG Editor (wolf-web)（wolf_web））。标签管理提供“一键创建推荐标签”，补齐旧10个常用类型；现有有效标签跳过，删除后同名标签新建且不恢复历史关联。只有精确的名称冲突才计为并发已存在，其余错误必须报告。
 
 管理导航与页面统一称为“运行依赖”；具体BIOS、RTP等运行文件的名称、要求及校验信息按实际条目展示。页面仅提供依赖列表、上传、替换和移除；BIOS扫描入口与进度统一放在“来源扫描”页，模块显示名不改变内部bios路由或数据契约。
 

@@ -127,6 +127,7 @@ const platformCategory: Record<string, DirectoryCategory> = {
   vic20: "computer",
   virtualboy: "console",
   wasm4: "runtime",
+  wolf: "runtime",
   wonderswan: "handheld",
   x68000: "computer",
   xegs: "console",

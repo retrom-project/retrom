@@ -355,6 +355,74 @@ it("omits the launch scheme grid cell when a ShiinaRio project has no launch sch
   expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
 });
 
+it("shows LaunchSchemeSelector for entryless WOLF projects and hides managed overlay fields", async () => {
+  mocks.catalog = overlayCatalog(
+    "wolf", "WOLF RPG Editor", "wolf_web", "WOLF RPG Editor (wolf-web)", "WOLF_PROJECT",
+    ["auto", "shift-jis", "gbk", "utf-8"], true,
+  );
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "WOLF_PROJECT" },
+    cores: { wolf_web: { options: { textEncoding: "auto" } } },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "WOLF_PROJECT" },
+    cores: {
+      wolf_web: {
+        options: {
+          textEncoding: "gbk",
+          overlayRoot: ".retrom/patches/chs",
+          overlayFontPath: ".retrom/patches/chs/font.ttf",
+        },
+      },
+    },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: "original",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/chs", label: "简中汉化补丁", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="wolf_web" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={original} gameId="wolf-game" coreIds={["wolf_web"]} files={[]} onChange={onChange}
+    />,
+  );
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue("original");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
+  });
+  fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
+  expect(onChange).toHaveBeenCalledWith(patched);
+});
+
+it("omits the launch scheme grid cell when a WOLF project has no launch schemes", async () => {
+  mocks.catalog = overlayCatalog(
+    "wolf", "WOLF RPG Editor", "wolf_web", "WOLF RPG Editor (wolf-web)", "WOLF_PROJECT",
+    ["auto", "shift-jis", "gbk", "utf-8"], true,
+  );
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  render(
+    <RuntimeConfigEditor
+      coreId="wolf_web" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "WOLF_PROJECT" }, cores: { wolf_web: { options: { textEncoding: "auto" } } } }}
+      gameId="single-wolf" coreIds={["wolf_web"]} files={[]} onChange={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
+  expect(optionGrid?.children).toHaveLength(3);
+  expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+});
+
 function tyranoCatalog(): Schema<"RuntimeCatalog"> {
   return {
     platforms: [{ id: "tyranoscript", name: "TyranoScript" }],

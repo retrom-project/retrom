@@ -384,3 +384,28 @@ func TestContractAcceptsShiinaConfigurationForReviewEdits(t *testing.T) {
 		t.Fatalf("ShiinaRio content rejected before reaching runtime: %v", err)
 	}
 }
+
+func TestContractAcceptsWolfConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "WOLF_PROJECT",
+	}); err != nil {
+		t.Fatalf("WOLF RPG Editor content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "shift-jis", "gbk", "utf-8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "WOLF_PROJECT"},
+			"cores": map[string]any{
+				"wolf_web": map[string]any{
+					"options": map[string]any{"textEncoding": encoding},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("WOLF textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

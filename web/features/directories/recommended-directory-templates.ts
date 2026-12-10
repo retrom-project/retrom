@@ -62,6 +62,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["tic80", "tic80", "TIC-80"],
   ["pico8", "fake08", "PICO-8"],
   ["love2d", "love", "LÖVE"],
+  ["wolf", "wolf_web", "WOLF RPG Editor"],
   ["scummvm", "scummvm", "ScummVM"],
   ["zxspectrum", "fuse", "ZX Spectrum"],
   ["c64", "vice_x64sc", "Commodore 64"],

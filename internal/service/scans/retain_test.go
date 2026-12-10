@@ -271,6 +271,22 @@ func TestReplacementRetainsOpenshiinaEncoding(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsWolfOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"wolf_web":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"WOLF_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"wolf_web":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"WOLF_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("Data.wolf", "GamePro.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	if content["kind"] != "WOLF_PROJECT" || content["entryFile"] != "" || cores["wolf_web"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("WOLF RPG Editor reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +

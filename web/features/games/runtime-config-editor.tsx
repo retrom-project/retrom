@@ -168,6 +168,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   SOFTPAL_PROJECT: "SoftPAL / sena-rs 游戏项目",
   LOVE_PROJECT: "LÖVE 游戏项目",
   SHIINA_PROJECT: "ShiinaRio 游戏项目",
+  WOLF_PROJECT: "WOLF RPG Editor 游戏项目",
 };
 
 const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
@@ -177,6 +178,7 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "CATSYSTEM2_PROJECT",
   "SOFTPAL_PROJECT",
   "TYRANOSCRIPT_PROJECT",
+  "WOLF_PROJECT",
 ]);
 
 const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath", "textCodepagePath"]);
@@ -199,6 +201,7 @@ const projectKindsWithoutEntry = new Set([
   "LOVE_PROJECT",
   "SHIINA_PROJECT",
   "SOFTPAL_PROJECT",
+  "WOLF_PROJECT",
 ]);
 
 function ContentFields({
