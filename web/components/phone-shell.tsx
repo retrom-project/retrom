@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
+import { BrandMark } from "./brand-mark";
 import { useAuth } from "@/features/auth/auth-provider";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 export function PhoneShell({
@@ -29,7 +30,7 @@ export function PhoneShell({
           </Link>
         ) : (
           <Link className="phone-brand" href="/">
-            <span className="brand-mark">R</span>
+            <BrandMark />
             <strong>Retrom</strong>
           </Link>
         )}

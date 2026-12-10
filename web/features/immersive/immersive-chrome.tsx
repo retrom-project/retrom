@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
+import { BrandMark } from "@/components/brand-mark";
 import type { View } from "./immersive-data";
 import { useImmersiveAudioContext } from "./immersive-audio-provider";
 import styles from "./immersive.module.css";
-function HelpButton({ button }: { button: string }) {
+export function HelpButton({ button }: { button: string }) {
   if (button === "Select") { return <kbd data-button={button}><AppIcon name="more" /></kbd>; }
   if (button !== "horizontal" && button !== "vertical") { return <kbd data-button={button}>{button}</kbd>; }
   return <kbd data-button={button}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={button === "horizontal" ? "M8 12h8M10 8l-4 4 4 4M14 8l4 4-4 4" : "M12 8v8M8 10l4-4 4 4M8 14l4 4 4-4"} /></svg></kbd>;
@@ -36,7 +37,12 @@ function helpItems(view: View): readonly { buttons: readonly string[]; label: st
 export function ImmersiveChrome({ view, fullscreen, onMenu }: { view: View; fullscreen: Fullscreen; onMenu: () => void }) {
   return <>
     <header className={styles.shellHeader}>
-      <div><strong>RETROM</strong><span>/</span><span>沉浸模式</span></div>
+      <div className={styles.brandTitle}>
+        <BrandMark className={styles.brandMark} />
+        <strong>RETROM</strong>
+        <span>/</span>
+        <span>沉浸模式</span>
+      </div>
       <HeaderControls fullscreen={fullscreen} />
     </header>
     <footer className={styles.helpBar} aria-label="手柄操作提示">

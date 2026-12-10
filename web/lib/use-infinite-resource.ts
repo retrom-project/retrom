@@ -5,8 +5,23 @@ import type { Resource } from "./use-resource";
 export type PageRequest = { offset: number; limit: number; signal: AbortSignal };
 type Page = { items: unknown[]; total: number; offset: number; limit: number };
 type Loader<P> = (request: PageRequest) => Promise<P>;
-type State<P> = { source: Loader<P>; data: P | null; error: string; loading: boolean; loadingMore: boolean; moreError: string; hasMore: boolean };
-export type InfiniteResource<P> = Resource<P> & { loadingMore: boolean; moreError: string; hasMore: boolean; loadMore: () => void };
+type State<P> = {
+  source: Loader<P>;
+  data: P | null;
+  error: string;
+  loading: boolean;
+  refreshing: boolean;
+  loadingMore: boolean;
+  moreError: string;
+  hasMore: boolean;
+};
+export type InfiniteResource<P> = Resource<P> & {
+  refreshing?: boolean;
+  loadingMore: boolean;
+  moreError: string;
+  hasMore: boolean;
+  loadMore: () => void;
+};
 const PAGE_SIZE = 24;
 
 export function useInfiniteResource<P extends Page>(
@@ -15,12 +30,13 @@ export function useInfiniteResource<P extends Page>(
   initialCount = PAGE_SIZE,
 ): InfiniteResource<P> {
   const [state, setState] = useState<State<P>>(() => initialState(loader));
+  const latestData = useRef<P | null>(null);
   const actions = useRef({ more: () => {}, reload: () => {} });
   const loadMore = useCallback(() => actions.current.more(), []);
   const reload = useCallback(() => actions.current.reload(), []);
   useEffect(() => {
     let active = true;
-    let current = initialState(loader);
+    let current = startState(loader, latestData.current);
     let nextOffset = 0;
     let request: AbortController | null = null;
     let retryRefresh = false;
@@ -29,28 +45,29 @@ export function useInfiniteResource<P extends Page>(
       if (active) { setState(current); }
     }
     async function read(refresh: boolean) {
-      if (!active || (!refresh && (request || !current.hasMore))) { return; }
+      if (!canRead(active, refresh, !!request, current.hasMore)) { return; }
       request?.abort();
       const controller = new AbortController();
       request = controller;
-      // A mutation refreshes only the range already loaded, in bounded pages.
-      // Keep the visible cards until the replacement succeeds.
-      const target = refresh ? Math.max(PAGE_SIZE, initialCount, nextOffset) : nextOffset + PAGE_SIZE;
+      const replacingSource = refresh && current.refreshing;
       retryRefresh = refresh;
-      publish({ error: "", moreError: "", loadingMore: !!current.data, loading: !current.data });
+      publish(loadingPatch(replacingSource, !!current.data));
       try {
         const { data, offset, hasMore } = await readPages(loader, itemKey, controller.signal, {
-          offset: refresh ? 0 : nextOffset, data: refresh ? null : current.data, target, refresh,
+          offset: refresh ? 0 : nextOffset,
+          data: refresh ? null : current.data,
+          target: nextTarget(refresh, replacingSource, initialCount, nextOffset),
+          refresh,
         });
         if (controller.signal.aborted) { return; }
         nextOffset = offset;
-        publish({ data, loading: false, loadingMore: false, hasMore });
+        latestData.current = data;
+        publish({ data, loading: false, refreshing: false, loadingMore: false, hasMore });
       } catch (failure) {
         if (controller.signal.aborted) { return; }
-        const message = failure instanceof Error ? failure.message : "加载失败，请重试。";
-        publish(current.data
-          ? { loadingMore: false, moreError: message }
-          : { loading: false, error: message });
+        const clearList = replacingSource || !current.data;
+        if (clearList) { latestData.current = null; }
+        publish(failurePatch(clearList, errorMessage(failure)));
       } finally {
         if (request === controller) { request = null; }
       }
@@ -62,7 +79,8 @@ export function useInfiniteResource<P extends Page>(
     void read(true);
     return () => { active = false; request?.abort(); };
   }, [loader, itemKey, initialCount]);
-  return { ...(state.source === loader ? state : initialState(loader)), loadMore, reload };
+  const visible = state.source === loader ? state : startState(loader, state.data);
+  return { ...visible, loadMore, reload };
 }
 
 async function readPages<P extends Page>(loader: Loader<P>, key: (item: P["items"][number]) => string,
@@ -80,7 +98,35 @@ async function readPages<P extends Page>(loader: Loader<P>, key: (item: P["items
 }
 
 function initialState<P>(source: Loader<P>): State<P> {
-  return { source, data: null, error: "", loading: true, loadingMore: false, moreError: "", hasMore: false };
+  return { source, data: null, error: "", loading: true, refreshing: false, loadingMore: false, moreError: "", hasMore: false };
+}
+
+function startState<P>(source: Loader<P>, previous: P | null): State<P> {
+  if (!previous) { return initialState(source); }
+  return { source, data: previous, error: "", loading: false, refreshing: true, loadingMore: false, moreError: "", hasMore: false };
+}
+
+function nextTarget(refresh: boolean, replacingSource: boolean, initialCount: number, nextOffset: number): number {
+  if (replacingSource) { return Math.max(PAGE_SIZE, initialCount); }
+  return refresh ? Math.max(PAGE_SIZE, initialCount, nextOffset) : nextOffset + PAGE_SIZE;
+}
+
+function canRead(active: boolean, refresh: boolean, busy: boolean, hasMore: boolean): boolean {
+  return active && (refresh || (!busy && hasMore));
+}
+
+function errorMessage(failure: unknown): string {
+  return failure instanceof Error ? failure.message : "加载失败，请重试。";
+}
+
+function loadingPatch<P>(replacingSource: boolean, hasData: boolean): Partial<State<P>> {
+  return { error: "", moreError: "", loadingMore: !replacingSource && hasData, loading: !hasData };
+}
+
+function failurePatch<P>(clearList: boolean, message: string): Partial<State<P>> {
+  return clearList
+    ? { data: null, loading: false, refreshing: false, loadingMore: false, error: message }
+    : { loadingMore: false, moreError: message };
 }
 
 function mergePage<P extends Page>(previous: P | null, page: P, key: (item: P["items"][number]) => string): P {

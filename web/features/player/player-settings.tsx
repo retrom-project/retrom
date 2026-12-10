@@ -13,6 +13,10 @@ export function hasEmulatorSettings(capabilities?: EmulatorSettingsCapabilities)
   return Boolean(capabilities && (capabilities.nativeSettings || capabilities.volume || capabilities.videoModes.length || capabilities.renderResolutions?.length));
 }
 
+export function hasImmersiveEmulatorSettings(capabilities?: EmulatorSettingsCapabilities) {
+  return Boolean(capabilities && (capabilities.volume || capabilities.videoModes.length || capabilities.renderResolutions?.length));
+}
+
 // Capabilities are immutable for a runtime instance; Player's readiness transition
 // prompts a new snapshot after bootstrap has installed that instance.
 function subscribeCapabilities() {return () => {};}
@@ -109,7 +113,17 @@ function PictureSetting({capabilities, renderingMode, renderResolution, onRender
 function AudioSetting({capabilities, volume, muted, onVolume, onMute, busy}: Props & {busy: boolean}) {
   if (!capabilities.volume) {return null;}
   const volumePercent = Math.round(volume * 100);
-  return <div className="player-emulator-audio"><label className="player-emulator-volume"><span className="player-emulator-label">音量</span><input type="range" min="0" max="100" step="1" value={volumePercent} aria-label="模拟器音量" aria-valuetext={muted ? `已静音，音量 ${volumePercent}%` : `${volumePercent}%`} disabled={busy} onChange={(event) => onVolume(Number(event.currentTarget.value) / 100)} /><output>{volumePercent}%</output></label><button type="button" disabled={busy} aria-label={muted ? "取消静音" : "静音"} aria-pressed={muted} onClick={onMute}>{muted ? "取消静音" : "静音"}</button></div>;
+  return <div className="player-emulator-audio" data-muted={muted}>
+    <label className="player-emulator-volume">
+      <span className="player-emulator-label">音量</span>
+      <input type="range" min="0" max="100" step="1" value={volumePercent} aria-label="模拟器音量" aria-valuetext={muted ? `已静音，音量 ${volumePercent}%` : `${volumePercent}%`} disabled={busy} onChange={(event) => onVolume(Number(event.currentTarget.value) / 100)} />
+      <output>{volumePercent}%</output>
+    </label>
+    <button className="player-emulator-mute" type="button" disabled={busy} aria-label={muted ? "取消静音" : "静音"} aria-pressed={muted} onClick={onMute}>
+      <AppIcon name={muted ? "volume-x" : "volume-2"} />
+      <span>{muted ? "取消静音" : "静音"}</span>
+    </button>
+  </div>;
 }
 
 type Navigation = ReturnType<typeof useSettingsNavigation>;
@@ -119,11 +133,15 @@ function NativeOptions({mobile, capabilities, navigation, advanced, onAdvanced}:
   const {busy, navigate} = navigation;
   const controls = !mobile || (connected && capabilities.standardGamepad);
   return <div className="player-emulator-advanced">
-    {mobile ? <button className="player-settings-advanced-toggle" type="button" disabled={busy} aria-expanded={advanced} aria-controls="player-native-options" onClick={onAdvanced}><AppIcon name="settings" />高级设置<span aria-hidden="true">{advanced ? "−" : "+"}</span></button> : null}
+    {mobile ? <button className="player-settings-advanced-toggle" type="button" disabled={busy} aria-expanded={advanced} aria-controls="player-native-options" onClick={onAdvanced}>
+      <AppIcon name="settings" />
+      <span>高级设置</span>
+      <AppIcon name="chevron-down" className={`player-settings-chevron${advanced ? " is-open" : ""}`} />
+    </button> : null}
     {!mobile || advanced ? <div className="player-emulator-group" id="player-native-options">
-      {controls ? <button type="button" data-native-panel="controls" disabled={busy} onClick={() => void navigate("controls")}><AppIcon name="gamepad" />控制</button> : null}
-      <button type="button" data-native-panel="display" disabled={busy} onClick={() => void navigate("display")}><AppIcon name="maximize" />显示</button>
-      <button type="button" data-native-panel="core" disabled={busy} onClick={() => void navigate("core")}><AppIcon name="chip" />Core 设置</button>
+      {controls ? <button type="button" data-native-panel="controls" disabled={busy} onClick={() => void navigate("controls")}><AppIcon name="gamepad" /><span>控制</span></button> : null}
+      <button type="button" data-native-panel="display" disabled={busy} onClick={() => void navigate("display")}><AppIcon name="maximize" /><span>显示</span></button>
+      <button type="button" data-native-panel="core" disabled={busy} onClick={() => void navigate("core")}><AppIcon name="chip" /><span>Core 设置</span></button>
     </div> : null}
   </div>;
 }
@@ -133,24 +151,35 @@ export function PlayerEmulatorSettings(props: Props) {
   const navigation = useSettingsNavigation(props);
   const {panel, busy, container, navigate, onKeyDown} = navigation;
   const [advanced, setAdvanced] = useState(false);
-  const closeButton = <button type="button" disabled={busy} onClick={() => void navigate("close")}>收起</button>;
 
   if (panel) {
+    const panelTitle = panel === "display" ? "显示" : panel === "core" ? "Core 设置" : "控制";
     return <section ref={container} className="player-native-settings" aria-label="原生设置导航" aria-busy={busy} onKeyDown={onKeyDown}>
-      <button className="button ghost icon-only" type="button" disabled={busy} aria-label="返回设置" title="返回设置" onClick={() => void navigate(null)}><AppIcon name="arrow-left" /></button>
-      <strong>{panel === "display" ? "显示" : panel === "core" ? "Core 设置" : "控制"}</strong>
-      <button className="button ghost icon-only" type="button" disabled={busy} title="关闭模拟器设置" aria-label="关闭模拟器设置" onClick={() => void navigate("close")}><AppIcon name="x" /></button>
+      <button className="player-native-back" type="button" disabled={busy} aria-label="返回设置" title="返回设置" onClick={() => void navigate(null)}>
+        <AppIcon name="arrow-left" /><span>返回设置</span>
+      </button>
+      <div className="player-native-crumb">
+        <small>模拟器设置</small>
+        <span aria-hidden="true">/</span>
+        <strong>{panelTitle}</strong>
+      </div>
+      <button className="player-native-close" type="button" disabled={busy} title="关闭模拟器设置" aria-label="关闭模拟器设置" onClick={() => void navigate("close")}>
+        <AppIcon name="x" />
+      </button>
     </section>;
   }
 
   return <>
     {mobile ? <button type="button" className="player-settings-backdrop" tabIndex={-1} disabled={busy} aria-label="关闭模拟器设置" onClick={() => void navigate("close")} /> : null}
     <section ref={container} className="player-emulator-toolbar is-open" aria-label="模拟器设置工具栏" aria-busy={busy} onKeyDown={onKeyDown} onFocusCapture={onHold} onPointerEnter={onHold}>
-      {mobile ? <header className="player-settings-heading"><strong>模拟器设置</strong>{closeButton}</header> : null}
+      {mobile ? <header className="player-settings-heading">
+        <div><small>Retrom Player</small><strong>模拟器设置</strong></div>
+        <button className="player-settings-close" type="button" disabled={busy} aria-label="收起" onClick={() => void navigate("close")}><AppIcon name="x" /></button>
+      </header> : null}
       <PictureSetting {...props} busy={busy} />
       <AudioSetting {...props} busy={busy} />
       <NativeOptions mobile={mobile} capabilities={capabilities} navigation={navigation} advanced={advanced} onAdvanced={() => setAdvanced((value) => !value)} />
-      {!mobile ? closeButton : null}
+      {!mobile ? <button className="player-settings-dismiss" type="button" disabled={busy} aria-label="收起" onClick={() => void navigate("close")}><AppIcon name="x" /><span>收起</span></button> : null}
     </section>
   </>;
 }

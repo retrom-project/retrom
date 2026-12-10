@@ -3,7 +3,8 @@ import { useToast } from "@/components/toast-provider";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
-import type { Save } from "@/lib/api/types";
+import type { Save, Schema } from "@/lib/api/types";
+import { resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { LaunchButton } from "@/features/player/launch-button";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -21,11 +22,13 @@ const reasons: Record<Save["restoreReason"], string> = {
 };
 export function SaveCard({
   save,
+  catalog,
   onChange,
   compact = false,
   contentLoading = "ON_DEMAND",
 }: {
   save: Save;
+  catalog?: Schema<"RuntimeCatalog"> | null;
   onChange?: () => void;
   compact?: boolean;
   contentLoading?: ContentLoading;
@@ -137,30 +140,14 @@ export function SaveCard({
             </>
           ) : null}
         </div>
-        <div className="save-library-card-meta">
-          <span>{save.kind === "checkpoint" ? "即时存档" : "游戏内存档"}</span>
-          <span>{save.extinfo.coreId}</span>
-        </div>
         <p className="save-library-custom-name" title={save.name}>
           {save.name}
         </p>
-        <div className="save-library-resume">
-          <LaunchButton
-            gameId={save.game.id}
-            coreId={save.extinfo.coreId}
-            saveId={save.id} restoreWarning={save.restoreWarning}
-            disabled={!save.restorable}
-            contentLoading={contentLoading}
-          >
-            从这里继续
-          </LaunchButton>
+        <div className="save-library-card-meta">
+          <span>{save.kind === "checkpoint" ? "即时存档" : "游戏内存档"}</span>
+          <span>{resolveCoreDisplayName(catalog, save.extinfo.coreId)}</span>
         </div>
-        {!save.restorable ? (
-          <p className="save-library-reason">{reasons[save.restoreReason]}</p>
-        ) : null}
-        {save.kind === "game_save" ? (
-          <p className="workspace-note">恢复后使用游戏内读档菜单。</p>
-        ) : null}
+        <SaveResumeAction save={save} contentLoading={contentLoading} />
       </div>
       <ConfirmDialog
         open={dialog !== null}
@@ -187,17 +174,61 @@ export function SaveCard({
   );
 }
 
+function SaveResumeAction({
+  save,
+  contentLoading,
+}: {
+  save: Save;
+  contentLoading: ContentLoading;
+}) {
+  return (
+    <>
+      <div className="save-library-resume">
+        <LaunchButton
+          gameId={save.game.id}
+          coreId={save.extinfo.coreId}
+          saveId={save.id} restoreWarning={save.restoreWarning}
+          variant="secondary"
+          disabled={!save.restorable}
+          contentLoading={contentLoading}
+        >
+          {save.restoreWarning !== "core_changed" ? <AppIcon name="play" /> : null}
+          从这里继续
+        </LaunchButton>
+      </div>
+      {!save.restorable ? (
+        <p className="save-library-reason">{reasons[save.restoreReason]}</p>
+      ) : null}
+      {save.kind === "game_save" ? (
+        <p className="workspace-note">恢复后使用游戏内读档菜单。</p>
+      ) : null}
+    </>
+  );
+}
+
 function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
   return (
     <div className={compact ? "game-detail-save-media" : "save-library-shot"}>
       {save.screenshotUrl ? (
-        <Image
-          src={save.screenshotUrl}
-          alt={`${save.name}的截图`}
-          fill
-          sizes="280px"
-          unoptimized
-        />
+        <>
+          <Image
+            className={compact ? "game-detail-save-backdrop" : "save-shot-backdrop"}
+            src={save.screenshotUrl}
+            alt=""
+            aria-hidden="true"
+            fill
+            sizes="280px"
+            unoptimized
+          />
+          <Image
+            className={compact ? "game-detail-save-foreground" : "save-shot-foreground"}
+            src={save.screenshotUrl}
+            alt={`${save.name}的截图`}
+            fill
+            sizes="280px"
+            unoptimized
+          />
+        </>
       ) : (
         <span className="save-screenshot-placeholder">暂无截图</span>
       )}

@@ -97,6 +97,13 @@ test("recent: mobile directory and date filters stay inside the viewport", async
     exact: true,
   });
   await readableControl(input, page);
+  const mobileFilters = page.getByRole("button", {
+    name: "筛选记录",
+    exact: true,
+  });
+  if (await mobileFilters.isVisible()) {
+    await mobileFilters.click();
+  }
   await readableControl(
     page.getByRole("combobox", { name: "游戏目录", exact: true }),
     page,

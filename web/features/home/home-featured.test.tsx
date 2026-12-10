@@ -48,7 +48,11 @@ it("features the most recent play even when another game's save is newer", () =>
   expect(screen.getByText("最近玩过")).toBeInTheDocument();
   expect(screen.getByText(/上次游玩/u)).toHaveTextContent("1970");
   expect(screen.getByText("本次将启动全新游戏")).toBeInTheDocument();
+  expect(screen.getByText("本次将启动全新游戏")).not.toHaveAttribute("data-tone");
+  expect(screen.getByRole("link", { name: "查看游戏详情" })).toHaveClass("button", "secondary");
+  expect(screen.getByRole("link", { name: "查看存档" })).toHaveClass("button", "secondary");
   expect(screen.getByRole("link", { name: "查看存档" })).toHaveAttribute("href", `/saves?gameId=${game.id}`);
+  expect(launch.querySelector("svg")).not.toBeNull();
 });
 
 it.each(["checkpoint", "game_save"] as const)("launches the selected %s save with its timestamp in the original metadata row", (kind) => {
@@ -57,10 +61,11 @@ it.each(["checkpoint", "game_save"] as const)("launches the selected %s save wit
   expect(launch).toHaveAttribute("data-save", save.id);
   expect(launch).toHaveAttribute("data-core", "fceumm");
   expect(launch).toHaveAttribute("data-warning", "core_changed");
+  expect(launch.querySelector("svg")).toBeNull();
   const times = Array.from(document.querySelectorAll("time"));
   expect(times.map(time => time.dateTime)).toEqual([new Date(2000).toISOString()]);
   expect(screen.getByRole("link", { name: "查看存档" })).toHaveAttribute("href", `/saves?gameId=${game.id}`);
-  expect(screen.getByText(/核心版本已变化/u)).toBeInTheDocument();
+  expect(screen.getByText(/核心版本已变化/u)).toHaveAttribute("data-tone", "warn");
 });
 
 it("explains that native progress is read inside the game", () => {
@@ -71,7 +76,7 @@ it("explains that native progress is read inside the game", () => {
 it("keeps the newest unavailable save visible without attempting to restore it", () => {
   render(<HomeFeatured data={home({ ...save, restorable: false, restoreReason: "content_changed" })} />);
   expect(screen.getByRole("button", { name: "从存档继续" })).toBeDisabled();
-  expect(screen.getByText(/最新存档暂不可恢复/u)).toBeInTheDocument();
+  expect(screen.getByText(/最新存档暂不可恢复/u)).toHaveAttribute("data-tone", "bad");
   expect(screen.getByRole("link", { name: "查看存档" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: `${game.title}的存档画面` })).toHaveAttribute("src", new URL(save.screenshotUrl!, location.origin).href);
 });

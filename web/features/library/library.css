@@ -148,7 +148,8 @@
 .library-list-main { min-width: 0; display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; color: inherit; }
 .library-list-thumb { position: relative; width: 44px; aspect-ratio: 5 / 7; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-cover); background: var(--poster-background); }
 .library-list-thumb img { object-fit: cover; }
-.library-list-thumb-fallback { color: var(--muted); font-size: var(--text-lead); font-weight: var(--weight-semibold); }
+.library-list-thumb-fallback { display: block; width: 24px; color: var(--muted); opacity: .72; }
+.library-list-thumb-fallback svg { display: block; width: 100%; height: auto; }
 .library-list-copy { min-width: 0; display: grid; gap: 3px; }
 .library-list-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .library-list-copy small { display: flex; gap: 6px; overflow: hidden; color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }

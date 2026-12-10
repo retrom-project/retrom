@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, ApiError, result } from "@/lib/api/client";
 import { useAuth } from "./auth-provider";
+import { BrandMark } from "@/components/brand-mark";
 import { FeedbackBanner } from "@/components/ui";
 import { useToast } from "@/components/toast-provider";
 import { LoginForm } from "./login-form";
@@ -97,7 +98,7 @@ export function AuthForm({
   return (
     <main className="auth-page">
       <section className="auth-card">
-        <div className="brand-mark">R</div>
+        <BrandMark />
         <h1>{title}</h1>
         <p>自托管复古游戏资料库</p>
         {mode === "register" || mode === "reset-password" ? (

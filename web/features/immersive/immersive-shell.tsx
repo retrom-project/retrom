@@ -7,6 +7,8 @@ import { useToast } from "@/components/toast-provider";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ResourceState } from "@/components/resource-state";
 import { toggleFavorite } from "@/features/library/api";
+import { useResource } from "@/lib/use-resource";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { useImmersiveNavigation } from "./use-navigation";
 import { setActiveImmersiveGamepadIndex } from "./active-gamepad";
 import type { NavigationAction } from "./input-model";
@@ -31,6 +33,7 @@ export function ImmersiveShell() {
 function ImmersiveContent() {
   const shell = useRef<HTMLDivElement>(null);
   const { destinations, view, setView, selected, setSelected, setListPosition, destination, setDestination, current, entries, letters, folder, setFolder, folders, returnTo, saves } = useImmersiveLibrary();
+  const catalog = useResource(loadRuntimeCatalog);
   const list = useListNavigation({ entries, letters, selected, setPosition: setListPosition, visibleRows });
   const { notify } = useToast();
   const restoreConfirmation = useRestoreConfirmation();
@@ -107,8 +110,8 @@ function ImmersiveContent() {
           <ResourceState resource={destinations}>{(data) => <PlatformCarousel destinations={data.items} selected={destination} onSelect={setDestination} onOpen={() => current && changeView(current.view)} />}</ResourceState>
         ) : (
           <ResourceState resource={entries}>{(data) => (
-            <ImmersiveGames returnTo={returnTo} saves={saves} saveView={view === "saves"} resource={entries} entries={data.items} total={data.total} selected={selected} onSelect={setSelected} title={current?.name ?? "游戏库"}
-              filter={view === "favorites" ? <label className="field">收藏夹<select aria-label="收藏夹" value={folder} onChange={(event) => { setFolder(event.target.value); setSelected(0); }}>
+            <ImmersiveGames returnTo={returnTo} saves={saves} saveView={view === "saves"} catalog={catalog.data} resource={entries} entries={data.items} total={data.total} selected={selected} onSelect={setSelected} title={current?.name ?? "游戏库"}
+              filter={view === "favorites" ? <label className={`field ${styles.folderFilter}`}>收藏夹<select aria-label="收藏夹" value={folder} onChange={(event) => { setFolder(event.target.value); setSelected(0); }}>
                 <option value="">全部收藏</option><option value="unclassified">未分类</option>
                 {folders.data?.items.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select></label> : null}
@@ -123,7 +126,7 @@ function ImmersiveContent() {
         selectedId={restoreChoice} choices={[{ id: "cancel", label: "取消" }, { id: "load", label: "尝试加载" }]}
         onChoose={(id) => restoreConfirmation.settle(id === "load")} /> : null}
       {exitOpen ? <ImmersiveChoiceDialog title="退出沉浸模式？" description="返回后将继续使用普通 PC 或移动界面。" selectedId={exitChoice} choices={[{ id: "continue", label: "继续沉浸模式" }, { id: "exit", label: "返回普通首页", tone: "danger" }]} onChoose={chooseExit} /> : null}
-      {!controller.ready ? <section className={styles.controllerOverlay} role="status"><div><span className={styles.controllerGlyph}><AppIcon name="gamepad" /></span><h2>等待手柄</h2><p>按下标准布局手柄上的任意按键以继续，也可使用方向键浏览。</p><Link href="/">返回首页</Link></div></section> : null}
+      {!controller.ready ? <section className={styles.controllerOverlay} role="status"><div><span className={styles.controllerGlyph}><AppIcon name="gamepad" /></span><h2>等待手柄</h2><p>按下标准布局手柄上的任意按键以继续，也可使用方向键浏览。</p><div className={styles.controllerActions}><button type="button" onClick={controller.enterKeyboard}>使用键盘 / 鼠标浏览</button><Link href="/">返回首页</Link></div></div></section> : null}
       <div className={styles.viewportOverlay}><div><h2>沉浸模式需要横屏大屏</h2><p>请使用至少 960 × 540 的横屏视口。</p><Link className="button" href="/">返回普通首页</Link></div></div>
     </div></RestoreConfirmationContext>
   );

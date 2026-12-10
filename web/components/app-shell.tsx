@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
+import { BrandMark } from "./brand-mark";
 import { ResponsiveSheet } from "./responsive-sheet";
 import { ServiceHealth } from "./service-health";
 import { SidebarAccount } from "./sidebar-account";
@@ -160,7 +161,7 @@ function StandardShell({
     <div className={`app-frame${admin ? " admin-app-frame" : ""}`}>
       <aside className="sidebar">
         <Link className="brand" href="/">
-          <span className="brand-mark">R</span>
+          <BrandMark />
           <span>
             <strong>Retrom</strong>
             <small>复古游戏管理平台</small>
