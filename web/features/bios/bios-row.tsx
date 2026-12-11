@@ -1,6 +1,7 @@
 "use client";
 import type { Schema } from "@/lib/api/types";
 import { resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
+import { sortByName } from "@/lib/sort-by-name";
 import { BiosValidationRequirements } from "./bios-validation-requirements";
 
 export function needsAttention(item: Schema<"BiosRequirement">) {
@@ -41,7 +42,7 @@ export function groupBiosByPlatform(
     if (needsAttention(item)) { group.attentionCount += 1; }
     if (item.installed) { group.installedCount += 1; }
   }
-  return [...map.values()].sort((a, b) => a.label.localeCompare(b.label, "zh-CN"));
+  return sortByName([...map.values()].map((group) => ({ ...group, name: group.label })));
 }
 
 export function BiosRow({

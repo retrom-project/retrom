@@ -280,7 +280,7 @@ function BiosSection({
   onRemove: (key: string) => void;
 }) {
   const groups = useMemo(() => groupBiosByPlatform(items, catalog), [items, catalog]);
-  const defaultOpen = forceExpand || groups.length <= 3;
+  const defaultOpen = groups.length <= 3 || (forceExpand && (groups.length <= 5 || items.length <= 20));
 
   function isGroupOpen(group: BiosPlatformGroup) {
     const key = `${sectionId}:${group.id}`;

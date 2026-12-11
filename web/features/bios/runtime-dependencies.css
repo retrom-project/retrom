@@ -96,8 +96,8 @@
 .runtime-core small, .runtime-usage small, .runtime-dat-content small { margin-top: 3px; color: var(--muted); font-size: var(--text-caption); }
 .runtime-row-actions { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .runtime-row-actions .button { white-space: nowrap; }
-.runtime-remove-button { color: var(--danger); border-color: var(--danger-line); }
-.runtime-remove-button:hover { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+.runtime-row-actions .runtime-remove-button { color: var(--danger); border-color: var(--danger-line); }
+.runtime-row-actions .runtime-remove-button:hover { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
 .runtime-no-action { color: var(--muted); font-size: var(--text-caption); }
 .runtime-inline-empty { min-height: 220px; padding: 30px; display: grid; place-items: center; align-content: center; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .runtime-inline-empty.compact { min-height: 142px; }

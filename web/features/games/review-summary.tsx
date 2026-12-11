@@ -20,12 +20,16 @@ export function ReviewSummary({ detail, coreId, platformLabel, busy, onReview, c
     if (check.warnings.length) { setConfirming(true); }
     else { onReview("approve", coreId); }
   }
+  const platformText = platformLabel ?? detail.game.platformId;
+  const subtitle = detail.game.directoryName === platformText
+    ? detail.game.directoryName
+    : `${detail.game.directoryName} · ${platformText}`;
   return <>
     <section className="review-summary" aria-label="审核条目概览">
       <AdminGameCover game={detail.game} platformLabel={platformLabel} />
       <div className="review-summary-copy">
         <h2>{detail.game.title}</h2>
-        <p>{detail.game.directoryName} · {platformLabel ?? detail.game.platformId}</p>
+        <p>{subtitle}</p>
       </div>
       <div className="review-summary-actions">
         <LaunchButton gameId={detail.game.id} coreId={coreId} purpose="review" variant="secondary" disabled={busy || !coreId}>运行游戏</LaunchButton>
