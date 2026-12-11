@@ -12,17 +12,17 @@ import { MissingRomMembers } from "./missing-rom-members";
 export type ReviewCheck = { loading: boolean; approvable: boolean; warnings: Schema<"ReviewReadiness">["crcWarnings"] };
 type ReviewActions = (check: ReviewCheck) => ReactNode;
 
-export function ReviewBiosStatus({ detail, coreId = detail.defaultCoreId, catalog = null, children }: {
-  detail: Schema<"GameDetail">; coreId?: string; catalog?: Schema<"RuntimeCatalog"> | null; children?: ReviewActions;
+export function ReviewBiosStatus({ detail, coreId = detail.defaultCoreId, catalog = null, children, aside }: {
+  detail: Schema<"GameDetail">; coreId?: string; catalog?: Schema<"RuntimeCatalog"> | null; children?: ReviewActions; aside?: ReviewActions;
 }) {
   const [revision, setRevision] = useState(0);
   const source = JSON.stringify([detail.game.id, detail.game.version, coreId, detail.coreIds,
     detail.runtimeConfig, detail.files.map(({ id, sha256 }) => [id, sha256]), revision]);
-  return <ReviewBiosCheck key={source} gameId={detail.game.id} coreId={coreId} version={detail.game.version} catalog={catalog} onReload={() => setRevision((value) => value + 1)}>{children}</ReviewBiosCheck>;
+  return <ReviewBiosCheck key={source} gameId={detail.game.id} coreId={coreId} version={detail.game.version} catalog={catalog} aside={aside} onReload={() => setRevision((value) => value + 1)}>{children}</ReviewBiosCheck>;
 }
 
-function ReviewBiosCheck({ gameId, coreId, version, catalog, onReload, children }: {
-  gameId: string; coreId: string; version: number; catalog: Schema<"RuntimeCatalog"> | null; onReload: () => void; children?: ReviewActions;
+function ReviewBiosCheck({ gameId, coreId, version, catalog, aside, onReload, children }: {
+  gameId: string; coreId: string; version: number; catalog: Schema<"RuntimeCatalog"> | null; aside?: ReviewActions; onReload: () => void; children?: ReviewActions;
 }) {
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!coreId) { return undefined; }
@@ -37,7 +37,7 @@ function ReviewBiosCheck({ gameId, coreId, version, catalog, onReload, children 
   const reviewCheck = approvalCheck(check.data, loading, outcome.error);
   const tone = statusTone(loading, outcome.error, reviewCheck);
   return <>{children?.(reviewCheck)}
-  <section className={`review-bios-status ${tone.className}`} aria-label="运行条件检查">
+  <section id="review-readiness" className={`review-bios-status ${tone.className}`} aria-label="运行条件检查">
     <div className="review-bios-status-head">
       <div className="review-bios-status-copy">
         <div className="review-bios-status-title">
@@ -55,7 +55,7 @@ function ReviewBiosCheck({ gameId, coreId, version, catalog, onReload, children 
     {outcome.missing.length > 0 ? <MissingBiosList items={outcome.missing} catalog={catalog} /> : null}
     {!loading && !outcome.error && check.data ? <MissingRomMembers items={check.data.missingRomMembers} catalog={catalog} /> : null}
     {!loading && !outcome.error && check.data ? <ReviewCRCWarnings warnings={check.data.crcWarnings} /> : null}
-  </section></>;
+  </section>{aside?.(reviewCheck)}</>;
 }
 
 function statusTone(loading: boolean, error: boolean, check: ReviewCheck) {

@@ -83,7 +83,7 @@ export function GameEditor({
         onInput={() => setDirty(true)}
         onSubmit={(event) => void submit(event)}
       >
-        <section className="panel admin-game-form-panel">
+        <section id="game-publish-info" className="panel admin-game-form-panel">
           <div className="panel-head"><h2>发布信息</h2></div>
           <div className="panel-body admin-game-publish-form">
             <Field label="标题" name="title" value={detail.game.title} full />
@@ -125,7 +125,7 @@ export function GameEditor({
             </div>
           </div>
         </section>
-        <section className="panel admin-game-runtime-panel">
+        <section id="game-runtime-config" className="panel admin-game-runtime-panel">
           <div className="panel-head">
             <div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div>
             <span className="status neutral">{contentKindLabel(runtimeConfig.content.kind)}</span>

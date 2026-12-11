@@ -5,6 +5,7 @@ import type { Schema } from "@/lib/api/types";
 import { BrowserTime } from "@/components/browser-time";
 import { PageHeader } from "@/components/ui";
 import { AdminGameCover } from "./admin-game-browser";
+import { AdminGameStatusCard, ReviewChecklistCard } from "./admin-detail-aside";
 import { GameEditor } from "./game-editor";
 import { GameManagement } from "./game-management";
 import { ReviewBiosStatus } from "./review-bios-status";
@@ -48,6 +49,7 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
           <div><span>当前游戏文件</span><strong title={detail.files[0]?.logicalKey}>{detail.files[0]?.logicalKey ?? "—"}</strong></div>
           <div><span>受管总大小</span><strong title={`${totalBytes.toLocaleString("zh-CN")} 字节`}>{formatBytes(totalBytes)}</strong></div>
         </section>
+        <AdminGameStatusCard detail={detail} coreId={coreId} catalog={catalog.data} />
       </>}
       <GameEditor key={game.version} detail={detail} coreId={coreId} onCoreChange={setSelectedCore} mode={mode} onSaved={onChange} />
       {!review ? <GameManagement detail={detail} onChange={onChange} /> : null}
@@ -67,7 +69,12 @@ function ReviewOverview({ detail, coreId, platformLabel, catalog, busy, onReview
   busy: boolean;
   onReview: (action: "approve" | "discard", coreId?: string) => void;
 }) {
-  return <ReviewBiosStatus detail={detail} coreId={coreId} catalog={catalog}>
+  return <ReviewBiosStatus
+    detail={detail}
+    coreId={coreId}
+    catalog={catalog}
+    aside={(check) => <ReviewChecklistCard detail={detail} coreId={coreId} catalog={catalog} check={check} />}
+  >
     {check => <ReviewSummary detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} check={check} />}
   </ReviewBiosStatus>;
 }

@@ -64,7 +64,7 @@ export function GameMediaEditor({
   }
 
   return (
-    <aside className="admin-game-media-rail" aria-label="游戏媒体">
+    <aside id="game-media-rail" className="admin-game-media-rail" aria-label="游戏媒体">
       <MediaCard
         title="封面"
         description="游戏封面与画面"
