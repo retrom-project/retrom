@@ -49,7 +49,7 @@
 .admin-game-table th:last-child { background: var(--surface-subtle); }
 .admin-game-table td > strong, .admin-game-table td > small { display: block; }
 .admin-game-table td > small { max-width: 260px; margin-top: 4px; overflow-wrap: anywhere; color: var(--muted); font-size: var(--text-caption); }
-.admin-game-thumb { position: relative; width: 56px; height: 78px; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-cover); color: var(--muted); background: var(--poster-background); }
+.admin-game-thumb { position: relative; width: 56px; height: auto; aspect-ratio: 5 / 7; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-cover); color: var(--muted); background: var(--poster-background); }
 .admin-game-thumb img { object-fit: cover; }
 .admin-game-thumb > span { min-width: 0; width: 100%; padding: 6px; display: grid; gap: 4px; text-align: center; }
 .admin-game-thumb strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-caption); line-height: var(--leading-body); }
@@ -60,9 +60,9 @@
 .admin-game-identity p { margin: 3px 0 0; color: var(--muted); font-size: var(--text-caption); }
 .admin-game-row-tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
 .review-queue-list { display: grid; gap: 10px; }
-.review-queue-row { min-width: 0; min-height: 82px; padding: 12px 15px; display: grid; grid-template-columns: minmax(250px, 2fr) minmax(110px, 1fr) minmax(90px, .7fr) minmax(130px, 1fr) minmax(130px, 1fr) 96px; gap: 16px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.review-queue-row { min-width: 0; min-height: 94px; padding: 10px 15px; display: grid; grid-template-columns: minmax(250px, 2fr) minmax(110px, 1fr) minmax(90px, .7fr) minmax(130px, 1fr) minmax(130px, 1fr) 96px; gap: 16px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .review-source { min-width: 0; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
-.review-source .admin-game-thumb { width: 56px; height: 56px; }
+.review-source .admin-game-thumb { width: 56px; height: auto; aspect-ratio: 5 / 7; }
 .review-source > div { min-width: 0; }
 .review-source strong, .review-source small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .review-source > div > a { font-size: var(--text-body); }
@@ -77,8 +77,8 @@
 .admin-detail-heading .game-detail-breadcrumb { margin-bottom: 8px; }
 .admin-detail-heading .page-header { margin: 0; }
 .admin-game-detail { min-width: 0; display: grid; gap: 14px; }
-.admin-game-hero { min-height: 154px; padding: 15px; display: grid; grid-template-columns: 112px minmax(0, 1fr) 230px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-.admin-game-hero .admin-game-thumb { width: 102px; height: 124px; }
+.admin-game-hero { min-height: 154px; padding: 15px; display: grid; grid-template-columns: 106px minmax(0, 1fr) 230px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.admin-game-hero .admin-game-thumb { width: 96px; height: auto; aspect-ratio: 5 / 7; }
 .admin-game-hero-copy { min-width: 0; padding-left: 16px; }
 .admin-game-hero-copy h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-section); }
 .admin-game-hero-copy p { margin: 6px 0 10px; color: var(--muted); }
@@ -163,8 +163,8 @@
   .review-queue-row > .button { grid-row: auto; grid-column: 1 / -1; }
   .review-queue-row > .status, .review-queue-note { grid-row: auto; }
   .review-queue-note { grid-column: 1 / -1; }
-  .admin-game-hero { grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
-  .admin-game-hero .admin-game-thumb { width: 80px; height: 108px; }
+  .admin-game-hero { grid-template-columns: 78px minmax(0, 1fr); gap: 12px; }
+  .admin-game-hero .admin-game-thumb { width: 78px; height: auto; aspect-ratio: 5 / 7; }
   .admin-game-hero-copy { padding: 0; }
   .admin-game-hero-update { grid-column: 1 / -1; text-align: left; }
   .admin-game-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
