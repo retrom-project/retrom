@@ -10,38 +10,52 @@ Retrom 是面向个人和可信朋友的自托管多平台浏览器游戏库。�
 
 [快速部署](#快速部署) · [功能预览](#功能预览) · [支持平台](#支持平台) · [文档](#文档)
 
-[![Retrom 首页：纯白之夏主视觉、多平台最近游玩和个人收藏][home-preview]][home-original]
+[![Retrom 首页：索尼克2 主视觉、跨平台最近玩过与发现游戏][home-preview]][home-original]
 
 ## 功能预览
 
 ### 浏览游戏，直接开玩
 
-通过封面、游戏详情、平台分类、共享标签和搜索筛选找到想玩的游戏，在浏览器中启动。支持普通界面和手柄沉浸界面。
+通过封面、游戏详情、左侧悬浮目录、共享标签、字母索引和搜索筛选找到想玩的游戏，在浏览器中启动。支持普通界面和手柄沉浸界面。
 
-[![游戏库：封面墙、平台分类、搜索和筛选][library-preview]][library-original]
+[![游戏库：悬浮目录导航、封面墙、字母索引与搜索筛选][library-preview]][library-original]
 
 ### 保存进度，随时继续
 
 支持即时存档与游戏原生存档，提供截图预览、重命名、搜索筛选和恢复入口，方便找到想要继续的进度。
 
-[![我的存档：索尼克2的多份即时存档、截图、名称和继续游玩入口][saves-preview]][saves-original]
+[![我的存档：索尼克2 与合金弹头1 的多份即时存档、截图预览与继续游玩入口][saves-preview]][saves-original]
 
 ### 收藏分类与最近游玩
 
 按平台、系列或主题建立收藏夹，在首页查看最近玩过和一直喜欢的游戏。
 
-[![我的收藏：跨平台游戏封面和收藏夹分类导航][favorites-preview]][favorites-original]
+[![我的收藏：32 款跨平台经典游戏封面墙与分类收藏夹导航][favorites-preview]][favorites-original]
 
 <details>
 <summary>更多界面预览</summary>
 
-首页：
+游戏详情：
 
-[![Retrom 首页：索尼克2的存档主视觉和多平台游戏记录][sonic-preview]][sonic-original]
+[![游戏详情：合金弹头1 的封面、画面预览、简介资料、启动选项与游戏存档][detail-preview]][detail-original]
 
 最近游玩：
 
-[![最近游玩：按时间排列的游戏记录及开始游戏入口][recent-preview]][recent-original]
+[![最近游玩：按时间排列的跨平台游戏记录与快捷启动入口][recent-preview]][recent-original]
+
+手柄沉浸模式：
+
+[![沉浸模式：主机大屏平台与收藏入口轮播][immersive-platforms-preview]][immersive-platforms-original]
+
+[![沉浸模式：收藏游戏大屏列表浏览与简介展示][immersive-games-preview]][immersive-games-original]
+
+[![沉浸模式：手柄系统菜单与音量、显示控制][immersive-menu-preview]][immersive-menu-original]
+
+浏览器游玩与模拟器设置：
+
+[![浏览器游玩：索尼克2 实机画面与悬浮模拟器设置栏][player-settings-preview]][player-settings-original]
+
+[![浏览器游玩：暗黑主题原生显示设置面板][player-display-preview]][player-display-original]
 
 </details>
 
@@ -91,17 +105,27 @@ Retrom 是面向个人和可信朋友的自托管多平台浏览器游戏库。�
 
 本项目不附带商业游戏或 BIOS。
 
-[home-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/03-home-purewhite.webp
-[home-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/03-home-purewhite.png
-[library-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/10-library-overview.webp
-[library-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/10-library-overview.png
-[saves-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/21-saves-sonic.webp
-[saves-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/21-saves-sonic.png
-[favorites-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/30-favorites-all.webp
-[favorites-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/30-favorites-all.png
-[sonic-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/02-home-sonic.webp
-[sonic-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/02-home-sonic.png
-[recent-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/40-recent-overview.webp
-[recent-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/40-recent-overview.png
+[home-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/01-home.webp
+[home-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/01-home.png
+[library-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/10-library-overview.webp
+[library-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/10-library-overview.png
+[detail-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/15-game-detail.webp
+[detail-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/15-game-detail.png
+[saves-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/20-saves-overview.webp
+[saves-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/20-saves-overview.png
+[favorites-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/30-favorites-all.webp
+[favorites-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/30-favorites-all.png
+[recent-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/40-recent-overview.webp
+[recent-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/40-recent-overview.png
+[immersive-platforms-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/50-immersive-platforms.webp
+[immersive-platforms-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/50-immersive-platforms.png
+[immersive-games-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/51-immersive-games.webp
+[immersive-games-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/51-immersive-games.png
+[immersive-menu-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/52-immersive-system-menu.webp
+[immersive-menu-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/52-immersive-system-menu.png
+[player-settings-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/60-player-emulator-settings.webp
+[player-settings-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/60-player-emulator-settings.png
+[player-display-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/8f789086d4bef15cb74f86542711ab5e00f2190c/showcase/2026-12-11-v0.0.225/61-player-native-display.webp
+[player-display-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-12-11-v0.0.225/61-player-native-display.png
 [promotion-preview]: https://raw.githubusercontent.com/retrom-project/retrom-images/014c6fccd243d8a57e50876707dc49bf53eb9b74/showcase/2026-10-18-v0.0.133/retrom-promotion-20261018.webp
 [promotion-original]: https://github.com/retrom-project/retrom-images/releases/download/showcase-2026-10-18-v0.0.133/retrom-promotion-20261018.png
