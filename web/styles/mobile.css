@@ -296,6 +296,7 @@
   .admin-game-overview > div:nth-child(n+3) { border-bottom: 0; }
   .admin-game-publish-form > .full { grid-column: auto; }
   .admin-game-media { contain: none; }
+  .admin-game-media > .panel-head { flex-direction: row; align-items: center; }
 
   .platform-directory-footer { align-items: flex-start; flex-direction: column; }
   .platform-directory-table-scroll { overflow: visible; border: 0; background: transparent; }

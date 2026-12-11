@@ -73,11 +73,14 @@
 .review-queue-note small { display: block; }
 .review-queue-row > span:not(.status) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--text-caption); }
 .review-queue-row > .status { justify-self: start; }
-.admin-detail-page { min-width: 0; max-width: 1560px; margin-inline: auto; }
+.admin-detail-page { min-width: 0; max-width: 1560px; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26%, 380px); column-gap: 20px; align-items: start; }
+.admin-detail-page > .page-header { grid-column: 1; }
 .admin-detail-heading { margin-bottom: 24px; }
 .admin-detail-heading .game-detail-breadcrumb { margin-bottom: 8px; }
 .admin-detail-heading .page-header { margin: 0; }
-.admin-game-detail { min-width: 0; display: grid; gap: 16px; }
+.admin-game-detail { grid-column: 1 / -1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26%, 380px); gap: 16px 20px; align-items: start; }
+.admin-game-detail > :not(.admin-game-editor) { grid-column: 1; }
+.admin-game-detail > .admin-game-editor { grid-column: 1 / -1; }
 .admin-game-hero { min-height: 154px; padding: 15px; display: grid; grid-template-columns: 106px minmax(0, 1fr) 230px; align-items: center; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .admin-game-hero .admin-game-thumb { width: 96px; height: auto; aspect-ratio: 5 / 7; }
 .admin-game-hero-copy { min-width: 0; padding-left: 16px; }
@@ -95,17 +98,16 @@
 .admin-game-overview span, .admin-game-overview strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-game-overview span { color: var(--muted); font-size: var(--text-caption); }
 .admin-game-overview strong { margin-top: 4px; font-size: var(--text-small); }
-.admin-game-editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 31%, 430px); gap: 16px; align-items: start; }
+.admin-game-editor { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26%, 380px); gap: 16px 20px; align-items: start; }
 .admin-game-editor-form { display: contents; }
 .admin-game-form-panel { grid-column: 1; grid-row: 1; }
 .admin-game-runtime-panel { grid-column: 1; grid-row: 2; }
 .admin-game-editor .admin-game-sticky-savebar { grid-column: 1; grid-row: 3; }
-.admin-game-editor > .admin-game-media { grid-column: 2; grid-row: 1 / span 3; align-self: start; position: sticky; top: 20px; }
+.admin-game-editor > .admin-game-media-rail { grid-column: 2; grid-row: 1 / span 3; align-self: start; position: sticky; top: 20px; min-width: 0; display: grid; gap: 16px; }
 .admin-game-detail .panel { min-width: 0; overflow: hidden; }
 .admin-game-detail .admin-game-form-panel,
 .admin-game-detail .admin-game-runtime-panel { overflow: visible; }
 .admin-game-detail .panel-head { min-height: 56px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.admin-game-detail .admin-game-media > .panel-head { padding-block: 4px; flex-shrink: 0; }
 .admin-game-detail .panel-head h2 { margin: 0; font-size: var(--text-lead); }
 .admin-game-detail .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: var(--text-caption); }
 .admin-game-detail .panel-body { padding: 16px; }
@@ -125,10 +127,13 @@
 .admin-game-dirty-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--purple-dark); }
 .admin-game-media { min-height: 0; display: flex; flex-direction: column; }
 .admin-game-media > .panel-body { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.admin-game-media-tabs { display: flex; gap: 4px; }
-.admin-game-media-stage { position: relative; height: 300px; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-cover); background: var(--surface-subtle); }
-.admin-game-media-stage.is-empty { height: 220px; border: 1px dashed var(--line); }
-.admin-game-media-stage img { padding: var(--space-3); box-sizing: border-box; object-fit: contain; }
+.admin-game-media-stage { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-cover); background: var(--surface-subtle); }
+.admin-game-media-stage.is-cover { height: 220px; }
+.admin-game-media-stage.is-cover.is-empty { height: 148px; }
+.admin-game-media-stage.is-video { aspect-ratio: 16 / 9; }
+.admin-game-media-stage.is-video.is-empty { aspect-ratio: auto; height: 136px; }
+.admin-game-media-stage.is-empty { border: 1px dashed var(--line); }
+.admin-game-media-stage img { padding: var(--space-2); box-sizing: border-box; object-fit: contain; }
 .admin-game-media-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .admin-game-media-empty { color: var(--muted); font-size: var(--text-small); text-align: center; }
 .admin-game-media-footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
@@ -147,25 +152,30 @@
 .admin-game-file-summary svg { width: 20px; height: 20px; }
 .admin-review-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 10px; }
 .admin-review-actions .home-launch-control { display: flex; }
+@media (max-width: 1279px) {
+  .runtime-content-fields:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1199px) {
   .admin-game-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
   .admin-game-toolbar > .admin-game-search { grid-column: 1 / -1; }
-  .runtime-content-fields:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .review-queue-row { grid-template-columns: minmax(200px, 2fr) minmax(100px, 1fr) 96px; }
   .review-queue-row > .status, .review-queue-note { grid-row: 2; }
   .review-queue-row > .button { grid-column: 3; grid-row: 1; }
 }
 @media (max-width: 1023px) {
+  .admin-detail-page,
+  .admin-game-detail,
   .admin-game-editor { grid-template-columns: minmax(0, 1fr); }
   .admin-game-form-panel,
   .admin-game-runtime-panel,
   .admin-game-editor .admin-game-sticky-savebar,
-  .admin-game-editor > .admin-game-media { grid-column: 1; grid-row: auto; position: static; }
-  .admin-game-editor > .admin-game-media { order: 2; }
+  .admin-game-editor > .admin-game-media-rail { grid-column: 1; grid-row: auto; position: static; }
+  .admin-game-editor > .admin-game-media-rail { order: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .admin-game-runtime-panel { order: 3; }
   .admin-game-editor .admin-game-sticky-savebar { order: 4; }
 }
 @media (max-width: 767px) {
+  .admin-game-editor > .admin-game-media-rail { grid-template-columns: minmax(0, 1fr); }
   .admin-game-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-game-toolbar > label { grid-column: 1 / -1; }
   .admin-game-detail .panel-head { align-items: flex-start; }
