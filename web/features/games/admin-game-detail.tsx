@@ -9,12 +9,10 @@ import { GameEditor } from "./game-editor";
 import { GameManagement } from "./game-management";
 import { ReviewBiosStatus } from "./review-bios-status";
 import { ReviewSummary } from "./review-summary";
-import { api, result } from "@/lib/api/client";
+import { formatBytes } from "@/lib/format-bytes";
+import { loadRuntimeCatalog, resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { directoryCoreSelection } from "./core-selection";
-async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWithdraw }: {
   detail: Schema<"GameDetail">;
   mode: "admin" | "review";
@@ -25,8 +23,11 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
 }) {
   const { game } = detail;
   const [selectedCore, setSelectedCore] = useState(detail.defaultCoreId);
-  const catalog = useResource(loadCatalog);
+  const catalog = useResource(loadRuntimeCatalog);
   const {coreId} = directoryCoreSelection(detail.coreIds, selectedCore, detail.defaultCoreId, catalog.data);
+  const platformLabel = resolvePlatformDisplayName(catalog.data, game.platformId);
+  const defaultCoreLabel = detail.defaultCoreId ? resolveCoreDisplayName(catalog.data, detail.defaultCoreId) : "—";
+  const totalBytes = detail.files.reduce((sum, file) => sum + file.sizeBytes, 0);
   const review = mode === "review";
   return <div className="admin-detail-page">
     <PageHeader
@@ -35,17 +36,17 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
       actions={<AdminDetailActions review={review} busy={busy} onWithdraw={onWithdraw} />}
     />
     <div className={`admin-game-detail${review ? " review-game-detail" : ""}`}>
-      {review ? <ReviewOverview detail={detail} coreId={coreId} busy={busy} onReview={onReview} /> : <>
+      {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} /> : <>
         <section className="admin-game-hero">
-          <AdminGameCover game={game} />
-          <div className="admin-game-hero-copy"><h2>{game.title}</h2><p>{game.platformId} · {game.directoryName}{game.developer ? ` · ${game.developer}` : ""}</p><div><span className="status good">用户可见</span><span className="status neutral">{game.media.some((media) => media.kind === "cover") ? "已设置封面" : "暂无封面"}</span></div></div>
+          <AdminGameCover game={game} platformLabel={platformLabel} />
+          <div className="admin-game-hero-copy"><h2>{game.title}</h2><p>{platformLabel} · {game.directoryName}{game.developer ? ` · ${game.developer}` : ""}</p><div><span className="status good">用户可见</span><span className="status neutral">{game.media.some((media) => media.kind === "cover") ? "已设置封面" : "暂无封面"}</span></div></div>
           <div className="admin-game-hero-update"><span>最近更新</span><strong><BrowserTime value={game.updatedAtMs} /></strong><small>{detail.files.length} 个受管文件 · {detail.coreIds.length} 种运行方式</small></div>
         </section>
         <section className="admin-game-overview" aria-label="游戏概览">
           <div><span>所属目录</span><strong>{game.directoryName}</strong></div>
-          <div><span>推荐运行方式</span><strong>{detail.defaultCoreId || "—"}</strong></div>
+          <div><span>推荐运行方式</span><strong>{defaultCoreLabel}</strong></div>
           <div><span>当前游戏文件</span><strong title={detail.files[0]?.logicalKey}>{detail.files[0]?.logicalKey ?? "—"}</strong></div>
-          <div><span>我的存档</span><strong>{detail.saves.length} 份</strong></div>
+          <div><span>受管总大小</span><strong title={`${totalBytes.toLocaleString("zh-CN")} 字节`}>{formatBytes(totalBytes)}</strong></div>
         </section>
       </>}
       <GameEditor key={game.version} detail={detail} coreId={coreId} onCoreChange={setSelectedCore} mode={mode} onSaved={onChange} />
@@ -58,13 +59,14 @@ function AdminDetailActions({review, busy, onWithdraw}: {review: boolean; busy: 
     {!review && onWithdraw ? <button className="button secondary" disabled={busy} onClick={onWithdraw}
       title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。">退回审核</button> : null}</>;
 }
-function ReviewOverview({ detail, coreId, busy, onReview }: {
+function ReviewOverview({ detail, coreId, platformLabel, busy, onReview }: {
   detail: Schema<"GameDetail">;
   coreId: string;
+  platformLabel: string;
   busy: boolean;
   onReview: (action: "approve" | "discard", coreId?: string) => void;
 }) {
   return <ReviewBiosStatus detail={detail} coreId={coreId}>
-    {check => <ReviewSummary detail={detail} coreId={coreId} busy={busy} onReview={onReview} check={check} />}
+    {check => <ReviewSummary detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} check={check} />}
   </ReviewBiosStatus>;
 }

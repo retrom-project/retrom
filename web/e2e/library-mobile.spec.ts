@@ -55,14 +55,12 @@ for (const entry of [
     const input = page.getByRole("textbox", { name: "搜索游戏", exact: true });
     await readableControl(input, page);
     const admin = entry.route.startsWith("/admin/");
-    const apply = admin ? page.getByRole("button", { name: "应用筛选", exact: true }) : undefined;
-    await search(page, input, entry.endpoint, apply);
-    if (!admin) { await page.getByRole("button", { name: "筛选游戏", exact: true }).click(); }
+    await search(page, input, entry.endpoint);
+    await page.getByRole("button", { name: "筛选游戏", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "筛选游戏", exact: true });
-    const filters = admin ? page : sheet;
     const sortLabel = admin ? "排列顺序" : "排序";
     for (const label of ["游戏目录", "标签", sortLabel]) {
-      await readableControl(filters.getByRole("combobox", { name: label, exact: true }), page);
+      await readableControl(sheet.getByRole("combobox", { name: label, exact: true }), page);
     }
     const [response] = await Promise.all([
       page.waitForResponse((response) => {
@@ -72,16 +70,11 @@ for (const entry of [
           url.searchParams.get("sort") === "recent"
         );
       }),
-      (async () => {
-        await filters.getByRole("combobox", { name: sortLabel, exact: true }).selectOption("recent");
-        if (apply) { await apply.click(); }
-      })(),
+      sheet.getByRole("combobox", { name: sortLabel, exact: true }).selectOption("recent"),
     ]);
     expect(response.status()).toBe(200);
-    if (!admin) {
-      await sheet.getByRole("button", { name: "完成筛选", exact: true }).click();
-      await expect(sheet).not.toBeVisible();
-    }
+    await sheet.getByRole("button", { name: "完成筛选", exact: true }).click();
+    await expect(sheet).not.toBeVisible();
   });
 }
 

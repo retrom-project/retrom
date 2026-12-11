@@ -6,9 +6,10 @@ import { LaunchButton } from "@/features/player/launch-button";
 import { AdminGameCover } from "./admin-game-browser";
 import type { ReviewCheck } from "./review-bios-status";
 
-export function ReviewSummary({ detail, coreId, busy, onReview, check }: {
+export function ReviewSummary({ detail, coreId, platformLabel, busy, onReview, check }: {
   detail: Schema<"GameDetail">;
   coreId: string;
+  platformLabel?: string;
   busy: boolean;
   onReview: (action: "approve" | "discard", coreId?: string) => void;
   check: ReviewCheck;
@@ -21,10 +22,10 @@ export function ReviewSummary({ detail, coreId, busy, onReview, check }: {
   }
   return <>
     <section className="review-summary" aria-label="审核条目概览">
-      <AdminGameCover game={detail.game} />
+      <AdminGameCover game={detail.game} platformLabel={platformLabel} />
       <div className="review-summary-copy">
         <h2>{detail.game.title}</h2>
-        <p>{detail.game.directoryName} · {detail.game.platformId}</p>
+        <p>{detail.game.directoryName} · {platformLabel ?? detail.game.platformId}</p>
       </div>
       <div className="review-summary-actions">
         <LaunchButton gameId={detail.game.id} coreId={coreId} purpose="review" variant="secondary" disabled={busy || !coreId}>运行游戏</LaunchButton>

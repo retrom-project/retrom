@@ -75,9 +75,11 @@ export function RuntimeConfigEditor({
     onChange({ ...value, cores: { ...value.cores, [coreId]: next } });
   }
   return (
-    <fieldset className="stack">
-      <legend>运行配置</legend>
-      <p className="workspace-note">{contentNames[value.content.kind]}</p>
+    <fieldset className="stack runtime-config-fieldset">
+      <legend className="sr-only">运行配置</legend>
+      <div className="runtime-config-kind">
+        <span className="status neutral">{contentNames[value.content.kind]}</span>
+      </div>
       <div className="form-grid runtime-content-fields">
         <ContentFields gameId={gameId} value={value} files={files} onEdit={content} />{" "}
         <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading} onChange={onCoreChange} />

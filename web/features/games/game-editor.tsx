@@ -32,6 +32,7 @@ export function GameEditor({
   const [directoryId, setDirectoryId] = useState(
     detail.game.platformInstanceId,
   );
+  const [dirty, setDirty] = useState(false);
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -64,6 +65,7 @@ export function GameEditor({
         );
       }
       notify({ tone: "good", message: "游戏资料与运行配置已保存" });
+      setDirty(false);
       onSaved();
     } catch (failure) {
       notify({ tone: "bad", message: failure instanceof Error ? failure.message : "保存失败，请重试。" });
@@ -74,14 +76,11 @@ export function GameEditor({
   }
   return (
     <div className="admin-game-editor">
-      <form className="admin-game-editor-form" onSubmit={(event) => void submit(event)}>
-        <section className="panel admin-game-tags admin-game-wide-panel">
-          <div className="panel-head"><div><h2>游戏标签</h2><p>为游戏添加分类标签，与发布资料一并保存。</p></div></div>
-          <div className="panel-body">
-            {tags.error ? <p role="alert">{tags.error} <button type="button" className="button secondary" onClick={tags.reload}>重试读取标签</button></p> : null}
-            <GameTagPicker tags={tags.data?.items ?? []} selected={selectedTags} onChange={setSelectedTags} />
-          </div>
-        </section>
+      <form
+        className="admin-game-editor-form"
+        onInput={() => setDirty(true)}
+        onSubmit={(event) => void submit(event)}
+      >
         <section className="panel admin-game-form-panel">
           <div className="panel-head"><h2>发布信息</h2></div>
           <div className="panel-body admin-game-publish-form">
@@ -97,21 +96,57 @@ export function GameEditor({
             <Field label="玩家人数" name="players" value={detail.game.players ?? ""} />
             <Field label="发行年份" name="releaseYear" value={detail.game.releaseYear?.toString() ?? ""} type="number" />
             <label className="field">游戏目录
-              <select aria-label="游戏目录" name="directory" value={directoryId} onChange={(event) => setDirectoryId(event.target.value)}>
+              <select
+                aria-label="游戏目录"
+                name="directory"
+                value={directoryId}
+                onChange={(event) => { setDirectoryId(event.target.value); setDirty(true); }}
+              >
                 {!directories.data?.items.some((directory) => directory.id === directoryId) ? <option value={directoryId}>{detail.game.directoryName}</option> : null}
                 {directories.data?.items.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
               </select>
             </label>
             {directories.error ? <p className="full" role="alert">{directories.error} <button type="button" className="button secondary" onClick={directories.reload}>重试读取目录</button></p> : null}
-            <div className="admin-game-savebar full"><span>上次保存：<BrowserTime value={detail.game.updatedAtMs} /></span><button className="button" disabled={busy}>{busy ? "正在保存…" : "保存发布信息"}</button></div>
+            <div className="admin-game-tags-inline full">
+              {tags.error ? <p role="alert">{tags.error} <button type="button" className="button secondary" onClick={tags.reload}>重试读取标签</button></p> : null}
+              <GameTagPicker
+                tags={tags.data?.items ?? []}
+                selected={selectedTags}
+                onChange={(next) => { setSelectedTags(next); setDirty(true); }}
+              />
+            </div>
           </div>
         </section>
         <section className="panel admin-game-wide-panel">
           <div className="panel-head"><div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div></div>
-          <div className="panel-body"><RuntimeConfigEditor coreId={coreId} onCoreChange={onCoreChange} gameId={detail.game.id} version={detail.game.version} onUploaded={onSaved} value={runtimeConfig} savedValue={detail.runtimeConfig} coreIds={detail.coreIds} files={detail.files} onChange={setRuntimeConfig} />
-            <div className="admin-game-savebar"><span>运行配置与发布资料一起保存。</span><button className="button" disabled={busy}>{busy ? "正在保存…" : "保存更改"}</button></div>
+          <div className="panel-body">
+            <RuntimeConfigEditor
+              coreId={coreId}
+              onCoreChange={onCoreChange}
+              gameId={detail.game.id}
+              version={detail.game.version}
+              onUploaded={onSaved}
+              value={runtimeConfig}
+              savedValue={detail.runtimeConfig}
+              coreIds={detail.coreIds}
+              files={detail.files}
+              onChange={(next) => { setRuntimeConfig(next); setDirty(true); }}
+            />
           </div>
         </section>
+        <div className={`admin-game-sticky-savebar admin-game-wide-panel${dirty ? " is-dirty" : ""}`}>
+          <div className="admin-game-savebar-status">
+            {dirty ? (
+              <span className="admin-game-dirty-badge"><i aria-hidden="true" />有未保存的更改</span>
+            ) : (
+              <span>上次保存：<BrowserTime value={detail.game.updatedAtMs} /></span>
+            )}
+            <small>发布信息、标签与运行配置将一并保存</small>
+          </div>
+          <button className="button" type="submit" disabled={busy}>
+            {busy ? "正在保存…" : "保存更改"}
+          </button>
+        </div>
       </form>
       <GameMediaEditor game={detail.game} onChange={onSaved} />
     </div>
