@@ -11,6 +11,7 @@ import { ROMSetSelector } from "./rom-set-selector";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { contentKindLabel } from "./content-kind";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
 import {
   optionDescriptors,
@@ -29,6 +30,7 @@ export function RuntimeConfigEditor({
   coreId,
   onCoreChange,
   files,
+  showContentKind,
   onChange,
 }: {
   value: Schema<"RuntimeConfig">;
@@ -40,6 +42,7 @@ export function RuntimeConfigEditor({
   coreId: string;
   onCoreChange: (coreId: string) => void;
   files: Schema<"GameFile">[];
+  showContentKind?: boolean;
   onChange: (value: Schema<"RuntimeConfig">) => void;
 }) {
   const [hasLaunchOptions, setHasLaunchOptions] = useState(false);
@@ -78,9 +81,7 @@ export function RuntimeConfigEditor({
   return (
     <fieldset className="stack runtime-config-fieldset">
       <legend className="sr-only">运行配置</legend>
-      <div className="runtime-config-kind">
-        <span className="status neutral">{contentNames[value.content.kind]}</span>
-      </div>
+      <ContentKindBadge kind={value.content.kind} visible={showContentKind} />
       <div className="form-grid runtime-content-fields">
         <ContentFields gameId={gameId} value={value} files={files} onEdit={content} />{" "}
         <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading} onChange={onCoreChange} />
@@ -115,6 +116,10 @@ export function RuntimeConfigEditor({
     </fieldset>
   );
 }
+function ContentKindBadge({ kind, visible }: { kind: Schema<"RuntimeContent">["kind"]; visible: boolean | undefined }) {
+  return visible === false ? null : <span className="status neutral">{contentKindLabel(kind)}</span>;
+}
+
 function runtimeSelectionChanged(saved: Schema<"RuntimeConfig"> | undefined, current: Schema<"RuntimeConfig">, coreId: string) {
   return !!saved && (saved.content.entryFile !== current.content.entryFile || saved.cores?.[coreId]?.romSet !== current.cores?.[coreId]?.romSet);
 }
@@ -141,38 +146,6 @@ const rpgEngines = [
   "RPGMV",
   "RPGMZ",
 ];
-const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
-  SINGLE_FILE: "单文件游戏",
-  DOS_BUNDLE: "DOS 游戏项目",
-  ARCADE: "街机游戏",
-  RPG_MAKER_PROJECT: "RPG Maker 游戏项目",
-  SCUMMVM_PROJECT: "ScummVM 游戏项目",
-  ONS_PROJECT: "ONS 游戏项目",
-  KIRIKIRI_PROJECT: "吉里吉里游戏项目",
-  BUTTERSCOTCH_PROJECT: "Butterscotch 游戏项目",
-  TYRANOSCRIPT_PROJECT: "TyranoScript 游戏项目",
-  NXENGINE_PROJECT: "洞窟物语游戏项目",
-  DAPHNE_PROJECT: "Daphne 游戏项目",
-  BGI_PROJECT: "BGI / Ethornell 游戏项目",
-  SIGLUS_PROJECT: "Siglus 游戏项目",
-  CATSYSTEM2_PROJECT: "CatSystem2 游戏项目",
-  ARTEMIS_PROJECT: "Artemis Engine 游戏项目",
-  YURIS_PROJECT: "YU-RIS 游戏项目",
-  RENPY_PROJECT: "Ren'Py 游戏项目",
-  CMVS_PROJECT: "CMVS / CVNS 游戏项目",
-  SYSTEMNNN_PROJECT: "SystemNNN 游戏项目",
-  REALLIVE_PROJECT: "RealLive 游戏项目",
-  AVG32_PROJECT: "AVG32 游戏项目",
-  XSYSTEM4_PROJECT: "AliceSoft System 4 游戏项目",
-  XSYSTEM35_PROJECT: "AliceSoft System 3.x 游戏项目",
-  SYSTEM3_PROJECT: "AliceSoft System 1-3 游戏项目",
-  FVP_PROJECT: "FAVORITE FVP 游戏项目",
-  AI5WIN_PROJECT: "AI5WIN 游戏项目",
-  SOFTPAL_PROJECT: "SoftPAL / sena-rs 游戏项目",
-  LOVE_PROJECT: "LÖVE 游戏项目",
-  SHIINA_PROJECT: "ShiinaRio 游戏项目",
-  WOLF_PROJECT: "WOLF RPG Editor 游戏项目",
-};
 
 const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",

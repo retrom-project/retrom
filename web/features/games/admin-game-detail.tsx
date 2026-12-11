@@ -36,7 +36,7 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
       actions={<AdminDetailActions review={review} busy={busy} onWithdraw={onWithdraw} />}
     />
     <div className={`admin-game-detail${review ? " review-game-detail" : ""}`}>
-      {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} /> : <>
+      {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} catalog={catalog.data} busy={busy} onReview={onReview} /> : <>
         <section className="admin-game-hero">
           <AdminGameCover game={game} platformLabel={platformLabel} />
           <div className="admin-game-hero-copy"><h2>{game.title}</h2><p>{[platformLabel, game.directoryName !== platformLabel ? game.directoryName : "", game.developer].filter(Boolean).join(" · ")}</p><div><span className="status good">用户可见</span><span className="status neutral">{game.media.some((media) => media.kind === "cover") ? "已设置封面" : "暂无封面"}</span></div></div>
@@ -59,14 +59,15 @@ function AdminDetailActions({review, busy, onWithdraw}: {review: boolean; busy: 
     {!review && onWithdraw ? <button className="button secondary" disabled={busy} onClick={onWithdraw}
       title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。">退回审核</button> : null}</>;
 }
-function ReviewOverview({ detail, coreId, platformLabel, busy, onReview }: {
+function ReviewOverview({ detail, coreId, platformLabel, catalog, busy, onReview }: {
   detail: Schema<"GameDetail">;
   coreId: string;
   platformLabel: string;
+  catalog: Schema<"RuntimeCatalog"> | null;
   busy: boolean;
   onReview: (action: "approve" | "discard", coreId?: string) => void;
 }) {
-  return <ReviewBiosStatus detail={detail} coreId={coreId}>
+  return <ReviewBiosStatus detail={detail} coreId={coreId} catalog={catalog}>
     {check => <ReviewSummary detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} check={check} />}
   </ReviewBiosStatus>;
 }

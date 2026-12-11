@@ -3,6 +3,7 @@ import { useToast } from "@/components/toast-provider";
 import { GameTagPicker } from "./game-tag-picker";
 import { GameMediaEditor } from "./game-media-editor";
 import { BrowserTime } from "@/components/browser-time";
+import { contentKindLabel } from "./content-kind";
 import { FormField } from "./form-field";
 import { RuntimeConfigEditor } from "./runtime-config-editor";
 import { useState } from "react";
@@ -124,8 +125,11 @@ export function GameEditor({
             </div>
           </div>
         </section>
-        <section className="panel admin-game-wide-panel">
-          <div className="panel-head"><div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div></div>
+        <section className="panel admin-game-runtime-panel">
+          <div className="panel-head">
+            <div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div>
+            <span className="status neutral">{contentKindLabel(runtimeConfig.content.kind)}</span>
+          </div>
           <div className="panel-body">
             <RuntimeConfigEditor
               coreId={coreId}
@@ -137,11 +141,12 @@ export function GameEditor({
               savedValue={detail.runtimeConfig}
               coreIds={detail.coreIds}
               files={detail.files}
+              showContentKind={false}
               onChange={(next) => { setRuntimeConfig(next); setDirty(true); }}
             />
           </div>
         </section>
-        <div className={`admin-game-sticky-savebar admin-game-wide-panel${dirty ? " is-dirty" : ""}`}>
+        <div className={`admin-game-sticky-savebar${dirty ? " is-dirty" : ""}`}>
           <div className="admin-game-savebar-status">
             {dirty ? (
               <span className="admin-game-dirty-badge"><i aria-hidden="true" />有未保存的更改</span>

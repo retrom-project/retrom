@@ -12,17 +12,17 @@ import { MissingRomMembers } from "./missing-rom-members";
 export type ReviewCheck = { loading: boolean; approvable: boolean; warnings: Schema<"ReviewReadiness">["crcWarnings"] };
 type ReviewActions = (check: ReviewCheck) => ReactNode;
 
-export function ReviewBiosStatus({ detail, coreId = detail.defaultCoreId, children }: {
-  detail: Schema<"GameDetail">; coreId?: string; children?: ReviewActions;
+export function ReviewBiosStatus({ detail, coreId = detail.defaultCoreId, catalog = null, children }: {
+  detail: Schema<"GameDetail">; coreId?: string; catalog?: Schema<"RuntimeCatalog"> | null; children?: ReviewActions;
 }) {
   const [revision, setRevision] = useState(0);
   const source = JSON.stringify([detail.game.id, detail.game.version, coreId, detail.coreIds,
     detail.runtimeConfig, detail.files.map(({ id, sha256 }) => [id, sha256]), revision]);
-  return <ReviewBiosCheck key={source} gameId={detail.game.id} coreId={coreId} version={detail.game.version} onReload={() => setRevision((value) => value + 1)}>{children}</ReviewBiosCheck>;
+  return <ReviewBiosCheck key={source} gameId={detail.game.id} coreId={coreId} version={detail.game.version} catalog={catalog} onReload={() => setRevision((value) => value + 1)}>{children}</ReviewBiosCheck>;
 }
 
-function ReviewBiosCheck({ gameId, coreId, version, onReload, children }: {
-  gameId: string; coreId: string; version: number; onReload: () => void; children?: ReviewActions;
+function ReviewBiosCheck({ gameId, coreId, version, catalog, onReload, children }: {
+  gameId: string; coreId: string; version: number; catalog: Schema<"RuntimeCatalog"> | null; onReload: () => void; children?: ReviewActions;
 }) {
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!coreId) { return undefined; }
@@ -34,22 +34,36 @@ function ReviewBiosCheck({ gameId, coreId, version, onReload, children }: {
   const loading = !coreId || check.loading;
   const outcome = loading ? { message: "正在检查已保存配置的运行条件…", error: false, missing: [] }
     : biosOutcome(check.data, check.error, version);
-  return <>{children?.(approvalCheck(check.data, loading, outcome.error))}
-  <section className="review-bios-status" aria-label="运行条件检查">
+  const reviewCheck = approvalCheck(check.data, loading, outcome.error);
+  const tone = statusTone(loading, outcome.error, reviewCheck);
+  return <>{children?.(reviewCheck)}
+  <section className={`review-bios-status ${tone.className}`} aria-label="运行条件检查">
     <div className="review-bios-status-head">
-      <div><h2>运行条件检查</h2>
+      <div className="review-bios-status-copy">
+        <div className="review-bios-status-title">
+          <h2>运行条件检查</h2>
+          <span className={`status ${tone.badge}`}>{tone.label}</span>
+        </div>
         <p role={outcome.error ? "alert" : "status"}>{outcome.message}</p>
+        <p className="review-bios-note">按当前所选核心的已保存配置检查。补齐文件后可重新检查。</p>
       </div>
       <div className="review-bios-status-actions">
         <Link className="button secondary" href="/admin/bios">管理运行依赖</Link>
         <button className="button secondary" disabled={loading} onClick={onReload}>{loading ? "正在检查…" : "重新检查"}</button>
       </div>
     </div>
-    {outcome.missing.length > 0 ? <MissingBiosList items={outcome.missing} /> : null}
-    {!loading && !outcome.error && check.data ? <MissingRomMembers items={check.data.missingRomMembers} /> : null}
+    {outcome.missing.length > 0 ? <MissingBiosList items={outcome.missing} catalog={catalog} /> : null}
+    {!loading && !outcome.error && check.data ? <MissingRomMembers items={check.data.missingRomMembers} catalog={catalog} /> : null}
     {!loading && !outcome.error && check.data ? <ReviewCRCWarnings warnings={check.data.crcWarnings} /> : null}
-    <p className="review-bios-note">按当前所选核心的已保存配置检查。补齐文件后可重新检查。</p>
   </section></>;
+}
+
+function statusTone(loading: boolean, error: boolean, check: ReviewCheck) {
+  if (loading) { return { className: "is-checking", badge: "neutral", label: "检查中" }; }
+  if (error) { return { className: "is-blocked", badge: "bad", label: "检查异常" }; }
+  if (!check.approvable) { return { className: "is-blocked", badge: "bad", label: "缺少必需文件" }; }
+  if (check.warnings.length) { return { className: "is-warning", badge: "warn", label: "存在 CRC 提示" }; }
+  return { className: "is-ready", badge: "good", label: "运行条件就绪" };
 }
 
 function approvalCheck(item: Schema<"ReviewReadiness"> | null | undefined, loading: boolean, error: boolean): ReviewCheck {

@@ -69,7 +69,7 @@ export function GameMediaEditor({
         {game.media.some((media) => media.kind === "screenshot") ? <button type="button" className="button secondary option-tab" role="tab" aria-selected={kind === "screenshot"} onClick={() => setKind("screenshot")}>截图</button> : null}
       </div></div>
       <div className="panel-body">
-        <div className="admin-game-media-stage">
+        <div className={`admin-game-media-stage${selected ? "" : " is-empty"}`}>
           {selected ? selected.kind === "video"
             ? <video src={selected.url} controls preload="metadata" playsInline />
             : <Image src={selected.url} alt={`${game.title} ${kind === "cover" ? "封面" : "截图"}`} fill sizes="(max-width: 767px) 90vw, 520px" unoptimized />
