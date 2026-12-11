@@ -3,9 +3,11 @@ import { useHorizontalWheel } from "@/lib/use-horizontal-wheel";
 import { useToast } from "@/components/toast-provider";
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { AppIcon } from "@/components/app-icon";
 import { api, result, ApiError } from "@/lib/api/client";
 import { tagSaveError } from "./tag-save-error";
 import type { Tag } from "@/lib/api/types";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useResource } from "@/lib/use-resource";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -13,8 +15,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { RecommendedTagsButton } from "./recommended-tags-button";
 export function TagManager() {
-  const [query, setQuery] = useState("");
   const [draft, setDraft] = useState("");
+  const query = useDebouncedValue(draft.trim(), 220);
   const [offset, setOffset] = useState(0);
   const load = useCallback(async () => result(await api.GET("/api/v1/admin/tags", {
     params: { query: { offset, limit: 100, q: query } },
@@ -60,15 +62,26 @@ export function TagManager() {
     finally { setBusy(false); }
   }
   return <>
-    <PageHeader title="标签管理" description="建立标签用于游戏分类与筛选，标签由整个资料库共享。" />
+    <PageHeader
+      title="标签管理"
+      description="建立标签用于游戏分类与筛选，标签由整个资料库共享。"
+      actions={<><RecommendedTagsButton onCreated={tags.reload} /><button className="button" onClick={() => edit("new")}>新建标签</button></>}
+    />
     <div className="tag-manager">
       <div className="tag-manager-toolbar">
-        <form onSubmit={(event) => { event.preventDefault(); setQuery(draft); setOffset(0); }}>
-          <label><span className="sr-only">名称搜索</span><input value={draft} placeholder="搜索标签名称" onChange={(event) => setDraft(event.target.value)} /></label>
-          <button className="button" type="submit">应用筛选</button>
-          <button className="button secondary" type="button" onClick={() => { setDraft(""); setQuery(""); setOffset(0); }}>重置</button>
-        </form>
-        <div className="tag-manager-actions"><RecommendedTagsButton onCreated={tags.reload} /><button className="button" onClick={() => edit("new")}>新建标签</button></div>
+        <label className="tag-manager-search">
+          <span className="sr-only">名称搜索</span>
+          <span className="search">
+            <AppIcon name="search" />
+            <input
+              type="search"
+              value={draft}
+              placeholder="搜索标签名称"
+              onChange={(event) => { setDraft(event.target.value); setOffset(0); }}
+            />
+          </span>
+        </label>
+        <p className="tag-manager-count">当前共 <strong>{tags.data?.total ?? "—"}</strong> 个标签</p>
       </div>
       <ResourceState resource={tags}>{(data) => <>
         {data.items.length ? <TagTable items={data.items} onEdit={edit} onDelete={(tag) => { setConfirmName(""); setDeleting(tag); }} /> : <EmptyState title={query ? "没有匹配的标签" : "还没有标签"} description="标签建立后可以用于游戏分类与筛选。" action={<button className="button" onClick={() => edit("new")}>新建第一个标签</button>} />}

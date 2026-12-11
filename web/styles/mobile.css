@@ -315,17 +315,19 @@
   .platform-directory-menu { position: fixed; z-index: 232; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); left: 16px; top: auto; width: auto; }
   .platform-directory-menu button { min-height: 48px; }
 
-  .runtime-kpis { overflow-x: auto; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 72%; }
-  .runtime-list { overflow: visible; border: 0; background: transparent; }
+  .runtime-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .runtime-kpi-card { min-height: 0; padding: 10px 12px; }
+  .runtime-kpi-card p { display: none; }
+  .runtime-platform-group-head { padding: 10px 12px; gap: 10px; }
+  .runtime-platform-group-meta { gap: 6px; }
+  .runtime-list { overflow: visible; }
   .runtime-bios-row,
-  .runtime-dat-row { min-width: 0; min-height: 0; margin-bottom: 10px; padding: 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-  .runtime-bios-row > [role="cell"]:not(:first-child),
-  .runtime-dat-row > [role="cell"]:not(:first-child) { padding-top: 8px; border-top: 1px solid var(--line); }
+  .runtime-dat-row { min-width: 0; min-height: 0; padding: 12px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .runtime-bios-file h3,
   .runtime-dat-main h3,
   .runtime-bios-inspect { white-space: normal; overflow-wrap: anywhere; }
-  .runtime-row-actions { grid-template-columns: minmax(0, 1fr); }
-  .runtime-section-heading { align-items: flex-start; flex-direction: column; }
+  .runtime-row-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .runtime-section-heading { flex-wrap: wrap; }
   .runtime-diff-table { overflow: visible; }
   .runtime-diff-table table,
   .runtime-diff-table tbody { min-width: 0; display: block; }

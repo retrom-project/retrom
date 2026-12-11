@@ -50,3 +50,35 @@ it("keeps an installed incomplete archive in the action group and reports unmatc
   expect(screen.getByText("缺少或不匹配：firmware.rom")).toBeVisible();
   expect(screen.getByText("替换文件")).toBeVisible();
 });
+
+it("filters via KPI cards and collapses large multi-platform lists by default", () => {
+  const many: Schema<"BiosRequirement">[] = ["nes", "snes", "gba", "saturn"].map((platformId, index) => ({
+    ...item,
+    key: `bios/${platformId}.bin`,
+    name: `${platformId}.bin`,
+    platformIds: [platformId],
+    coreIds: [`core-${platformId}`],
+    installed: index >= 2,
+    required: index !== 3,
+    filename: index >= 2 ? `${platformId}.bin` : "",
+  }));
+  const catalog: Schema<"RuntimeCatalog"> = {
+    platforms: [
+      { id: "nes", name: "NES" },
+      { id: "snes", name: "SNES" },
+      { id: "gba", name: "GBA" },
+      { id: "saturn", name: "Sega Saturn" },
+    ],
+    cores: [],
+    providers: [],
+    bindings: [],
+  };
+  render(<BiosList items={many} catalog={catalog} onInstall={vi.fn()} onRemove={vi.fn()} />);
+  // 2 platforms in "需要处理" (≤3) auto-expand; clicking "当前已安装" filters down to installed items only
+  const installedCard = screen.getByRole("button", { name: /当前已安装/ });
+  fireEvent.click(installedCard);
+  expect(installedCard).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText("nes.bin")).not.toBeInTheDocument();
+  expect(screen.getByText("gba.bin")).toBeVisible();
+  expect(screen.getByText("saturn.bin")).toBeVisible();
+});

@@ -1,6 +1,8 @@
 .user-admin-page > .feedback-banner { margin-bottom: 14px; }
-.user-filters { margin-bottom: 18px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
-.user-filters .field { min-width: 0; gap: 6px; }
+.user-filters { margin-bottom: 18px; padding: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.user-search-field { flex: 1; min-width: 220px; max-width: 440px; }
+.user-filter-count { margin: 0; color: var(--muted); white-space: nowrap; font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.user-filter-count strong { color: var(--ink); font-weight: var(--weight-semibold); }
 .user-management-sheet.responsive-sheet { width: min(520px, calc(100% - 32px)); background: var(--surface); }
 .user-management-sheet .responsive-sheet-head { min-height: 94px; padding: 19px 22px; background: var(--surface); }
 .user-management-sheet .responsive-sheet-head h2 { font-size: var(--text-section); }
