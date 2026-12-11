@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import { api } from "@/lib/api/client";
 import type * as ApiClient from "@/lib/api/client";
@@ -18,6 +18,7 @@ beforeEach(() => {
     data: { items: [tag], total: 1, offset: 0, limit: 100 }, response: new Response(),
   });
 });
+afterEach(() => { cleanup(); });
 
 it("keeps a duplicate name editable and reports one toast before a successful retry", async () => {
   vi.mocked(api.POST).mockResolvedValueOnce({
@@ -53,4 +54,33 @@ it("does not mislabel a stale edit as a duplicate name", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("标签已在其他页面修改，请刷新列表后重试。");
   expect(screen.queryByText("已存在同名标签，请使用其他名称。")).not.toBeInTheDocument();
   expect(screen.getByLabelText("标签名称")).toHaveValue("新名称");
+});
+
+it("filters tags by usage status and sorts by linked game count", async () => {
+  vi.mocked(getTags).mockResolvedValue({
+    data: {
+      items: [
+        { id: "tag-unused", name: "闲置标签", version: 1, gameCount: 0 },
+        { id: "tag-low", name: "冷门标签", version: 1, gameCount: 1 },
+        { id: "tag-hot", name: "热门标签", version: 1, gameCount: 6 },
+      ],
+      total: 3,
+      offset: 0,
+      limit: 100,
+    },
+    response: new Response(),
+  });
+  render(<TagManager />);
+  expect(await screen.findByText("热门标签")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("排序方式"), { target: { value: "popular" } });
+  const chips = Array.from(document.querySelectorAll(".tag-card .tag-chip-label")).map((el) => el.textContent);
+  expect(chips).toEqual(["热门标签", "冷门标签", "闲置标签"]);
+
+  fireEvent.click(screen.getByRole("tab", { name: /未使用/ }));
+  expect(screen.getByText("闲置标签")).toBeVisible();
+  expect(screen.queryByText("热门标签")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("tab", { name: /已使用/ }));
+  expect(screen.getByText("热门标签")).toBeVisible();
+  expect(screen.queryByText("闲置标签")).not.toBeInTheDocument();
 });
