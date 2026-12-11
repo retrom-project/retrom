@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import { platformCategory } from "@/features/directories/platform-category";
+import { recommendedDirectoryTemplates } from "@/features/directories/recommended-directory-templates";
 import { platformArt, platformArtwork } from "./platform-art";
 import { HomePlatformArt } from "./home-platform-art";
 
 afterEach(cleanup);
-it("serves distinct real local SVG files for every mapped platform, including visual novels", () => {
+it("serves distinct real local SVG files for every mapped platform, including visual novels and WOLF", () => {
   expect(platformArt("atom")).toBe("/images/platforms/atom.svg");
   expect(platformArt("fds")).toBe("/images/platforms/fds.svg");
   expect(platformArt("kirikiri")).toBe("/images/platforms/kirikiri.svg");
@@ -14,6 +16,13 @@ it("serves distinct real local SVG files for every mapped platform, including vi
   expect(platformArt("siglus")).toBe("/images/platforms/siglus.svg");
   expect(platformArt("catsystem2")).toBe("/images/platforms/catsystem2.svg");
   expect(platformArt("love2d")).toBe("/images/platforms/love2d.svg");
+  expect(platformArt("wolf")).toBe("/images/platforms/wolf.svg");
+  const requiredPlatforms = new Set([
+    ...Object.keys(platformCategory),
+    ...recommendedDirectoryTemplates.map(([platformId]) => platformId),
+  ]);
+  const missingArtwork = [...requiredPlatforms].filter((id) => platformArt(id) === null).sort();
+  expect(missingArtwork).toEqual([]);
   const assets = Object.values(platformArtwork);
   expect(new Set(assets).size).toBe(assets.length);
   let totalBytes = 0;
