@@ -109,7 +109,7 @@
 .admin-game-detail .panel-body { padding: 16px; }
 .admin-game-publish-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .admin-game-publish-form > .full { grid-column: 1 / -1; }
-.admin-game-publish-form label { min-width: 0; }
+.admin-game-publish-form .field { min-width: 0; }
 .admin-game-publish-form input, .admin-game-publish-form select, .admin-game-publish-form textarea { width: 100%; min-width: 0; }
 .admin-game-publish-form textarea { min-height: 76px; resize: vertical; }
 .admin-game-tags-inline { padding-top: var(--space-3); margin-top: var(--space-1); border-top: 1px solid var(--line); }

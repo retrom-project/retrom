@@ -3,6 +3,7 @@ import {useState} from "react";
 import { ArcadeParentFiles } from "./arcade-parent-files";
 import { ScummvmSelection } from "./scummvm-selection";
 import { DOSEntrySelector } from "./dos-entry-selector";
+import { FormField } from "./form-field";
 import { RPGEntrySelector } from "./rpg-entry-selector";
 import { ContentEntrySelector } from "./content-entry-selector";
 import { LaunchSchemeSelector } from "./launch-scheme-selector";
@@ -231,20 +232,22 @@ function ContentFields({
         key={`${gameId}:${files[0]?.id}`} gameId={gameId} kind={value.content.kind} value={value.content.entryFile ?? ""}
         onSelect={path => onEdit("entryFile", path)}
       /> : (
-        <label className="field">
-          入口文件
-          <select
-            value={value.content.entryFile ?? ""}
-            onChange={(event) => onEdit("entryFile", event.target.value)}
-          >
-            <option value="">请选择入口</option>
-            {files.map((file) => (
-              <option key={file.logicalKey} value={file.logicalKey}>
-                {file.logicalKey}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FormField label="入口文件">
+          {(labelId) => (
+            <select
+              aria-labelledby={labelId}
+              value={value.content.entryFile ?? ""}
+              onChange={(event) => onEdit("entryFile", event.target.value)}
+            >
+              <option value="">请选择入口</option>
+              {files.map((file) => (
+                <option key={file.logicalKey} value={file.logicalKey}>
+                  {file.logicalKey}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
       )}
       {value.content.kind === "DOS_BUNDLE" ? <DOSEntrySelector
         key={`${gameId}:${value.content.entryFile}:${files.map((file) => `${file.id}:${file.sha256}`).join(",")}`}
@@ -252,20 +255,22 @@ function ContentFields({
         onSelect={(path) => onEdit("entryPath", path)}
       /> : null}
       {value.content.kind === "RPG_MAKER_PROJECT" ? (
-        <label className="field">
-          RPG Maker 版本
-          <select
-            value={value.content.engine ?? ""}
-            onChange={(event) => onEdit("engine", event.target.value)}
-          >
-            <option value="">请选择版本</option>
-            {rpgEngines.map((engine) => (
-              <option key={engine} value={engine}>
-                {engine.replace("RPG", "RPG Maker ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FormField label="RPG Maker 版本">
+          {(labelId) => (
+            <select
+              aria-labelledby={labelId}
+              value={value.content.engine ?? ""}
+              onChange={(event) => onEdit("engine", event.target.value)}
+            >
+              <option value="">请选择版本</option>
+              {rpgEngines.map((engine) => (
+                <option key={engine} value={engine}>
+                  {engine.replace("RPG", "RPG Maker ")}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
       ) : null}
     </>
   );

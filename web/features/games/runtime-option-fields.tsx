@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Schema } from "@/lib/api/types";
 import {useState} from "react";
+import { FormField } from "./form-field";
 type Value = Schema<"RuntimeOptionValue">;
 export type OptionDescriptor = {
   key: string;
@@ -112,32 +113,35 @@ function OptionField({
   }
   const text = value === undefined || value === null ? "" : String(value);
   return (
-    <label className="field">
-      {field.label}
-      {field.choices.length ? (
-        <select
-          value={text}
-          required={field.required}
-          onChange={(event) => onChange(event.target.value)}
-        >
-          <option value="">使用默认值</option>
-          {field.choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {optionChoices[field.key]?.[choice] ?? choice}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          value={text}
-          required={field.required}
-          type={field.type === "integer" ? "number" : "text"}
-          min={field.minimum}
-          max={field.maximum}
-          onChange={(event) => onChange(event.target.value)}
-        />
+    <FormField label={field.label}>
+      {(labelId) => (
+        field.choices.length ? (
+          <select
+            aria-labelledby={labelId}
+            value={text}
+            required={field.required}
+            onChange={(event) => onChange(event.target.value)}
+          >
+            <option value="">使用默认值</option>
+            {field.choices.map((choice) => (
+              <option key={choice} value={choice}>
+                {optionChoices[field.key]?.[choice] ?? choice}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            aria-labelledby={labelId}
+            value={text}
+            required={field.required}
+            type={field.type === "integer" ? "number" : "text"}
+            min={field.minimum}
+            max={field.maximum}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )
       )}
-    </label>
+    </FormField>
   );
 }
 function StringArrayField({field, value, onChange}: {
@@ -146,12 +150,13 @@ function StringArrayField({field, value, onChange}: {
   // Keep a trailing newline while typing the next item; empty lines are not
   // persisted as archive paths or engine arguments.
   const [draft, setDraft] = useState<string | null>(null);
-  return <label className="field">
-    {field.label}
-    <textarea rows={3} value={draft ?? (Array.isArray(value) ? value.join("\n") : "")} required={field.required}
-      onChange={(event) => {setDraft(event.target.value); onChange(event.target.value);}}
-      onBlur={() => setDraft(null)} />
-  </label>;
+  return <FormField label={field.label}>
+    {(labelId) => (
+      <textarea aria-labelledby={labelId} rows={3} value={draft ?? (Array.isArray(value) ? value.join("\n") : "")} required={field.required}
+        onChange={(event) => {setDraft(event.target.value); onChange(event.target.value);}}
+        onBlur={() => setDraft(null)} />
+    )}
+  </FormField>;
 }
 const optionChoices: Record<string, Record<string, string>> = {
   soundApi: {auto: "自动识别", combined: "合并加载与播放", preloaded: "独立加载与播放"},

@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
 import type { Schema } from "@/lib/api/types";
+import { FormField } from "./form-field";
 
 const pageSize = 30;
 export function ROMSetSelector({ gameId, coreId, entryFile, value, datSHA256, onSelect }: {
@@ -30,13 +31,15 @@ export function ROMSetSelector({ gameId, coreId, entryFile, value, datSHA256, on
   return <div className="rom-set-selector" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setText(""); }
   }}>
-    <label className="field">ROM 集（DAT）
-      <input ref={input} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
-        aria-activedescendant={open && entries[active] ? `${id}-${active}` : undefined}
-        aria-invalid={invalid} title={display} value={open ? text : display} placeholder="搜索 ROM 集名称、游戏名称或版本"
-        onFocus={() => { setOpen(true); setText(""); setActive(0); }} onClick={() => setOpen(true)}
-        onChange={event => { setText(event.target.value); setOpen(true); }} onKeyDown={keydown} />
-    </label>
+    <FormField label="ROM 集（DAT）">
+      {(labelId) => (
+        <input ref={input} aria-labelledby={labelId} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
+          aria-activedescendant={open && entries[active] ? `${id}-${active}` : undefined}
+          aria-invalid={invalid} title={display} value={open ? text : display} placeholder="搜索 ROM 集名称、游戏名称或版本"
+          onFocus={() => { setOpen(true); setText(""); setActive(0); }} onClick={() => setOpen(true)}
+          onChange={event => { setText(event.target.value); setOpen(true); }} onKeyDown={keydown} />
+      )}
+    </FormField>
     {open ? <ROMSetList id={id} entries={entries} active={active} selected={selected?.name} busy={search.busy}
       error={search.failure}
       total={search.total} offset={search.offset} onPage={offset => { search.setOffset(offset); setActive(0); }} onChoose={choose} /> : null}

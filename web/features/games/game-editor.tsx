@@ -3,6 +3,7 @@ import { useToast } from "@/components/toast-provider";
 import { GameTagPicker } from "./game-tag-picker";
 import { GameMediaEditor } from "./game-media-editor";
 import { BrowserTime } from "@/components/browser-time";
+import { FormField } from "./form-field";
 import { RuntimeConfigEditor } from "./runtime-config-editor";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -85,27 +86,33 @@ export function GameEditor({
           <div className="panel-head"><h2>发布信息</h2></div>
           <div className="panel-body admin-game-publish-form">
             <Field label="标题" name="title" value={detail.game.title} full />
-            <label className="field full">排序名
-              <input name="sortName" defaultValue={detail.game.sortName} placeholder="留空时按标题排序" />
-              <small>列表按字母 A–Z 排序，中文取拼音首字母，当前归入“{detail.game.titleLetter}”。多音字分错时可填写拼音，例如“重装机兵”填 chong zhuang ji bing。</small>
-            </label>
-            <label className="field full">简介<textarea name="description" defaultValue={detail.game.description} /></label>
+            <FormField label="排序名" full>
+              {(labelId) => <>
+                <input aria-labelledby={labelId} name="sortName" defaultValue={detail.game.sortName} placeholder="留空时按标题排序" />
+                <small>列表按字母 A–Z 排序，中文取拼音首字母，当前归入“{detail.game.titleLetter}”。多音字分错时可填写拼音，例如“重装机兵”填 chong zhuang ji bing。</small>
+              </>}
+            </FormField>
+            <FormField label="简介" full>
+              {(labelId) => <textarea aria-labelledby={labelId} name="description" defaultValue={detail.game.description} />}
+            </FormField>
             <Field label="开发商" name="developer" value={detail.game.developer} />
             <Field label="发行商" name="publisher" value={detail.game.publisher} />
             <Field label="类型" name="genre" value={detail.game.genre} />
             <Field label="玩家人数" name="players" value={detail.game.players ?? ""} />
             <Field label="发行年份" name="releaseYear" value={detail.game.releaseYear?.toString() ?? ""} type="number" />
-            <label className="field">游戏目录
-              <select
-                aria-label="游戏目录"
-                name="directory"
-                value={directoryId}
-                onChange={(event) => { setDirectoryId(event.target.value); setDirty(true); }}
-              >
-                {!directories.data?.items.some((directory) => directory.id === directoryId) ? <option value={directoryId}>{detail.game.directoryName}</option> : null}
-                {directories.data?.items.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
-              </select>
-            </label>
+            <FormField label="游戏目录">
+              {(labelId) => (
+                <select
+                  aria-labelledby={labelId}
+                  name="directory"
+                  value={directoryId}
+                  onChange={(event) => { setDirectoryId(event.target.value); setDirty(true); }}
+                >
+                  {!directories.data?.items.some((directory) => directory.id === directoryId) ? <option value={directoryId}>{detail.game.directoryName}</option> : null}
+                  {directories.data?.items.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
+                </select>
+              )}
+            </FormField>
             {directories.error ? <p className="full" role="alert">{directories.error} <button type="button" className="button secondary" onClick={directories.reload}>重试读取目录</button></p> : null}
             <div className="admin-game-tags-inline full">
               {tags.error ? <p role="alert">{tags.error} <button type="button" className="button secondary" onClick={tags.reload}>重试读取标签</button></p> : null}
@@ -166,15 +173,17 @@ function Field({
   full?: boolean;
 }) {
   return (
-    <label className={`field${full ? " full" : ""}`}>
-      {label}
-      <input
-        name={name}
-        defaultValue={value}
-        type={type}
-        min={type === "number" ? 0 : undefined}
-      />
-    </label>
+    <FormField label={label} full={full}>
+      {(labelId) => (
+        <input
+          aria-labelledby={labelId}
+          name={name}
+          defaultValue={value}
+          type={type}
+          min={type === "number" ? 0 : undefined}
+        />
+      )}
+    </FormField>
   );
 }
 

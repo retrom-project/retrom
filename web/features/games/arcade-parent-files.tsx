@@ -4,6 +4,7 @@ import { api, result, upload } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { useToast } from "@/components/toast-provider";
+import { FormField } from "./form-field";
 
 export function ArcadeParentFiles({ gameId, version, coreId, entryFile, files, selected, extensions = ["zip"], configurationChanged = false, onChange, onUploaded }: {
   gameId: string; version: number; coreId: string; entryFile: string | undefined;
@@ -47,11 +48,13 @@ export function ArcadeParentFiles({ gameId, version, coreId, entryFile, files, s
       : parents.data?.missingParents.length ? <div role="status"><p>缺少以下父包，请上传对应 ZIP：</p><ul>{parents.data.missingParents.map((name) => <li key={name}>{name}</li>)}</ul></div>
       : <p role="status">已保存配置未发现缺失父包。</p>}
     {includesMedia ? <DiscFiles options={parents.data} changed={configurationChanged} /> : null}
-    <label className="field">Parent 文件
-      <select multiple value={selected} disabled={busy} onChange={(event) => onChange(Array.from(event.target.selectedOptions, (item) => item.value))}>
-        {files.filter((file) => file.logicalKey !== entryFile && /\.zip$/i.test(file.logicalKey)).map((file) => <option key={file.logicalKey} value={file.logicalKey}>{file.logicalKey}</option>)}
-      </select>
-    </label>
+    <FormField label="Parent 文件">
+      {(labelId) => (
+        <select aria-labelledby={labelId} multiple value={selected} disabled={busy} onChange={(event) => onChange(Array.from(event.target.selectedOptions, (item) => item.value))}>
+          {files.filter((file) => file.logicalKey !== entryFile && /\.zip$/i.test(file.logicalKey)).map((file) => <option key={file.logicalKey} value={file.logicalKey}>{file.logicalKey}</option>)}
+        </select>
+      )}
+    </FormField>
     <p className="workspace-note">缺失名称来自运行核心对已保存配置的检查。上传会补齐当前核心的{resourceName}并刷新资料；请先保存其他修改。文件是否可运行仍以实际启动结果为准。</p>
   </section>;
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
+import { FormField } from "./form-field";
 
 const coreMenu = "使用核心启动菜单";
 export function DOSEntrySelector({ gameId, entryFile, value, onSelect }: {
@@ -42,15 +43,17 @@ export function DOSEntrySelector({ gameId, entryFile, value, onSelect }: {
   return <div className="dos-entry-selector" onBlur={(event) => {
     if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setQuery(""); }
   }}>
-    <label className="field">启动程序
-      <input ref={input} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
-        aria-activedescendant={open && options[active] !== undefined ? `${id}-${active}` : undefined}
-        aria-invalid={invalid} aria-describedby={invalid ? `${id}-invalid` : undefined}
-        title={value || coreMenu} value={open ? query : value || coreMenu} placeholder="搜索包内程序的完整路径"
-        onFocus={() => { setQuery(""); setActive(0); setOpen(true); }}
-        onClick={() => setOpen(true)}
-        onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }} onKeyDown={keydown} />
-    </label>
+    <FormField label="启动程序">
+      {(labelId) => (
+        <input ref={input} aria-labelledby={labelId} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
+          aria-activedescendant={open && options[active] !== undefined ? `${id}-${active}` : undefined}
+          aria-invalid={invalid} aria-describedby={invalid ? `${id}-invalid` : undefined}
+          title={value || coreMenu} value={open ? query : value || coreMenu} placeholder="搜索包内程序的完整路径"
+          onFocus={() => { setQuery(""); setActive(0); setOpen(true); }}
+          onClick={() => setOpen(true)}
+          onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }} onKeyDown={keydown} />
+      )}
+    </FormField>
     {open ? <DOSEntryOptions id={id} options={options} active={active} value={value} loading={candidates.loading} error={candidates.error} onChoose={choose} /> : null}
     {invalid ? <p role="alert" id={`${id}-invalid`}>原启动程序“{value}”在当前游戏包中不存在，请重新选择并保存。</p> : null}
     {candidates.error ? <p role="alert">无法读取包内启动程序。<button className="button secondary" type="button" onClick={candidates.reload}>重试读取</button></p> : null}
