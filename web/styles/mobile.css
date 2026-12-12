@@ -210,10 +210,8 @@
   .review-workflow-columns,
   .review-overview-grid,
   .review-editor-grid,
-  .admin-game-summary,
   .admin-game-toolbar,
   .admin-game-hero,
-  .admin-game-overview,
   .admin-game-primary-grid,
   .admin-game-publish-form,
   .platform-directory-toolbar,
@@ -266,23 +264,22 @@
   .review-source-name { white-space: normal; overflow-wrap: anywhere; }
 
   .admin-game-export { position: static; width: 100%; margin-bottom: 12px; }
-  .admin-game-summary { overflow-x: auto; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 68%; scroll-snap-type: x proximity; }
-  .admin-game-summary article { scroll-snap-align: start; }
   .admin-game-toolbar { min-height: 0; }
   .admin-game-table-scroll { overflow: visible; border: 0; background: transparent; }
   .admin-game-table,
   .admin-game-table tbody { width: 100%; min-width: 0; display: block; }
   .admin-game-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .admin-game-table tr { margin-bottom: 10px; padding: 12px; display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-  .admin-game-table td { width: auto !important; height: auto; min-width: 0; padding: 0; display: block; border: 0; }
+  .admin-game-table tr { margin-bottom: 10px; padding: 12px; display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+  .admin-game-table td,
+  .admin-game-table td:first-child,
+  .admin-game-table td:last-child { width: auto; height: auto; min-width: 0; padding: 0; display: block; border: 0; }
   .admin-game-table td:first-child { position: static; grid-row: 1 / 5; background: transparent; }
-  .admin-game-table td:last-child { position: static; grid-column: 1 / -1; background: transparent; text-align: left; }
+  .admin-game-table td:last-child { position: static; grid-column: 1 / -1; padding-top: 8px; border-top: 1px solid var(--line); background: transparent; text-align: left; }
   .admin-game-identity { min-width: 0; }
   .admin-game-identity a { white-space: normal; }
-  .admin-game-table td:nth-child(n+3):nth-child(-n+6) { grid-column: 2; }
-  .admin-game-table td:nth-child(5),
-  .admin-game-table td:nth-child(6) { padding-top: 7px; border-top: 1px solid var(--line); }
-  .admin-game-manage { width: 100%; min-height: 48px; }
+  .admin-game-table td:nth-child(n+3):nth-child(-n+5) { grid-column: 2; }
+  .admin-game-table td:nth-child(4) { padding-top: 7px; border-top: 1px solid var(--line); }
+  .admin-game-table td:last-child .button { width: 100%; }
   .list-pagination { align-items: flex-start; flex-direction: column; }
   .list-pagination > div { width: 100%; justify-content: space-between; }
   .list-pagination button { min-height: 44px; }
@@ -293,39 +290,58 @@
   .admin-game-hero-update { grid-column: 1 / -1; padding-top: 10px; text-align: left; border-top: 1px solid var(--line); }
   .admin-game-section-nav { overflow-x: auto; }
   .admin-game-section-nav a { min-height: 44px; flex: 0 0 auto; }
-  .admin-game-overview { overflow: visible; }
+  .admin-game-overview { overflow: visible; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-game-overview > div { border-right: 0; border-bottom: 1px solid var(--line); }
-  .admin-game-publish-form > label.full,
-  .admin-game-savebar.full { grid-column: auto; }
-  .admin-game-savebar { align-items: stretch; flex-direction: column; }
-  .admin-game-savebar > div { display: grid; }
+  .admin-game-overview > div:nth-child(odd) { border-right: 1px solid var(--line); }
+  .admin-game-overview > div:nth-child(n+3) { border-bottom: 0; }
+  .admin-game-publish-form > .full { grid-column: auto; }
   .admin-game-media { contain: none; }
+  .admin-game-media > .panel-head { flex-direction: row; align-items: center; }
 
   .platform-directory-footer { align-items: flex-start; flex-direction: column; }
   .platform-directory-table-scroll { overflow: visible; border: 0; background: transparent; }
   .platform-directory-table { min-width: 0; }
   .platform-directory-table-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .platform-directory-row { min-height: 0; margin-bottom: 10px; padding: 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
-  .platform-directory-more { width: 44px; height: 44px; }
+  .platform-directory-row { min-height: 0; margin-bottom: 10px; padding: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: stretch; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+  .platform-directory-row:last-child { border-bottom: 1px solid var(--line); border-radius: var(--radius-panel); }
+  .platform-directory-copy { grid-column: 1 / -1; align-items: center; gap: 12px; }
+  .platform-directory-art { width: 38px; height: 32px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
   .platform-directory-copy h3,
   .platform-directory-copy p { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
-  .platform-directory-row > [role="cell"]:not(:first-child) { padding-top: 8px; border-top: 1px solid var(--line); }
-  .platform-directory-state { min-height: 44px; }
-  .platform-more-wrap { display: flex; justify-content: flex-end; }
+  .platform-directory-cell-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
+  .platform-directory-platform,
+  .platform-directory-slug,
+  .platform-directory-games,
+  .platform-directory-core { min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .platform-directory-platform { grid-column: 1; grid-row: 2; }
+  .platform-directory-games { grid-column: 2; grid-row: 2; }
+  .platform-directory-core { grid-column: 1; grid-row: 3; }
+  .platform-directory-slug { grid-column: 2; grid-row: 3; }
+  .platform-directory-games-value { display: flex; align-items: baseline; gap: 5px; }
+  .platform-directory-games-value strong { font-size: var(--text-lead); font-variant-numeric: tabular-nums; }
+  .platform-directory-games-value small { margin-top: 0; }
+  .platform-directory-platform small,
+  .platform-directory-core p { margin-top: 2px; overflow-wrap: anywhere; }
+  .platform-directory-slug code { padding: 0; border: 0; background: transparent; color: var(--ink); font-size: var(--text-small); }
+  .platform-directory-status { grid-column: 1; grid-row: 4; margin-right: -10px; padding: 10px 10px 0 0; border-top: 1px solid var(--line); align-items: center; }
+  .platform-more-wrap { grid-column: 2; grid-row: 4; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; align-items: center; }
+  .platform-directory-more { width: 44px; height: 44px; }
   .platform-directory-menu { position: fixed; z-index: 232; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); left: 16px; top: auto; width: auto; }
   .platform-directory-menu button { min-height: 48px; }
 
-  .runtime-kpis { overflow-x: auto; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 72%; }
-  .runtime-list { overflow: visible; border: 0; background: transparent; }
+  .runtime-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .runtime-kpi-card { min-height: 0; padding: 10px 12px; }
+  .runtime-kpi-card p { display: none; }
+  .runtime-platform-group-head { padding: 10px 12px; gap: 10px; }
+  .runtime-platform-group-meta { gap: 6px; }
+  .runtime-list { overflow: visible; }
   .runtime-bios-row,
-  .runtime-dat-row { min-width: 0; min-height: 0; margin-bottom: 10px; padding: 14px; grid-template-columns: minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-  .runtime-bios-row > [role="cell"]:not(:first-child),
-  .runtime-dat-row > [role="cell"]:not(:first-child) { padding-top: 8px; border-top: 1px solid var(--line); }
+  .runtime-dat-row { min-width: 0; min-height: 0; padding: 12px; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .runtime-bios-file h3,
   .runtime-dat-main h3,
   .runtime-bios-inspect { white-space: normal; overflow-wrap: anywhere; }
-  .runtime-row-actions { grid-template-columns: minmax(0, 1fr); }
-  .runtime-section-heading { align-items: flex-start; flex-direction: column; }
+  .runtime-row-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .runtime-section-heading { flex-wrap: wrap; }
   .runtime-diff-table { overflow: visible; }
   .runtime-diff-table table,
   .runtime-diff-table tbody { min-width: 0; display: block; }
@@ -349,6 +365,10 @@
   .user-table-panel { border: 0; background: transparent; }
   .user-table-wrap,
   .invitation-list .table-wrap { overflow: visible; }
+  .invitation-head { padding: 14px; align-items: stretch; flex-direction: column; }
+  .invitation-status-filter { width: 100%; justify-content: space-between; }
+  .invitation-status-filter select { flex: 1; max-width: 220px; }
+  .invitation-list .user-table-wrap { padding: 12px; }
   .user-table,
   .user-table tbody,
   .invitation-list table,
@@ -357,16 +377,17 @@
   .invitation-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .user-table tr,
   .invitation-list tr { margin-bottom: 10px; padding: 14px; display: grid; gap: 9px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+  .invitation-list tr:last-child { margin-bottom: 0; }
   .user-table td,
   .invitation-list td { height: auto; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; text-align: right; overflow-wrap: anywhere; }
   .user-table td:first-child,
-  .invitation-list td:first-child { padding-bottom: 8px; display: grid; justify-content: start; text-align: left; border-bottom: 1px solid var(--line); }
+  .invitation-list td:first-child { position: static; padding-bottom: 8px; display: flex; align-items: center; justify-content: flex-start; text-align: left; border-bottom: 1px solid var(--line); background: transparent; }
   .user-table td:not(:first-child)::before,
   .invitation-list td:not(:first-child)::before { content: attr(data-label); }
   .user-table td::before,
   .invitation-list td::before { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
   .user-table td:last-child,
-  .invitation-list td:last-child { padding-top: 8px; border-top: 1px solid var(--line); }
+  .invitation-list td:last-child { position: static; width: auto; padding-top: 8px; border-top: 1px solid var(--line); background: transparent; box-shadow: none; }
   .user-table .table-action,
   .invitation-list .table-action { width: 100%; min-height: 48px; }
 

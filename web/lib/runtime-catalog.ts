@@ -11,3 +11,10 @@ export function resolveCoreDisplayName(
 ): string {
   return catalog?.cores.find((core) => core.id === coreId)?.name ?? coreId;
 }
+
+export function resolvePlatformDisplayName(
+  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  platformId: string,
+): string {
+  return catalog?.platforms.find((platform) => platform.id === platformId)?.name ?? platformId;
+}

@@ -48,15 +48,21 @@ export function ScummvmSelection({
     onSelect(candidate.options);
   }
   return (
-    <div className="stack">
-      <button
-        type="button"
-        className="button secondary"
-        disabled={busy}
-        onClick={() => void identify()}
-      >
-        {busy ? "正在识别游戏…" : "识别 ScummVM 游戏"}
-      </button>
+    <div className="scummvm-selection">
+      <div className="scummvm-identify-bar">
+        <div>
+          <strong>ScummVM 游戏识别</strong>
+          <p>自动检测当前资源包对应的引擎与版本参数，并填入下方运行选项。</p>
+        </div>
+        <button
+          type="button"
+          className="button secondary"
+          disabled={busy}
+          onClick={() => void identify()}
+        >
+          {busy ? "正在识别游戏…" : "识别 ScummVM 游戏"}
+        </button>
+      </div>
       {candidates ? (
         <fieldset>
           <legend>识别结果</legend>

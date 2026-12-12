@@ -21,28 +21,32 @@ a.tag-chip:hover, a.tag-chip:focus-visible { color: var(--purple-dark); border-c
 .tag-picker-empty { padding: 14px 10px; display: grid; gap: 4px; color: var(--muted); font-size: var(--text-caption); }
 .tag-picker-empty a { color: var(--purple-dark); font-weight: var(--weight-semibold); }
 .tag-picker-limit { color: var(--muted); font-size: var(--text-caption); }
-.tag-manager { display: grid; gap: 18px; }
-.tag-manager-toolbar { min-height: 82px; padding: 14px; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-.tag-manager-toolbar form { flex: 1; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-.tag-manager-toolbar .select { width: 100%; }
-.tag-manager-toolbar .button { flex: 0 0 auto; white-space: nowrap; }
-.tag-manager-toolbar label { min-width: 150px; display: grid; gap: 5px; }
-.tag-manager-toolbar label:first-child { flex: 1; max-width: 380px; }
-.tag-manager-toolbar label span, .tag-name-field > span, .tag-delete-impact label span { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
-.tag-manager-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.tag-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
-.tag-table { width: 100%; min-width: 980px; border-collapse: collapse; }
-.tag-table th, .tag-table td { height: 58px; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--text-caption); text-align: left; }
-.tag-table thead th { height: 44px; color: var(--muted); background: var(--surface-subtle); font-size: var(--text-caption); text-transform: uppercase; letter-spacing: .04em; }
-.tag-table tbody th { max-width: 240px; position: sticky; left: 0; z-index: 1; color: var(--ink); background: var(--surface); text-transform: none; letter-spacing: normal; }
-.tag-table tbody th strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag-table td:last-child, .tag-table thead th:last-child { position: sticky; right: 0; background: var(--surface); box-shadow: -8px 0 14px rgb(0 0 0 / 12%); }
-.tag-table thead th:last-child { background: var(--surface-subtle); }
-.tag-table a { color: var(--purple-dark); font-weight: var(--weight-semibold); }
-.tag-row-actions { display: flex; gap: 8px; }
-.tag-row-actions .tag-delete-button { color: var(--danger); border-color: var(--danger-line); background: var(--surface-subtle); }
-.tag-row-actions .tag-delete-button:hover:not(:disabled) { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
-.tag-row-actions .button:disabled { cursor: default; }
+.tag-manager { display: grid; gap: 16px; }
+.tag-manager-toolbar { padding: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.tag-manager-search { flex: 1 1 240px; min-width: 220px; max-width: 420px; }
+.tag-manager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tag-filter-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); font-variant-numeric: tabular-nums; }
+.tag-sort-select { min-width: 176px; }
+.tag-manager-count { margin: 0; color: var(--muted); white-space: nowrap; font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
+.tag-manager-count strong { color: var(--ink); font-weight: var(--weight-semibold); }
+.tag-name-field > span, .tag-delete-impact label span { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.tag-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; }
+.tag-card { min-width: 0; padding: 16px; display: grid; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); transition: border-color .15s ease, background .15s ease; }
+.tag-card:hover { border-color: var(--purple-line); background: var(--surface-raised); }
+.tag-card.is-unused { background: var(--surface-subtle); }
+.tag-card-head { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tag-card-head .tag-chip { max-width: 100%; }
+.tag-card-count { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 4px; color: var(--purple-dark); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tag-card-count strong { font-size: var(--text-lead); font-weight: var(--weight-semibold); }
+.tag-card-count:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tag-card-count.is-unused { color: var(--muted); }
+.tag-card-meter { height: 4px; overflow: hidden; border-radius: 999px; background: var(--surface-subtle); }
+.tag-card.is-unused .tag-card-meter { background: var(--line); opacity: .55; }
+.tag-card-meter > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--purple), var(--cyan)); transition: width .2s ease; }
+.tag-card-actions { padding-top: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); }
+.tag-card-actions .tag-delete-button { color: var(--danger); border-color: var(--danger-line); background: var(--surface-subtle); }
+.tag-card-actions .tag-delete-button:hover:not(:disabled) { color: var(--danger); border-color: var(--danger-line); background: var(--danger-soft); }
+.tag-card-actions .button:disabled { cursor: default; }
 .tag-load-more { justify-self: center; }
 .tag-editor-sheet { width: min(520px, 100vw); }
 .tag-name-field, .tag-delete-impact label { display: grid; gap: 7px; }
@@ -65,13 +69,10 @@ a.tag-chip:hover, a.tag-chip:focus-visible { color: var(--purple-dark); border-c
 .admin-game-empty-tags { color: var(--muted); font-size: var(--text-caption); }
 .pegasus-collection-tags { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
-  .tag-manager-toolbar, .tag-manager-toolbar form { align-items: stretch; flex-direction: column; }
-  .tag-manager-toolbar label, .tag-manager-toolbar label:first-child { width: 100%; max-width: none; }
-  .tag-manager-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .tag-table { min-width: 0; }
-  .tag-table thead { display: none; }
-  .tag-table tbody { padding: 10px; display: grid; gap: 10px; }
-  .tag-table tr { padding: 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 9px; border: 1px solid var(--line); border-radius: var(--radius-panel); }
-  .tag-table th, .tag-table td, .tag-table tbody th, .tag-table td:last-child { height: auto; padding: 0; position: static; border: 0; box-shadow: none; background: transparent; }
-  .tag-table tbody th, .tag-table td:last-child { grid-column: 1 / -1; }
+  .tag-manager-toolbar { align-items: stretch; flex-direction: column; }
+  .tag-manager-search { flex: none; width: 100%; max-width: none; }
+  .tag-manager-controls { width: 100%; display: grid; gap: 10px; }
+  .tag-filter-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tag-sort-select { width: 100%; min-width: 0; }
+  .tag-card-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -98,10 +98,12 @@ it("keeps the original directory when asynchronous options arrive and preserves 
     }),
   );
   expect(screen.getByLabelText("游戏目录")).toHaveValue("original-directory");
-  fireEvent.change(screen.getByLabelText("玩家人数"), {
+  expect(screen.queryByText("有未保存的更改")).not.toBeInTheDocument();
+  fireEvent.input(screen.getByLabelText("玩家人数"), {
     target: { value: "1-2" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "保存发布信息" }));
+  expect(screen.getByText("有未保存的更改")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   await waitFor(() =>
     expect(api.PATCH).toHaveBeenCalledWith(
       "/api/v1/admin/reviews/{gameId}",
@@ -115,9 +117,10 @@ it("keeps the original directory when asynchronous options arrive and preserves 
     ),
   );
   expect(await screen.findByRole("status")).toHaveTextContent("游戏资料与运行配置已保存");
+  expect(screen.queryByText("有未保存的更改")).not.toBeInTheDocument();
   expect(onSaved).toHaveBeenCalledOnce();
   vi.mocked(api.PATCH).mockRejectedValueOnce(new Error("保存失败，请稍后重试。"));
-  fireEvent.click(screen.getByRole("button", { name: "保存发布信息" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("保存失败，请稍后重试。");
   expect(screen.getAllByText("保存失败，请稍后重试。")).toHaveLength(1);
   expect(screen.getByLabelText("玩家人数")).toHaveValue("1-2");

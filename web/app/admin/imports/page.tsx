@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui";
 import { ScanProgressList } from "@/features/scans/scan-progress";
+import styles from "@/features/scans/scan.module.css";
 export default function Page() {
   return (
-    <>
+    <div className={styles.page}>
       <PageHeader
         title="游戏入库"
         description="扫描服务器目录中的游戏或 BIOS，并在待审核入口发布游戏。"
@@ -25,6 +26,6 @@ export default function Page() {
         </article>
       </div>
       <ScanProgressList />
-    </>
+    </div>
   );
 }
