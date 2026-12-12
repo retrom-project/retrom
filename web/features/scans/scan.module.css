@@ -60,8 +60,8 @@
 .toneCancelled::before { background: var(--muted); }
 .progressRow > a { min-width: 0; flex: 1; padding: 12px 16px 12px 19px; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(380px, 480px) auto; gap: 16px; align-items: center; }
 .progressRow > button { margin-right: 16px; flex: none; }
-.rowMain { min-width: 0; display: flex; align-items: flex-start; gap: 12px; }
-.rowIcon { width: 32px; height: 32px; flex: 0 0 auto; display: grid; place-items: center; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--surface-subtle); margin-top: 2px; }
+.rowMain { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.rowIcon { width: 32px; height: 32px; flex: 0 0 auto; display: grid; place-items: center; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--surface-subtle); }
 .rowIcon svg { width: 16px; height: 16px; }
 .rowIconGame { color: var(--purple-dark); border-color: var(--purple-line); background: var(--purple-soft); }
 .rowIconBios { color: var(--cyan); border-color: var(--cyan-line); background: var(--cyan-soft); }
