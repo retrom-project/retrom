@@ -8,6 +8,7 @@ import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { loadDirectories, loadTags } from "@/features/library/api";
 import { PageHeader, FeedbackBanner } from "@/components/ui";
+import { AppIcon } from "@/components/app-icon";
 import { SourcePicker } from "./source-picker";
 import { BiosScan } from "./bios-scan";
 import { ScanProgressList } from "./scan-progress";
@@ -121,7 +122,7 @@ export function GameScan() {
     }
   }
   return (
-    <>
+    <div className={styles.page}>
       <PageHeader
         title="来源扫描"
         description="从服务器目录或浏览器上传扫描游戏来源，或补齐 BIOS，统一查看扫描进度。"
@@ -173,7 +174,7 @@ export function GameScan() {
       ) : null}
       {scanningBios ? <BiosScan onClose={() => setScanningBios(false)} onStarted={() => setScanRevision((value) => value + 1)} /> : null}
       <ScanProgressList revision={scanRevision} />
-    </>
+    </div>
   );
 }
 
@@ -258,16 +259,24 @@ function ScanSources({ phone, onSelect, onBios, onUpload }: {
   onUpload: () => void;
 }) {
   return <div className={styles.entryGrid}>
-    <article className={styles.entry}>
-      <h2>游戏扫描</h2>
+    <article className={`${styles.entry} ${styles.entryGame}`}>
+      <div className={styles.entryHead}>
+        <span className={styles.entryIcon} aria-hidden="true"><AppIcon name="folder" /></span>
+        <h2>游戏扫描</h2>
+        <span className="status neutral">进入待审核</span>
+      </div>
       <p>读取 Pegasus、EmulationStation 游戏清单或散装游戏文件，核对集合与目标目录后复制内容。游戏进入待审核，不会自动发布。</p>
       <footer>
         {phone ? null : <button className="button secondary" onClick={onUpload}>浏览器上传</button>}
         <button className="button" onClick={onSelect}>本地扫描</button>
       </footer>
     </article>
-    <article className={styles.entry}>
-      <h2>BIOS扫描</h2>
+    <article className={`${styles.entry} ${styles.entryBios}`}>
+      <div className={styles.entryHead}>
+        <span className={styles.entryIcon} aria-hidden="true"><AppIcon name="chip" /></span>
+        <h2>BIOS扫描</h2>
+        <span className="status neutral">补齐运行依赖</span>
+      </div>
       <p>按平台或核心范围补齐明确匹配的缺失 BIOS，已安装项保持原样。扫描结果可在运行依赖中查看。</p>
       <footer><button className="button" onClick={onBios}>选择 BIOS 目录</button></footer>
     </article>
