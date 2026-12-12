@@ -104,6 +104,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "vic20": "vic20",
   "virtualboy": "virtualboy",
   "wasm4": "wasm4",
+  "wolf": "wolf",
   "wonderswan": "wonderswan",
   "x68000": "x68000",
   "xegs": "xegs",
