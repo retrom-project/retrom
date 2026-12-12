@@ -50,6 +50,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "megadrive": "megadrive",
   "megaduck": "megaduck",
   "model3": "model3",
+  "mrp": "mrp",
   "msx": "msx",
   "multivision": "multivision",
   "n64": "n64",

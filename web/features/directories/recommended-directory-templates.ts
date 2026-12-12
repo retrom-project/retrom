@@ -59,6 +59,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["shiina", "openshiina", "ShiinaRio"],
   ["wasm4", "wasm4", "WASM-4"],
   ["j2me", "j2me", "Java ME"],
+  ["mrp", "vmrp", "Mythroad (MRP)"],
   ["tic80", "tic80", "TIC-80"],
   ["pico8", "fake08", "PICO-8"],
   ["love2d", "love", "LÖVE"],

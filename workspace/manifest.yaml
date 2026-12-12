@@ -86,6 +86,7 @@
         "love12",
         "openshiina",
         "wolf-web",
+        "vmrp",
         "emulatorjs-frontend"
       ]
     },
@@ -816,6 +817,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/wolf-web.git",
       "defaultBranch": "main",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "vmrp",
+      "path": "project/retrom-core/vmrp",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/vmrp.git",
+      "defaultBranch": "retrom/gffe01e9fc203",
       "submodules": false,
       "dependsOn": []
     },
