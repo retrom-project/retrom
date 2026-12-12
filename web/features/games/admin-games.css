@@ -28,7 +28,7 @@
 .admin-game-search > span:last-child { min-width: 0; display: flex; align-items: center; gap: 8px; padding-right: 10px; border: 1px solid var(--control-line); border-radius: var(--radius-control); background: var(--control-surface); }
 .admin-game-search > span:last-child:focus-within { box-shadow: var(--focus-ring); }
 .admin-game-search svg { width: 16px; height: 16px; margin-left: 11px; flex: 0 0 auto; color: var(--muted); }
-.admin-game-search input { border: 0; background: transparent; padding-left: 0; box-shadow: none; }
+.admin-game-search input { flex: 1; min-width: 0; width: 100%; border: 0; background: transparent; padding-left: 0; box-shadow: none; }
 .admin-game-count { min-width: 76px; height: var(--control-height); display: flex; align-items: center; justify-content: flex-end; }
 .admin-game-count p, .admin-game-mobile-meta p { margin: 0; color: var(--muted); white-space: nowrap; font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
 .admin-game-count strong, .admin-game-mobile-meta strong { color: var(--ink); font-weight: var(--weight-semibold); }

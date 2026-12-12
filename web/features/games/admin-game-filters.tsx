@@ -82,7 +82,6 @@ export function AdminGameFilters({
             <span>
               <AppIcon name="search" />
               <input
-                type="search"
                 disabled={disabled}
                 aria-label="搜索游戏"
                 placeholder="输入游戏名称或标签"
@@ -142,7 +141,6 @@ export function AdminGameFilters({
         <span>
           <AppIcon name="search" />
           <input
-            type="search"
             disabled={disabled}
             aria-label="搜索游戏"
             placeholder="输入游戏名称或标签"
