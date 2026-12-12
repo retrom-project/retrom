@@ -8,6 +8,7 @@ import { AdminGameCover } from "./admin-game-browser";
 import { AdminGameStatusCard, ReviewChecklistCard } from "./admin-detail-aside";
 import { GameEditor } from "./game-editor";
 import { GameManagement } from "./game-management";
+import { GameMediaEditor } from "./game-media-editor";
 import { ReviewBiosStatus } from "./review-bios-status";
 import { ReviewSummary } from "./review-summary";
 import { formatBytes } from "@/lib/format-bytes";
@@ -37,7 +38,7 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
       actions={<AdminDetailActions review={review} busy={busy} onWithdraw={onWithdraw} />}
     />
     <div className={`admin-game-detail${review ? " review-game-detail" : ""}`}>
-      {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} catalog={catalog.data} busy={busy} onReview={onReview} /> : <>
+      {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} catalog={catalog.data} busy={busy} onReview={onReview} onChange={onChange} /> : <>
         <section className="admin-game-hero">
           <AdminGameCover game={game} platformLabel={platformLabel} />
           <div className="admin-game-hero-copy"><h2>{game.title}</h2><p>{[platformLabel, game.directoryName !== platformLabel ? game.directoryName : "", game.developer].filter(Boolean).join(" · ")}</p><div><span className="status good">用户可见</span><span className="status neutral">{game.media.some((media) => media.kind === "cover") ? "已设置封面" : "暂无封面"}</span></div></div>
@@ -49,9 +50,12 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
           <div><span>当前游戏文件</span><strong title={detail.files[0]?.logicalKey}>{detail.files[0]?.logicalKey ?? "—"}</strong></div>
           <div><span>受管总大小</span><strong title={`${totalBytes.toLocaleString("zh-CN")} 字节`}>{formatBytes(totalBytes)}</strong></div>
         </section>
-        <AdminGameStatusCard detail={detail} coreId={coreId} catalog={catalog.data} />
+        <div className="admin-detail-rail">
+          <AdminGameStatusCard detail={detail} coreId={coreId} catalog={catalog.data} />
+          <GameMediaEditor game={game} onChange={onChange} />
+        </div>
       </>}
-      <GameEditor key={game.version} detail={detail} coreId={coreId} onCoreChange={setSelectedCore} mode={mode} onSaved={onChange} />
+      <GameEditor key={game.version} detail={detail} coreId={coreId} onCoreChange={setSelectedCore} mode={mode} onSaved={onChange} showMedia={false} />
       {!review ? <GameManagement detail={detail} onChange={onChange} /> : null}
     </div>
   </div>;
@@ -61,19 +65,25 @@ function AdminDetailActions({review, busy, onWithdraw}: {review: boolean; busy: 
     {!review && onWithdraw ? <button className="button secondary" disabled={busy} onClick={onWithdraw}
       title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。">退回审核</button> : null}</>;
 }
-function ReviewOverview({ detail, coreId, platformLabel, catalog, busy, onReview }: {
+function ReviewOverview({ detail, coreId, platformLabel, catalog, busy, onReview, onChange }: {
   detail: Schema<"GameDetail">;
   coreId: string;
   platformLabel: string;
   catalog: Schema<"RuntimeCatalog"> | null;
   busy: boolean;
   onReview: (action: "approve" | "discard", coreId?: string) => void;
+  onChange: () => void;
 }) {
   return <ReviewBiosStatus
     detail={detail}
     coreId={coreId}
     catalog={catalog}
-    aside={(check) => <ReviewChecklistCard detail={detail} coreId={coreId} catalog={catalog} check={check} />}
+    aside={(check) => (
+      <div className="admin-detail-rail">
+        <ReviewChecklistCard detail={detail} coreId={coreId} catalog={catalog} check={check} />
+        <GameMediaEditor game={detail.game} onChange={onChange} />
+      </div>
+    )}
   >
     {check => <ReviewSummary detail={detail} coreId={coreId} platformLabel={platformLabel} busy={busy} onReview={onReview} check={check} />}
   </ReviewBiosStatus>;

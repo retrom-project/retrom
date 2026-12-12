@@ -18,12 +18,14 @@ export function GameEditor({
   onCoreChange,
   mode,
   onSaved,
+  showMedia,
 }: {
   detail: Schema<"GameDetail">;
   coreId: string;
   onCoreChange: (coreId: string) => void;
   mode: "admin" | "review";
   onSaved: () => void;
+  showMedia?: boolean;
 }) {
   const directories = useResource(loadDirectories);
   const tags = useResource(loadTags);
@@ -160,9 +162,20 @@ export function GameEditor({
           </button>
         </div>
       </form>
-      <GameMediaEditor game={detail.game} onChange={onSaved} />
+      <EditorMedia game={detail.game} onChange={onSaved} visible={showMedia} />
     </div>
   );
+}
+function EditorMedia({
+  game,
+  onChange,
+  visible,
+}: {
+  game: Schema<"Game">;
+  onChange: () => void;
+  visible: boolean | undefined;
+}) {
+  return visible === false ? null : <GameMediaEditor game={game} onChange={onChange} />;
 }
 function Field({
   label,
