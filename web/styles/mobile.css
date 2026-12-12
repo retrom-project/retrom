@@ -365,6 +365,10 @@
   .user-table-panel { border: 0; background: transparent; }
   .user-table-wrap,
   .invitation-list .table-wrap { overflow: visible; }
+  .invitation-head { padding: 14px; align-items: stretch; flex-direction: column; }
+  .invitation-status-filter { width: 100%; justify-content: space-between; }
+  .invitation-status-filter select { flex: 1; max-width: 220px; }
+  .invitation-list .user-table-wrap { padding: 12px; }
   .user-table,
   .user-table tbody,
   .invitation-list table,
@@ -373,16 +377,17 @@
   .invitation-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .user-table tr,
   .invitation-list tr { margin-bottom: 10px; padding: 14px; display: grid; gap: 9px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+  .invitation-list tr:last-child { margin-bottom: 0; }
   .user-table td,
   .invitation-list td { height: auto; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; text-align: right; overflow-wrap: anywhere; }
   .user-table td:first-child,
-  .invitation-list td:first-child { padding-bottom: 8px; display: grid; justify-content: start; text-align: left; border-bottom: 1px solid var(--line); }
+  .invitation-list td:first-child { position: static; padding-bottom: 8px; display: flex; align-items: center; justify-content: flex-start; text-align: left; border-bottom: 1px solid var(--line); background: transparent; }
   .user-table td:not(:first-child)::before,
   .invitation-list td:not(:first-child)::before { content: attr(data-label); }
   .user-table td::before,
   .invitation-list td::before { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
   .user-table td:last-child,
-  .invitation-list td:last-child { padding-top: 8px; border-top: 1px solid var(--line); }
+  .invitation-list td:last-child { position: static; width: auto; padding-top: 8px; border-top: 1px solid var(--line); background: transparent; box-shadow: none; }
   .user-table .table-action,
   .invitation-list .table-action { width: 100%; min-height: 48px; }
 

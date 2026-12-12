@@ -1,3 +1,4 @@
+.user-admin-page { min-width: 0; max-width: 1560px; margin-inline: auto; }
 .user-admin-page > .feedback-banner { margin-bottom: 14px; }
 .user-filters { margin-bottom: 18px; padding: 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .user-search-field { flex: 1; min-width: 220px; max-width: 440px; }
@@ -11,28 +12,37 @@
 @media (max-width: 560px) { .user-management-sheet.responsive-sheet { width: 100%; } }
 .user-table-panel { overflow: hidden; }
 .user-table-wrap { max-width: 100%; overflow: auto; }
-.user-table { min-width: 1060px; width: 100%; border-collapse: separate; border-spacing: 0; }
-.user-table th, .user-table td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: var(--text-small); }
-.user-table th { color: var(--muted); background: var(--surface-subtle); font-size: var(--text-caption); letter-spacing: .04em; text-transform: uppercase; }
+.user-table { min-width: 920px; width: 100%; border-collapse: separate; border-spacing: 0; }
+.user-table th, .user-table td { padding: 13px 16px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-size: var(--text-small); }
+.user-table tbody tr:last-child td { border-bottom: 0; }
+.user-table th { color: var(--muted); background: var(--surface-subtle); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
 .user-table td:first-child, .user-table th:first-child { position: sticky; left: 0; z-index: 2; background: var(--surface); }
 .user-table th:first-child { background: var(--surface-subtle); }
-.user-table td:last-child, .user-table th:last-child { position: sticky; right: 0; z-index: 2; background: var(--surface); box-shadow: -8px 0 12px rgb(24 32 51 / 3%); }
+.user-table td:last-child, .user-table th:last-child { position: sticky; right: 0; z-index: 2; width: 112px; background: var(--surface); text-align: right; box-shadow: -8px 0 12px rgb(24 32 51 / 3%); }
 .user-table th:last-child { background: var(--surface-subtle); }
-.user-table td:first-child strong, .user-table td:first-child small { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
-.user-table td:first-child small { margin-top: 2px; color: var(--muted); }
+.user-table td:last-child .workspace-actions { justify-content: flex-end; }
+.user-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.user-avatar { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-subtle); color: var(--muted); font-size: var(--text-small); font-weight: var(--weight-semibold); }
+.user-avatar.is-admin { border-color: var(--purple-line); background: var(--purple-soft); color: var(--purple-dark); }
+.user-identity-text { min-width: 0; }
+.user-identity-text strong, .user-identity-text small { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.user-identity-text small { margin-top: 2px; color: var(--muted); font-size: var(--text-caption); }
+.user-role-badge { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-subtle); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
+.user-role-badge.is-admin { border-color: var(--purple-line); background: var(--purple-soft); color: var(--purple-dark); }
+.user-time-cell { font-variant-numeric: tabular-nums; }
+.user-muted-cell { color: var(--muted); }
 .table-action { min-height: 33px; padding: 0 12px; font-size: var(--text-caption); }
 .load-more-row { padding: 14px; display: flex; justify-content: center; }
 .invitation-list { margin-top: 20px; overflow: hidden; }
-.invitation-heading { min-height: 62px; padding: 0 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.invitation-heading h2 { margin: 0; font-size: var(--text-body); font-weight: var(--weight-semibold); }
-.invitation-heading p { margin: 0; color: var(--muted); font-size: var(--text-caption); }
-.invitation-list > summary { min-height: 62px; padding: 0 20px; display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: var(--weight-semibold); }
-.invitation-list > summary small { color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
-.invitation-toolbar { padding: 12px 18px; display: flex; justify-content: flex-end; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-subtle); }
-.invitation-toolbar label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
-.invitation-list table { min-width: 880px; width: 100%; border-collapse: collapse; }
-.invitation-list th, .invitation-list td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; font-size: var(--text-caption); white-space: nowrap; }
-.invitation-list th { color: var(--muted); background: var(--surface-subtle); }
+.invitation-head { min-height: 64px; padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); }
+.invitation-head h2 { margin: 0; font-size: var(--text-lead); }
+.invitation-head p { margin: 3px 0 0; color: var(--muted); font-size: var(--text-caption); }
+.invitation-status-filter { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.invitation-list table { min-width: 820px; width: 100%; border-collapse: collapse; }
+.invitation-list th, .invitation-list td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; font-size: var(--text-small); white-space: nowrap; }
+.invitation-list tbody tr:last-child td { border-bottom: 0; }
+.invitation-list th { color: var(--muted); background: var(--surface-subtle); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.invitation-list th:last-child, .invitation-list td:last-child { width: 112px; text-align: right; }
 .compact-empty { padding: 34px; color: var(--muted); text-align: center; }
 .drawer-backdrop { position: fixed; z-index: 110; inset: 0; display: flex; justify-content: flex-end; background: rgb(17 23 39 / 46%); }
 .app-drawer { width: min(520px, calc(100% - 32px)); height: 100dvh; overflow: auto; background: var(--surface); box-shadow: -20px 0 60px rgb(17 23 39 / 22%); }

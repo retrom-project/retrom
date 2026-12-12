@@ -59,13 +59,13 @@ export function AccountLinkList() {
   }
   return (
     <section className="panel invitation-list">
-      <header className="invitation-heading">
-        <h2>邀请与密码重置链接</h2>
-        <p>列表不显示完整链接或 token</p>
-      </header>
-      <div className="invitation-toolbar">
-        <label>
-          状态
+      <header className="invitation-head">
+        <div>
+          <h2>邀请与密码重置链接</h2>
+          <p>列表不显示完整链接或 token</p>
+        </div>
+        <label className="invitation-status-filter">
+          <span>状态</span>
           <select
             value={status}
             onChange={(event) => {
@@ -81,7 +81,7 @@ export function AccountLinkList() {
             ))}
           </select>
         </label>
-      </div>
+      </header>
       <ResourceState resource={links}>
         {(data) => (
           <>
@@ -102,20 +102,26 @@ export function AccountLinkList() {
                     {data.items.map((link) => (
                       <tr key={link.id}>
                         <td data-label="用途">
-                          {link.kind === "invitation" ? "邀请" : "密码重置"}
+                          <strong>{link.kind === "invitation" ? "邀请" : "密码重置"}</strong>
                         </td>
                         <td data-label="角色">
-                          {link.role === "admin"
-                            ? "管理员"
-                            : link.role === "user"
-                              ? "普通用户"
-                              : "—"}
+                          {link.role ? (
+                            <span className={`user-role-badge${link.role === "admin" ? " is-admin" : ""}`}>
+                              {link.role === "admin" ? "管理员" : "普通用户"}
+                            </span>
+                          ) : (
+                            <span className="user-muted-cell">—</span>
+                          )}
                         </td>
-                        <td data-label="状态">{statusLabels[link.status]}</td>
-                        <td data-label="创建时间">
+                        <td data-label="状态">
+                          <span className={`status ${statusTones[link.status]}`}>
+                            {statusLabels[link.status]}
+                          </span>
+                        </td>
+                        <td data-label="创建时间" className="user-time-cell">
                           <BrowserTime value={link.createdAtMs} />
                         </td>
-                        <td data-label="有效期">
+                        <td data-label="有效期" className="user-time-cell">
                           <BrowserTime value={link.expiresAtMs} />
                         </td>
                         <td data-label="操作">
@@ -174,4 +180,10 @@ const statusLabels: Record<Schema<"AccountLinkSummary">["status"], string> = {
   consumed: "已使用",
   revoked: "已撤销",
   expired: "已过期",
+};
+const statusTones: Record<Schema<"AccountLinkSummary">["status"], string> = {
+  active: "good",
+  consumed: "neutral",
+  revoked: "bad",
+  expired: "warn",
 };

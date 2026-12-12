@@ -66,10 +66,21 @@ export function UserTable({
             {users.map((user) => (
               <tr key={user.id}>
                 <td data-label="用户">
-                  <strong>{user.displayName}</strong>
-                  <small>@{user.username}</small>
+                  <div className="user-identity">
+                    <span className={`user-avatar${user.role === "admin" ? " is-admin" : ""}`} aria-hidden="true">
+                      {user.displayName.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="user-identity-text">
+                      <strong>{user.displayName}</strong>
+                      <small>@{user.username}</small>
+                    </div>
+                  </div>
                 </td>
-                <td data-label="角色">{user.role === "admin" ? "管理员" : "普通用户"}</td>
+                <td data-label="角色">
+                  <span className={`user-role-badge${user.role === "admin" ? " is-admin" : ""}`}>
+                    {user.role === "admin" ? "管理员" : "普通用户"}
+                  </span>
+                </td>
                 <td data-label="状态">
                   <span
                     className={`status ${user.status === "active" ? "good" : "neutral"}`}
@@ -77,14 +88,14 @@ export function UserTable({
                     {statusLabels[user.status]}
                   </span>
                 </td>
-                <td data-label="最近登录">
+                <td data-label="最近登录" className="user-time-cell">
                   {user.lastLoginAtMs ? (
                     <BrowserTime value={user.lastLoginAtMs} />
                   ) : (
-                    "从未登录"
+                    <span className="user-muted-cell">从未登录</span>
                   )}
                 </td>
-                <td data-label="创建时间">
+                <td data-label="创建时间" className="user-time-cell">
                   <BrowserTime value={user.createdAtMs} />
                 </td>
                 <td data-label="操作">
