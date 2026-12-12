@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FormField } from "./form-field";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { Schema } from "@/lib/api/types";
 import { useContentReplacement } from "./use-content-replacement";
@@ -62,9 +63,11 @@ export function GameContentReplacement({ detail, onChange }: {
       <ConfirmDialog open={open} title="替换游戏内容" description="后台准备完成后替换生效，现有存档可能无法恢复。可以关闭页面，稍后在此查看进度。"
         busy={replacement.busy} onCancel={() => setOpen(false)} onConfirm={() => void submit()} confirmDisabled={!path.startsWith("/")}>
         <div className="stack">
-          <label className="field">服务器内容路径
-            <input aria-label="服务器内容路径" placeholder="/path/to/game.zip" value={path} onChange={(event) => setPath(event.target.value)} />
-          </label>
+          <FormField label="服务器内容路径">
+            {(labelId) => (
+              <input aria-labelledby={labelId} placeholder="/path/to/game.zip" value={path} onChange={(event) => setPath(event.target.value)} />
+            )}
+          </FormField>
           <p className="workspace-note">填写服务进程可见的绝对路径。来源文件保持不变。</p>
         </div>
       </ConfirmDialog>

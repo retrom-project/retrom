@@ -6,6 +6,7 @@ import { useCallback, useState } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
 import { useToast } from "@/components/toast-provider";
 import type { Schema } from "@/lib/api/types";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useResource } from "@/lib/use-resource";
 import { PageHeader, FeedbackBanner } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -14,7 +15,8 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { AccountLinkDialog } from "./user-link-dialog";
 export function UserManager() {
   const { notify } = useToast();
-  const [q, setQ] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const q = useDebouncedValue(searchInput.trim(), 220);
   const [offset, setOffset] = useState(0);
   const loader = useCallback(
     async () =>
@@ -181,8 +183,10 @@ export function UserManager() {
         <FeedbackBanner tone="bad">{error}</FeedbackBanner>
       ) : null}
       <UserSearch
-        onSearch={(value) => {
-          setQ(value);
+        value={searchInput}
+        total={users.data?.total}
+        onChange={(value) => {
+          setSearchInput(value);
           setOffset(0);
         }}
       />
@@ -197,69 +201,92 @@ export function UserManager() {
         )}
       </ResourceState>
       <AccountLinkList key={linkRevision} />
+      <UserManagerOverlays
+        inviting={inviting} editing={editing} deleting={deleting} link={link}
+        busy={busy} error={error}
+        onCloseInvite={() => setInviting(false)}
+        onInvite={(role, hours) => void invitation(role, hours)}
+        onCloseEdit={() => setEditing(null)}
+        onChangeEdit={setEditing}
+        onSaveEdit={() => void save()}
+        onResetPassword={(id) => void reset(id)}
+        onRequestDelete={(target) => { setError(""); setDeleting(target); }}
+        onCancelDelete={() => setDeleting(null)}
+        onConfirmDelete={() => void removeUser()}
+        onCloseLink={() => setLink(null)}
+        onRevokeLink={() => void revoke()}
+      />
+    </div>
+  );
+}
+
+function UserManagerOverlays(props: {
+  inviting: boolean; editing: Schema<"User"> | null; deleting: Schema<"User"> | null; link: Schema<"AccountLink"> | null;
+  busy: boolean; error: string;
+  onCloseInvite: () => void; onInvite: (role: "admin" | "user", hours: number) => void;
+  onCloseEdit: () => void; onChangeEdit: (user: Schema<"User">) => void;
+  onSaveEdit: () => void; onResetPassword: (id: string) => void;
+  onRequestDelete: (user: Schema<"User">) => void;
+  onCancelDelete: () => void; onConfirmDelete: () => void;
+  onCloseLink: () => void; onRevokeLink: () => void;
+}) {
+  return (
+    <>
       <ResponsiveSheet
-        open={inviting}
-        busy={busy}
+        open={props.inviting}
+        busy={props.busy}
         title="创建邀请"
         description="完整链接只会在创建成功后显示一次。"
         placement="right"
         className="user-management-sheet"
-        onClose={() => setInviting(false)}
+        onClose={props.onCloseInvite}
       >
-        <InvitationForm
-          busy={busy}
-          error={error}
-          onCancel={() => setInviting(false)}
-          onSubmit={(role, hours) => void invitation(role, hours)}
-        />
+        <InvitationForm busy={props.busy} error={props.error} onCancel={props.onCloseInvite} onSubmit={props.onInvite} />
       </ResponsiveSheet>
       <ResponsiveSheet
-        open={editing !== null && !deleting}
-        busy={busy}
+        open={props.editing !== null && !props.deleting}
+        busy={props.busy}
         title="管理用户"
         description="只管理账号与安全状态，不提供他人的私有游戏数据。"
         placement="right"
         className="user-management-sheet"
-        onClose={() => setEditing(null)}
+        onClose={props.onCloseEdit}
       >
-        {editing ? (
+        {props.editing ? (
           <UserEditor
-            user={editing}
-            busy={busy}
-            error={error}
-            onChange={setEditing}
-            onSave={() => void save()}
-            onReset={() => void reset(editing.id)}
-            onDelete={() => {
-              setError("");
-              setDeleting(editing);
-            }}
+            user={props.editing}
+            busy={props.busy}
+            error={props.error}
+            onChange={props.onChangeEdit}
+            onSave={props.onSaveEdit}
+            onReset={() => props.onResetPassword(props.editing!.id)}
+            onDelete={() => props.onRequestDelete(props.editing!)}
           />
         ) : null}
       </ResponsiveSheet>
       <ConfirmDialog
-        open={!!deleting}
+        open={!!props.deleting}
         title="删除账号"
         description="这个账号将无法登录，其私有游戏数据随后清理。"
         tone="danger"
-        busy={busy}
+        busy={props.busy}
         confirmLabel="删除账号"
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => void removeUser()}
+        onCancel={props.onCancelDelete}
+        onConfirm={props.onConfirmDelete}
       >
-        {error ? <FeedbackBanner tone="bad">{error}</FeedbackBanner> : null}
+        {props.error ? <FeedbackBanner tone="bad">{props.error}</FeedbackBanner> : null}
       </ConfirmDialog>
-      {link ? (
+      {props.link ? (
         <AccountLinkDialog
-          key={link.id}
-          link={link}
-          busy={busy}
-          error={error}
-          onClose={() => setLink(null)}
-          onRevoke={() => void revoke()}
+          key={props.link.id}
+          link={props.link}
+          busy={props.busy}
+          error={props.error}
+          onClose={props.onCloseLink}
+          onRevoke={props.onRevokeLink}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 

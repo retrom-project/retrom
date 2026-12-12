@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Directory, Schema } from "@/lib/api/types";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { AppIcon } from "@/components/app-icon";
@@ -13,7 +13,7 @@ import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useResource } from "@/lib/use-resource";
 import { useWindowedResource, type WindowedResource } from "@/lib/use-windowed-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
 import type { TitleLetter } from "@/lib/letter-sections";
@@ -44,26 +44,6 @@ export function LibraryBrowser({
   ) : (
     <PublicLibraryBrowser kind={kind} initial={initial} />
   );
-}
-
-function useSyncedSearch(value: string, onCommit: (next: string) => void) {
-  const [sync, setSync] = useState({ synced: value, draft: value });
-  if (sync.synced !== value) {
-    setSync({ synced: value, draft: value });
-  }
-  const debounced = useDebouncedValue(sync.draft, 220);
-  useEffect(() => {
-    if (debounced !== value) {
-      onCommit(debounced);
-    }
-  }, [debounced, value, onCommit]);
-  const setDraft = useCallback((draft: string) => {
-    setSync((current) => ({ ...current, draft }));
-  }, []);
-  const reset = useCallback(() => {
-    setSync({ synced: "", draft: "" });
-  }, []);
-  return { draft: sync.draft, setDraft, reset };
 }
 
 function useLibraryTaxonomy(directoryId: string, platformId: string) {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { FormField } from "./form-field";
 
 const noEntries: string[] = [];
 
@@ -25,15 +26,17 @@ export function RPGEntrySelector({ gameId, engine, value, onSelect }: {
     if (!value && entries.length === 1) { onSelect(entries[0]); }
   }, [value, entries, onSelect]);
   return <div>
-    <label className="field">入口文件
-      {unique ? <input value={value} title={value} readOnly /> : <select ref={select} value={value}
-        required disabled={candidates.loading || !!candidates.error} aria-invalid={invalid} aria-describedby={`${id}-help`}
-        onChange={event => onSelect(event.target.value)}>
-        <option value="">请选择入口</option>
-        {value && !entries.includes(value) ? <option value={value} disabled>{value}{invalid ? "（无效入口）" : ""}</option> : null}
-        {entries.map(entry => <option key={entry} value={entry}>{entry}</option>)}
-      </select>}
-    </label>
+    <FormField label="入口文件">
+      {(labelId) => (
+        unique ? <input aria-labelledby={labelId} value={value} title={value} readOnly /> : <select ref={select} aria-labelledby={labelId} value={value}
+          required disabled={candidates.loading || !!candidates.error} aria-invalid={invalid} aria-describedby={`${id}-help`}
+          onChange={event => onSelect(event.target.value)}>
+          <option value="">请选择入口</option>
+          {value && !entries.includes(value) ? <option value={value} disabled>{value}{invalid ? "（无效入口）" : ""}</option> : null}
+          {entries.map(entry => <option key={entry} value={entry}>{entry}</option>)}
+        </select>
+      )}
+    </FormField>
     <EntryFeedback id={`${id}-help`} loading={candidates.loading} error={candidates.error} onRetry={candidates.reload}
       invalid={invalid} value={value} empty={!!candidates.data && !entries.length} />
   </div>;

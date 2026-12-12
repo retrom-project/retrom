@@ -88,3 +88,15 @@ it("aborts the previous core's read and ignores its late response after a core s
   await act(async () => old.resolve(response("fbneo", "beta")));
   expect(screen.getByRole("combobox")).toHaveValue("游戏 alpha · alpha");
 });
+
+it("keeps its accessible name via aria-labelledby without wrapping the combobox in a clickable label", async () => {
+  get.mockResolvedValue(response("fbneo"));
+  render(<ROMSetSelector gameId="game" coreId="fbneo" entryFile="alpha.zip" datSHA256={digest} onSelect={vi.fn()} />);
+  const heading = screen.getByText("ROM 集（DAT）");
+  const combobox = screen.getByRole("combobox", { name: "ROM 集（DAT）" });
+  expect(heading.tagName).toBe("SPAN");
+  expect(combobox.closest("label")).toBeNull();
+  fireEvent.click(heading);
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  expect(combobox).toHaveAttribute("aria-expanded", "false");
+});

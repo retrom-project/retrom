@@ -3,6 +3,8 @@ import { useToast } from "@/components/toast-provider";
 import { GameTagPicker } from "./game-tag-picker";
 import { GameMediaEditor } from "./game-media-editor";
 import { BrowserTime } from "@/components/browser-time";
+import { contentKindLabel } from "./content-kind";
+import { FormField } from "./form-field";
 import { RuntimeConfigEditor } from "./runtime-config-editor";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -16,12 +18,14 @@ export function GameEditor({
   onCoreChange,
   mode,
   onSaved,
+  showMedia,
 }: {
   detail: Schema<"GameDetail">;
   coreId: string;
   onCoreChange: (coreId: string) => void;
   mode: "admin" | "review";
   onSaved: () => void;
+  showMedia?: boolean;
 }) {
   const directories = useResource(loadDirectories);
   const tags = useResource(loadTags);
@@ -32,6 +36,7 @@ export function GameEditor({
   const [directoryId, setDirectoryId] = useState(
     detail.game.platformInstanceId,
   );
+  const [dirty, setDirty] = useState(false);
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -64,6 +69,7 @@ export function GameEditor({
         );
       }
       notify({ tone: "good", message: "游戏资料与运行配置已保存" });
+      setDirty(false);
       onSaved();
     } catch (failure) {
       notify({ tone: "bad", message: failure instanceof Error ? failure.message : "保存失败，请重试。" });
@@ -74,48 +80,102 @@ export function GameEditor({
   }
   return (
     <div className="admin-game-editor">
-      <form className="admin-game-editor-form" onSubmit={(event) => void submit(event)}>
-        <section className="panel admin-game-tags admin-game-wide-panel">
-          <div className="panel-head"><div><h2>游戏标签</h2><p>为游戏添加分类标签，与发布资料一并保存。</p></div></div>
-          <div className="panel-body">
-            {tags.error ? <p role="alert">{tags.error} <button type="button" className="button secondary" onClick={tags.reload}>重试读取标签</button></p> : null}
-            <GameTagPicker tags={tags.data?.items ?? []} selected={selectedTags} onChange={setSelectedTags} />
-          </div>
-        </section>
-        <section className="panel admin-game-form-panel">
+      <form
+        className="admin-game-editor-form"
+        onInput={() => setDirty(true)}
+        onSubmit={(event) => void submit(event)}
+      >
+        <section id="game-publish-info" className="panel admin-game-form-panel">
           <div className="panel-head"><h2>发布信息</h2></div>
           <div className="panel-body admin-game-publish-form">
             <Field label="标题" name="title" value={detail.game.title} full />
-            <label className="field full">排序名
-              <input name="sortName" defaultValue={detail.game.sortName} placeholder="留空时按标题排序" />
-              <small>列表按字母 A–Z 排序，中文取拼音首字母，当前归入“{detail.game.titleLetter}”。多音字分错时可填写拼音，例如“重装机兵”填 chong zhuang ji bing。</small>
-            </label>
-            <label className="field full">简介<textarea name="description" defaultValue={detail.game.description} /></label>
+            <FormField label="排序名" full>
+              {(labelId) => <>
+                <input aria-labelledby={labelId} name="sortName" defaultValue={detail.game.sortName} placeholder="留空时按标题排序" />
+                <small>列表按字母 A–Z 排序，中文取拼音首字母，当前归入“{detail.game.titleLetter}”。多音字分错时可填写拼音，例如“重装机兵”填 chong zhuang ji bing。</small>
+              </>}
+            </FormField>
+            <FormField label="简介" full>
+              {(labelId) => <textarea aria-labelledby={labelId} name="description" defaultValue={detail.game.description} />}
+            </FormField>
             <Field label="开发商" name="developer" value={detail.game.developer} />
             <Field label="发行商" name="publisher" value={detail.game.publisher} />
             <Field label="类型" name="genre" value={detail.game.genre} />
             <Field label="玩家人数" name="players" value={detail.game.players ?? ""} />
             <Field label="发行年份" name="releaseYear" value={detail.game.releaseYear?.toString() ?? ""} type="number" />
-            <label className="field">游戏目录
-              <select aria-label="游戏目录" name="directory" value={directoryId} onChange={(event) => setDirectoryId(event.target.value)}>
-                {!directories.data?.items.some((directory) => directory.id === directoryId) ? <option value={directoryId}>{detail.game.directoryName}</option> : null}
-                {directories.data?.items.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
-              </select>
-            </label>
+            <FormField label="游戏目录">
+              {(labelId) => (
+                <select
+                  aria-labelledby={labelId}
+                  name="directory"
+                  value={directoryId}
+                  onChange={(event) => { setDirectoryId(event.target.value); setDirty(true); }}
+                >
+                  {!directories.data?.items.some((directory) => directory.id === directoryId) ? <option value={directoryId}>{detail.game.directoryName}</option> : null}
+                  {directories.data?.items.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
+                </select>
+              )}
+            </FormField>
             {directories.error ? <p className="full" role="alert">{directories.error} <button type="button" className="button secondary" onClick={directories.reload}>重试读取目录</button></p> : null}
-            <div className="admin-game-savebar full"><span>上次保存：<BrowserTime value={detail.game.updatedAtMs} /></span><button className="button" disabled={busy}>{busy ? "正在保存…" : "保存发布信息"}</button></div>
+            <div className="admin-game-tags-inline full">
+              {tags.error ? <p role="alert">{tags.error} <button type="button" className="button secondary" onClick={tags.reload}>重试读取标签</button></p> : null}
+              <GameTagPicker
+                tags={tags.data?.items ?? []}
+                selected={selectedTags}
+                onChange={(next) => { setSelectedTags(next); setDirty(true); }}
+              />
+            </div>
           </div>
         </section>
-        <section className="panel admin-game-wide-panel">
-          <div className="panel-head"><div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div></div>
-          <div className="panel-body"><RuntimeConfigEditor coreId={coreId} onCoreChange={onCoreChange} gameId={detail.game.id} version={detail.game.version} onUploaded={onSaved} value={runtimeConfig} savedValue={detail.runtimeConfig} coreIds={detail.coreIds} files={detail.files} onChange={setRuntimeConfig} />
-            <div className="admin-game-savebar"><span>运行配置与发布资料一起保存。</span><button className="button" disabled={busy}>{busy ? "正在保存…" : "保存更改"}</button></div>
+        <section id="game-runtime-config" className="panel admin-game-runtime-panel">
+          <div className="panel-head">
+            <div><h2>运行配置</h2><p>配置当前游戏的内容与核心选项，保存后生效。</p></div>
+            <span className="status neutral">{contentKindLabel(runtimeConfig.content.kind)}</span>
+          </div>
+          <div className="panel-body">
+            <RuntimeConfigEditor
+              coreId={coreId}
+              onCoreChange={onCoreChange}
+              gameId={detail.game.id}
+              version={detail.game.version}
+              onUploaded={onSaved}
+              value={runtimeConfig}
+              savedValue={detail.runtimeConfig}
+              coreIds={detail.coreIds}
+              files={detail.files}
+              showContentKind={false}
+              onChange={(next) => { setRuntimeConfig(next); setDirty(true); }}
+            />
           </div>
         </section>
+        <div className={`admin-game-sticky-savebar${dirty ? " is-dirty" : ""}`}>
+          <div className="admin-game-savebar-status">
+            {dirty ? (
+              <span className="admin-game-dirty-badge"><i aria-hidden="true" />有未保存的更改</span>
+            ) : (
+              <span>上次保存：<BrowserTime value={detail.game.updatedAtMs} /></span>
+            )}
+            <small>发布信息、标签与运行配置将一并保存</small>
+          </div>
+          <button className="button" type="submit" disabled={busy}>
+            {busy ? "正在保存…" : "保存更改"}
+          </button>
+        </div>
       </form>
-      <GameMediaEditor game={detail.game} onChange={onSaved} />
+      <EditorMedia game={detail.game} onChange={onSaved} visible={showMedia} />
     </div>
   );
+}
+function EditorMedia({
+  game,
+  onChange,
+  visible,
+}: {
+  game: Schema<"Game">;
+  onChange: () => void;
+  visible: boolean | undefined;
+}) {
+  return visible === false ? null : <GameMediaEditor game={game} onChange={onChange} />;
 }
 function Field({
   label,
@@ -131,15 +191,17 @@ function Field({
   full?: boolean;
 }) {
   return (
-    <label className={`field${full ? " full" : ""}`}>
-      {label}
-      <input
-        name={name}
-        defaultValue={value}
-        type={type}
-        min={type === "number" ? 0 : undefined}
-      />
-    </label>
+    <FormField label={label} full={full}>
+      {(labelId) => (
+        <input
+          aria-labelledby={labelId}
+          name={name}
+          defaultValue={value}
+          type={type}
+          min={type === "number" ? 0 : undefined}
+        />
+      )}
+    </FormField>
   );
 }
 

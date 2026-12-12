@@ -3,6 +3,7 @@ import {useState} from "react";
 import { ArcadeParentFiles } from "./arcade-parent-files";
 import { ScummvmSelection } from "./scummvm-selection";
 import { DOSEntrySelector } from "./dos-entry-selector";
+import { FormField } from "./form-field";
 import { RPGEntrySelector } from "./rpg-entry-selector";
 import { ContentEntrySelector } from "./content-entry-selector";
 import { LaunchSchemeSelector } from "./launch-scheme-selector";
@@ -10,6 +11,7 @@ import { ROMSetSelector } from "./rom-set-selector";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { contentKindLabel } from "./content-kind";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
 import {
   optionDescriptors,
@@ -28,6 +30,7 @@ export function RuntimeConfigEditor({
   coreId,
   onCoreChange,
   files,
+  showContentKind,
   onChange,
 }: {
   value: Schema<"RuntimeConfig">;
@@ -39,6 +42,7 @@ export function RuntimeConfigEditor({
   coreId: string;
   onCoreChange: (coreId: string) => void;
   files: Schema<"GameFile">[];
+  showContentKind?: boolean;
   onChange: (value: Schema<"RuntimeConfig">) => void;
 }) {
   const [hasLaunchOptions, setHasLaunchOptions] = useState(false);
@@ -75,9 +79,9 @@ export function RuntimeConfigEditor({
     onChange({ ...value, cores: { ...value.cores, [coreId]: next } });
   }
   return (
-    <fieldset className="stack">
-      <legend>运行配置</legend>
-      <p className="workspace-note">{contentNames[value.content.kind]}</p>
+    <fieldset className="stack runtime-config-fieldset">
+      <legend className="sr-only">运行配置</legend>
+      <ContentKindBadge kind={value.content.kind} visible={showContentKind} />
       <div className="form-grid runtime-content-fields">
         <ContentFields gameId={gameId} value={value} files={files} onEdit={content} />{" "}
         <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading} onChange={onCoreChange} />
@@ -112,6 +116,10 @@ export function RuntimeConfigEditor({
     </fieldset>
   );
 }
+function ContentKindBadge({ kind, visible }: { kind: Schema<"RuntimeContent">["kind"]; visible: boolean | undefined }) {
+  return visible === false ? null : <span className="status neutral">{contentKindLabel(kind)}</span>;
+}
+
 function runtimeSelectionChanged(saved: Schema<"RuntimeConfig"> | undefined, current: Schema<"RuntimeConfig">, coreId: string) {
   return !!saved && (saved.content.entryFile !== current.content.entryFile || saved.cores?.[coreId]?.romSet !== current.cores?.[coreId]?.romSet);
 }
@@ -138,38 +146,6 @@ const rpgEngines = [
   "RPGMV",
   "RPGMZ",
 ];
-const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
-  SINGLE_FILE: "单文件游戏",
-  DOS_BUNDLE: "DOS 游戏项目",
-  ARCADE: "街机游戏",
-  RPG_MAKER_PROJECT: "RPG Maker 游戏项目",
-  SCUMMVM_PROJECT: "ScummVM 游戏项目",
-  ONS_PROJECT: "ONS 游戏项目",
-  KIRIKIRI_PROJECT: "吉里吉里游戏项目",
-  BUTTERSCOTCH_PROJECT: "Butterscotch 游戏项目",
-  TYRANOSCRIPT_PROJECT: "TyranoScript 游戏项目",
-  NXENGINE_PROJECT: "洞窟物语游戏项目",
-  DAPHNE_PROJECT: "Daphne 游戏项目",
-  BGI_PROJECT: "BGI / Ethornell 游戏项目",
-  SIGLUS_PROJECT: "Siglus 游戏项目",
-  CATSYSTEM2_PROJECT: "CatSystem2 游戏项目",
-  ARTEMIS_PROJECT: "Artemis Engine 游戏项目",
-  YURIS_PROJECT: "YU-RIS 游戏项目",
-  RENPY_PROJECT: "Ren'Py 游戏项目",
-  CMVS_PROJECT: "CMVS / CVNS 游戏项目",
-  SYSTEMNNN_PROJECT: "SystemNNN 游戏项目",
-  REALLIVE_PROJECT: "RealLive 游戏项目",
-  AVG32_PROJECT: "AVG32 游戏项目",
-  XSYSTEM4_PROJECT: "AliceSoft System 4 游戏项目",
-  XSYSTEM35_PROJECT: "AliceSoft System 3.x 游戏项目",
-  SYSTEM3_PROJECT: "AliceSoft System 1-3 游戏项目",
-  FVP_PROJECT: "FAVORITE FVP 游戏项目",
-  AI5WIN_PROJECT: "AI5WIN 游戏项目",
-  SOFTPAL_PROJECT: "SoftPAL / sena-rs 游戏项目",
-  LOVE_PROJECT: "LÖVE 游戏项目",
-  SHIINA_PROJECT: "ShiinaRio 游戏项目",
-  WOLF_PROJECT: "WOLF RPG Editor 游戏项目",
-};
 
 const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "KIRIKIRI_PROJECT",
@@ -229,20 +205,22 @@ function ContentFields({
         key={`${gameId}:${files[0]?.id}`} gameId={gameId} kind={value.content.kind} value={value.content.entryFile ?? ""}
         onSelect={path => onEdit("entryFile", path)}
       /> : (
-        <label className="field">
-          入口文件
-          <select
-            value={value.content.entryFile ?? ""}
-            onChange={(event) => onEdit("entryFile", event.target.value)}
-          >
-            <option value="">请选择入口</option>
-            {files.map((file) => (
-              <option key={file.logicalKey} value={file.logicalKey}>
-                {file.logicalKey}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FormField label="入口文件">
+          {(labelId) => (
+            <select
+              aria-labelledby={labelId}
+              value={value.content.entryFile ?? ""}
+              onChange={(event) => onEdit("entryFile", event.target.value)}
+            >
+              <option value="">请选择入口</option>
+              {files.map((file) => (
+                <option key={file.logicalKey} value={file.logicalKey}>
+                  {file.logicalKey}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
       )}
       {value.content.kind === "DOS_BUNDLE" ? <DOSEntrySelector
         key={`${gameId}:${value.content.entryFile}:${files.map((file) => `${file.id}:${file.sha256}`).join(",")}`}
@@ -250,20 +228,22 @@ function ContentFields({
         onSelect={(path) => onEdit("entryPath", path)}
       /> : null}
       {value.content.kind === "RPG_MAKER_PROJECT" ? (
-        <label className="field">
-          RPG Maker 版本
-          <select
-            value={value.content.engine ?? ""}
-            onChange={(event) => onEdit("engine", event.target.value)}
-          >
-            <option value="">请选择版本</option>
-            {rpgEngines.map((engine) => (
-              <option key={engine} value={engine}>
-                {engine.replace("RPG", "RPG Maker ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <FormField label="RPG Maker 版本">
+          {(labelId) => (
+            <select
+              aria-labelledby={labelId}
+              value={value.content.engine ?? ""}
+              onChange={(event) => onEdit("engine", event.target.value)}
+            >
+              <option value="">请选择版本</option>
+              {rpgEngines.map((engine) => (
+                <option key={engine} value={engine}>
+                  {engine.replace("RPG", "RPG Maker ")}
+                </option>
+              ))}
+            </select>
+          )}
+        </FormField>
       ) : null}
     </>
   );

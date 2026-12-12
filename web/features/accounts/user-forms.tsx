@@ -1,34 +1,34 @@
 "use client";
 import { useState } from "react";
 import type { Schema } from "@/lib/api/types";
+import { AppIcon } from "@/components/app-icon";
 import { useAuth } from "@/features/auth/auth-provider";
 import { FeedbackBanner } from "@/components/ui";
 export function UserSearch({
-  onSearch,
+  value,
+  total,
+  onChange,
 }: {
-  onSearch: (value: string) => void;
+  value: string;
+  total?: number;
+  onChange: (value: string) => void;
 }) {
-  const [search, setSearch] = useState("");
   return (
-    <form
-      className="panel user-filters"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSearch(search);
-      }}
-    >
-      <label className="field">
-        <span className="field-label">搜索</span>
-        <input
-          value={search}
-          placeholder="用户名或显示名称"
-          onChange={(event) => setSearch(event.target.value)}
-        />
+    <div className="panel user-filters">
+      <label className="field user-search-field">
+        <span className="sr-only">搜索用户</span>
+        <span className="search">
+          <AppIcon name="search" />
+          <input
+            type="search"
+            value={value}
+            placeholder="搜索用户名或显示名称"
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </span>
       </label>
-      <button className="button" type="submit">
-        应用筛选
-      </button>
-    </form>
+      <p className="user-filter-count">共 <strong>{total ?? "—"}</strong> 位用户</p>
+    </div>
   );
 }
 export function InvitationForm({

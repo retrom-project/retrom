@@ -3,6 +3,8 @@ import { useHorizontalWheel } from "@/lib/use-horizontal-wheel";
 import { useState } from "react";
 import type { Directory, Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
+import { HomePlatformArt } from "@/features/home/home-platform-art";
+import { resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import { directoryCategories, categoryForPlatform } from "./platform-category";
 import { DirectoryMenu } from "./directory-menu";
 export function DirectoryList({
@@ -168,47 +170,56 @@ function DirectoryTable({
           <span>状态</span>
           <span>操作</span>
         </div>
-        {directories.map((directory) => (
-          <article className="platform-directory-row" key={directory.id}>
-            <div className="platform-directory-copy">
-              <h3>{directory.name}</h3>
-              <p>{directory.description || "暂无说明"}</p>
-            </div>
-            <div className="platform-directory-platform">
-              <strong>
-                {catalog?.platforms.find(
-                  (platform) => platform.id === directory.platformId,
-                )?.name ?? directory.platformId}
-              </strong>
-              <small>{directory.platformId}</small>
-            </div>
-            <span>{directory.slug}</span>
-            <div className="platform-directory-games">
-              <strong>{directory.gameCount}</strong>
-              <small>款游戏</small>
-            </div>
-            <div>
-              <strong>
-                {catalog?.cores.find(
-                  (core) => core.id === directory.defaultCoreId,
-                )?.name ?? directory.defaultCoreId}
-              </strong>
-              <p className="workspace-note">
-                {directory.coreIds.length} 个可用核心
-              </p>
-            </div>
-            <span
-              className={`status ${directory.enabled ? "good" : "neutral"}`}
-            >
-              {directory.enabled ? "启用" : "停用"}
-            </span>
-            <DirectoryMenu
-              directory={directory}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
-          </article>
-        ))}
+        {directories.map((directory) => {
+          const platformName = resolvePlatformDisplayName(catalog, directory.platformId);
+          const coreName = resolveCoreDisplayName(catalog, directory.defaultCoreId);
+          return (
+            <article className="platform-directory-row" key={directory.id}>
+              <div className="platform-directory-copy">
+                <span className="platform-directory-art" aria-hidden="true">
+                  <HomePlatformArt platformId={directory.platformId} />
+                </span>
+                <div className="platform-directory-copy-text">
+                  <h3>{directory.name}</h3>
+                  <p>{directory.description || "暂无说明"}</p>
+                </div>
+              </div>
+              <div className="platform-directory-platform">
+                <span className="platform-directory-cell-label" aria-hidden="true">游戏平台</span>
+                <strong>{platformName}</strong>
+                <small>{directory.platformId}</small>
+              </div>
+              <div className="platform-directory-slug">
+                <span className="platform-directory-cell-label" aria-hidden="true">目录标识</span>
+                <code>{directory.slug}</code>
+              </div>
+              <div className="platform-directory-games">
+                <span className="platform-directory-cell-label" aria-hidden="true">收录游戏</span>
+                <div className="platform-directory-games-value">
+                  <strong className={directory.gameCount === 0 ? "is-empty" : undefined}>{directory.gameCount}</strong>
+                  <small>款游戏</small>
+                </div>
+              </div>
+              <div className="platform-directory-core">
+                <span className="platform-directory-cell-label" aria-hidden="true">默认核心</span>
+                <strong>{coreName}</strong>
+                <p className="workspace-note">
+                  {directory.coreIds.length} 个可用核心
+                </p>
+              </div>
+              <div className="platform-directory-status">
+                <span className={`status ${directory.enabled ? "good" : "neutral"}`}>
+                  {directory.enabled ? "启用" : "停用"}
+                </span>
+              </div>
+              <DirectoryMenu
+                directory={directory}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
+            </article>
+          );
+        })}
       </div>
     </div>
   );

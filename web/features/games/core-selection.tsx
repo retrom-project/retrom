@@ -1,4 +1,6 @@
+"use client";
 import type { Schema } from "@/lib/api/types";
+import { FormField } from "./form-field";
 type CoreCatalog = Pick<Schema<"RuntimeCatalog">, "cores">;
 
 export function directoryCoreSelection(
@@ -21,13 +23,14 @@ export function CoreSelector({selection, catalog, loading, defaultId, onChange}:
   defaultId?: string;
   onChange: (coreId: string) => void;
 }) {
-  return <label className="field">
-    运行核心
-    <select value={selection.coreId} disabled={!selection.coreIds.length} onChange={event => onChange(event.target.value)}>
-      {!selection.coreIds.length ? <option value="">{loading ? "正在读取运行核心…" : "暂无可用运行核心"}</option> : null}
-      {selection.coreIds.map(id => <option value={id} key={id}>
-        {catalog?.cores.find(core => core.id === id)?.name ?? id}{id === defaultId ? "（默认）" : ""}
-      </option>)}
-    </select>
-  </label>;
+  return <FormField label="运行核心">
+    {(labelId) => (
+      <select aria-labelledby={labelId} value={selection.coreId} disabled={!selection.coreIds.length} onChange={event => onChange(event.target.value)}>
+        {!selection.coreIds.length ? <option value="">{loading ? "正在读取运行核心…" : "暂无可用运行核心"}</option> : null}
+        {selection.coreIds.map(id => <option value={id} key={id}>
+          {catalog?.cores.find(core => core.id === id)?.name ?? id}{id === defaultId ? "（默认）" : ""}
+        </option>)}
+      </select>
+    )}
+  </FormField>;
 }
