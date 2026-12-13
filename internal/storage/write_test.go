@@ -32,7 +32,7 @@ func TestFailedWriteAndRenameCleanAllocatedFilesAndPreserveExistingContent(t *te
 	readers := []io.Reader{
 		&writeHookReader{Reader: strings.NewReader("new"), hook: func() error { return readErr }},
 		&writeHookReader{Reader: strings.NewReader("new"), hook: func() error {
-			files, err := os.ReadDir(filepath.Join(directory, "temporary"))
+			files, err := os.ReadDir(filepath.Join(directory, workZone, "temporary"))
 			if err != nil {
 				return err
 			}
@@ -40,22 +40,22 @@ func TestFailedWriteAndRenameCleanAllocatedFilesAndPreserveExistingContent(t *te
 				t.Fatalf("temporary allocations=%d", len(files))
 			}
 			// Renaming a file over a directory fails after the complete temporary write.
-			return os.Mkdir(filepath.Join(directory, "games", id, files[0].Name()), 0o700)
+			return os.Mkdir(filepath.Join(directory, managedZone, "games", id, files[0].Name()), 0o700)
 		}},
 	}
 	for _, reader := range readers {
 		if _, err = store.Write(t.Context(), "games", id, reader, 20); err == nil {
 			t.Fatal("expected failed file preparation")
 		}
-		allocated, err := os.ReadDir(filepath.Join(directory, "temporary"))
+		allocated, err := os.ReadDir(filepath.Join(directory, workZone, "temporary"))
 		if err != nil || len(allocated) != 0 {
 			t.Fatalf("failed write retained temporary bytes: count=%d error=%v", len(allocated), err)
 		}
-		owned, err := os.ReadDir(filepath.Join(directory, "games", id))
+		owned, err := os.ReadDir(filepath.Join(directory, managedZone, "games", id))
 		if err != nil || len(owned) != 1 {
 			t.Fatalf("failed write changed existing owner: count=%d error=%v", len(owned), err)
 		}
-		data, err := os.ReadFile(filepath.Join(directory, existing.Key))
+		data, err := os.ReadFile(filepath.Join(directory, managedZone, existing.Key))
 		if err != nil || string(data) != "existing" {
 			t.Fatalf("existing file changed: %q error=%v", data, err)
 		}

@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,8 +19,25 @@ func (s *Store) TouchRunResource(key string, now time.Time) error {
 	if !SafeRelative(key) || len(parts) != 3 || parts[0] != "runs" || !model.UUID(parts[1]) {
 		return model.ErrInvalid
 	}
-	if err := s.root.Chtimes(key, now, now); err != nil {
+	physical, err := resolvePath(key)
+	if err != nil {
+		return err
+	}
+	if err = s.root.Chtimes(physical, now, now); err != nil {
 		return fmt.Errorf("touch run resource: %w", err)
+	}
+	return nil
+}
+
+// TouchRetired refreshes the retirement timestamp of an unreferenced durable file so the
+// orphan sweep respects the normal grace window after an in-place key replacement.
+func (s *Store) TouchRetired(key string, now time.Time) error {
+	physical, err := resolvePath(key)
+	if err != nil || !strings.HasPrefix(physical, managedZone+"/") {
+		return model.ErrInvalid
+	}
+	if err = s.root.Chtimes(physical, now, now); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("touch retired file: %w", err)
 	}
 	return nil
 }
@@ -29,7 +47,11 @@ func (s *Store) RemoveTemporary(key string) error {
 	if len(parts) != 2 || parts[0] != "temporary" || !model.UUID(parts[1]) {
 		return model.ErrInvalid
 	}
-	if err := s.root.RemoveAll(key); err != nil {
+	physical, err := resolvePath(key)
+	if err != nil {
+		return err
+	}
+	if err = s.root.RemoveAll(physical); err != nil {
 		return fmt.Errorf("remove temporary tree: %w", err)
 	}
 	return nil
@@ -45,7 +67,11 @@ func (s *Store) StageTree(ctx context.Context, files []model.ContentFile) (strin
 	if err != nil {
 		return "", "", err
 	}
-	if err = s.root.Mkdir(key, 0o700); err != nil {
+	rootPhysical, err := resolvePath(key)
+	if err != nil {
+		return "", "", err
+	}
+	if err = s.root.Mkdir(rootPhysical, 0o700); err != nil {
 		return "", "", fmt.Errorf("create temporary tree: %w", err)
 	}
 	for _, file := range files {
@@ -55,7 +81,7 @@ func (s *Store) StageTree(ctx context.Context, files []model.ContentFile) (strin
 		if !SafeRelative(file.LogicalKey) || !SafeRelative(file.StorageKey) {
 			return key, "", model.ErrInvalid
 		}
-		target := path.Join(key, file.LogicalKey)
+		target := path.Join(rootPhysical, file.LogicalKey)
 		if err = s.root.MkdirAll(path.Dir(target), 0o700); err != nil {
 			return key, "", fmt.Errorf("create staged directory: %w", err)
 		}
@@ -88,7 +114,11 @@ func (s *Store) stageCapacity(files []model.ContentFile) error {
 
 func (s *Store) stageLogicalFile(ctx context.Context, file model.ContentFile, target string) error {
 	if file.Package == nil && file.Offset == 0 {
-		if err := s.root.Link(file.StorageKey, target); err != nil {
+		sourcePhysical, err := resolvePath(file.StorageKey)
+		if err != nil {
+			return err
+		}
+		if err = s.root.Link(sourcePhysical, target); err != nil {
 			return fmt.Errorf("stage immutable file: %w", err)
 		}
 		return nil

@@ -30,12 +30,13 @@ func TestRemovalFailureKeepsDeletedRowAndCurrentReferenceProtectsBytes(t *testin
 	})
 	now := time.Unix(200000, 0)
 	service := &Service{Repository: r, Storage: store, Now: func() time.Time { return now }, Grace: time.Hour}
-	first := failedRemovalFixture(t, r, directory)
-	old := sharedActiveReferenceFixture(t, r, directory)
+	managed := store.ManagedRoot()
+	first := failedRemovalFixture(t, r, managed)
+	old := sharedActiveReferenceFixture(t, r, managed)
 	if err = service.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertRetiredRemovalAndActiveBytes(t, r, directory, first, old)
+	assertRetiredRemovalAndActiveBytes(t, r, managed, first, old)
 	if service.scanner != nil {
 		service.scanner.Close()
 	}

@@ -63,7 +63,7 @@ func run(ctx context.Context) error {
 		}
 	}
 	dataRoot := environment("RETROM_DATA_DIR", ".pfb/workspace/data")
-	managed, err := storage.Open(dataRoot + "/managed")
+	managed, err := storage.Open(dataRoot)
 	if err != nil {
 		return fmt.Errorf("initialize managed storage: %w", err)
 	}
@@ -109,7 +109,7 @@ func run(ctx context.Context) error {
 	if err = repository.InterruptScans(ctx, time.Now().UnixMilli()); err != nil {
 		return fmt.Errorf("interrupt old scans: %w", err)
 	}
-	uploads, err := storage.OpenUploads(dataRoot + "/uploads")
+	uploads, err := storage.OpenUploads(dataRoot + "/work/uploads")
 	if err != nil {
 		return fmt.Errorf("initialize upload staging: %w", err)
 	}

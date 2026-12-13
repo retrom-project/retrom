@@ -55,7 +55,7 @@ func TestOriginalInspectCopyAndExclusiveOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertInspectOrigin(t, s, gameID, fileID, 0, false)
-	if _, err = s.root.Stat(copied.OriginInfo.StorageKey); err != nil {
+	if _, err = s.Read(copied.OriginInfo.StorageKey); err != nil {
 		t.Fatalf("deleting old owner removed new attachment: %v", err)
 	}
 }
@@ -137,7 +137,11 @@ func TestOriginalPublicationRejectsChangedStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := s.root.OpenFile(staged.Key, os.O_WRONLY, 0)
+	stagedPhysical, err := resolvePath(staged.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.root.OpenFile(stagedPhysical, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,13 +157,13 @@ func TestOriginalPublicationRejectsChangedStaging(t *testing.T) {
 func TestOriginalParentsCannotAliasAnotherOwner(t *testing.T) {
 	s := originTestStore(t)
 	gameID, other := uuid.NewString(), uuid.NewString()
-	if err := s.root.MkdirAll("games/"+gameID, 0o700); err != nil {
+	if err := s.root.MkdirAll(managedZone+"/games/"+gameID, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.root.MkdirAll("games/"+other+"/origins", 0o700); err != nil {
+	if err := s.root.MkdirAll(managedZone+"/games/"+other+"/origins", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.root.Symlink("../"+other+"/origins", "games/"+gameID+"/origins"); err != nil {
+	if err := s.root.Symlink("../"+other+"/origins", managedZone+"/games/"+gameID+"/origins"); err != nil {
 		t.Fatal(err)
 	}
 	staged, err := s.Stage(t.Context(), uuid.NewString(), strings.NewReader("original"))

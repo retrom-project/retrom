@@ -44,6 +44,10 @@ func (s *Store) InspectOrigin(gameID, fileID string) (int64, bool, error) {
 	if err != nil {
 		return 0, false, fmt.Errorf("original owner: %w", err)
 	}
+	physical, err := resolvePath(key)
+	if err != nil {
+		return 0, false, fmt.Errorf("original path: %w", err)
+	}
 	err = s.originParents(gameID, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
@@ -51,7 +55,7 @@ func (s *Store) InspectOrigin(gameID, fileID string) (int64, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
-	dirInfo, err := s.root.Lstat(path.Dir(key))
+	dirInfo, err := s.root.Lstat(path.Dir(physical))
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
@@ -61,7 +65,7 @@ func (s *Store) InspectOrigin(gameID, fileID string) (int64, bool, error) {
 	if !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return 0, false, model.ErrInvalid
 	}
-	fileInfo, err := s.root.Lstat(key)
+	fileInfo, err := s.root.Lstat(physical)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
@@ -100,21 +104,24 @@ func (s *Store) PublishOrigin(ctx context.Context, gameID, fileID, logical strin
 		return nil, err
 	}
 	owner := path.Dir(key)
+	ownerPhysical, err := resolvePath(owner)
+	if err != nil {
+		return nil, err
+	}
 	if err = s.originParents(gameID, true); err != nil {
 		return nil, err
 	}
-	if err = s.root.Mkdir(owner, 0o700); err != nil {
+	if err = s.root.Mkdir(ownerPhysical, 0o700); err != nil {
 		return nil, diskFailure("create original owner", err)
 	}
 	if err = s.publish(staged.Key, key, owner); err != nil {
 		return nil, errors.Join(err, s.RemoveOrigin(gameID, fileID))
 	}
 	// Persist every newly created ancestor, including games/<id> itself.
-	if err = s.syncDirectory("games/" + gameID); err != nil {
-		return nil, errors.Join(err, s.RemoveOrigin(gameID, fileID))
-	}
-	if err = s.syncDirectory("games"); err != nil {
-		return nil, errors.Join(err, s.RemoveOrigin(gameID, fileID))
+	for _, directory := range []string{managedZone + "/games/" + gameID, managedZone + "/games", managedZone} {
+		if err = s.syncDirectory(directory); err != nil {
+			return nil, errors.Join(err, s.RemoveOrigin(gameID, fileID))
+		}
 	}
 	return info, nil
 }
@@ -152,15 +159,22 @@ func (s *Store) RemoveOrigin(gameID, fileID string) error {
 	if err != nil {
 		return fmt.Errorf("original owner: %w", err)
 	}
+	physical, err := resolvePath(key)
+	if err != nil {
+		return fmt.Errorf("original path: %w", err)
+	}
 	if err = s.originParents(gameID, false); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
 		return err
 	}
-	if err = s.root.RemoveAll(path.Dir(key)); err != nil {
+	if err = s.root.RemoveAll(path.Dir(physical)); err != nil {
 		return fmt.Errorf("remove original attachment: %w", err)
 	}
-	for _, directory := range []string{"games/" + gameID + "/origins", "games/" + gameID} {
+	for _, directory := range []string{
+		managedZone + "/games/" + gameID + "/origins",
+		managedZone + "/games/" + gameID,
+	} {
 		if err = s.removeEmptyDirectory(directory); err != nil {
 			return err
 		}
@@ -170,7 +184,12 @@ func (s *Store) RemoveOrigin(gameID, fileID string) error {
 
 // Original attachments may not traverse a symlink into another owner's tree.
 func (s *Store) originParents(gameID string, create bool) error {
-	for _, directory := range []string{"games", "games/" + gameID, "games/" + gameID + "/origins"} {
+	for _, directory := range []string{
+		managedZone,
+		managedZone + "/games",
+		managedZone + "/games/" + gameID,
+		managedZone + "/games/" + gameID + "/origins",
+	} {
 		if create {
 			if err := s.root.Mkdir(directory, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 				return diskFailure("create original parent", err)
@@ -203,7 +222,11 @@ func (s *Store) CopyOrigin(ctx context.Context, gameID string, source model.Game
 	if err := s.originParents(gameID, false); err != nil {
 		return nil, err
 	}
-	for _, key := range []string{path.Dir(original.StorageKey), original.StorageKey} {
+	originalPhysical, err := resolvePath(original.StorageKey)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range []string{path.Dir(originalPhysical), originalPhysical} {
 		info, err := s.root.Lstat(key)
 		if err != nil {
 			return nil, fmt.Errorf("stat original attachment: %w", err)

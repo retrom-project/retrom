@@ -29,7 +29,17 @@ type Scanner struct {
 }
 
 func (s *Store) Scanner() *Scanner {
-	return &Scanner{store: s, pending: []string{"games", "saves", "bios", "runs", "thumbnails", "temporary"}}
+	return &Scanner{
+		store: s,
+		pending: []string{
+			managedZone + "/games",
+			managedZone + "/saves",
+			managedZone + "/bios",
+			workZone + "/runs",
+			cacheZone + "/thumbnails",
+			workZone + "/temporary",
+		},
+	}
 }
 
 func (s *Scanner) Close() {
@@ -89,7 +99,7 @@ func (s *Scanner) open(key string) error {
 	if len(s.stack) > 0 {
 		temporaryModifiedAt = s.stack[len(s.stack)-1].temporaryModifiedAt
 	}
-	if path.Dir(key) == "temporary" {
+	if path.Dir(key) == workZone+"/temporary" {
 		info, statErr := file.Stat()
 		if statErr != nil {
 			closeFile(file)
@@ -130,5 +140,9 @@ func (s *Scanner) entry(directory string, entry os.DirEntry) (Entry, error) {
 	if staged := s.stack[len(s.stack)-1].temporaryModifiedAt; staged.After(modifiedAt) {
 		modifiedAt = staged
 	}
-	return Entry{Key: key, ModifiedAt: modifiedAt}, nil
+	logical, ok := logicalFromPhysical(key)
+	if !ok {
+		return Entry{}, nil
+	}
+	return Entry{Key: logical, ModifiedAt: modifiedAt}, nil
 }
