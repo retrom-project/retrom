@@ -57,10 +57,13 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
 .player-debug-panel h3 { margin: 0 0 5px; color: #bcc8dd; font-size: var(--text-caption); font-weight: var(--weight-semibold); letter-spacing: .06em; text-transform: uppercase; }
 .player-debug-note { margin: 5px 0 0; color: #b5c1d6; font-size: 11px; line-height: 1.4; }
 .player-debug-panel dl { margin: 0; display: grid; gap: 0; }
-.player-debug-panel dl > div { min-width: 0; min-height: 21px; display: grid; grid-template-columns: minmax(92px, .8fr) minmax(0, 1.2fr); align-items: center; gap: 8px; border-bottom: 1px solid rgb(174 192 222 / 13%); }
+.player-debug-panel dl > div { min-width: 0; min-height: 20px; display: grid; grid-template-columns: minmax(76px, .62fr) minmax(0, 1.38fr); align-items: center; gap: 6px; border-bottom: 1px solid rgb(174 192 222 / 13%); }
 .player-debug-panel dl > div:last-child { border-bottom: 0; }
 .player-debug-panel dt { color: #b8c5db; font-size: var(--text-caption); }
 .player-debug-panel dd { min-width: 0; margin: 0; overflow: hidden; color: #f6f9ff; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-caption); }
+.player-debug-panel dd.player-debug-value.is-good { color: #7ce2b3; }
+.player-debug-panel dd.player-debug-value.is-warn { color: #f2ca74; }
+.player-debug-panel dd.player-debug-value.is-bad { color: #ff8e99; }
 .player-debug-chart-card { margin-bottom: 6px; padding: 6px 9px 5px; border: 1px solid rgb(174 192 222 / 18%); border-radius: var(--radius-control); background: rgb(6 10 18 / 46%); }
 .player-debug-chart-head { margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .player-debug-chart-label { color: #c7d3e6; font-size: var(--text-caption); font-weight: var(--weight-semibold); }
@@ -390,19 +393,21 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
 .player-native-exit .dialog-backdrop { z-index: 140; }
 
 .player-input-debug { flex-shrink: 0; }
-.player-input-held { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
-.player-input-held span { padding: 4px 6px; color: #c7f5de; background: rgb(30 120 83 / 45%); border-radius: 5px; font-size: var(--text-caption); }
-.player-input-held .is-neutral { color: #c3cbd8; background: transparent; }
-.player-input-latest { color: #fff; font-size: var(--text-caption); line-height: 1.6; overflow-wrap: anywhere; }
-.player-input-actions { display: flex; align-items: center; gap: 8px; }
-.player-input-actions button { pointer-events: auto; padding: 5px 8px; color: #edf1f6; background: rgb(35 42 60 / 70%); border: 1px solid #677084; border-radius: var(--radius-control); font-size: var(--text-caption); cursor: pointer; }
-.player-input-actions span { font-size: var(--text-caption); }
-.player-input-history { margin: 10px 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--text-caption); line-height: 1.7; color: #d2daea; overflow-wrap: anywhere; }
-.player-input-history li { margin-top: 5px; }
+.player-input-held { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.player-input-held span { padding: 3px 6px; color: #c7f5de; background: rgb(30 120 83 / 45%); border-radius: 5px; font-size: var(--text-caption); }
+.player-input-held .is-neutral { color: #c3cbd8; background: transparent; padding-left: 0; }
+.player-input-latest { margin: 5px 0; color: #fff; font-size: var(--text-caption); line-height: 1.45; overflow-wrap: anywhere; }
+.player-input-actions { margin-top: 6px; display: flex; align-items: center; gap: 8px; }
+.player-input-actions button { pointer-events: auto; padding: 4px 8px; color: #edf1f6; background: rgb(35 42 60 / 70%); border: 1px solid #677084; border-radius: var(--radius-control); font-size: var(--text-caption); cursor: pointer; }
+.player-input-actions button:hover:not(:disabled) { border-color: #8b95ad; background: rgb(47 56 80 / 85%); }
+.player-input-actions span { color: #9ce0be; font-size: var(--text-caption); }
+.player-input-history { margin: 6px 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: #d2daea; overflow-wrap: anywhere; }
+.player-input-history li { margin-top: 4px; }
 
-.player-input-records summary { pointer-events: auto; padding-block: 8px; color: #d3dced; font-size: var(--text-caption); cursor: pointer; }
-.player-input-records[open] .player-input-history { max-height: 150px; overflow-y: auto; pointer-events: auto; }
-.player-debug-panel .player-input-debug dl > div { min-height: 25px; }
+.player-input-records summary { pointer-events: auto; padding-block: 5px 2px; color: #d3dced; font-size: var(--text-caption); cursor: pointer; }
+.player-input-records[open] .player-input-history { max-height: 120px; overflow-y: auto; pointer-events: auto; }
+.player-debug-panel .player-input-debug dl > div { min-height: 21px; }
+.player-debug-tools .player-input-actions { margin-top: 0; }
 
 @media (max-height: 640px) {
   .immersive-player-panel { padding: 16px 22px; gap: 12px; }

@@ -19,10 +19,18 @@ export type NetworkStatusSummary = {
   detail: string;
 };
 
+export type RuntimeDiagnosticLogEntry = {
+  id: number;
+  atMs: number;
+  code: string;
+  message: string;
+};
+
 export interface PlayerHostNetworkTracker {
   registerEnvelope(envelope: LaunchEnvelopeV1): void;
   readHost(): RuntimeNetworkDiagnosticsSnapshotV1;
   readFallbackContentIO(): RuntimeNetworkDiagnosticsSnapshotV1 | null;
+  readDiagnosticLogs(): readonly RuntimeDiagnosticLogEntry[];
   dispose(): void;
 }
 
@@ -64,7 +72,12 @@ export const EMPTY_NETWORK_SNAPSHOT: RuntimeNetworkDiagnosticsSnapshotV1 = {
   inflight: 0,
   retries: 0,
   waiting: false,
+  cacheBackend: null,
+  memoryCacheBytes: null,
+  cacheDegrades: 0,
 };
+
+const MAX_DIAGNOSTIC_LOGS = 20;
 
 function nonNegativeInteger(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
@@ -159,10 +172,25 @@ function parseContentIoMetric(detail: unknown): RuntimeNetworkDiagnosticsSnapsho
       inflight: nonNegativeInteger(counts.inflight),
       retries: nonNegativeInteger(counts.retries),
       waiting: false,
+      cacheBackend: null,
+      memoryCacheBytes: nonNegativeInteger(counts.cacheBytesL1) + nonNegativeInteger(counts.cacheBytesL2),
+      cacheDegrades: nonNegativeInteger(counts.cacheDegrades),
     };
   } catch {
     return null;
   }
+}
+
+function parseDiagnosticLog(detail: unknown, id: number): RuntimeDiagnosticLogEntry | null {
+  if (!detail || typeof detail !== "object") {
+    return null;
+  }
+  const record = detail as { code?: unknown; message?: unknown };
+  if (typeof record.code !== "string" || !record.code || record.code === "CONTENT_IO_METRICS") {
+    return null;
+  }
+  const message = typeof record.message === "string" ? record.message.slice(0, 240) : "";
+  return { id, atMs: Date.now(), code: record.code, message };
 }
 
 export function createPlayerHostNetworkTracker(
@@ -182,6 +210,8 @@ export function createPlayerHostNetworkTracker(
   let hostCacheHitBytes = 0;
   let hostRequests = 0;
   let fallbackContentIO: RuntimeNetworkDiagnosticsSnapshotV1 | null = null;
+  const diagnosticLogs: RuntimeDiagnosticLogEntry[] = [];
+  let nextLogId = 1;
   let resourceObserver: PerformanceObserver | null = null;
   let disposed = false;
 
@@ -240,21 +270,33 @@ export function createPlayerHostNetworkTracker(
     if (disposed) {
       return;
     }
-    const metric = parseContentIoMetric((event as CustomEvent).detail);
-    if (!metric) {
+    const detail = (event as CustomEvent).detail;
+    const metric = parseContentIoMetric(detail);
+    if (metric) {
+      fallbackContentIO = fallbackContentIO
+        ? {
+            observable: true,
+            networkBytes: Math.max(fallbackContentIO.networkBytes, metric.networkBytes),
+            cacheHitBytes: Math.max(fallbackContentIO.cacheHitBytes, metric.cacheHitBytes),
+            requests: Math.max(fallbackContentIO.requests, metric.requests),
+            inflight: metric.inflight,
+            retries: Math.max(fallbackContentIO.retries, metric.retries),
+            waiting: false,
+            cacheBackend: fallbackContentIO.cacheBackend,
+            memoryCacheBytes: metric.memoryCacheBytes,
+            cacheDegrades: Math.max(fallbackContentIO.cacheDegrades, metric.cacheDegrades),
+          }
+        : metric;
       return;
     }
-    fallbackContentIO = fallbackContentIO
-      ? {
-          observable: true,
-          networkBytes: Math.max(fallbackContentIO.networkBytes, metric.networkBytes),
-          cacheHitBytes: Math.max(fallbackContentIO.cacheHitBytes, metric.cacheHitBytes),
-          requests: Math.max(fallbackContentIO.requests, metric.requests),
-          inflight: metric.inflight,
-          retries: Math.max(fallbackContentIO.retries, metric.retries),
-          waiting: false,
-        }
-      : metric;
+    const log = parseDiagnosticLog(detail, nextLogId);
+    if (log) {
+      nextLogId += 1;
+      diagnosticLogs.push(log);
+      if (diagnosticLogs.length > MAX_DIAGNOSTIC_LOGS) {
+        diagnosticLogs.shift();
+      }
+    }
   };
   win.addEventListener("retrom:runtime-diagnostic", onDiagnostic);
 
@@ -286,10 +328,16 @@ export function createPlayerHostNetworkTracker(
         inflight: 0,
         retries: 0,
         waiting: false,
+        cacheBackend: null,
+        memoryCacheBytes: null,
+        cacheDegrades: 0,
       };
     },
     readFallbackContentIO(): RuntimeNetworkDiagnosticsSnapshotV1 | null {
       return fallbackContentIO;
+    },
+    readDiagnosticLogs(): readonly RuntimeDiagnosticLogEntry[] {
+      return diagnosticLogs.slice();
     },
     dispose() {
       if (disposed) {
@@ -305,6 +353,16 @@ export function createPlayerHostNetworkTracker(
       resourceObserver = null;
     },
   };
+}
+
+function combineOptionalBytes(a: number | null, b: number | null): number | null {
+  if (a === null) {
+    return b;
+  }
+  if (b === null) {
+    return a;
+  }
+  return a + b;
 }
 
 export function mergeNetworkSnapshots(
@@ -327,6 +385,9 @@ export function mergeNetworkSnapshots(
     inflight: a.inflight + b.inflight,
     retries: a.retries + b.retries,
     waiting: waiting || a.waiting || b.waiting,
+    cacheBackend: b.cacheBackend ?? a.cacheBackend,
+    memoryCacheBytes: combineOptionalBytes(a.memoryCacheBytes, b.memoryCacheBytes),
+    cacheDegrades: a.cacheDegrades + b.cacheDegrades,
   };
 }
 

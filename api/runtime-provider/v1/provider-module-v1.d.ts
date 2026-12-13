@@ -156,6 +156,7 @@ export interface RuntimeAudioDiagnosticsV1 {
 }
 
 /** Optional, local-only network observation across the full play session. Never alters requests or caching. */
+export type RuntimeCacheBackendV1 = "OPFS" | "CACHE_BLOCKS" | "MEMORY";
 export type RuntimeNetworkDiagnosticsSnapshotV1 = {
   observable: boolean;
   networkBytes: number;
@@ -164,6 +165,9 @@ export type RuntimeNetworkDiagnosticsSnapshotV1 = {
   inflight: number;
   retries: number;
   waiting: boolean;
+  cacheBackend: RuntimeCacheBackendV1 | null;
+  memoryCacheBytes: number | null;
+  cacheDegrades: number;
 };
 export interface RuntimeNetworkDiagnosticsV1 {
   /** Bounded snapshot; never alters network behavior or triggers fetches. */

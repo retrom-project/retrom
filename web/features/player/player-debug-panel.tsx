@@ -6,12 +6,14 @@ import type {
   PlayerRuntimeV1,
   RuntimeAudioDiagnosticsSnapshotV1,
   RuntimeAudioDiagnosticsV1,
+  RuntimeInputDiagnosticsSnapshotV1,
   RuntimeNetworkDiagnosticsSnapshotV1,
   RuntimeNetworkDiagnosticsV1,
   RuntimeStateV1,
 } from "./runtime/contract";
 import {
   DEBUG_SAMPLE_INTERVAL_MS,
+  fpsMinimum,
   pushSeriesPoint,
   samplePlayerDebugMetrics,
   type AudioChartPoint,
@@ -24,8 +26,21 @@ import {
   windowedNetworkRate,
   type NetworkRateSample,
   type PlayerHostNetworkTracker,
+  type RuntimeDiagnosticLogEntry,
 } from "./player-network-debug";
+import {
+  buildFullDebugReport,
+  formatViewportWithDpr,
+  probeWebGlRenderer,
+  readIsolationStatus,
+  readStorageQuota,
+  type SaveDiagnosticsInput,
+  type StorageQuotaInfo,
+  type WebGlRendererInfo,
+} from "./player-env-debug";
+import { EMPTY_SAVE_SYNC_METRICS } from "./use-save-session";
 import { AudioLevelChart, FpsSparklineChart, NetworkThroughputChart } from "./player-debug-charts";
+import { PlayerDiagnosticsExport, PlayerStorageSaveDebug } from "./player-debug-extras";
 import { PlayerInputDebug } from "./player-input-debug";
 
 type DebugTelemetryState = {
@@ -36,6 +51,8 @@ type DebugTelemetryState = {
   network: RuntimeNetworkDiagnosticsSnapshotV1 | null;
   networkRateBps: number | null;
   networkSeries: Array<number | null>;
+  logs: readonly RuntimeDiagnosticLogEntry[];
+  wallNowMs: number;
 };
 
 const EMPTY_TELEMETRY: DebugTelemetryState = {
@@ -46,7 +63,24 @@ const EMPTY_TELEMETRY: DebugTelemetryState = {
   network: null,
   networkRateBps: null,
   networkSeries: [],
+  logs: [],
+  wallNowMs: 0,
 };
+
+const DEFAULT_SAVE_DIAGNOSTICS: SaveDiagnosticsInput = {
+  native: false,
+  purpose: "play",
+  contentLoading: "ON_DEMAND",
+  availability: { available: false, reason: null },
+  busy: false,
+  background: false,
+  scheduled: false,
+  hasDraft: false,
+  statusText: "",
+  syncMetrics: EMPTY_SAVE_SYNC_METRICS,
+};
+
+const QUOTA_REFRESH_INTERVAL_MS = 5_000;
 
 function startAudioSession(runtime: PlayerRuntimeV1 | null, ready: boolean): RuntimeAudioDiagnosticsV1 | null {
   if (!ready || !runtime?.startAudioDiagnostics) {
@@ -194,6 +228,7 @@ function usePlayerDebugTelemetry(
       }
       networkSeries = pushSeriesPoint(networkSeries, networkRateBps);
 
+      const logs = hostNetwork?.current?.readDiagnosticLogs() ?? [];
       setTelemetry({
         metrics: next.metrics,
         fpsSeries,
@@ -202,6 +237,8 @@ function usePlayerDebugTelemetry(
         network,
         networkRateBps,
         networkSeries,
+        logs,
+        wallNowMs: Date.now(),
       });
     };
 
@@ -215,6 +252,55 @@ function usePlayerDebugTelemetry(
   }, [runtime, hostNetwork, open, ready]);
 
   return telemetry;
+}
+
+function useStorageQuota(open: boolean): StorageQuotaInfo | null {
+  const [quota, setQuota] = useState<StorageQuotaInfo | null>(null);
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      void readStorageQuota().then((next) => {
+        if (!cancelled) {
+          setQuota(next);
+        }
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, QUOTA_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open]);
+  return quota;
+}
+
+function useWebGlRenderer(open: boolean): WebGlRendererInfo {
+  const [renderer, setRenderer] = useState<WebGlRendererInfo>({
+    api: "不可用",
+    label: "检测中…",
+    raw: null,
+    software: false,
+    tone: "muted",
+  });
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setRenderer(probeWebGlRenderer());
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+  return renderer;
 }
 
 function formatStateLabel(state: RuntimeStateV1): string {
@@ -249,6 +335,7 @@ export function PlayerDebugPanel({
   volume,
   hostNetwork = null,
   networkWaiting = false,
+  saveDiagnostics = DEFAULT_SAVE_DIAGNOSTICS,
 }: {
   open: boolean;
   runtime: RefObject<PlayerRuntimeV1 | null>;
@@ -257,23 +344,40 @@ export function PlayerDebugPanel({
   volume: number;
   hostNetwork?: RefObject<PlayerHostNetworkTracker | null> | null;
   networkWaiting?: boolean;
+  saveDiagnostics?: SaveDiagnosticsInput;
 }) {
   const ready = state === "RUNNING" || state === "PAUSED";
   const paused = state === "PAUSED";
-  const { metrics, fpsSeries, audio, audioSeries, network, networkRateBps, networkSeries } = usePlayerDebugTelemetry(
-    open,
-    ready,
-    paused,
-    runtime,
-    hostNetwork,
-    networkWaiting,
-  );
+  const inputSnapshotRef = useRef<RuntimeInputDiagnosticsSnapshotV1 | null>(null);
+  const { metrics, fpsSeries, audio, audioSeries, network, networkRateBps, networkSeries, logs, wallNowMs } =
+    usePlayerDebugTelemetry(open, ready, paused, runtime, hostNetwork, networkWaiting);
+  const quota = useStorageQuota(open);
+  const renderer = useWebGlRenderer(open);
 
   if (!open) {
     return null;
   }
 
   const frameSupported = envelope.runtime.capabilities.frameCounter && (!metrics || metrics.frameCount !== null);
+  const isolation = readIsolationStatus(envelope.runtime.capabilities.requiresThreads);
+  const providerSummary = `${envelope.runtime.providerId} · ${envelope.runtime.providerVersion}`;
+  const buildReport = () =>
+    buildFullDebugReport({
+      envelope,
+      state,
+      volume,
+      metrics,
+      minFps: fpsMinimum(fpsSeries),
+      audio,
+      network,
+      networkRateBps,
+      renderer,
+      isolation,
+      quota,
+      save: saveDiagnostics,
+      inputSnapshot: inputSnapshotRef.current,
+      logs,
+    });
 
   return (
     <>
@@ -322,26 +426,42 @@ export function PlayerDebugPanel({
             </div>
             <div>
               <dt>Provider</dt>
-              <dd title={envelope.runtime.providerId}>{envelope.runtime.providerId}</dd>
-            </div>
-            <div>
-              <dt>版本</dt>
-              <dd>{envelope.runtime.providerVersion}</dd>
+              <dd title={providerSummary}>{providerSummary}</dd>
             </div>
             <div>
               <dt>视口</dt>
-              <dd>{metrics ? `${metrics.viewportWidth} × ${metrics.viewportHeight}` : "—"}</dd>
+              <dd>{formatViewportWithDpr(metrics)}</dd>
+            </div>
+            <div>
+              <dt>GPU / 渲染</dt>
+              <dd
+                className={renderer.tone === "muted" ? undefined : `player-debug-value is-${renderer.tone}`}
+                title={renderer.raw ?? renderer.label}
+              >
+                {renderer.label}
+              </dd>
+            </div>
+            <div>
+              <dt>多线程隔离</dt>
+              <dd className={isolation.tone === "muted" ? undefined : `player-debug-value is-${isolation.tone}`}>
+                {isolation.label}
+              </dd>
             </div>
           </dl>
         </section>
       </aside>
-      <aside className="player-debug-panel is-right is-open" aria-label="输入诊断">
+      <aside className="player-debug-panel is-right is-open" aria-label="输入与状态诊断">
         <PlayerInputDebug
           runtimeRef={runtime}
           ready={ready}
           coreName={envelope.session.coreName}
           version={envelope.runtime.providerVersion}
+          onSnapshot={(snapshot) => {
+            inputSnapshotRef.current = snapshot;
+          }}
         />
+        <PlayerStorageSaveDebug network={network} quota={quota} save={saveDiagnostics} nowMs={wallNowMs} />
+        <PlayerDiagnosticsExport logs={logs} buildReport={buildReport} />
       </aside>
     </>
   );

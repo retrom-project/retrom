@@ -107,6 +107,9 @@ describe("player-network-debug", () => {
       inflight: 0,
       retries: 0,
       waiting: false,
+      cacheBackend: null,
+      memoryCacheBytes: null,
+      cacheDegrades: 0,
     });
 
     // Registering envelope matches custom external URLs too.
@@ -123,17 +126,33 @@ describe("player-network-debug", () => {
     } as unknown as LaunchEnvelopeV1);
     expect(tracker.readHost().networkBytes).toBe(1_226_000);
 
-    // Fallback CONTENT_IO_METRICS parsing.
+    // Fallback CONTENT_IO_METRICS parsing and non-periodic runtime log capture.
     const diagEvent = {
       detail: {
         code: "CONTENT_IO_METRICS",
         message: JSON.stringify({
-          counts: { networkBytes: 512_000, memoryHitBytes: 64_000, persistentHitBytes: 128_000, rangeRequests: 2, wholeRequests: 1, headRequests: 0, inflight: 1, retries: 0 },
+          counts: {
+            networkBytes: 512_000,
+            memoryHitBytes: 64_000,
+            persistentHitBytes: 128_000,
+            cacheBytesL1: 100_000,
+            cacheBytesL2: 400_000,
+            cacheDegrades: 1,
+            rangeRequests: 2,
+            wholeRequests: 1,
+            headRequests: 0,
+            inflight: 1,
+            retries: 0,
+          },
         }),
       },
     } as unknown as Event;
+    const warnEvent = {
+      detail: { code: "OPTIONAL_WAKE_LOCK_UNAVAILABLE", message: "Screen wake lock is unavailable." },
+    } as unknown as Event;
     for (const cb of listeners.get("retrom:runtime-diagnostic") ?? []) {
       cb(diagEvent);
+      cb(warnEvent);
     }
     expect(tracker.readFallbackContentIO()).toEqual({
       observable: true,
@@ -143,7 +162,16 @@ describe("player-network-debug", () => {
       inflight: 1,
       retries: 0,
       waiting: false,
+      cacheBackend: null,
+      memoryCacheBytes: 500_000,
+      cacheDegrades: 1,
     });
+    expect(tracker.readDiagnosticLogs()).toEqual([
+      expect.objectContaining({
+        code: "OPTIONAL_WAKE_LOCK_UNAVAILABLE",
+        message: "Screen wake lock is unavailable.",
+      }),
+    ]);
 
     tracker.dispose();
     expect(disconnect).toHaveBeenCalledOnce();
@@ -170,8 +198,30 @@ describe("player-network-debug", () => {
     expect(formatTransferRate(1_572_864)).toBe("1.5 MB/s");
 
     const combined = mergeNetworkSnapshots(
-      { observable: true, networkBytes: 200_000, cacheHitBytes: 0, requests: 2, inflight: 0, retries: 0, waiting: false },
-      { observable: true, networkBytes: 1_800_000, cacheHitBytes: 500_000, requests: 8, inflight: 2, retries: 0, waiting: false },
+      {
+        observable: true,
+        networkBytes: 200_000,
+        cacheHitBytes: 0,
+        requests: 2,
+        inflight: 0,
+        retries: 0,
+        waiting: false,
+        cacheBackend: null,
+        memoryCacheBytes: null,
+        cacheDegrades: 0,
+      },
+      {
+        observable: true,
+        networkBytes: 1_800_000,
+        cacheHitBytes: 500_000,
+        requests: 8,
+        inflight: 2,
+        retries: 0,
+        waiting: false,
+        cacheBackend: "OPFS",
+        memoryCacheBytes: 2_048_000,
+        cacheDegrades: 0,
+      },
       false,
     );
     expect(describeNetworkState(combined, 1_572_864)).toEqual({

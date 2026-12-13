@@ -14,6 +14,32 @@ import { checkpointScreenshot } from "./runtime/dispose-runtime";
 import { reclaimProviderContentCache } from "./runtime/provider-dispatcher";
 type SaveFeedback = "FOREGROUND" | "BACKGROUND";
 export const BACKGROUND_SYNC_QUIET_MS = 1_500;
+const RECENT_SYNC_WINDOW_MS = 60_000;
+const RECENT_TIMESTAMP_CAP = 64;
+
+export type SaveSyncMetrics = {
+  totalSyncs: number;
+  manualSyncs: number;
+  backgroundSyncs: number;
+  failedSyncs: number;
+  nativeTriggers: number;
+  recentSyncTimestamps: number[];
+  recentTriggerTimestamps: number[];
+  lastSyncAtMs: number | null;
+  lastSyncKind: "MANUAL" | "BACKGROUND" | null;
+};
+
+export const EMPTY_SAVE_SYNC_METRICS: SaveSyncMetrics = {
+  totalSyncs: 0,
+  manualSyncs: 0,
+  backgroundSyncs: 0,
+  failedSyncs: 0,
+  nativeTriggers: 0,
+  recentSyncTimestamps: [],
+  recentTriggerTimestamps: [],
+  lastSyncAtMs: null,
+  lastSyncKind: null,
+};
 export function useSaveSession(
   run: Schema<"Run">,
   userId: string,
@@ -38,6 +64,7 @@ export function useSaveSession(
   const [background, setBackground] = useState(false);
   const [scheduled, setScheduled] = useState(false);
   const [preview, setPreview] = useState<RuntimeFinalSnapshotV1 | null>(null);
+  const [syncMetrics, setSyncMetrics] = useState<SaveSyncMetrics>(EMPTY_SAVE_SYNC_METRICS);
   const cancelScheduled = useCallback(() => {
     if (scheduledTimer.current !== null) {
       clearTimeout(scheduledTimer.current);
@@ -72,6 +99,7 @@ export function useSaveSession(
       persisted = true;
       selectedSave.current = save;
       setCurrentSave(save);
+      setSyncMetrics((current) => recordSyncSuccess(current, feedback, Date.now()));
       if (native) { await acknowledgeNativeSave(runtime, checkpoint); }
       setDraft(null);
       pending.current = null;
@@ -81,7 +109,9 @@ export function useSaveSession(
     } catch (failure) {
       // The server commit can succeed before Runtime acknowledgement fails.
       // Keep the same commit identity so retry never creates a second save.
-      if (persisted) {
+      if (!persisted) {
+        setSyncMetrics((current) => recordSyncFailure(current));
+      } else {
         try { await putDraft(record, reclaimCache); }
         catch (storageFailure) { setStatus(storageFailure instanceof Error ? storageFailure.message : "无法保留浏览器草稿。"); return false; }
       }
@@ -187,6 +217,7 @@ export function useSaveSession(
   const nativeChanged = useCallback(
     (runtime: PlayerRuntimeV1) => {
       if (!native || run.purpose !== "play") { return; }
+      setSyncMetrics((current) => recordNativeTrigger(current, Date.now()));
       if (inFlight.current || pending.current) { queued.current = true; return; }
       if (shouldCoalesceBackground(scheduledTimer.current !== null, lastBackgroundAt.current)) {
         scheduleBackground(runtime);
@@ -232,6 +263,7 @@ export function useSaveSession(
     scheduled,
     preview,
     currentSave,
+    syncMetrics,
     commit,
     capture,
     nativeChanged,
@@ -268,4 +300,36 @@ async function sameDraftCheckpoint(draft: SaveDraft, checkpoint: RuntimeCheckpoi
   if (draft.metadata.extinfo.checkpointFormat !== checkpoint.format || draft.payload.size !== checkpoint.bytes.length) { return false; }
   const bytes = new Uint8Array(await draft.payload.arrayBuffer());
   return bytes.every((byte, index) => byte === checkpoint.bytes[index]);
+}
+
+function appendRecentTimestamp(existing: readonly number[], nowMs: number): number[] {
+  const cutoff = nowMs - RECENT_SYNC_WINDOW_MS;
+  const pruned = existing.filter((ts) => ts >= cutoff);
+  const next = [...pruned, nowMs];
+  return next.length > RECENT_TIMESTAMP_CAP ? next.slice(next.length - RECENT_TIMESTAMP_CAP) : next;
+}
+
+function recordSyncSuccess(current: SaveSyncMetrics, feedback: SaveFeedback, nowMs: number): SaveSyncMetrics {
+  const isBackground = feedback === "BACKGROUND";
+  return {
+    ...current,
+    totalSyncs: current.totalSyncs + 1,
+    manualSyncs: current.manualSyncs + (isBackground ? 0 : 1),
+    backgroundSyncs: current.backgroundSyncs + (isBackground ? 1 : 0),
+    recentSyncTimestamps: appendRecentTimestamp(current.recentSyncTimestamps, nowMs),
+    lastSyncAtMs: nowMs,
+    lastSyncKind: isBackground ? "BACKGROUND" : "MANUAL",
+  };
+}
+
+function recordSyncFailure(current: SaveSyncMetrics): SaveSyncMetrics {
+  return { ...current, failedSyncs: current.failedSyncs + 1 };
+}
+
+function recordNativeTrigger(current: SaveSyncMetrics, nowMs: number): SaveSyncMetrics {
+  return {
+    ...current,
+    nativeTriggers: current.nativeTriggers + 1,
+    recentTriggerTimestamps: appendRecentTimestamp(current.recentTriggerTimestamps, nowMs),
+  };
 }

@@ -283,7 +283,7 @@ function PlayerContent({
       /> : null}
       <PlayerHudDismiss visible={hud.visible} enabled={overlays.surfaceDismissible} state={state} immersive={immersive} onDismiss={resumeFromSurface} />
       <PlayerOrientationLayer blocked={orientation.blocked} portrait={orientation.portrait} known={orientation.known} presentation={presentation} exitActive={exit.active} title={envelope.session.title} state={state} immersive={immersive} settingsOpen={settings.open} onReturn={requestExitMenu} onResume={resumeFromSurface} />
-      <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} volume={volume.volume} hostNetwork={hostNetwork} networkWaiting={networkWaiting} />
+      <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} volume={volume.volume} hostNetwork={hostNetwork} networkWaiting={networkWaiting} saveDiagnostics={saveDiagnosticsProps(native, run.purpose, contentLoading, availability, saves)} />
       <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} renderResolution={settings.renderResolution} onHold={hud.show}
         onVolume={volume.change} onMute={toggleMute}
         onRenderingMode={(value) => void settings.changeVideo(value)} onRenderResolution={(value) => void settings.changeRenderResolution(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
@@ -327,6 +327,27 @@ function PlayerContent({
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
     </div>
   );
+}
+
+function saveDiagnosticsProps(
+  native: boolean,
+  purpose: Schema<"Run">["purpose"],
+  contentLoading: ContentLoading,
+  availability: ReturnType<typeof usePlayerSession>["availability"],
+  saves: ReturnType<typeof useSaveSession>,
+) {
+  return {
+    native,
+    purpose: purpose === "review" ? ("review" as const) : ("play" as const),
+    contentLoading,
+    availability,
+    busy: saves.busy,
+    background: saves.background,
+    scheduled: saves.scheduled,
+    hasDraft: Boolean(saves.draft),
+    statusText: saves.status,
+    syncMetrics: saves.syncMetrics,
+  };
 }
 
 function useHostNetworkTracker(runId: string): RefObject<PlayerHostNetworkTracker | null> {
