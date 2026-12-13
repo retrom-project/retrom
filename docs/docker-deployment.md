@@ -157,13 +157,70 @@ docker compose --env-file .env exec -T retrom node -e \
 3. 在待审核详情补充资料、查看 BIOS 和街机父包缺项，完成试玩后发布。
 4. 在“运行依赖”上传所需 BIOS；批量 BIOS 扫描同样从“来源扫描”进入。
 
-导入会将内容复制到受管目录，来源保持只读。游戏可通过服务器目录扫描或桌面浏览器上传入库，BIOS、媒体和街机父包可在相应管理页面上传。浏览器上传按64 MiB分块发送，反向代理单请求上限需不小于此值（示例为270m）并关闭请求缓冲；上传暂存在数据目录的 `uploads/`，单次最多20 GiB，开始前要求可用空间不少于两倍上传量再加10 GiB。
+导入会将内容复制到受管目录，来源保持只读。游戏可通过服务器目录扫描或桌面浏览器上传入库，BIOS、媒体和街机父包可在相应管理页面上传。浏览器上传按64 MiB分块发送，反向代理单请求上限需不小于此值（示例为270m）并关闭请求缓冲；上传暂存在数据目录的 `work/uploads/`，单次最多20 GiB，开始前要求可用空间不少于两倍上传量再加10 GiB。
 
 ## 数据备份与版本升级
 
-备份应同时包含 PostgreSQL 数据和 `data/` 目录，以及恢复部署所需的 `.env`、Compose、代理配置；`data/uploads/` 与 `data/providers/` 可再生或可丢弃，可排除。暂停应用写入后，在同一备份窗口保存数据库与文件；恢复时使用这两部分对应的备份。
+数据目录 `data/` 已按生命周期拆分为持久区与可再生区：
 
-Redis 保存带有效期的运行上下文和限流状态，示例不启用持久化；重启会影响正在进行的运行会话。业务备份以 PostgreSQL 和受管目录为准。
+- **需要备份**：PostgreSQL 数据、`data/managed/`（仅含不可变的 `games/`、`saves/`、`bios/`）、`data/account-link.key`，以及恢复部署所需的 `.env`、Compose、代理配置与证书。
+- **无需备份**：`data/work/`（导入暂存、Run 临时包、浏览器上传暂存）、`data/cache/`（封面缩略图缓存）、`data/providers/`（运行时核心包）。`data/work/` 必须与 `data/managed/` 位于同一文件系统。
+
+Redis 保存带有效期的运行上下文和限流状态，示例不启用持久化；重启会影响正在进行的运行会话。业务备份以 PostgreSQL 和 `data/managed/` 为准。
+
+### 不停机一致性备份示例（两遍硬链接快照 + restic）
+
+可通过 `flock` 排他锁与内置 `retrom backup snapshot` 生成与 `pg_dump` 时间点一致的冻结快照，再由 `restic` / `rclone` 等第三方工具加密增量上传（硬链接保留原文件 `size` 与 `mtime`，`restic` 加 `--ignore-ctime` 避免因硬链接计数变化触发全盘重读）：
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+exec 9>/var/lock/retrom-backup.lock
+flock -n 9 || { echo "previous backup still running, skip"; exit 0; }
+
+DEPLOY_DIR="$HOME/retrom-deploy"
+SNAP_HOST="$DEPLOY_DIR/data/backup-snapshot/current"
+SNAP_CONT="/var/lib/retrom/backup-snapshot/current"
+trap 'rm -rf "$SNAP_HOST"' EXIT
+
+cd "$DEPLOY_DIR"
+rm -rf "$SNAP_HOST"
+
+# 1. T0: 预硬链接钉住所有现有持久文件
+docker compose --env-file .env exec -T retrom \
+  retrom backup snapshot --phase=pin --output="$SNAP_CONT"
+
+# 2. T1: PostgreSQL 单事务一致性导出
+mkdir -p "$SNAP_HOST/database"
+docker compose --env-file .env exec -T postgres \
+  pg_dump -U retrom -Fc retrom > "$SNAP_HOST/database/retrom.dump.tmp"
+mv "$SNAP_HOST/database/retrom.dump.tmp" "$SNAP_HOST/database/retrom.dump"
+
+# 3. T2: 补齐窗口内新增文件与 account-link.key
+docker compose --env-file .env exec -T retrom \
+  retrom backup snapshot --phase=finalize --output="$SNAP_CONT"
+
+# 4. 从冻结快照目录增量加密上传（示例：restic 直连远端）
+restic -r rclone:gdrive:retrom-backup backup --ignore-ctime "$SNAP_HOST"
+```
+
+恢复时将快照中的 `durable/{games,saves,bios}` 放回 `data/managed/`、`durable/account-link.key` 放回 `data/account-link.key`（UID/GID `1000:1000`），用 `pg_restore` 恢复数据库后可执行完整性校验：
+
+```bash
+docker compose --env-file .env exec -T retrom retrom backup verify --verify-sha256
+```
+
+### 从旧目录布局平滑升级
+
+若现有部署升级前曾把 `thumbnails/`、`runs/`、`temporary/` 存放在 `data/managed/` 或把上传暂存在 `data/uploads/`，持久业务目录 `data/managed/{games,saves,bios}` 无需搬迁，仅需在停机窗口把旧非持久目录移出 `data/managed/`：
+
+```bash
+docker compose --env-file .env stop retrom retrom-web
+mkdir -p data/cache data/work
+[ -d data/managed/thumbnails ] && mv data/managed/thumbnails data/cache/thumbnails
+rm -rf data/managed/runs data/managed/temporary data/uploads
+```
 
 升级前阅读目标发行版说明，完成备份，将 `.env` 中的 `RETROM_VERSION` 改为目标版本，并核对该版本的 Compose、Nginx 示例是否需要同步调整。保留已有凭据、`COMPOSE_PROJECT_NAME` 和持久存储。
 
