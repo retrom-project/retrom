@@ -196,8 +196,13 @@ const optionChoices: Record<string, Record<string, string>> = {
   },
   engineMode: {KIRIKIRI2: "吉里吉里 2", KIRIKIRI_Z: "吉里吉里 Z"},
   steamService: {DISABLED: "禁用", LOCAL: "本地兼容服务"},
+  memoryProfile: {
+    standard: "标准（4 MB，默认）",
+    legacy600k: "早期机型兼容（600 KB）",
+  },
 };
 const optionLabels: Record<string, string> = {
+  memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
   engineProfile: "引擎构建版本",
