@@ -21,12 +21,12 @@ import {
   networkChartCeiling,
 } from "./player-network-debug";
 
-const CHART_WIDTH = 264;
-const CHART_HEIGHT = 56;
-const PLOT_LEFT = 30;
-const PLOT_RIGHT = 260;
-const PLOT_TOP = 5;
-const PLOT_BOTTOM = 50;
+const CHART_WIDTH = 352;
+const CHART_HEIGHT = 74;
+const PLOT_LEFT = 40;
+const PLOT_RIGHT = 346;
+const PLOT_TOP = 7;
+const PLOT_BOTTOM = 66;
 
 type ChartGeometry = {
   linePath: string;
@@ -151,14 +151,14 @@ function DebugSparklineCard({
                 x2={PLOT_RIGHT}
                 y2={ref.y}
               />
-              <text className="player-debug-axis" x="26" y={ref.y + (ref.emphasis === "base" ? 2 : 3)}>
+              <text className="player-debug-axis" x="35" y={ref.y + (ref.emphasis === "base" ? 3 : 4)}>
                 {ref.label}
               </text>
             </g>
           ))}
           {geometry.areaPath ? <path className="player-debug-area" d={geometry.areaPath} fill={`url(#${gradientId})`} /> : null}
           {geometry.linePath ? <path className="player-debug-line" d={geometry.linePath} /> : null}
-          {geometry.lastPoint ? <circle className="player-debug-dot" cx={geometry.lastPoint.x} cy={geometry.lastPoint.y} r="2.6" /> : null}
+          {geometry.lastPoint ? <circle className="player-debug-dot" cx={geometry.lastPoint.x} cy={geometry.lastPoint.y} r="3.4" /> : null}
         </svg>
         {overlay ? <span className="player-debug-chart-overlay">{overlay}</span> : null}
       </div>
