@@ -73,6 +73,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   megadrive: "console",
   megaduck: "handheld",
   model3: "arcade",
+  mrp: "runtime",
   msx: "computer",
   multivision: "console",
   n64: "console",

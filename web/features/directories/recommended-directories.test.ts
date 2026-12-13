@@ -106,3 +106,23 @@ it("classifies wolf under runtime engines and recommends the WOLF RPG Editor dir
     slug: "wolf-wolf-web",
   }]);
 });
+
+it("classifies mrp under runtime engines and recommends the Mythroad (MRP) directory when installed", () => {
+  expect(categoryForPlatform("mrp")).toBe("runtime");
+  expect(categoryLabelForPlatform("mrp")).toBe("游戏引擎与运行环境");
+  const mrpCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "mrp", name: "Mythroad (MRP)" }],
+    cores: [{ id: "vmrp", name: "VMRP", fingerprint: "installed", platformIds: ["mrp"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(mrpCatalog)).toEqual([{
+    platformId: "mrp",
+    defaultCoreId: "vmrp",
+    name: "Mythroad (MRP)",
+    description: "",
+    coreIds: ["vmrp"],
+    enabled: true,
+    slug: "mrp-vmrp",
+  }]);
+});
