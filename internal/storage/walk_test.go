@@ -19,7 +19,7 @@ func TestScannerRetainsOffsetsAndBoundsEveryBatch(t *testing.T) {
 			t.Error(closeErr)
 		}
 	})
-	files := filepath.Join(directory, "games", "00000000-0000-4000-8000-000000000001")
+	files := filepath.Join(directory, managedZone, "games", "00000000-0000-4000-8000-000000000001")
 	if err = os.MkdirAll(files, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestScannerHandlesDirectoryRemovedWhileOpen(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	owner := filepath.Join(directory, "games", "00000000-0000-4000-8000-000000000001")
+	owner := filepath.Join(directory, managedZone, "games", "00000000-0000-4000-8000-000000000001")
 	if err = os.MkdirAll(owner, 0o700); err != nil {
 		t.Fatal(err)
 	}

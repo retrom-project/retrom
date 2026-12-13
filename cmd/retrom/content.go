@@ -64,7 +64,7 @@ func contentCLI(ctx context.Context, args []string) error {
 		return fmt.Errorf("open content database: %w", err)
 	}
 	defer repo.Close()
-	managed, err := storage.Open(environment("RETROM_DATA_DIR", ".pfb/workspace/data") + "/managed")
+	managed, err := storage.Open(environment("RETROM_DATA_DIR", ".pfb/workspace/data"))
 	if err != nil {
 		return fmt.Errorf("open managed content: %w", err)
 	}

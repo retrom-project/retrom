@@ -2,20 +2,22 @@
 
 PostgreSQL保存事实，Redis保存TTL临时run与原子作用域限流，本地POSIX文件系统保存payload。管理员选择的来源路径只读；批准、启动、恢复只消费受管文件，源文件移走不影响已导入内容。私有ROM/BIOS和路径不提交Git。
 
-受管存储的共同根目录为 `RETROM_DATA_DIR/managed/`，数据库的 `storage_key` 相对此根记录：
+数据根目录 `RETROM_DATA_DIR` 按生命周期划分为三个独立分区，数据库的 `storage_key` 仍保持逻辑相对路径不变：
 
-| 内容 | 相对受管根的路径 |
-| --- | --- |
-| 游戏内容及媒体 | `games/<game-id>/<file-uuid>` |
-| 历史 KRKR 离线原档（新导入不再生成，支持显式命令回收） | `games/<game-id>/origins/<game-file-id>/original` |
-| 存档 payload 及截图 | `saves/<save-id>/<file-uuid>` |
-| BIOS／运行依赖 | `bios/<bios-file-id>/<file-uuid>` |
-| Run 临时资源（mkxp 子集 ZIP） | `runs/<run-id>/<file-uuid>` |
-| 尚未发布的临时文件、导入暂存 | `temporary/<uuid>` |
+| 内容 | 数据库 / 运行逻辑路径 | 物理路径（相对 `RETROM_DATA_DIR`） | 纳入备份 |
+| --- | --- | --- | --- |
+| 游戏内容及媒体 | `games/<game-id>/<file-uuid>` | `managed/games/<game-id>/<file-uuid>` | 是 |
+| 历史 KRKR 离线原档（新导入不再生成，支持显式命令回收） | `games/<game-id>/origins/<game-file-id>/original` | `managed/games/<game-id>/origins/<game-file-id>/original` | 是 |
+| 存档 payload 及截图 | `saves/<save-id>/<file-uuid>` | `managed/saves/<save-id>/<file-uuid>` | 是 |
+| BIOS／运行依赖 | `bios/<bios-file-id>/<file-uuid>` | `managed/bios/<bios-file-id>/<file-uuid>` | 是 |
+| 封面缩略图缓存（惰性生成） | `thumbnails/cover-sm/<xx>/<sha256>.webp` | `cache/thumbnails/cover-sm/<xx>/<sha256>.webp` | 否 |
+| Run 临时资源（mkxp 子集 ZIP） | `runs/<run-id>/<file-uuid>` | `work/runs/<run-id>/<file-uuid>` | 否 |
+| 尚未发布的临时文件、导入暂存 | `temporary/<uuid>` | `work/temporary/<uuid>` | 否 |
+| 浏览器分块上传暂存 | — | `work/uploads/<upload-id>/` | 否 |
 
-例如存档实际位于 `RETROM_DATA_DIR/managed/saves/`，不在 `RETROM_DATA_DIR/saves/`。账号链接密钥另存于 `RETROM_DATA_DIR/account-link.key`。浏览器上传暂存于 `RETROM_DATA_DIR/uploads/<upload-id>/`（`files/` 为完成的来源树，`parts/` 为接收中的文件），它是临时来源而非受管内容，扫描结束或会话失效后删除，可不纳入备份。备份应包含整个数据根和对应的 PostgreSQL 备份，步骤及停写要求见[Docker 部署指南](docker-deployment.md#数据备份与版本升级)。
+`managed/` 只保存不可变持久业务对象（`games/`、`saves/`、`bios/`）；`work/` 必须与 `managed/` 位于同一文件系统（启动时校验设备号），以保障从 `work/temporary/` 到 `managed/` 的原子 `rename` 及 `StageTree` 硬链接；`cache/thumbnails/` 使用独立的 `cache/thumbnails/.tmp/` 暂存并原地原子发布，可随时清空重建，也允许单独挂载高速盘。账号链接密钥另存于 `RETROM_DATA_DIR/account-link.key`。`providers/` 默认由 `RETROM_PROVIDER_ROOT` 独立管理，可按清单重下，不纳入备份。备份只需包含 PostgreSQL、`managed/`、`account-link.key` 及部署配置，不停机一致性备份与恢复步骤见[Docker 部署指南](docker-deployment.md#数据备份与版本升级)。
 
-准备先写 `temporary/` 独占文件，计算 SHA/大小、fsync，再原子 rename 并 fsync 文件/父目录。通用存储允许0字节项目文件；ROM/save/BIOS领域在适用边界要求非空。DB事务内不进行复制、解包或Node运行准备。
+准备先写 `work/temporary/` 独占文件，计算 SHA/大小、fsync，再原子 rename 并 fsync 文件/父目录。通用存储允许0字节项目文件；ROM/save/BIOS领域在适用边界要求非空。DB事务内不进行复制、解包或Node运行准备。
 
 普通受管文件及每个逻辑成员上限为 8 GiB；项目最多 50,000 成员，正文总量最多 64 GiB。受管项目 ZIP 支持 ZIP64，物理上限另加每个成员两份最长路径、头部和 ZIP64 元数据的预算，不能套用 8 GiB 或恰好 64 GiB 的限制。目录/归档读取同时限制实际成员数量和字节数；拒绝危险、重复路径、符号链接和加密归档成员。
 
@@ -37,7 +39,7 @@ mkxp 所需 ZIP 的成员集合和路径完全一致时复用物理包；子集�
 
 宿主工具需要真实目录树时（如 ScummVM 检测），独立受管文件以硬链接暂存，不复制字节；只有项目包成员需要复制，复制前按所需字节加 1 GiB 余量检查可用空间。暂存树成员的回收时间取成员与顶层暂存目录 mtime 的较新者，避免新硬链接继承旧源文件时间而被提前回收；不修改源 inode 时间。
 
-文件替换写新路径，再短事务活动切换；退休文件24小时宽限。单维护worker每分钟处理≤50个deleted Game、每类≤100退休文件、≤50个仍有私人资源的deleted User，以及≤1000个文件系统遍历步骤。扫描器保留目录偏移，空ReadDir批次和并发消失目录安全处理，不全量walk/sort。终态scan进度超过24小时分批删除≤200。
+文件替换写新路径，再短事务活动切换；退休文件24小时宽限。覆写已有存档提交成功后会刷新被替换旧 payload 与旧截图的修改时间，使其同样受 24 小时宽限保护，避免在备份窗口内被孤立清理提前删除。单维护worker每分钟处理≤50个deleted Game、每类≤100退休文件、≤50个仍有私人资源的deleted User，以及≤1000个文件系统遍历步骤。扫描器保留目录偏移，空ReadDir批次和并发消失目录安全处理，不全量walk/sort。终态scan进度超过24小时分批删除≤200。
 
 删除Game先收回Game及Save owner字节，再短事务清关系和从属行、标记purged。移除失败保留deleted和从属路径，下轮重试；退休单文件先复查当前active引用，引用存在保留字节。孤立扫描保护所有 active／deleted 文件记录所拥有的 payload、媒体及存档截图；deleted 文件只走按数据库 updated_at_ms 计算宽限的有界退休清理，不能因物理 mtime 很旧而绕过宽限、失败重试或每批数量限制。没有数据库归属的残留才按物理时间宽限回收；purged 行不继续占有字节。清理失败记录错误，不建立持久工作流事件或恢复计划。
 
@@ -67,3 +69,18 @@ retrom content prune-origins --apply --all --limit 20
 ```
 
 默认预览；`--all` 与 `--game-id` 二选一，`--limit` 范围为 1..1000（默认 20），无历史原档的游戏不占限额。预览时仅校验受管原档路径（拒绝符号链接）并汇报每款游戏的原档数量、缺失数量和可释放字节，不修改数据库或磁盘。`--apply` 时先锁 Game 并复核活动文件快照，在短事务内清除 `game_file_tab.ext_info.conversion_info.origin_info`（不递增 Game 版本，保留主运行包、成员索引、内容身份与运行配置，以及非空 `fingerprint`），提交确认后再删除 `games/<game-id>/origins/<file-id>/original` 与空附件目录；事务结果不明先复核是否仍存在 `origin_info` 归属再决定是否删盘；删盘若中途失败会报错，已清除元数据的残留原档也可由后续孤立清理在宽限期后回收。此命令同样不在启动或数据库 migration 中自动执行。
+
+### 备份冻结快照与完整性核验
+
+因 `managed/` 下所有业务文件均遵循先写暂存、校验 fsync 再原子 rename 且发布后永不原地修改，管理员可通过内置 CLI 在不停写的情况下构造一致性硬链接快照并核验持久文件完整性：
+
+```sh
+retrom backup snapshot --phase=pin --output=/var/lib/retrom/backup-snapshot/current
+# 此处执行 pg_dump -Fc 导出数据库到快照目录
+retrom backup snapshot --phase=finalize --output=/var/lib/retrom/backup-snapshot/current
+
+retrom backup verify
+retrom backup verify --verify-sha256 --durable-dir=/var/lib/retrom/backup-snapshot/current/durable
+```
+
+`snapshot` 要求 `--output` 位于 `managed/` 同一文件系统且不与 `managed/`、`work/`、`cache/` 重叠；只按白名单硬链接 `managed/{games,saves,bios}`（拒绝符号链接、忽略并发消失的已退休文件），并在 `finalize` 阶段补齐窗口内新增文件与 `account-link.key`。`verify` 只读分页检查四张持久表中全部 `active` 记录（含历史 `origin_info` 与存档截图），默认校验存在性与字节大小，传入 `--verify-sha256` 逐文件流式校验摘要，发现缺失或损坏时输出 JSON 报告并返回非零退出码。

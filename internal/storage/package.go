@@ -53,7 +53,11 @@ func (s *Store) stageLimit(ctx context.Context, operation string, reader io.Read
 	spaceBound := free-1024*1024*1024 < maximum
 	maximum = min(maximum, free-1024*1024*1024)
 	dir := "temporary/" + operation
-	if err := s.root.MkdirAll(dir, 0o700); err != nil {
+	dirPath, err := resolvePath(dir)
+	if err != nil {
+		return File{}, err
+	}
+	if err = s.root.MkdirAll(dirPath, 0o700); err != nil {
 		return File{}, fmt.Errorf("create staging: %w", err)
 	}
 	key := dir + "/" + uuid.NewString()
@@ -149,7 +153,11 @@ func (s *Store) buildPackage(ctx context.Context, id string, files []model.Conte
 		return model.GameFile{}, err
 	}
 	defer s.removePackageTemporary(key)
-	f, err := s.root.OpenFile(key, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	tempPath, err := resolvePath(key)
+	if err != nil {
+		return model.GameFile{}, err
+	}
+	f, err := s.root.OpenFile(tempPath, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return model.GameFile{}, diskFailure("create package", err)
 	}

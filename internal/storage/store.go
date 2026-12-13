@@ -48,7 +48,12 @@ func Open(directory string) (*Store, error) {
 	}
 	absolute, err := filepath.Abs(directory)
 	if err != nil {
+		closeRoot(root)
 		return nil, fmt.Errorf("resolve managed root: %w", err)
+	}
+	if err = initializeZones(root, absolute); err != nil {
+		closeRoot(root)
+		return nil, err
 	}
 	return &Store{root: root, directory: absolute}, nil
 }
@@ -83,7 +88,7 @@ func (s *Store) Write(ctx context.Context, kind, id string, reader io.Reader, ma
 	if maximum < 1 || maximum > MaximumFileSize {
 		return File{}, model.ErrInvalid
 	}
-	if err = s.root.MkdirAll("temporary", 0o700); err != nil {
+	if err = s.root.MkdirAll(workZone+"/temporary", 0o700); err != nil {
 		return File{}, fmt.Errorf("create temporary directory: %w", err)
 	}
 	token := uuid.NewString()
@@ -121,7 +126,11 @@ func (s *Store) copyTemporary(ctx context.Context, key string, reader io.Reader,
 func (s *Store) copyPayload(ctx context.Context, key string, reader io.Reader, maximum int64,
 	durable bool,
 ) (File, error) {
-	file, err := s.root.OpenFile(key, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	physical, err := resolvePath(key)
+	if err != nil {
+		return File{}, err
+	}
+	file, err := s.root.OpenFile(physical, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return File{}, diskFailure("create temporary file", err)
 	}
@@ -144,22 +153,34 @@ func (s *Store) copyPayload(ctx context.Context, key string, reader io.Reader, m
 }
 
 func (s *Store) publish(temporary, key, owner string) error {
-	if err := s.root.MkdirAll(owner, 0o700); err != nil {
+	tempPath, err := resolvePath(temporary)
+	if err != nil {
+		return err
+	}
+	targetPath, err := resolvePath(key)
+	if err != nil {
+		return err
+	}
+	ownerPath, err := resolvePath(owner)
+	if err != nil {
+		return err
+	}
+	if err = s.root.MkdirAll(ownerPath, 0o700); err != nil {
 		return diskFailure("create owner directory", err)
 	}
-	if err := s.syncDirectory(path.Dir(owner)); err != nil {
+	if err = s.syncDirectory(path.Dir(ownerPath)); err != nil {
 		return err
 	}
-	if err := s.syncDirectory("."); err != nil {
+	if err = s.syncDirectory(path.Dir(path.Dir(ownerPath))); err != nil {
 		return err
 	}
-	if err := s.root.Rename(temporary, key); err != nil {
+	if err = s.root.Rename(tempPath, targetPath); err != nil {
 		return diskFailure("publish managed file", err)
 	}
-	if err := s.syncDirectory(owner); err != nil {
+	if err = s.syncDirectory(ownerPath); err != nil {
 		return err
 	}
-	return s.syncDirectory(path.Dir(temporary))
+	return s.syncDirectory(path.Dir(tempPath))
 }
 
 func (s *Store) syncDirectory(key string) error {
@@ -175,10 +196,11 @@ func (s *Store) syncDirectory(key string) error {
 }
 
 func (s *Store) Read(key string) (*os.File, error) {
-	if !SafeRelative(key) {
-		return nil, model.ErrInvalid
+	physical, err := resolvePath(key)
+	if err != nil {
+		return nil, err
 	}
-	file, err := s.root.Open(key)
+	file, err := s.root.Open(physical)
 	if err != nil {
 		return nil, fmt.Errorf("read managed file: %w", err)
 	}
@@ -186,22 +208,31 @@ func (s *Store) Read(key string) (*os.File, error) {
 }
 
 func (s *Store) Remove(key string) error {
-	if !SafeRelative(key) {
-		return model.ErrInvalid
+	physical, err := resolvePath(key)
+	if err != nil {
+		return err
 	}
-	if err := s.root.Remove(key); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err = s.root.Remove(physical); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove managed file: %w", err)
 	}
+	return s.pruneEmptyParents(key, physical)
+}
+
+func (s *Store) pruneEmptyParents(key, physical string) error {
 	if gameID, _, ok := model.ParseOriginStorageKey(key); ok {
-		for _, directory := range []string{path.Dir(key), "games/" + gameID + "/origins", "games/" + gameID} {
+		for _, directory := range []string{
+			path.Dir(physical),
+			managedZone + "/games/" + gameID + "/origins",
+			managedZone + "/games/" + gameID,
+		} {
 			if err := s.removeEmptyDirectory(directory); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	if _, _, ok := model.ParseThumbnailStorageKey(key); ok {
-		return s.removeEmptyDirectory(path.Dir(key))
+	if _, _, ok := model.ParseThumbnailStorageKey(key); ok || strings.HasPrefix(key, "thumbnails/.tmp/") {
+		return s.removeEmptyDirectory(path.Dir(physical))
 	}
 	parts := strings.Split(key, "/")
 	if len(parts) != 3 {
@@ -211,7 +242,11 @@ func (s *Store) Remove(key string) error {
 	if !valid {
 		return nil
 	}
-	return s.removeEmptyDirectory(owner)
+	ownerPath, err := resolvePath(owner)
+	if err != nil {
+		return err
+	}
+	return s.removeEmptyDirectory(ownerPath)
 }
 
 func (s *Store) removeEmptyDirectory(key string) error {
@@ -235,7 +270,11 @@ func (s *Store) RemoveOwner(kind, id string) error {
 	if err != nil {
 		return fmt.Errorf("remove owner: %w", err)
 	}
-	if err = s.root.RemoveAll(key); err != nil {
+	physical, err := resolvePath(key)
+	if err != nil {
+		return fmt.Errorf("remove owner: %w", err)
+	}
+	if err = s.root.RemoveAll(physical); err != nil {
 		return fmt.Errorf("remove owner files: %w", err)
 	}
 	return nil
@@ -261,14 +300,15 @@ func (r *contextReader) Read(buffer []byte) (int, error) {
 }
 
 func (s *Store) Absolute(key string) (string, error) {
-	if !SafeRelative(key) {
-		return "", model.ErrInvalid
+	physical, err := resolvePath(key)
+	if err != nil {
+		return "", err
 	}
-	return filepath.Join(s.directory, filepath.FromSlash(key)), nil
+	return filepath.Join(s.directory, filepath.FromSlash(physical)), nil
 }
 
 func (s *Store) TemporaryPath() (string, string, error) {
-	if err := s.root.MkdirAll("temporary", 0o700); err != nil {
+	if err := s.root.MkdirAll(workZone+"/temporary", 0o700); err != nil {
 		return "", "", fmt.Errorf("create resource assembly directory: %w", err)
 	}
 	key := "temporary/" + uuid.NewString()

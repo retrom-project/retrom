@@ -43,7 +43,11 @@ func (s *Store) EnsureCoverThumbnail(ctx context.Context, sourceKey, sourceSHA25
 }
 
 func (s *Store) thumbnailExists(key string) bool {
-	info, err := s.root.Stat(key)
+	physical, err := resolvePath(key)
+	if err != nil {
+		return false
+	}
+	info, err := s.root.Stat(physical)
 	return err == nil && info.Mode().IsRegular()
 }
 
@@ -58,10 +62,10 @@ func (s *Store) buildCoverThumbnail(ctx context.Context, sourceKey, thumbKey str
 	if err != nil {
 		return fmt.Errorf("render cover thumbnail: %w", err)
 	}
-	if err = s.root.MkdirAll("temporary", 0o700); err != nil {
+	if err = s.root.MkdirAll(cacheZone+"/thumbnails/.tmp", 0o700); err != nil {
 		return fmt.Errorf("create thumbnail temporary directory: %w", err)
 	}
-	tempKey := "temporary/" + uuid.NewString()
+	tempKey := "thumbnails/.tmp/" + uuid.NewString()
 	_, err = s.copyPayload(ctx, tempKey, bytes.NewReader(rendered), int64(len(rendered)), true)
 	if err != nil {
 		return errors.Join(err, s.Remove(tempKey))
@@ -74,14 +78,29 @@ func (s *Store) buildCoverThumbnail(ctx context.Context, sourceKey, thumbKey str
 }
 
 func (s *Store) publishThumbnail(temporary, key, owner string) error {
-	if err := s.root.MkdirAll(owner, 0o700); err != nil {
-		return diskFailure("create thumbnail directory", err)
-	}
-	if err := s.root.Rename(temporary, key); err != nil {
-		return diskFailure("publish cover thumbnail", err)
-	}
-	if err := s.syncDirectory(owner); err != nil {
+	tempPath, err := resolvePath(temporary)
+	if err != nil {
 		return err
 	}
-	return s.syncDirectory(path.Dir(temporary))
+	targetPath, err := resolvePath(key)
+	if err != nil {
+		return err
+	}
+	ownerPath, err := resolvePath(owner)
+	if err != nil {
+		return err
+	}
+	if err = s.root.MkdirAll(ownerPath, 0o700); err != nil {
+		return diskFailure("create thumbnail directory", err)
+	}
+	if err = s.syncDirectory(path.Dir(ownerPath)); err != nil {
+		return err
+	}
+	if err = s.root.Rename(tempPath, targetPath); err != nil {
+		return diskFailure("publish cover thumbnail", err)
+	}
+	if err = s.syncDirectory(ownerPath); err != nil {
+		return err
+	}
+	return s.syncDirectory(path.Dir(tempPath))
 }

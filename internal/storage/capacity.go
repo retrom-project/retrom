@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"syscall"
 
 	"retrom/internal/model"
@@ -13,7 +14,7 @@ var statfs = syscall.Statfs
 
 func (s *Store) FreeBytes() (int64, error) {
 	var status syscall.Statfs_t
-	if err := statfs(s.directory, &status); err != nil {
+	if err := statfs(filepath.Join(s.directory, managedZone), &status); err != nil {
 		return 0, fmt.Errorf("managed free space: %w", err)
 	}
 	return int64(status.Bavail) * status.Bsize, nil

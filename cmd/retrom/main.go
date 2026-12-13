@@ -19,6 +19,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "content" {
 		start = func(ctx context.Context) error { return contentCLI(ctx, os.Args[2:]) }
 	}
+	if len(os.Args) > 1 && os.Args[1] == "backup" {
+		start = func(ctx context.Context) error { return backupCLI(ctx, os.Args[2:]) }
+	}
 	if err := start(ctx); err != nil {
 		slog.Error("Retrom stopped", "error", err)
 		stop()

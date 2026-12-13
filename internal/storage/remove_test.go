@@ -34,13 +34,13 @@ func TestRemovingLastFilePrunesOnlyItsEmptyOwner(t *testing.T) {
 	if err = store.Remove(first.Key); err != nil {
 		t.Fatal(err)
 	}
-	if contents, readErr := os.ReadFile(filepath.Join(directory, second.Key)); readErr != nil || string(contents) != "current" {
+	if contents, readErr := os.ReadFile(filepath.Join(directory, managedZone, second.Key)); readErr != nil || string(contents) != "current" {
 		t.Fatalf("nonempty owner was removed: %v", readErr)
 	}
 	if err = store.Remove(second.Key); err != nil {
 		t.Fatal(err)
 	}
-	if _, statErr := os.Stat(filepath.Join(directory, "bios", id)); !errors.Is(statErr, os.ErrNotExist) {
+	if _, statErr := os.Stat(filepath.Join(directory, managedZone, "bios", id)); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("empty owner directory remains: %v", statErr)
 	}
 }

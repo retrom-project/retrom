@@ -13,6 +13,7 @@ import (
 	_ "image/jpeg" // Register JPEG for the public screenshot image boundary.
 	_ "image/png"  // Register PNG for the public screenshot image boundary.
 	"io"
+	"log/slog"
 	"reflect"
 	"time"
 
@@ -123,10 +124,11 @@ func (s *Service) Write(ctx context.Context,
 		return model.Save{}, err
 	}
 
-	err = s.commit(ctx, save, create)
+	retired, err := s.commit(ctx, save, create)
 	if err != nil {
 		return model.Save{}, err
 	}
+	s.touchRetired(retired)
 	value, err := s.Repository.Save(ctx, p.User.ID, id)
 	if err != nil {
 		return value, wrap(err)
@@ -135,8 +137,10 @@ func (s *Service) Write(ctx context.Context,
 	return value, err
 }
 
-func (s *Service) commit(ctx context.Context, save model.Save, create bool) error {
-	return wrap(s.Repository.Transaction(ctx, func(r *persistence.Repository) error {
+func (s *Service) commit(ctx context.Context, save model.Save, create bool) ([]string, error) {
+	var retired []string
+	err := s.Repository.Transaction(ctx, func(r *persistence.Repository) error {
+		retired = nil
 		status, _, lockErr := r.LockGame(ctx, save.Game.ID)
 		if lockErr != nil {
 			return wrap(lockErr)
@@ -159,8 +163,38 @@ func (s *Service) commit(ctx context.Context, save model.Save, create bool) erro
 		if readErr == nil && save.ScreenshotKey == "" {
 			save.ScreenshotKey = previous.ScreenshotKey
 		}
-		return wrap(r.WriteSave(ctx, save, s.Now().UnixMilli(), create))
-	}))
+		if writeErr := r.WriteSave(ctx, save, s.Now().UnixMilli(), create); writeErr != nil {
+			return wrap(writeErr)
+		}
+		if readErr == nil {
+			retired = replacedSaveKeys(previous, save)
+		}
+		return nil
+	})
+	return retired, wrap(err)
+}
+
+func replacedSaveKeys(previous, current model.Save) []string {
+	keys := make([]string, 0, 2)
+	if previous.StorageKey != "" && previous.StorageKey != current.StorageKey {
+		keys = append(keys, previous.StorageKey)
+	}
+	if previous.ScreenshotKey != "" && previous.ScreenshotKey != current.ScreenshotKey {
+		keys = append(keys, previous.ScreenshotKey)
+	}
+	return keys
+}
+
+func (s *Service) touchRetired(keys []string) {
+	if s.Storage == nil || len(keys) == 0 {
+		return
+	}
+	now := s.Now()
+	for _, key := range keys {
+		if err := s.Storage.TouchRetired(key, now); err != nil {
+			slog.Warn("touch retired save file", "key", key, "error", err)
+		}
+	}
 }
 
 func validateInput(input model.SaveInput, run runs.Context, targetID string) error {
