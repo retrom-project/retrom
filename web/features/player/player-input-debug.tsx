@@ -3,13 +3,23 @@
 import {useEffect, useRef, useState, type RefObject} from "react";
 import type {PlayerRuntimeV1, RuntimeInputDiagnosticsSnapshotV1, RuntimeInputDiagnosticsV1, RuntimeInputObservationV1} from "./runtime/contract";
 
-type Props = {runtimeRef?: RefObject<PlayerRuntimeV1 | null>; ready: boolean; coreName: string; version?: string};
+type Props = {
+  runtimeRef?: RefObject<PlayerRuntimeV1 | null>;
+  ready: boolean;
+  coreName: string;
+  version?: string;
+  onSnapshot?: (snapshot: RuntimeInputDiagnosticsSnapshotV1 | null) => void;
+};
 const stages = {BROWSER: "浏览器检测", RUNTIME: "运行时取到", DELIVERED: "已投递"};
 
-export function PlayerInputDebug({runtimeRef, ready, coreName, version}: Props) {
+export function PlayerInputDebug({runtimeRef, ready, coreName, version, onSnapshot}: Props) {
   const [snapshot, setSnapshot] = useState<RuntimeInputDiagnosticsSnapshotV1 | null>(null);
   const [notice, setNotice] = useState("");
   const sessionRef = useRef<RuntimeInputDiagnosticsV1 | null>(null);
+  const onSnapshotRef = useRef(onSnapshot);
+  useEffect(() => {
+    onSnapshotRef.current = onSnapshot;
+  }, [onSnapshot]);
   useEffect(() => {
     if (!ready) {return;}
     let session: RuntimeInputDiagnosticsV1 | undefined;
@@ -24,12 +34,13 @@ export function PlayerInputDebug({runtimeRef, ready, coreName, version}: Props) 
         const nextSignature = `${next.events.at(-1)?.sequence}:${next.events.length}:${next.held.length}:${next.focus}`;
         if (signature === nextSignature) {return;}
         signature = nextSignature;
+        onSnapshotRef.current?.(next);
         setSnapshot(next);
       } catch { /* Optional diagnostics must not interrupt play. */ }
     };
     // Capture happens in the runtime input path. This timer only refreshes this small component.
     const timer = window.setInterval(sample, 100);
-    return () => {window.clearInterval(timer); sessionRef.current = null; session.stop();};
+    return () => {window.clearInterval(timer); sessionRef.current = null; onSnapshotRef.current?.(null); session.stop();};
   }, [runtimeRef, ready]);
 
   const clear = () => {sessionRef.current?.clear(); setNotice("");};

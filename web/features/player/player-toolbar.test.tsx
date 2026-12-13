@@ -203,10 +203,13 @@ it("reveals the whole desktop top edge on hover and pauses clicks in toolbar whi
   expect(props.onHover).toHaveBeenLastCalledWith(false);
   fireEvent.click(edge);
   fireEvent.click(view.container.querySelector(".player-toolbar")!);
-  fireEvent.click(screen.getByRole("button", {name: "调试信息"}));
+  const debugButton = screen.getByRole("button", {name: "调试信息"});
+  expect(debugButton).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(debugButton);
   expect(props.onInteract).toHaveBeenCalledTimes(3);
   expect(props.onDebug).toHaveBeenCalledOnce();
-  view.rerender(<PlayerToolbar {...props} menu={false} desktopPointer state="PAUSED" />);
+  view.rerender(<PlayerToolbar {...props} menu={false} desktopPointer debugOpen state="PAUSED" />);
+  expect(screen.getByRole("button", {name: "调试信息"})).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(screen.getByRole("button", {name: "暂停"}));
   expect(props.onInteract).toHaveBeenCalledTimes(4);
   expect(props.onPause).not.toHaveBeenCalled();
