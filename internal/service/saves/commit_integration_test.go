@@ -138,6 +138,38 @@ func assertCommitRetryAndDeletionFence(t *testing.T, f testsupport.Fixture, s *S
 func TestSaveOverwriteRefreshesRetiredFileGrace(t *testing.T) {
 	f := testsupport.Library(t)
 	f.Publish(t)
+	store := openSaveStore(t)
+	now := time.Now().Truncate(time.Second)
+	s := &Service{Repository: f.Repository, Storage: store, Now: func() time.Time { return now }}
+	saveID := uuid.NewString()
+	oldPayload := writeSaveFile(t, store, saveID, "old-payload")
+	oldShot := writeSaveFile(t, store, saveID, "old-shot")
+	ageSaveFiles(t, store, now.Add(-72*time.Hour), oldPayload.Key, oldShot.Key)
+	initial := model.Save{
+		ID: saveID, UserID: f.Principal.User.ID, Game: model.Game{ID: f.Game.ID}, Kind: "checkpoint", Name: "First",
+		SizeBytes: oldPayload.Size, StorageKey: oldPayload.Key, ScreenshotKey: oldShot.Key,
+		PayloadHash: oldPayload.SHA256, LastCommitID: uuid.NewString(),
+		Extinfo: model.Extinfo{CoreID: "fceumm", ProviderID: "emulatorjs", TargetID: "fceumm", CoreFingerprint: "fp", ROMHash: f.Game.ContentHash, CheckpointFormat: "format", Content: json.RawMessage(`{"kind":"SINGLE_FILE","entryFile":"game.nes"}`), RuntimeOptions: json.RawMessage(`{}`)},
+	}
+	if _, err := s.commit(t.Context(), initial, true); err != nil {
+		t.Fatal(err)
+	}
+	newPayload := writeSaveFile(t, store, saveID, "new-payload")
+	newShot := writeSaveFile(t, store, saveID, "new-shot")
+	updated := initial
+	updated.Version, updated.LastCommitID = 1, uuid.NewString()
+	updated.StorageKey, updated.PayloadHash, updated.SizeBytes = newPayload.Key, newPayload.SHA256, newPayload.Size
+	updated.ScreenshotKey = newShot.Key
+	retired, err := s.commit(t.Context(), updated, false)
+	if err != nil || len(retired) != 2 {
+		t.Fatalf("retired=%v err=%v want 2 keys", retired, err)
+	}
+	s.touchRetired(retired)
+	assertSaveFilesRefreshed(t, store, now, retired...)
+}
+
+func openSaveStore(t *testing.T) *storage.Store {
+	t.Helper()
 	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -147,65 +179,41 @@ func TestSaveOverwriteRefreshesRetiredFileGrace(t *testing.T) {
 			t.Error(closeErr)
 		}
 	})
-	now := time.Now().Truncate(time.Second)
-	s := &Service{Repository: f.Repository, Storage: store, Now: func() time.Time { return now }}
-	saveID := uuid.NewString()
-	oldPayload, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("old-payload"), 1024)
+	return store
+}
+
+func writeSaveFile(t *testing.T, store *storage.Store, saveID, body string) storage.File {
+	t.Helper()
+	written, err := store.Write(t.Context(), "saves", saveID, strings.NewReader(body), 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldShot, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("old-shot"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldTime := now.Add(-72 * time.Hour)
-	for _, key := range []string{oldPayload.Key, oldShot.Key} {
-		abs, absErr := store.Absolute(key)
-		if absErr != nil {
-			t.Fatal(absErr)
+	return written
+}
+
+func ageSaveFiles(t *testing.T, store *storage.Store, at time.Time, keys ...string) {
+	t.Helper()
+	for _, key := range keys {
+		abs, err := store.Absolute(key)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err = os.Chtimes(abs, oldTime, oldTime); err != nil {
+		if err = os.Chtimes(abs, at, at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	initial := model.Save{
-		ID: saveID, UserID: f.Principal.User.ID, Game: model.Game{ID: f.Game.ID}, Kind: "checkpoint", Name: "First",
-		SizeBytes: oldPayload.Size, StorageKey: oldPayload.Key, ScreenshotKey: oldShot.Key,
-		PayloadHash: oldPayload.SHA256, LastCommitID: uuid.NewString(),
-		Extinfo: model.Extinfo{CoreID: "fceumm", ProviderID: "emulatorjs", TargetID: "fceumm", CoreFingerprint: "fp", ROMHash: f.Game.ContentHash, CheckpointFormat: "format", Content: json.RawMessage(`{"kind":"SINGLE_FILE","entryFile":"game.nes"}`), RuntimeOptions: json.RawMessage(`{}`)},
-	}
-	if _, err = s.commit(t.Context(), initial, true); err != nil {
-		t.Fatal(err)
-	}
-	newPayload, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("new-payload"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	newShot, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("new-shot"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	updated := initial
-	updated.Version = 1
-	updated.LastCommitID = uuid.NewString()
-	updated.StorageKey, updated.PayloadHash, updated.SizeBytes = newPayload.Key, newPayload.SHA256, newPayload.Size
-	updated.ScreenshotKey = newShot.Key
-	retired, err := s.commit(t.Context(), updated, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(retired) != 2 {
-		t.Fatalf("retired=%v want 2 keys", retired)
-	}
-	s.touchRetired(retired)
-	for _, key := range retired {
-		abs, absErr := store.Absolute(key)
-		if absErr != nil {
-			t.Fatal(absErr)
+}
+
+func assertSaveFilesRefreshed(t *testing.T, store *storage.Store, since time.Time, keys ...string) {
+	t.Helper()
+	for _, key := range keys {
+		abs, err := store.Absolute(key)
+		if err != nil {
+			t.Fatal(err)
 		}
-		info, statErr := os.Stat(abs)
-		if statErr != nil || info.ModTime().Before(now.Add(-time.Second)) {
-			t.Fatalf("retired save key %s mtime=%v want >= %v err=%v", key, info.ModTime(), now, statErr)
+		info, err := os.Stat(abs)
+		if err != nil || info.ModTime().Before(since.Add(-time.Second)) {
+			t.Fatalf("retired save key %s mtime=%v want >= %v err=%v", key, info.ModTime(), since, err)
 		}
 	}
 }

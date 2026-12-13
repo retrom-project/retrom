@@ -14,35 +14,13 @@ import (
 
 func TestReplacedSaveKeysAndTouchRetired(t *testing.T) {
 	t.Parallel()
-	store, err := storage.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if closeErr := store.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
-	})
+	store := openRetirementUnitStore(t)
 	saveID := uuid.NewString()
-	oldPayload, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("old"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keptShot, err := store.Write(t.Context(), "saves", saveID, strings.NewReader("shot"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
+	oldPayload := writeRetirementUnitFile(t, store, saveID, "old")
+	keptShot := writeRetirementUnitFile(t, store, saveID, "shot")
 	now := time.Now().Truncate(time.Second)
 	oldTime := now.Add(-48 * time.Hour)
-	for _, key := range []string{oldPayload.Key, keptShot.Key} {
-		abs, absErr := store.Absolute(key)
-		if absErr != nil {
-			t.Fatal(absErr)
-		}
-		if err = os.Chtimes(abs, oldTime, oldTime); err != nil {
-			t.Fatal(err)
-		}
-	}
+	setKeyMtime(t, store, oldTime, oldPayload.Key, keptShot.Key)
 	retired := replacedSaveKeys(
 		model.Save{StorageKey: oldPayload.Key, ScreenshotKey: keptShot.Key},
 		model.Save{StorageKey: "saves/" + saveID + "/new", ScreenshotKey: keptShot.Key},
@@ -52,20 +30,59 @@ func TestReplacedSaveKeysAndTouchRetired(t *testing.T) {
 	}
 	s := &Service{Storage: store, Now: func() time.Time { return now }}
 	s.touchRetired(retired)
-	oldAbs, err := store.Absolute(oldPayload.Key)
+	if mtime := keyMtime(t, store, oldPayload.Key); mtime.Before(now.Add(-time.Second)) {
+		t.Fatalf("retired payload mtime=%v want >= %v", mtime, now)
+	}
+	if mtime := keyMtime(t, store, keptShot.Key); !mtime.Equal(oldTime) {
+		t.Fatalf("unchanged screenshot mtime=%v want %v", mtime, oldTime)
+	}
+}
+
+func openRetirementUnitStore(t *testing.T) *storage.Store {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(oldAbs)
-	if err != nil || info.ModTime().Before(now.Add(-time.Second)) {
-		t.Fatalf("retired payload mtime=%v want >= %v err=%v", info.ModTime(), now, err)
-	}
-	keptAbs, err := store.Absolute(keptShot.Key)
+	t.Cleanup(func() {
+		if closeErr := store.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	return store
+}
+
+func writeRetirementUnitFile(t *testing.T, store *storage.Store, saveID, body string) storage.File {
+	t.Helper()
+	written, err := store.Write(t.Context(), "saves", saveID, strings.NewReader(body), 1024)
 	if err != nil {
 		t.Fatal(err)
 	}
-	keptInfo, err := os.Stat(keptAbs)
-	if err != nil || !keptInfo.ModTime().Equal(oldTime) {
-		t.Fatalf("unchanged screenshot mtime=%v want %v err=%v", keptInfo.ModTime(), oldTime, err)
+	return written
+}
+
+func setKeyMtime(t *testing.T, store *storage.Store, at time.Time, keys ...string) {
+	t.Helper()
+	for _, key := range keys {
+		abs, err := store.Absolute(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Chtimes(abs, at, at); err != nil {
+			t.Fatal(err)
+		}
 	}
+}
+
+func keyMtime(t *testing.T, store *storage.Store, key string) time.Time {
+	t.Helper()
+	abs, err := store.Absolute(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.ModTime()
 }
