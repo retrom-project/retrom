@@ -8,7 +8,9 @@ import type {
   PlayerRuntimeV1,
   RuntimeAudioDiagnosticsSnapshotV1,
   RuntimeInputDiagnosticsSnapshotV1,
+  RuntimeNetworkDiagnosticsSnapshotV1,
 } from "./runtime/contract";
+import type { PlayerHostNetworkTracker } from "./player-network-debug";
 
 afterEach(() => {
   cleanup();
@@ -52,11 +54,30 @@ describe("PlayerDebugPanel", () => {
   it("splits runtime/environment on the left and input diagnostics on the right without a header or close button", () => {
     vi.useFakeTimers();
     let frames = 100;
+    let providerBytes = 2 * 1024 * 1024;
     const stopAudio = vi.fn();
+    const stopNetwork = vi.fn();
     const stopInput = vi.fn();
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 240;
+
+    const hostNetwork = {
+      current: {
+        registerEnvelope: vi.fn(),
+        readHost: () => ({
+          observable: true,
+          networkBytes: 512 * 1024,
+          cacheHitBytes: 128 * 1024,
+          requests: 3,
+          inflight: 0,
+          retries: 0,
+          waiting: false,
+        }),
+        readFallbackContentIO: () => null,
+        dispose: vi.fn(),
+      } as PlayerHostNetworkTracker,
+    };
 
     const runtime = {
       current: {
@@ -64,6 +85,18 @@ describe("PlayerDebugPanel", () => {
         getCanvas: () => canvas,
         startInputDiagnostics: () => ({ read: () => emptyInput, clear: vi.fn(), stop: stopInput }),
         startAudioDiagnostics: () => ({ read: () => runningAudio, stop: stopAudio }),
+        startNetworkDiagnostics: () => ({
+          read: (): RuntimeNetworkDiagnosticsSnapshotV1 => ({
+            observable: true,
+            networkBytes: providerBytes,
+            cacheHitBytes: 1024 * 1024,
+            requests: 12,
+            inflight: 1,
+            retries: 0,
+            waiting: false,
+          }),
+          stop: stopNetwork,
+        }),
       } as unknown as PlayerRuntimeV1,
     };
 
@@ -71,7 +104,7 @@ describe("PlayerDebugPanel", () => {
     envelope.runtime.capabilities = { ...envelope.runtime.capabilities, frameCounter: true, volume: true };
 
     const { container, unmount } = render(
-      <PlayerDebugPanel open runtime={runtime} envelope={envelope} state="RUNNING" volume={0.8} />,
+      <PlayerDebugPanel open runtime={runtime} envelope={envelope} state="RUNNING" volume={0.8} hostNetwork={hostNetwork} />,
     );
 
     expect(screen.queryByRole("button", { name: "关闭调试信息" })).not.toBeInTheDocument();
@@ -84,19 +117,24 @@ describe("PlayerDebugPanel", () => {
     expect(left).toHaveTextContent("运行环境与显示");
     expect(left).toHaveTextContent("实时");
     expect(left).toHaveTextContent("音频输出");
+    expect(left).toHaveTextContent("网络流量");
     expect(left).toHaveTextContent("48 kHz · 立体声 · 音量 80% · 10 ms");
+    expect(left).toHaveTextContent("累计 2.5 MB · 缓存 1.1 MB · 请求 15");
     expect(right).toHaveTextContent("输入诊断");
 
     act(() => {
       frames += 15;
+      providerBytes += 256 * 1024;
       vi.advanceTimersByTime(250);
     });
     expect(left).toHaveTextContent("60.0 FPS");
     expect(left).toHaveTextContent("-12.0 dB");
-    expect(left?.querySelectorAll("svg.player-debug-svg")).toHaveLength(2);
+    expect(left).toHaveTextContent("1.0 MB/s");
+    expect(left?.querySelectorAll("svg.player-debug-svg")).toHaveLength(3);
 
     unmount();
     expect(stopAudio).toHaveBeenCalledOnce();
+    expect(stopNetwork).toHaveBeenCalledOnce();
     expect(stopInput).toHaveBeenCalledOnce();
   });
 
@@ -116,5 +154,69 @@ describe("PlayerDebugPanel", () => {
     const left = container.querySelector(".player-debug-panel.is-left");
     expect(left).toHaveTextContent("核心未提供帧计数");
     expect(left).toHaveTextContent("当前核心未提供音频观测");
+    expect(left).toHaveTextContent("当前环境未提供网络观测");
+  });
+
+  it("re-anchors throughput when an async isolated bridge attaches prior cumulative totals", () => {
+    vi.useFakeTimers();
+    let bridgeReady = false;
+    const hostNetwork = {
+      current: {
+        registerEnvelope: vi.fn(),
+        readHost: () => ({
+          observable: true,
+          networkBytes: 100 * 1024,
+          cacheHitBytes: 0,
+          requests: 2,
+          inflight: 0,
+          retries: 0,
+          waiting: false,
+        }),
+        readFallbackContentIO: () => null,
+        dispose: vi.fn(),
+      } as PlayerHostNetworkTracker,
+    };
+    const runtime = {
+      current: {
+        getFrameCount: () => 60,
+        getCanvas: () => null,
+        startNetworkDiagnostics: () => ({
+          read: (): RuntimeNetworkDiagnosticsSnapshotV1 =>
+            bridgeReady
+              ? {
+                  observable: true,
+                  networkBytes: 3 * 1024 * 1024,
+                  cacheHitBytes: 2 * 1024 * 1024,
+                  requests: 40,
+                  inflight: 0,
+                  retries: 0,
+                  waiting: false,
+                }
+              : {
+                  observable: false,
+                  networkBytes: 0,
+                  cacheHitBytes: 0,
+                  requests: 0,
+                  inflight: 0,
+                  retries: 0,
+                  waiting: false,
+                },
+          stop: vi.fn(),
+        }),
+      } as unknown as PlayerRuntimeV1,
+    };
+    const envelope = fixtureEnvelope();
+    const { container } = render(
+      <PlayerDebugPanel open runtime={runtime} envelope={envelope} state="RUNNING" volume={1} hostNetwork={hostNetwork} />,
+    );
+    const left = container.querySelector(".player-debug-panel.is-left");
+    expect(left).toHaveTextContent("0 B/s");
+
+    act(() => {
+      bridgeReady = true;
+      vi.advanceTimersByTime(250);
+    });
+    expect(left).toHaveTextContent("累计 3.1 MB · 缓存 2.0 MB · 请求 42");
+    expect(left).toHaveTextContent("0 B/s");
   });
 });

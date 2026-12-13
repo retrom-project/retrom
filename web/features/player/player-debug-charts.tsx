@@ -1,7 +1,10 @@
 "use client";
 
-import { useId } from "react";
-import type { RuntimeAudioDiagnosticsSnapshotV1 } from "./runtime/contract";
+import { useId, type ReactNode } from "react";
+import type {
+  RuntimeAudioDiagnosticsSnapshotV1,
+  RuntimeNetworkDiagnosticsSnapshotV1,
+} from "./runtime/contract";
 import {
   AUDIO_DB_FLOOR,
   DEBUG_HISTORY_CAPACITY,
@@ -12,18 +15,29 @@ import {
   fpsTone,
   type AudioChartPoint,
 } from "./player-debug";
+import {
+  describeNetworkState,
+  formatCompactRateAxis,
+  networkChartCeiling,
+} from "./player-network-debug";
 
 const CHART_WIDTH = 264;
-const CHART_HEIGHT = 68;
-const PLOT_LEFT = 24;
+const CHART_HEIGHT = 56;
+const PLOT_LEFT = 30;
 const PLOT_RIGHT = 260;
-const PLOT_TOP = 6;
-const PLOT_BOTTOM = 62;
+const PLOT_TOP = 5;
+const PLOT_BOTTOM = 50;
 
 type ChartGeometry = {
   linePath: string;
   areaPath: string;
   lastPoint: { x: number; y: number } | null;
+};
+
+type GridReference = {
+  y: number;
+  label: string;
+  emphasis?: "ref" | "mid" | "base";
 };
 
 export function buildChartGeometry(
@@ -88,6 +102,71 @@ function mapY(value: number, min: number, max: number): number {
   return PLOT_BOTTOM - ratio * (PLOT_BOTTOM - PLOT_TOP);
 }
 
+function DebugSparklineCard({
+  label,
+  tone,
+  headerValues,
+  ariaLabel,
+  geometry,
+  references,
+  overlay,
+  meta,
+}: {
+  label: string;
+  tone: string;
+  headerValues: ReactNode;
+  ariaLabel: string;
+  geometry: ChartGeometry;
+  references: readonly GridReference[];
+  overlay?: string | null;
+  meta?: string | null;
+}) {
+  const gradientId = useId();
+
+  return (
+    <div className="player-debug-chart-card" data-tone={tone}>
+      <div className="player-debug-chart-head">
+        <span className="player-debug-chart-label">{label}</span>
+        <div className="player-debug-chart-values">{headerValues}</div>
+      </div>
+      <div className="player-debug-chart-stage">
+        <svg
+          className={`player-debug-svg is-${tone}`}
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+          role="img"
+          aria-label={ariaLabel}
+        >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="currentColor" stopOpacity="0.3" />
+              <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
+            </linearGradient>
+          </defs>
+          {references.map((ref) => (
+            <g key={`${ref.label}-${ref.y.toFixed(1)}`}>
+              <line
+                className={ref.emphasis === "ref" ? "player-debug-grid is-ref" : ref.emphasis === "base" ? "player-debug-grid is-base" : "player-debug-grid"}
+                x1={PLOT_LEFT}
+                y1={ref.y}
+                x2={PLOT_RIGHT}
+                y2={ref.y}
+              />
+              <text className="player-debug-axis" x="26" y={ref.y + (ref.emphasis === "base" ? 2 : 3)}>
+                {ref.label}
+              </text>
+            </g>
+          ))}
+          {geometry.areaPath ? <path className="player-debug-area" d={geometry.areaPath} fill={`url(#${gradientId})`} /> : null}
+          {geometry.linePath ? <path className="player-debug-line" d={geometry.linePath} /> : null}
+          {geometry.lastPoint ? <circle className="player-debug-dot" cx={geometry.lastPoint.x} cy={geometry.lastPoint.y} r="2.6" /> : null}
+        </svg>
+        {overlay ? <span className="player-debug-chart-overlay">{overlay}</span> : null}
+      </div>
+      {meta ? <p className="player-debug-chart-meta" title={meta}>{meta}</p> : null}
+    </div>
+  );
+}
+
 export function FpsSparklineChart({
   series,
   currentFps,
@@ -99,13 +178,10 @@ export function FpsSparklineChart({
   paused: boolean;
   supported: boolean;
 }) {
-  const gradientId = useId();
   const ceiling = fpsChartCeiling(series);
   const lowest = fpsMinimum(series);
   const tone = fpsTone(currentFps, paused);
   const geometry = buildChartGeometry(series, 0, ceiling);
-  const y60 = mapY(60, 0, ceiling);
-  const y30 = mapY(30, 0, ceiling);
   const headline = !supported
     ? "不可用"
     : paused
@@ -115,42 +191,26 @@ export function FpsSparklineChart({
         : "采样中…";
 
   return (
-    <div className="player-debug-chart-card" data-tone={tone}>
-      <div className="player-debug-chart-head">
-        <span className="player-debug-chart-label">画面帧率</span>
-        <div className="player-debug-chart-values">
+    <DebugSparklineCard
+      label="画面帧率"
+      tone={tone}
+      headerValues={
+        <>
           {lowest !== null && supported ? (
             <span className="player-debug-chart-sub">最低 {lowest.toFixed(1)}</span>
           ) : null}
           <strong className={`player-debug-metric-value is-${tone}`}>{headline}</strong>
-        </div>
-      </div>
-      <div className="player-debug-chart-stage">
-        <svg
-          className={`player-debug-svg is-${tone}`}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          role="img"
-          aria-label={`帧率曲线，当前 ${headline}`}
-        >
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          <line className="player-debug-grid is-ref" x1={PLOT_LEFT} y1={y60} x2={PLOT_RIGHT} y2={y60} />
-          <line className="player-debug-grid" x1={PLOT_LEFT} y1={y30} x2={PLOT_RIGHT} y2={y30} />
-          <line className="player-debug-grid is-base" x1={PLOT_LEFT} y1={PLOT_BOTTOM} x2={PLOT_RIGHT} y2={PLOT_BOTTOM} />
-          <text className="player-debug-axis" x="20" y={y60 + 3}>60</text>
-          <text className="player-debug-axis" x="20" y={y30 + 3}>30</text>
-          <text className="player-debug-axis" x="20" y={PLOT_BOTTOM + 2}>0</text>
-          {geometry.areaPath ? <path className="player-debug-area" d={geometry.areaPath} fill={`url(#${gradientId})`} /> : null}
-          {geometry.linePath ? <path className="player-debug-line" d={geometry.linePath} /> : null}
-          {geometry.lastPoint ? <circle className="player-debug-dot" cx={geometry.lastPoint.x} cy={geometry.lastPoint.y} r="2.6" /> : null}
-        </svg>
-        {!supported ? <span className="player-debug-chart-overlay">核心未提供帧计数</span> : null}
-      </div>
-    </div>
+        </>
+      }
+      ariaLabel={`帧率曲线，当前 ${headline}`}
+      geometry={geometry}
+      references={[
+        { y: mapY(60, 0, ceiling), label: "60", emphasis: "ref" },
+        { y: mapY(30, 0, ceiling), label: "30", emphasis: "mid" },
+        { y: PLOT_BOTTOM, label: "0", emphasis: "base" },
+      ]}
+      overlay={!supported ? "核心未提供帧计数" : null}
+    />
   );
 }
 
@@ -165,48 +225,64 @@ export function AudioLevelChart({
   volume: number;
   supportsVolume: boolean;
 }) {
-  const gradientId = useId();
   const status = describeAudioState(snapshot, volume, supportsVolume);
   const values = series.map((point) => clampAudioDb(point.db));
   const geometry = buildChartGeometry(values, AUDIO_DB_FLOOR, 0);
-  const yRefHigh = mapY(-6, AUDIO_DB_FLOOR, 0);
-  const yRefMid = mapY(-30, AUDIO_DB_FLOOR, 0);
   const strokeTone = status.tone === "bad" ? "bad" : status.tone === "muted" ? "muted" : "audio";
 
   return (
-    <div className="player-debug-chart-card" data-tone={strokeTone}>
-      <div className="player-debug-chart-head">
-        <span className="player-debug-chart-label">音频输出</span>
-        <div className="player-debug-chart-values">
+    <DebugSparklineCard
+      label="音频输出"
+      tone={strokeTone}
+      headerValues={
+        <>
           <span className={`player-debug-pill is-${status.tone}`}>{status.label}</span>
           <strong className={`player-debug-metric-value is-${strokeTone}`}>{status.levelText}</strong>
-        </div>
-      </div>
-      <div className="player-debug-chart-stage">
-        <svg
-          className={`player-debug-svg is-${strokeTone}`}
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          role="img"
-          aria-label={`音频电平曲线，状态 ${status.label}，电平 ${status.levelText}`}
-        >
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="currentColor" stopOpacity="0.3" />
-              <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
-            </linearGradient>
-          </defs>
-          <line className="player-debug-grid is-ref" x1={PLOT_LEFT} y1={yRefHigh} x2={PLOT_RIGHT} y2={yRefHigh} />
-          <line className="player-debug-grid" x1={PLOT_LEFT} y1={yRefMid} x2={PLOT_RIGHT} y2={yRefMid} />
-          <line className="player-debug-grid is-base" x1={PLOT_LEFT} y1={PLOT_BOTTOM} x2={PLOT_RIGHT} y2={PLOT_BOTTOM} />
-          <text className="player-debug-axis" x="20" y={yRefHigh + 3}>-6</text>
-          <text className="player-debug-axis" x="20" y={yRefMid + 3}>-30</text>
-          <text className="player-debug-axis" x="20" y={PLOT_BOTTOM + 2}>-60</text>
-          {geometry.areaPath ? <path className="player-debug-area" d={geometry.areaPath} fill={`url(#${gradientId})`} /> : null}
-          {geometry.linePath ? <path className="player-debug-line" d={geometry.linePath} /> : null}
-          {geometry.lastPoint ? <circle className="player-debug-dot" cx={geometry.lastPoint.x} cy={geometry.lastPoint.y} r="2.6" /> : null}
-        </svg>
-      </div>
-      <p className="player-debug-chart-meta">{status.detail}</p>
-    </div>
+        </>
+      }
+      ariaLabel={`音频电平曲线，状态 ${status.label}，电平 ${status.levelText}`}
+      geometry={geometry}
+      references={[
+        { y: mapY(-6, AUDIO_DB_FLOOR, 0), label: "-6", emphasis: "ref" },
+        { y: mapY(-30, AUDIO_DB_FLOOR, 0), label: "-30", emphasis: "mid" },
+        { y: PLOT_BOTTOM, label: "-60", emphasis: "base" },
+      ]}
+      meta={status.detail}
+    />
+  );
+}
+
+export function NetworkThroughputChart({
+  series,
+  snapshot,
+  rateBps,
+}: {
+  series: readonly (number | null)[];
+  snapshot: RuntimeNetworkDiagnosticsSnapshotV1 | null;
+  rateBps: number | null;
+}) {
+  const status = describeNetworkState(snapshot, rateBps);
+  const ceiling = networkChartCeiling(series);
+  const geometry = buildChartGeometry(series, 0, ceiling);
+
+  return (
+    <DebugSparklineCard
+      label="网络流量"
+      tone={status.strokeTone}
+      headerValues={
+        <>
+          <span className={`player-debug-pill is-${status.tone}`}>{status.label}</span>
+          <strong className={`player-debug-metric-value is-${status.strokeTone}`}>{status.rateText}</strong>
+        </>
+      }
+      ariaLabel={`网络速率曲线，状态 ${status.label}，当前 ${status.rateText}`}
+      geometry={geometry}
+      references={[
+        { y: mapY(ceiling, 0, ceiling), label: formatCompactRateAxis(ceiling), emphasis: "ref" },
+        { y: mapY(ceiling / 2, 0, ceiling), label: formatCompactRateAxis(ceiling / 2), emphasis: "mid" },
+        { y: PLOT_BOTTOM, label: "0", emphasis: "base" },
+      ]}
+      meta={status.detail}
+    />
   );
 }

@@ -155,6 +155,23 @@ export interface RuntimeAudioDiagnosticsV1 {
   stop(): void;
 }
 
+/** Optional, local-only network observation across the full play session. Never alters requests or caching. */
+export type RuntimeNetworkDiagnosticsSnapshotV1 = {
+  observable: boolean;
+  networkBytes: number;
+  cacheHitBytes: number;
+  requests: number;
+  inflight: number;
+  retries: number;
+  waiting: boolean;
+};
+export interface RuntimeNetworkDiagnosticsV1 {
+  /** Bounded snapshot; never alters network behavior or triggers fetches. */
+  read(): RuntimeNetworkDiagnosticsSnapshotV1;
+  /** Idempotent; ends the caller's handle without resetting session totals. */
+  stop(): void;
+}
+
 /** Optional, session-local editor for values exposed by a running game. */
 export type RuntimeGameEditValueV1 = number | string | boolean | null;
 export type RuntimeGameEditEntryV1 = {
@@ -303,6 +320,8 @@ export interface PlayerRuntimeV1 {
   startInputDiagnostics?(): RuntimeInputDiagnosticsV1;
   /** Optional adapter audio observation capability; never alters audio playback. */
   startAudioDiagnostics?(): RuntimeAudioDiagnosticsV1;
+  /** Optional adapter network observation capability; never alters network behavior. */
+  startNetworkDiagnostics?(): RuntimeNetworkDiagnosticsV1;
   /** Absent when the current runtime does not expose editable game values. */
   getGameEditor?(): RuntimeGameEditorV1 | null;
   subscribe(listener: RuntimeEventListenerV1): () => void;

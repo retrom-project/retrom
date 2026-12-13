@@ -6,6 +6,8 @@ import type {
   PlayerRuntimeV1,
   RuntimeAudioDiagnosticsSnapshotV1,
   RuntimeAudioDiagnosticsV1,
+  RuntimeNetworkDiagnosticsSnapshotV1,
+  RuntimeNetworkDiagnosticsV1,
   RuntimeStateV1,
 } from "./runtime/contract";
 import {
@@ -16,7 +18,14 @@ import {
   type PlayerDebugMetrics,
   type PlayerDebugSample,
 } from "./player-debug";
-import { AudioLevelChart, FpsSparklineChart } from "./player-debug-charts";
+import {
+  appendNetworkSample,
+  mergeNetworkSnapshots,
+  windowedNetworkRate,
+  type NetworkRateSample,
+  type PlayerHostNetworkTracker,
+} from "./player-network-debug";
+import { AudioLevelChart, FpsSparklineChart, NetworkThroughputChart } from "./player-debug-charts";
 import { PlayerInputDebug } from "./player-input-debug";
 
 type DebugTelemetryState = {
@@ -24,6 +33,9 @@ type DebugTelemetryState = {
   fpsSeries: Array<number | null>;
   audio: RuntimeAudioDiagnosticsSnapshotV1 | null;
   audioSeries: AudioChartPoint[];
+  network: RuntimeNetworkDiagnosticsSnapshotV1 | null;
+  networkRateBps: number | null;
+  networkSeries: Array<number | null>;
 };
 
 const EMPTY_TELEMETRY: DebugTelemetryState = {
@@ -31,6 +43,9 @@ const EMPTY_TELEMETRY: DebugTelemetryState = {
   fpsSeries: [],
   audio: null,
   audioSeries: [],
+  network: null,
+  networkRateBps: null,
+  networkSeries: [],
 };
 
 function startAudioSession(runtime: PlayerRuntimeV1 | null, ready: boolean): RuntimeAudioDiagnosticsV1 | null {
@@ -42,6 +57,44 @@ function startAudioSession(runtime: PlayerRuntimeV1 | null, ready: boolean): Run
   } catch {
     return null;
   }
+}
+
+function startNetworkSession(runtime: PlayerRuntimeV1 | null, ready: boolean): RuntimeNetworkDiagnosticsV1 | null {
+  if (!ready || !runtime?.startNetworkDiagnostics) {
+    return null;
+  }
+  try {
+    return runtime.startNetworkDiagnostics();
+  } catch {
+    return null;
+  }
+}
+
+function readNetworkSnapshot(session: RuntimeNetworkDiagnosticsV1 | null): RuntimeNetworkDiagnosticsSnapshotV1 | null {
+  if (!session) {
+    return null;
+  }
+  try {
+    return session.read();
+  } catch {
+    return null;
+  }
+}
+
+function sampleCombinedNetwork(
+  networkSession: RuntimeNetworkDiagnosticsV1 | null,
+  hostNetwork: RefObject<PlayerHostNetworkTracker | null> | null,
+  waiting: boolean,
+): { snapshot: RuntimeNetworkDiagnosticsSnapshotV1; providerObservable: boolean } {
+  const tracker = hostNetwork?.current ?? null;
+  const hostSnapshot = tracker?.readHost() ?? null;
+  const providerSnapshot = networkSession
+    ? readNetworkSnapshot(networkSession)
+    : (tracker?.readFallbackContentIO() ?? null);
+  return {
+    snapshot: mergeNetworkSnapshots(hostSnapshot, providerSnapshot, waiting),
+    providerObservable: Boolean(providerSnapshot?.observable),
+  };
 }
 
 function readCanvas(runtime: PlayerRuntimeV1 | null): HTMLCanvasElement | null {
@@ -75,11 +128,17 @@ function usePlayerDebugTelemetry(
   ready: boolean,
   paused: boolean,
   runtime: RefObject<PlayerRuntimeV1 | null>,
+  hostNetwork: RefObject<PlayerHostNetworkTracker | null> | null,
+  networkWaiting: boolean,
 ): DebugTelemetryState {
   const pausedRef = useRef(paused);
+  const waitingRef = useRef(networkWaiting);
   useEffect(() => {
     pausedRef.current = paused;
   }, [paused]);
+  useEffect(() => {
+    waitingRef.current = networkWaiting;
+  }, [networkWaiting]);
 
   const [telemetry, setTelemetry] = useState<DebugTelemetryState>(EMPTY_TELEMETRY);
 
@@ -88,22 +147,27 @@ function usePlayerDebugTelemetry(
       return;
     }
     const audioSession = startAudioSession(runtime.current, ready);
+    const networkSession = startNetworkSession(runtime.current, ready);
     let previous: PlayerDebugSample | null = null;
     let frameWindow: PlayerDebugSample[] = [];
     let fpsSeries: Array<number | null> = [];
     let audioSeries: AudioChartPoint[] = [];
+    let networkWindow: NetworkRateSample[] = [];
+    let networkSeries: Array<number | null> = [];
+    let hadProviderNetwork = false;
 
     const sample = () => {
       if (document.hidden) {
         return;
       }
+      const now = performance.now();
       const instance = runtime.current;
       const isPaused = pausedRef.current;
       const next = samplePlayerDebugMetrics(
         instance,
         readCanvas(instance),
         previous,
-        performance.now(),
+        now,
         { width: innerWidth, height: innerHeight, devicePixelRatio },
         isPaused ? undefined : frameWindow,
       );
@@ -117,11 +181,27 @@ function usePlayerDebugTelemetry(
       }
       audioSeries = pushSeriesPoint(audioSeries, toAudioChartPoint(audio));
 
+      const sampledNet = sampleCombinedNetwork(networkSession, hostNetwork, waitingRef.current);
+      const network = sampledNet.snapshot;
+      let networkRateBps: number | null = null;
+      if (network.observable) {
+        const nextSample = { networkBytes: network.networkBytes, sampledAtMs: now };
+        // Re-anchor when an async bridge attaches its prior session totals so opening HUD doesn't plot a fake burst.
+        const providerJustAttached = sampledNet.providerObservable && !hadProviderNetwork && networkWindow.length > 0;
+        networkWindow = providerJustAttached ? [nextSample] : appendNetworkSample(networkWindow, nextSample);
+        hadProviderNetwork = sampledNet.providerObservable;
+        networkRateBps = windowedNetworkRate(networkWindow);
+      }
+      networkSeries = pushSeriesPoint(networkSeries, networkRateBps);
+
       setTelemetry({
         metrics: next.metrics,
         fpsSeries,
         audio,
         audioSeries,
+        network,
+        networkRateBps,
+        networkSeries,
       });
     };
 
@@ -130,8 +210,9 @@ function usePlayerDebugTelemetry(
     return () => {
       window.clearInterval(timer);
       audioSession?.stop();
+      networkSession?.stop();
     };
-  }, [runtime, open, ready]);
+  }, [runtime, hostNetwork, open, ready]);
 
   return telemetry;
 }
@@ -166,16 +247,27 @@ export function PlayerDebugPanel({
   envelope,
   state,
   volume,
+  hostNetwork = null,
+  networkWaiting = false,
 }: {
   open: boolean;
   runtime: RefObject<PlayerRuntimeV1 | null>;
   envelope: LaunchEnvelopeV1;
   state: RuntimeStateV1;
   volume: number;
+  hostNetwork?: RefObject<PlayerHostNetworkTracker | null> | null;
+  networkWaiting?: boolean;
 }) {
   const ready = state === "RUNNING" || state === "PAUSED";
   const paused = state === "PAUSED";
-  const { metrics, fpsSeries, audio, audioSeries } = usePlayerDebugTelemetry(open, ready, paused, runtime);
+  const { metrics, fpsSeries, audio, audioSeries, network, networkRateBps, networkSeries } = usePlayerDebugTelemetry(
+    open,
+    ready,
+    paused,
+    runtime,
+    hostNetwork,
+    networkWaiting,
+  );
 
   if (!open) {
     return null;
@@ -199,6 +291,11 @@ export function PlayerDebugPanel({
             snapshot={audio}
             volume={volume}
             supportsVolume={envelope.runtime.capabilities.volume}
+          />
+          <NetworkThroughputChart
+            series={networkSeries}
+            snapshot={network}
+            rateBps={networkRateBps}
           />
           <dl>
             <div>

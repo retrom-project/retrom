@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { api, result, ApiError } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
@@ -34,6 +34,7 @@ import { EmulatorSettingsLayer, type EmulatorSettingsCapabilities } from "./play
 import { useMobilePlayerLayout, usePlayerDebugState, useDesktopPlayerPointer } from "./player-layout";
 import { usePlayerSurfacePause } from "./use-player-surface-pause";
 import { PlayerDebugPanel } from "./player-debug-panel";
+import { createPlayerHostNetworkTracker, type PlayerHostNetworkTracker } from "./player-network-debug";
 import { AppIcon } from "@/components/app-icon";
 import { usePlayerOrientation, useOrientationPause } from "./use-player-orientation";
 import { markImmersivePlayerReturn } from "@/features/immersive/active-gamepad";
@@ -52,6 +53,7 @@ export function PlayerShell({
 }) {
   const { context } = useAuth();
   const ownerId = context?.user?.id ?? "";
+  const hostNetwork = useHostNetworkTracker(runId);
   const loader = useCallback(async () => {
     if (!ownerId) {
       throw new Error("请登录后运行游戏。");
@@ -77,6 +79,7 @@ export function PlayerShell({
           contentLoading={contentLoading}
           orientation={gate}
           presentation={presentation}
+          hostNetwork={hostNetwork}
         />
       )}
     </ResourceState>
@@ -89,6 +92,7 @@ function PlayerContent({
   contentLoading,
   orientation,
   presentation,
+  hostNetwork,
 }: {
   run: Schema<"Run">;
   orientation: ReturnType<typeof usePlayerOrientation> & {portrait: boolean};
@@ -96,9 +100,11 @@ function PlayerContent({
   ownerId: string;
   returnTo: string;
   contentLoading: ContentLoading;
+  hostNetwork: RefObject<PlayerHostNetworkTracker | null>;
 }) {
   const router = useRouter();
   const envelope = validateLaunchEnvelopeBoundary(run.envelope);
+  useRegisterHostNetworkEnvelope(hostNetwork, envelope);
   const native = envelope.runtime.checkpoint?.semantics === "GAME_SAVE";
   const saves = useSaveSession(run, ownerId, native);
   const reviewCover = useReviewCover(run);
@@ -277,7 +283,7 @@ function PlayerContent({
       /> : null}
       <PlayerHudDismiss visible={hud.visible} enabled={overlays.surfaceDismissible} state={state} immersive={immersive} onDismiss={resumeFromSurface} />
       <PlayerOrientationLayer blocked={orientation.blocked} portrait={orientation.portrait} known={orientation.known} presentation={presentation} exitActive={exit.active} title={envelope.session.title} state={state} immersive={immersive} settingsOpen={settings.open} onReturn={requestExitMenu} onResume={resumeFromSurface} />
-      <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} volume={volume.volume} />
+      <PlayerDebugPanel open={debugOpen} runtime={runtime} envelope={envelope} state={state} volume={volume.volume} hostNetwork={hostNetwork} networkWaiting={networkWaiting} />
       <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} renderResolution={settings.renderResolution} onHold={hud.show}
         onVolume={volume.change} onMute={toggleMute}
         onRenderingMode={(value) => void settings.changeVideo(value)} onRenderResolution={(value) => void settings.changeRenderResolution(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
@@ -321,6 +327,31 @@ function PlayerContent({
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
     </div>
   );
+}
+
+function useHostNetworkTracker(runId: string): RefObject<PlayerHostNetworkTracker | null> {
+  const trackerRef = useRef<PlayerHostNetworkTracker | null>(null);
+  useEffect(() => {
+    const startMs = typeof performance !== "undefined" ? performance.now() : 0;
+    const next = createPlayerHostNetworkTracker(window, startMs);
+    trackerRef.current = next;
+    return () => {
+      next.dispose();
+      if (trackerRef.current === next) {
+        trackerRef.current = null;
+      }
+    };
+  }, [runId]);
+  return trackerRef;
+}
+
+function useRegisterHostNetworkEnvelope(
+  hostNetwork: RefObject<PlayerHostNetworkTracker | null>,
+  envelope: ReturnType<typeof validateLaunchEnvelopeBoundary>,
+) {
+  useEffect(() => {
+    hostNetwork.current?.registerEnvelope(envelope);
+  }, [hostNetwork, envelope]);
 }
 
 function usePlayerMute(volume: { volume: number; change: (value: number) => void }) {
