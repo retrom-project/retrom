@@ -134,6 +134,27 @@ export interface RuntimeInputDiagnosticsV1 {
   stop(): void;
 }
 
+/** Optional, local-only audio observation. Never unlocks, resumes, mutes, or alters audio playback. */
+export type RuntimeAudioContextStateV1 = "running" | "suspended" | "closed" | "interrupted";
+export type RuntimeAudioDiagnosticsSnapshotV1 = {
+  observable: boolean;
+  state: RuntimeAudioContextStateV1 | "UNINITIALIZED";
+  sampleRate: number | null;
+  channelCount: number | null;
+  activeContexts: number;
+  rms: number | null;
+  peak: number | null;
+  db: number | null;
+  clipping: boolean;
+  latencyMs: number | null;
+};
+export interface RuntimeAudioDiagnosticsV1 {
+  /** Bounded snapshot; never alters playback or creates/resumes an AudioContext. */
+  read(): RuntimeAudioDiagnosticsSnapshotV1;
+  /** Idempotent; ends observation without interrupting game audio. */
+  stop(): void;
+}
+
 /** Optional, session-local editor for values exposed by a running game. */
 export type RuntimeGameEditValueV1 = number | string | boolean | null;
 export type RuntimeGameEditEntryV1 = {
@@ -280,6 +301,8 @@ export interface PlayerRuntimeV1 {
   getFrameCount(): number | null;
   /** Optional adapter observation capability; never pauses or resumes the game. */
   startInputDiagnostics?(): RuntimeInputDiagnosticsV1;
+  /** Optional adapter audio observation capability; never alters audio playback. */
+  startAudioDiagnostics?(): RuntimeAudioDiagnosticsV1;
   /** Absent when the current runtime does not expose editable game values. */
   getGameEditor?(): RuntimeGameEditorV1 | null;
   subscribe(listener: RuntimeEventListenerV1): () => void;

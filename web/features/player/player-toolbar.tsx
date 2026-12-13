@@ -49,7 +49,7 @@ export function PlayerToolbar(props: Props) {
       <button className="player-back button ghost icon-only" aria-label="返回并退出游戏" onClick={onExit}><AppIcon name="arrow-left" /></button>
       <PlayerSyncStatus {...props} />
       <div className="player-actions">
-        {!mobile ? <button className="player-control player-debug-control" aria-expanded={props.debugOpen} onClick={props.onDebug}><AppIcon name="chip" />调试信息</button> : null}
+        {!mobile ? <button className="player-control player-debug-control" aria-pressed={props.debugOpen} onClick={props.onDebug}><AppIcon name="chip" />调试信息</button> : null}
         <button className="player-control player-save-button player-context-action is-primary" disabled={controls.saveDisabled} onClick={onSave}><AppIcon name="save" />{envelope.runtime.checkpoint?.semantics === "GAME_SAVE" ? "同步存档" : mobile ? "保存" : "创建存档"}</button>
         <ToolbarPauseControl state={state} disabled={controls.pauseDisabled} desktopPointer={!!props.desktopPointer} onPause={onPause} />
         {!props.desktopPointer && props.touchGamepad ? <button className="player-control is-icon is-toggle" aria-label={props.touchGamepad.enabled ? "隐藏虚拟手柄" : "显示虚拟手柄"}

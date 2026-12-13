@@ -1,48 +1,261 @@
 "use client";
-import { useEffect, useState, type RefObject } from "react";
-import { AppIcon } from "@/components/app-icon";
-import type { LaunchEnvelopeV1, PlayerRuntimeV1, RuntimeStateV1 } from "./runtime/contract";
-import { samplePlayerDebugMetrics, type PlayerDebugMetrics, type PlayerDebugSample } from "./player-debug";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type {
+  LaunchEnvelopeV1,
+  PlayerRuntimeV1,
+  RuntimeAudioDiagnosticsSnapshotV1,
+  RuntimeAudioDiagnosticsV1,
+  RuntimeStateV1,
+} from "./runtime/contract";
+import {
+  DEBUG_SAMPLE_INTERVAL_MS,
+  pushSeriesPoint,
+  samplePlayerDebugMetrics,
+  type AudioChartPoint,
+  type PlayerDebugMetrics,
+  type PlayerDebugSample,
+} from "./player-debug";
+import { AudioLevelChart, FpsSparklineChart } from "./player-debug-charts";
 import { PlayerInputDebug } from "./player-input-debug";
-export function PlayerDebugPanel({ open, runtime, envelope, state, onClose }: {
+
+type DebugTelemetryState = {
+  metrics: PlayerDebugMetrics | null;
+  fpsSeries: Array<number | null>;
+  audio: RuntimeAudioDiagnosticsSnapshotV1 | null;
+  audioSeries: AudioChartPoint[];
+};
+
+const EMPTY_TELEMETRY: DebugTelemetryState = {
+  metrics: null,
+  fpsSeries: [],
+  audio: null,
+  audioSeries: [],
+};
+
+function startAudioSession(runtime: PlayerRuntimeV1 | null, ready: boolean): RuntimeAudioDiagnosticsV1 | null {
+  if (!ready || !runtime?.startAudioDiagnostics) {
+    return null;
+  }
+  try {
+    return runtime.startAudioDiagnostics();
+  } catch {
+    return null;
+  }
+}
+
+function readCanvas(runtime: PlayerRuntimeV1 | null): HTMLCanvasElement | null {
+  try {
+    return runtime?.getCanvas() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function readAudioSnapshot(session: RuntimeAudioDiagnosticsV1 | null): RuntimeAudioDiagnosticsSnapshotV1 | null {
+  if (!session) {
+    return null;
+  }
+  try {
+    return session.read();
+  } catch {
+    return null;
+  }
+}
+
+function toAudioChartPoint(snapshot: RuntimeAudioDiagnosticsSnapshotV1 | null): AudioChartPoint {
+  if (snapshot && snapshot.observable && snapshot.state === "running") {
+    return { db: snapshot.db, clipping: snapshot.clipping };
+  }
+  return { db: null, clipping: false };
+}
+
+function usePlayerDebugTelemetry(
+  open: boolean,
+  ready: boolean,
+  paused: boolean,
+  runtime: RefObject<PlayerRuntimeV1 | null>,
+): DebugTelemetryState {
+  const pausedRef = useRef(paused);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  const [telemetry, setTelemetry] = useState<DebugTelemetryState>(EMPTY_TELEMETRY);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const audioSession = startAudioSession(runtime.current, ready);
+    let previous: PlayerDebugSample | null = null;
+    let frameWindow: PlayerDebugSample[] = [];
+    let fpsSeries: Array<number | null> = [];
+    let audioSeries: AudioChartPoint[] = [];
+
+    const sample = () => {
+      if (document.hidden) {
+        return;
+      }
+      const instance = runtime.current;
+      const isPaused = pausedRef.current;
+      const next = samplePlayerDebugMetrics(
+        instance,
+        readCanvas(instance),
+        previous,
+        performance.now(),
+        { width: innerWidth, height: innerHeight, devicePixelRatio },
+        isPaused ? undefined : frameWindow,
+      );
+      previous = isPaused ? null : next.sample;
+      frameWindow = isPaused ? [] : next.samples;
+
+      const audio = readAudioSnapshot(audioSession);
+      const fpsPoint = isPaused ? null : next.metrics.fps;
+      if (fpsPoint !== null || isPaused) {
+        fpsSeries = pushSeriesPoint(fpsSeries, fpsPoint);
+      }
+      audioSeries = pushSeriesPoint(audioSeries, toAudioChartPoint(audio));
+
+      setTelemetry({
+        metrics: next.metrics,
+        fpsSeries,
+        audio,
+        audioSeries,
+      });
+    };
+
+    sample();
+    const timer = window.setInterval(sample, DEBUG_SAMPLE_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timer);
+      audioSession?.stop();
+    };
+  }, [runtime, open, ready]);
+
+  return telemetry;
+}
+
+function formatStateLabel(state: RuntimeStateV1): string {
+  if (state === "PAUSED") {
+    return "暂停";
+  }
+  if (state === "RUNNING") {
+    return "运行中";
+  }
+  return "加载中";
+}
+
+function formatFrameCount(metrics: PlayerDebugMetrics | null): string {
+  if (metrics?.frameCount === null || metrics?.frameCount === undefined) {
+    return "不可用";
+  }
+  return metrics.frameCount.toLocaleString("en-US");
+}
+
+function formatCanvasResolution(metrics: PlayerDebugMetrics | null): string {
+  if (metrics?.canvasWidth && metrics.canvasHeight) {
+    return `${metrics.canvasWidth} × ${metrics.canvasHeight}`;
+  }
+  return "等待画面";
+}
+
+export function PlayerDebugPanel({
+  open,
+  runtime,
+  envelope,
+  state,
+  volume,
+}: {
   open: boolean;
   runtime: RefObject<PlayerRuntimeV1 | null>;
   envelope: LaunchEnvelopeV1;
   state: RuntimeStateV1;
-  onClose: () => void;
+  volume: number;
 }) {
-  const [metrics, setMetrics] = useState<PlayerDebugMetrics | null>(null);
-  useEffect(() => {
-    if (!open) { return; }
-    let previous: PlayerDebugSample | null = null;
-    const sample = () => {
-      const instance = runtime.current;
-      let canvas: HTMLCanvasElement | null = null;
-      try { canvas = instance?.getCanvas() ?? null; } catch { /* The frame may be closing. */ }
-      const next = samplePlayerDebugMetrics(instance, canvas, previous, performance.now(), { width: innerWidth, height: innerHeight, devicePixelRatio });
-      previous = next.sample;
-      setMetrics(next.metrics);
-    };
-    sample();
-    const timer = window.setInterval(sample, 500);
-    return () => window.clearInterval(timer);
-  }, [runtime, open]);
-  if (!open) { return null; }
-  return <aside className="player-debug-panel is-open" aria-label="运行调试信息">
-    <header><div><span>实时运行诊断</span><h2>调试信息</h2></div><button className="button ghost icon-only player-debug-close" aria-label="关闭调试信息" onClick={onClose}><AppIcon name="x" /></button></header>
-    <PlayerInputDebug runtimeRef={runtime} ready={state === "RUNNING" || state === "PAUSED"} coreName={envelope.session.coreName} version={envelope.runtime.providerVersion} />
-    <section><h3>实时</h3><dl>
-      <div><dt>画面呈现率</dt><dd>{formatFps(metrics)}</dd></div>
-      <div><dt>核心帧计数</dt><dd>{metrics?.frameCount ?? "不可用"}</dd></div>
-      <div><dt>运行状态</dt><dd>{state === "PAUSED" ? "暂停" : state === "RUNNING" ? "运行中" : "加载中"}</dd></div>
-      <div><dt>画布分辨率</dt><dd>{metrics?.canvasWidth && metrics.canvasHeight ? `${metrics.canvasWidth} × ${metrics.canvasHeight}` : "等待画面"}</dd></div>
-    </dl><p className="player-debug-note">按核心提交的画面计算；静止或按需重绘时数值可能较低，不代表游戏运行速度。</p></section>
-    <details className="player-debug-details"><summary>运行环境与显示</summary><section><dl><div><dt>运行核心</dt><dd>{envelope.session.coreName}</dd></div><div><dt>Provider</dt><dd>{envelope.runtime.providerId}</dd></div><div><dt>版本</dt><dd>{envelope.runtime.providerVersion}</dd></div><div><dt>视口</dt><dd>{metrics ? `${metrics.viewportWidth} × ${metrics.viewportHeight}` : "—"}</dd></div></dl></section></details>
-  </aside>;
+  const ready = state === "RUNNING" || state === "PAUSED";
+  const paused = state === "PAUSED";
+  const { metrics, fpsSeries, audio, audioSeries } = usePlayerDebugTelemetry(open, ready, paused, runtime);
+
+  if (!open) {
+    return null;
+  }
+
+  const frameSupported = envelope.runtime.capabilities.frameCounter && (!metrics || metrics.frameCount !== null);
+
+  return (
+    <>
+      <aside className="player-debug-panel is-left is-open" aria-label="运行与性能调试">
+        <section>
+          <h3>实时</h3>
+          <FpsSparklineChart
+            series={fpsSeries}
+            currentFps={metrics?.fps ?? null}
+            paused={paused}
+            supported={frameSupported}
+          />
+          <AudioLevelChart
+            series={audioSeries}
+            snapshot={audio}
+            volume={volume}
+            supportsVolume={envelope.runtime.capabilities.volume}
+          />
+          <dl>
+            <div>
+              <dt>运行状态</dt>
+              <dd>{formatStateLabel(state)}</dd>
+            </div>
+            <div>
+              <dt>核心帧计数</dt>
+              <dd>{formatFrameCount(metrics)}</dd>
+            </div>
+            <div>
+              <dt>画布分辨率</dt>
+              <dd>{formatCanvasResolution(metrics)}</dd>
+            </div>
+          </dl>
+          <p className="player-debug-note">帧率按核心提交画面统计；静止或按需重绘时数值可能偏低。</p>
+        </section>
+        <section>
+          <h3>运行环境与显示</h3>
+          <dl>
+            <div>
+              <dt>运行核心</dt>
+              <dd title={envelope.session.coreName}>{envelope.session.coreName}</dd>
+            </div>
+            <div>
+              <dt>Provider</dt>
+              <dd title={envelope.runtime.providerId}>{envelope.runtime.providerId}</dd>
+            </div>
+            <div>
+              <dt>版本</dt>
+              <dd>{envelope.runtime.providerVersion}</dd>
+            </div>
+            <div>
+              <dt>视口</dt>
+              <dd>{metrics ? `${metrics.viewportWidth} × ${metrics.viewportHeight}` : "—"}</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+      <aside className="player-debug-panel is-right is-open" aria-label="输入诊断">
+        <PlayerInputDebug
+          runtimeRef={runtime}
+          ready={ready}
+          coreName={envelope.session.coreName}
+          version={envelope.runtime.providerVersion}
+        />
+      </aside>
+    </>
+  );
 }
 
 export function formatFps(metrics: PlayerDebugMetrics | null) {
-  if (!metrics) { return "采样中…"; }
-  if (typeof metrics.fps === "number") { return `${metrics.fps.toFixed(1)} FPS`; }
+  if (!metrics) {
+    return "采样中…";
+  }
+  if (typeof metrics.fps === "number") {
+    return `${metrics.fps.toFixed(1)} FPS`;
+  }
   return metrics.frameCount === null ? "不可用" : "采样中…";
 }
