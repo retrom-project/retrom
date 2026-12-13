@@ -14,11 +14,13 @@ import (
 type Client struct {
 	Root             string
 	Node             string
+	ProviderRoot     string
 	Catalog          model.Catalog
 	Bindings         []Binding
 	Providers        map[string]Provider
 	Fingerprints     map[string]string
 	Assets           map[string]map[string]bool
+	AssetDigests     map[string]map[string]string
 	Overrides        map[string]map[string]DevelopmentAsset
 	BiosRequirements []BiosRequirement
 	Locate           func(string) (string, error)
@@ -189,9 +191,11 @@ func Open(ctx context.Context, root, node, providerRoot string, options ...Optio
 	c := &Client{
 		Root:         root,
 		Node:         node,
+		ProviderRoot: providerRoot,
 		Providers:    make(map[string]Provider),
 		Fingerprints: make(map[string]string),
 		Assets:       make(map[string]map[string]bool),
+		AssetDigests: make(map[string]map[string]string),
 		Overrides:    make(map[string]map[string]DevelopmentAsset),
 		pool:         newWorkerPool(ctx, root, node),
 		hashFiles:    true,
@@ -256,6 +260,53 @@ func Open(ctx context.Context, root, node, providerRoot string, options ...Optio
 }
 
 func (c *Client) AssetAllowed(provider, name string) bool { return c.Assets[provider][name] }
+
+// AssetDigest returns the verified lowercase SHA-256 of the served Provider asset,
+// honoring active development overrides when development is true.
+func (c *Client) AssetDigest(provider, name string, development bool) string {
+	if development {
+		if asset, exists := c.Overrides[provider][name]; exists {
+			if model.Hash(asset.Name) {
+				return asset.Name
+			}
+			return ""
+		}
+	}
+	if digest := c.AssetDigests[provider][name]; model.Hash(digest) {
+		return digest
+	}
+	return ""
+}
+
+// CompressedAssetRoot returns the directory for cached compressed Provider assets,
+// or "" when ProviderRoot is unset.
+func (c *Client) CompressedAssetRoot() string {
+	if c.ProviderRoot == "" {
+		return ""
+	}
+	return filepath.Join(c.ProviderRoot, "compressed")
+}
+
+// ActiveAssetDigests returns all verified SHA-256 digests referenced by installed
+// Providers and active development overrides.
+func (c *Client) ActiveAssetDigests() map[string]bool {
+	keep := make(map[string]bool)
+	for _, assets := range c.AssetDigests {
+		for _, digest := range assets {
+			if model.Hash(digest) {
+				keep[digest] = true
+			}
+		}
+	}
+	for _, overrides := range c.Overrides {
+		for _, asset := range overrides {
+			if model.Hash(asset.Name) {
+				keep[asset.Name] = true
+			}
+		}
+	}
+	return keep
+}
 
 type Identity struct {
 	CoreID          string   `json:"coreId"`

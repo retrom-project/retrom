@@ -61,6 +61,9 @@ type Result struct {
 	SeededArtifacts     int
 	RepairedArtifacts   int
 	RemovedArtifacts    int
+	CompressedAssets    int
+	RepairedCompressed  int
+	RemovedCompressed   int
 }
 
 type syncer struct {
@@ -171,7 +174,7 @@ func (s *syncer) run(ctx context.Context) error {
 		bad := s.check(manifests)
 		if bad.empty() {
 			s.result.Reused = true
-			return s.cleanup(marker)
+			return s.finishChunkSync(ctx, marker, manifests)
 		}
 		if err := s.discard(bad); err != nil {
 			return err
@@ -218,7 +221,33 @@ func (s *syncer) install(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.cleanup(marker)
+	return s.finishChunkSync(ctx, marker, manifests)
+}
+
+func (s *syncer) finishChunkSync(ctx context.Context, marker *readyMarker, manifests []*ChunkManifest) error {
+	assets := s.chunkAssets(manifests)
+	if err := s.syncCompressed(ctx, assets); err != nil {
+		return err
+	}
+	return s.cleanup(marker, assetDigestSet(assets))
+}
+
+func (s *syncer) chunkAssets(manifests []*ChunkManifest) []activeAsset {
+	assets := make([]activeAsset, 0)
+	for index, record := range s.inputs.Providers {
+		bundle := filepath.Join(s.root, "installed", filepath.FromSlash(installationPath(record)))
+		for _, chunk := range manifests[index].Chunks {
+			for _, file := range chunk.Files {
+				assets = append(assets, activeAsset{
+					path:      file.Path,
+					diskPath:  filepath.Join(bundle, filepath.FromSlash(file.Path)),
+					sha256:    file.SHA256,
+					sizeBytes: file.SizeBytes,
+				})
+			}
+		}
+	}
+	return assets
 }
 
 func (s *syncer) fetchManifests(ctx context.Context) ([]*ChunkManifest, error) {

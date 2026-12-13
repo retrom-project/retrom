@@ -66,7 +66,7 @@ func (s *syncer) runDistribution(ctx context.Context) error {
 	if ready && sameReadyDependencies(marker, s.distributionMarker()) &&
 		s.activeDistributionMatches() && s.distributionHealthy(plans) {
 		s.result.Reused = true
-		return s.cleanupDistribution(&marker)
+		return s.finishDistribution(ctx, &marker)
 	}
 	if err = s.distributionSpace(plans); err != nil {
 		return err
@@ -91,7 +91,31 @@ func (s *syncer) runDistribution(ctx context.Context) error {
 	if err = s.publishDistribution(entries, marker); err != nil {
 		return err
 	}
-	return s.cleanupDistribution(&marker)
+	return s.finishDistribution(ctx, &marker)
+}
+
+func (s *syncer) finishDistribution(ctx context.Context, marker *readyMarker) error {
+	assets := s.distributionAssets()
+	if err := s.syncCompressed(ctx, assets); err != nil {
+		return err
+	}
+	return s.cleanupDistribution(marker, assetDigestSet(assets))
+}
+
+func (s *syncer) distributionAssets() []activeAsset {
+	assets := make([]activeAsset, 0)
+	for _, provider := range s.inputs.Providers {
+		bundle := filepath.Join(s.root, "installed", filepath.FromSlash(installationPath(provider)))
+		for _, file := range provider.Files {
+			assets = append(assets, activeAsset{
+				path:      file.Path,
+				diskPath:  filepath.Join(bundle, filepath.FromSlash(file.Path)),
+				sha256:    file.SHA256,
+				sizeBytes: file.SizeBytes,
+			})
+		}
+	}
+	return assets
 }
 
 func (s *syncer) publishDistribution(entries []activeProvider, marker readyMarker) error {
@@ -304,7 +328,7 @@ func publishDirectory(staging, final string) error {
 	return nil
 }
 
-func (s *syncer) cleanupDistribution(marker *readyMarker) error {
+func (s *syncer) cleanupDistribution(marker *readyMarker, keepCompressed map[string]bool) error {
 	keep := map[string]bool{}
 	if err := keepMarkerArtifacts(*marker, keep); err != nil {
 		return err
@@ -336,6 +360,7 @@ func (s *syncer) cleanupDistribution(marker *readyMarker) error {
 		s.result.RemovedChunks = s.removeUnreferenced(filepath.Join(s.root, "chunks"), map[string]bool{}, true)
 		s.removeUnreferenced(filepath.Join(s.root, "manifests"), map[string]bool{}, false)
 	}
+	s.result.RemovedCompressed = CleanupCompressed(s.root, keepCompressed)
 	return collectResolvedPlans(s.root, map[string]bool{marker.InputsSHA256 + ".json": true})
 }
 

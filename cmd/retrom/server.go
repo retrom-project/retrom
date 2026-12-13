@@ -88,6 +88,7 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("initialize runtime facts: %w", err)
 	}
 	defer runtime.Close()
+	pruneCompressedProviders(providerRoot, runtime.ActiveAssetDigests())
 	runtime.Locate = managed.Absolute
 	origin := environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000")
 	service.LinkKey, err = linkKey(dataRoot)

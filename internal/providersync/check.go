@@ -111,7 +111,7 @@ func (s *syncer) discard(bad damage) error {
 
 // cleanup removes bundles, manifests and staging data the marker no longer references.
 // Production also removes unreferenced chunks; a shared tooling cache is kept.
-func (s *syncer) cleanup(marker *readyMarker) error {
+func (s *syncer) cleanup(marker *readyMarker, keepCompressed map[string]bool) error {
 	keepChunks, keepBundles, keepManifests := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for index, provider := range marker.Providers {
 		keepBundles[provider.InstallationPath] = true
@@ -143,9 +143,10 @@ func (s *syncer) cleanup(marker *readyMarker) error {
 	if s.options.Mode == ModeProduction {
 		s.result.RemovedChunks = s.removeUnreferenced(s.cache, keepChunks, true)
 	}
-	if removed+s.result.RemovedBundles+s.result.RemovedChunks > 0 {
+	s.result.RemovedCompressed = CleanupCompressed(s.root, keepCompressed)
+	if removed+s.result.RemovedBundles+s.result.RemovedChunks+s.result.RemovedCompressed > 0 {
 		s.logger.Info("Removed unreferenced Provider data", "bundles", s.result.RemovedBundles,
-			"chunks", s.result.RemovedChunks, "manifests", removed)
+			"chunks", s.result.RemovedChunks, "manifests", removed, "compressed", s.result.RemovedCompressed)
 	}
 	return nil
 }
