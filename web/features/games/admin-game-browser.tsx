@@ -43,7 +43,9 @@ export function AdminGameBrowser({ kind, initial }: { kind: AdminKind; initial: 
         values={values}
         total={games.data?.total}
         directories={directories.data?.items ?? []}
+        directoriesLoaded={directories.data !== null}
         tags={tags.data?.items ?? []}
+        tagsLoaded={tags.data !== null}
         onApply={update}
         disabled={approval.busy}
       />

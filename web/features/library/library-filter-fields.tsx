@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { SyncedSelect } from "@/components/synced-select";
 import type { Schema } from "@/lib/api/types";
 import { sortByName } from "@/lib/sort-by-name";
 
@@ -6,7 +8,9 @@ export function LibraryFilterFields({
   tag,
   sort,
   directories,
+  directoriesLoaded = false,
   tags,
+  tagsLoaded = false,
   showDirectory = true,
   onDirectory,
   onTag,
@@ -16,45 +20,47 @@ export function LibraryFilterFields({
   tag: string;
   sort: "title" | "recent";
   directories: Schema<"Directory">[];
+  directoriesLoaded?: boolean;
   tags: Schema<"Tag">[];
+  tagsLoaded?: boolean;
   showDirectory?: boolean;
   onDirectory: (value: string) => void;
   onTag: (value: string) => void;
   onSort: (value: "title" | "recent") => void;
 }) {
+  const directoryOptions = useMemo(
+    () => sortByName(directories.filter((item) => item.enabled)),
+    [directories],
+  );
+  const tagOptions = useMemo(() => sortByName(tags), [tags]);
+
   return (
     <>
       {showDirectory ? (
         <label className="library-filter-field">
           <span>游戏目录</span>
-          <select
-            aria-label="游戏目录"
+          <SyncedSelect
+            ariaLabel="游戏目录"
             value={directory}
-            onChange={(event) => onDirectory(event.target.value)}
-          >
-            <option value="">全部目录</option>
-            {sortByName(directories.filter((item) => item.enabled)).map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+            options={directoryOptions}
+            loaded={directoriesLoaded}
+            emptyLabel="全部目录"
+            unavailableLabel="当前目录不可用"
+            onChange={onDirectory}
+          />
         </label>
       ) : null}
       <label className="library-filter-field">
         <span>标签</span>
-        <select
-          aria-label="标签"
+        <SyncedSelect
+          ariaLabel="标签"
           value={tag}
-          onChange={(event) => onTag(event.target.value)}
-        >
-          <option value="">全部标签</option>
-          {sortByName(tags).map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+          options={tagOptions}
+          loaded={tagsLoaded}
+          emptyLabel="全部标签"
+          unavailableLabel="已失效标签"
+          onChange={onTag}
+        />
       </label>
       <label className="library-filter-field">
         <span>排序</span>
