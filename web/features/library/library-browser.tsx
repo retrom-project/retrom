@@ -55,7 +55,16 @@ function useLibraryTaxonomy(directoryId: string, platformId: string) {
   const selectedDirectory = directoryList.find((item) => item.id === directoryId);
   const platformName = catalog.data?.platforms.find((item) => item.id === platformId)?.name ?? "";
   const filterError = [directories.error, tags.error, catalog.error].find(Boolean);
-  return { directories, directoryList, tagList, selectedDirectory, platformName, filterError };
+  return {
+    directories,
+    directoryList,
+    directoriesLoaded: directories.data !== null,
+    tagList,
+    tagsLoaded: tags.data !== null,
+    selectedDirectory,
+    platformName,
+    filterError,
+  };
 }
 
 function useLibraryData(
@@ -199,7 +208,9 @@ function PublicLibraryBrowser({
             tag={values.tag}
             sort={values.sort}
             directories={state.directoryList}
+            directoriesLoaded={state.directoriesLoaded}
             tags={state.tagList}
+            tagsLoaded={state.tagsLoaded}
             viewMode={viewMode}
             onViewMode={setViewMode}
             phone={phone}
@@ -249,7 +260,9 @@ function PublicLibraryBrowser({
         tabletTreeOpen={tabletTreeOpen}
         values={values}
         directories={state.directoryList}
+        directoriesLoaded={state.directoriesLoaded}
         tags={state.tagList}
+        tagsLoaded={state.tagsLoaded}
         onCloseFilters={() => setFiltersOpen(false)}
         onCloseTabletTree={() => setTabletTreeOpen(false)}
         onSheetDirectory={(value) => update({ directory: value, platform: "", all: !value })}
@@ -267,7 +280,9 @@ function LibrarySheets({
   tabletTreeOpen,
   values,
   directories,
+  directoriesLoaded,
   tags,
+  tagsLoaded,
   onCloseFilters,
   onCloseTabletTree,
   onSheetDirectory,
@@ -279,7 +294,9 @@ function LibrarySheets({
   tabletTreeOpen: boolean;
   values: FilterValues;
   directories: Directory[];
+  directoriesLoaded: boolean;
   tags: Schema<"Tag">[];
+  tagsLoaded: boolean;
   onCloseFilters: () => void;
   onCloseTabletTree: () => void;
   onSheetDirectory: (value: string) => void;
@@ -296,7 +313,9 @@ function LibrarySheets({
             tag={values.tag}
             sort={values.sort}
             directories={directories}
+            directoriesLoaded={directoriesLoaded}
             tags={tags}
+            tagsLoaded={tagsLoaded}
             onDirectory={onSheetDirectory}
             onTag={onTag}
             onSort={onSort}

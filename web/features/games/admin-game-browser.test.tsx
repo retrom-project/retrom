@@ -5,13 +5,13 @@ import type * as ApiClient from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { AdminGameBrowser } from "./admin-game-browser";
 
-const calls = vi.hoisted(() => ({ get: vi.fn(), games: vi.fn(), directories: vi.fn(), catalog: vi.fn(), replace: vi.fn() }));
+const calls = vi.hoisted(() => ({ get: vi.fn(), games: vi.fn(), directories: vi.fn(), tags: vi.fn(), catalog: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/reviews", useRouter: () => ({ replace: calls.replace }) }));
 vi.mock("@/lib/api/client", async (original) => ({ ...await original<typeof ApiClient>(), api: { GET: calls.get } }));
 vi.mock("@/features/library/api", () => ({
   loadGames: calls.games,
   loadDirectories: calls.directories,
-  loadTags: async () => ({ items: [] }),
+  loadTags: calls.tags,
   loadCatalog: calls.catalog,
 }));
 const game: Schema<"Game"> = {
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   calls.games.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 24 });
   calls.directories.mockResolvedValue({ items: [] });
+  calls.tags.mockResolvedValue({ items: [] });
   calls.catalog.mockResolvedValue({ platforms: [], cores: [], providers: [], bindings: [] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -82,4 +83,26 @@ it("renders brand platform/core names, tag pills, and applies select filters imm
     fireEvent.change(screen.getByLabelText("游戏目录"), { target: { value: "dir-snes" } });
   });
   expect(calls.games).toHaveBeenLastCalledWith("admin", expect.objectContaining({ platformInstanceId: "dir-snes" }));
+});
+
+it("syncs admin tag select with URL tagId after async tags load", async () => {
+  let resolveTags!: (value: { items: Array<{ id: string; name: string; version: number; gameCount: number }> }) => void;
+  calls.tags.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveTags = resolve;
+      }),
+  );
+
+  await act(async () => {
+    render(<AdminGameBrowser kind="admin" initial={{ tagId: "t1" }} />);
+  });
+  const tagSelect = screen.getByLabelText("标签") as HTMLSelectElement;
+  expect(tagSelect.value).toBe("");
+
+  await act(async () => {
+    resolveTags({ items: [{ id: "t1", name: "角色扮演", version: 1, gameCount: 1 }] });
+  });
+  expect(tagSelect.value).toBe("t1");
+  expect(tagSelect.selectedOptions[0]?.textContent).toBe("角色扮演");
 });

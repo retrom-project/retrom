@@ -2,6 +2,7 @@
 import { useCallback, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { SyncedSelect } from "@/components/synced-select";
 import type { Directory, Tag } from "@/lib/api/types";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
@@ -11,14 +12,18 @@ export function AdminGameFilters({
   values,
   total,
   directories,
+  directoriesLoaded = false,
   tags,
+  tagsLoaded = false,
   onApply,
   disabled,
 }: {
   values: FilterValues;
   total: number | undefined;
   directories: Directory[];
+  directoriesLoaded?: boolean;
   tags: Tag[];
+  tagsLoaded?: boolean;
   onApply: (values: Partial<FilterValues>) => void;
   disabled: boolean;
 }) {
@@ -32,31 +37,29 @@ export function AdminGameFilters({
     <>
       <label>
         <span>游戏目录</span>
-        <select
-          aria-label="游戏目录"
+        <SyncedSelect
+          ariaLabel="游戏目录"
           disabled={disabled}
           value={values.directory}
-          onChange={(event) => onApply({ directory: event.target.value })}
-        >
-          <option value="">所有目录</option>
-          {directories.map((directory) => (
-            <option key={directory.id} value={directory.id}>{directory.name}</option>
-          ))}
-        </select>
+          options={directories}
+          loaded={directoriesLoaded}
+          emptyLabel="所有目录"
+          unavailableLabel="当前目录不可用"
+          onChange={(directory) => onApply({ directory })}
+        />
       </label>
       <label>
         <span>标签</span>
-        <select
-          aria-label="标签"
+        <SyncedSelect
+          ariaLabel="标签"
           disabled={disabled}
           value={values.tag}
-          onChange={(event) => onApply({ tag: event.target.value })}
-        >
-          <option value="">所有标签</option>
-          {tags.map((tag) => (
-            <option key={tag.id} value={tag.id}>{tag.name}</option>
-          ))}
-        </select>
+          options={tags}
+          loaded={tagsLoaded}
+          emptyLabel="所有标签"
+          unavailableLabel="已失效标签"
+          onChange={(tag) => onApply({ tag })}
+        />
       </label>
       <label>
         <span>排列顺序</span>

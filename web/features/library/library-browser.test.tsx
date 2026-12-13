@@ -169,3 +169,48 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   expect(document.querySelector(".library-game-list")).not.toBeNull();
   expect(document.querySelector(".library-list-row")).not.toBeNull();
 });
+
+it("syncs the tag select with URL tagId after tags finish loading and keeps it visible when selecting a directory", async () => {
+  let resolveTags!: (value: { items: Array<{ id: string; name: string; version: number; gameCount: number }> }) => void;
+  mocks.loadTags.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveTags = resolve;
+      }),
+  );
+
+  render(<LibraryBrowser kind="library" initial={{ tagId: "tag-rpg" }} />);
+
+  const tagSelect = screen.getByRole("combobox", { name: "标签" }) as HTMLSelectElement;
+  expect(tagSelect.value).toBe("");
+
+  resolveTags({
+    items: [
+      { id: "tag-act", name: "动作", version: 1, gameCount: 10 },
+      { id: "tag-rpg", name: "角色扮演", version: 1, gameCount: 5 },
+    ],
+  });
+
+  await waitFor(() => expect(tagSelect.value).toBe("tag-rpg"));
+  expect(tagSelect.selectedOptions[0]?.textContent).toBe("角色扮演");
+
+  fireEvent.click(screen.getByRole("button", { name: /红白机经典/u }));
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({ platformInstanceId: "dir-nes", tagId: "tag-rpg" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(tagSelect.value).toBe("tag-rpg");
+
+  fireEvent.change(tagSelect, { target: { value: "" } });
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({ platformInstanceId: "dir-nes", tagId: undefined }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(tagSelect.value).toBe("");
+});

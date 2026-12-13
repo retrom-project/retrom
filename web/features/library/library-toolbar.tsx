@@ -16,7 +16,9 @@ export function LibraryToolbar({
   tag,
   sort,
   directories,
+  directoriesLoaded,
   tags,
+  tagsLoaded,
   viewMode,
   onViewMode,
   phone,
@@ -44,7 +46,9 @@ export function LibraryToolbar({
   tag: string;
   sort: "title" | "recent";
   directories: Directory[];
+  directoriesLoaded?: boolean;
   tags: Schema<"Tag">[];
+  tagsLoaded?: boolean;
   viewMode: LibraryViewMode;
   onViewMode: (next: LibraryViewMode) => void;
   phone: boolean;
@@ -146,7 +150,9 @@ export function LibraryToolbar({
             tag={tag}
             sort={sort}
             directories={directories}
+            directoriesLoaded={directoriesLoaded}
             tags={tags}
+            tagsLoaded={tagsLoaded}
             showDirectory={false}
             onDirectory={onDirectory}
             onTag={onTag}
