@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -85,8 +86,60 @@ func (s *Server) serveCompressedProviderAsset(
 	w.Header().Set("Content-Type", providerContentType(asset.name, asset.file))
 	w.Header().Set("Content-Encoding", encoding)
 	w.Header().Set("ETag", providerAssetETag(asset.digest, encoding))
-	http.ServeContent(w, r, asset.name, asset.info.ModTime(), compressedFile)
+	writer := &compressedLengthWriter{ResponseWriter: w, size: info.Size()}
+	http.ServeContent(writer, r, asset.name, asset.info.ModTime(), compressedFile)
 	return true
+}
+
+// compressedLengthWriter restores exact wire Content-Length on HTTP 200 GET/HEAD
+// responses for precompressed seekable files, which net/http.ServeContent skips
+// whenever Content-Encoding is pre-populated, while leaving 304/412 responses untouched.
+type compressedLengthWriter struct {
+	http.ResponseWriter
+	size        int64
+	wroteHeader bool
+}
+
+func (w *compressedLengthWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *compressedLengthWriter) WriteHeader(code int) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		switch code {
+		case http.StatusOK:
+			if w.Header().Get("Content-Length") == "" {
+				w.Header().Set("Content-Length", strconv.FormatInt(w.size, 10))
+			}
+		case http.StatusPreconditionFailed:
+			w.Header().Del("Content-Encoding")
+			w.Header().Del("Content-Type")
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *compressedLengthWriter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	n, err := w.ResponseWriter.Write(p)
+	if err != nil {
+		return n, fmt.Errorf("write compressed response: %w", err)
+	}
+	return n, nil
+}
+
+func (w *compressedLengthWriter) ReadFrom(src io.Reader) (int64, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	n, err := io.Copy(w.ResponseWriter, src)
+	if err != nil {
+		return n, fmt.Errorf("stream compressed response: %w", err)
+	}
+	return n, nil
 }
 
 func providerContentType(name string, file *os.File) string {

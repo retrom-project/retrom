@@ -192,6 +192,7 @@ func TestProviderAssetCompressionNegotiationAndProtocol(t *testing.T) {
 	t.Run("identity-and-q0", func(t *testing.T) { assertProviderIdentity(t, f) })
 	t.Run("range-never-compressed", func(t *testing.T) { assertProviderRangeUncompressed(t, f) })
 	t.Run("head-and-conditional-etag", func(t *testing.T) { assertProviderConditionalAndHead(t, f) })
+	t.Run("wire-content-length-http11", func(t *testing.T) { assertProviderWireContentLength(t, f) })
 	t.Run("immutable-mjs-and-media-types", func(t *testing.T) { assertProviderMediaTypes(t, f) })
 	t.Run("skipped-and-incompressible", func(t *testing.T) { assertProviderSkippedAssets(t, f) })
 	t.Run("development-override-compressed", func(t *testing.T) { assertProviderDevOverrideCompressed(t, f) })
@@ -294,8 +295,10 @@ func assertProviderRangeUncompressed(t *testing.T, f providerCompressFixture) {
 func assertProviderConditionalAndHead(t *testing.T, f providerCompressFixture) {
 	t.Helper()
 	head := f.request(t, http.MethodHead, "assets/mame/mame-common.wasm", map[string]string{"Accept-Encoding": "br"})
-	if head.Code != http.StatusOK || head.Header().Get("Content-Encoding") != "br" || head.Body.Len() != 0 {
-		t.Fatalf("HEAD br: status=%d encoding=%q body=%d", head.Code, head.Header().Get("Content-Encoding"), head.Body.Len())
+	if head.Code != http.StatusOK || head.Header().Get("Content-Encoding") != "br" ||
+		head.Header().Get("Content-Length") == "" || head.Body.Len() != 0 {
+		t.Fatalf("HEAD br: status=%d encoding=%q length=%q body=%d",
+			head.Code, head.Header().Get("Content-Encoding"), head.Header().Get("Content-Length"), head.Body.Len())
 	}
 	brETag := "\"sha256-" + f.wasmSHA + "-br\""
 	notMod := f.request(t, http.MethodGet, "assets/mame/mame-common.wasm", map[string]string{
@@ -303,8 +306,21 @@ func assertProviderConditionalAndHead(t *testing.T, f providerCompressFixture) {
 		"If-None-Match":   brETag,
 	})
 	if notMod.Code != http.StatusNotModified || notMod.Header().Get("ETag") != brETag || notMod.Header().Get("Vary") != "Accept-Encoding" ||
+		notMod.Header().Get("Content-Length") != "" ||
 		notMod.Header().Get("Cross-Origin-Embedder-Policy") != "require-corp" || notMod.Body.Len() != 0 {
 		t.Fatalf("304 br: status=%d headers=%v body=%d", notMod.Code, notMod.Header(), notMod.Body.Len())
+	}
+	assertProviderPrecondMismatch(t, f, brETag)
+}
+
+func assertProviderPrecondMismatch(t *testing.T, f providerCompressFixture, brETag string) {
+	t.Helper()
+	precond := f.request(t, http.MethodGet, "assets/mame/mame-common.wasm", map[string]string{
+		"Accept-Encoding": "br",
+		"If-Match":        "\"sha256-" + strings.Repeat("f", 64) + "\"",
+	})
+	if precond.Code != http.StatusPreconditionFailed || precond.Header().Get("Content-Length") != "" || precond.Body.Len() != 0 {
+		t.Fatalf("412 br: status=%d headers=%v body=%d", precond.Code, precond.Header(), precond.Body.Len())
 	}
 	otherEnc := f.request(t, http.MethodGet, "assets/mame/mame-common.wasm", map[string]string{
 		"Accept-Encoding": "gzip",
@@ -313,6 +329,114 @@ func assertProviderConditionalAndHead(t *testing.T, f providerCompressFixture) {
 	if otherEnc.Code != http.StatusOK || otherEnc.Header().Get("Content-Encoding") != "gzip" ||
 		otherEnc.Header().Get("ETag") != "\"sha256-"+f.wasmSHA+"-gzip\"" {
 		t.Fatalf("cross-encoding If-None-Match: status=%d headers=%v", otherEnc.Code, otherEnc.Header())
+	}
+}
+
+func assertProviderWireContentLength(t *testing.T, f providerCompressFixture) {
+	t.Helper()
+	// Build a payload whose Brotli representation exceeds net/http's 2 KiB write buffer
+	// so missing Content-Length would visibly trigger Transfer-Encoding: chunked.
+	largeWasm := append(incompressibleBytes(4096), bytes.Repeat([]byte("mame-wire-content-length-padding"), 1024)...)
+	largeSHA := sha256Hex(largeWasm)
+	largeRel := "assets/mame/mame-large.wasm"
+	largeFull := filepath.Join(f.server.Runtime.Providers["retrom-runtime"].Root, filepath.FromSlash(largeRel))
+	if err := os.WriteFile(largeFull, largeWasm, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.server.Runtime.Assets["retrom-runtime"][largeRel] = true
+	f.server.Runtime.AssetDigests["retrom-runtime"][largeRel] = largeSHA
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /runtime/providers/{providerId}/{bundle}/{asset...}", func(w http.ResponseWriter, r *http.Request) {
+		if err := f.server.providerAsset(w, r, model.Principal{}); err != nil {
+			t.Error(err)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	url := srv.URL + "/runtime/providers/retrom-runtime/" + f.bundle + "/" + largeRel
+	brPath := filepath.Join(f.providerRoot, providersync.CompressedDirName, providersync.EncodingBrotli, largeSHA)
+
+	assertWireCompressedOK(t, client, url, brPath)
+	assertWireCompressedConditionals(t, client, url, largeSHA)
+}
+
+type wireResponse struct {
+	status           int
+	header           http.Header
+	transferEncoding []string
+	body             []byte
+}
+
+func assertWireCompressedOK(t *testing.T, client *http.Client, url, brPath string) {
+	t.Helper()
+	getResp := doWireRequest(t, client, http.MethodGet, url, map[string]string{"Accept-Encoding": "br"})
+	info, err := os.Stat(brPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() <= 2048 {
+		t.Fatalf("expected compressed size > 2048 bytes to test non-chunked framing, got %d", info.Size())
+	}
+	wantLen := strconv.FormatInt(info.Size(), 10)
+	if getResp.status != http.StatusOK || getResp.header.Get("Content-Encoding") != "br" ||
+		getResp.header.Get("Content-Length") != wantLen || len(getResp.transferEncoding) != 0 || int64(len(getResp.body)) != info.Size() {
+		t.Fatalf("GET wire: status=%d cl=%q te=%v body=%d want=%d",
+			getResp.status, getResp.header.Get("Content-Length"), getResp.transferEncoding, len(getResp.body), info.Size())
+	}
+	headResp := doWireRequest(t, client, http.MethodHead, url, map[string]string{"Accept-Encoding": "br"})
+	if headResp.status != http.StatusOK || headResp.header.Get("Content-Encoding") != "br" ||
+		headResp.header.Get("Content-Length") != wantLen || len(headResp.body) != 0 {
+		t.Fatalf("HEAD wire: status=%d cl=%q encoding=%q body=%d",
+			headResp.status, headResp.header.Get("Content-Length"), headResp.header.Get("Content-Encoding"), len(headResp.body))
+	}
+}
+
+func assertWireCompressedConditionals(t *testing.T, client *http.Client, url, sha string) {
+	t.Helper()
+	notModResp := doWireRequest(t, client, http.MethodGet, url, map[string]string{
+		"Accept-Encoding": "br",
+		"If-None-Match":   "\"sha256-" + sha + "-br\"",
+	})
+	if notModResp.status != http.StatusNotModified || notModResp.header.Get("Content-Length") != "" || len(notModResp.body) != 0 {
+		t.Fatalf("304 wire: status=%d cl=%q body=%d", notModResp.status, notModResp.header.Get("Content-Length"), len(notModResp.body))
+	}
+	precondResp := doWireRequest(t, client, http.MethodGet, url, map[string]string{
+		"Accept-Encoding": "br",
+		"If-Match":        "\"sha256-" + strings.Repeat("f", 64) + "\"",
+	})
+	if precondResp.status != http.StatusPreconditionFailed || precondResp.header.Get("Content-Length") != "0" ||
+		precondResp.header.Get("Content-Encoding") != "" || len(precondResp.body) != 0 {
+		t.Fatalf("412 wire: status=%d cl=%q enc=%q body=%d",
+			precondResp.status, precondResp.header.Get("Content-Length"),
+			precondResp.header.Get("Content-Encoding"), len(precondResp.body))
+	}
+}
+
+func doWireRequest(t *testing.T, client *http.Client, method, url string, headers map[string]string) wireResponse {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, url, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFile(resp.Body)
+	body, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	return wireResponse{
+		status:           resp.StatusCode,
+		header:           resp.Header.Clone(),
+		transferEncoding: resp.TransferEncoding,
+		body:             body,
 	}
 }
 
