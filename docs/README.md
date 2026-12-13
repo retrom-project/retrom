@@ -7,6 +7,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [Docker 部署](docker-deployment.md) | 发行镜像、域名与 HTTPS、持久存储、启动检查及升级 |
+| [备份与恢复](backup-and-restore.md) | 备份范围、两遍硬链接快照 SOP、避坑清单、校验与灾备恢复 |
 | [PWA](pwa.md) | 安装、联网游玩、断网提示与更新 |
 | [游戏目录](platform-instance.md) | 平台、允许核心、默认核心与推荐目录 |
 | [来源文件示例](import-source-examples.md) | Pegasus／EmulationStation 最小目录、元数据和扫描步骤 |

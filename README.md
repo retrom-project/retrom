@@ -92,6 +92,7 @@ Retrom 是面向个人和可信朋友的自托管多平台浏览器游戏库。�
 | 文档 | 内容 |
 | --- | --- |
 | [Docker 部署指南](docs/docker-deployment.md) | 安装配置、启动检查、数据备份、升级与故障排查 |
+| [备份与恢复指南](docs/backup-and-restore.md) | 备份范围、不停机一致性快照 SOP、红线清单与灾备恢复 |
 | [文档索引](docs/README.md) | 使用、管理和开发文档的完整入口 |
 | [导入与审核](docs/import-and-review.md) | 来源扫描、游戏审核和内容维护 |
 | [运行与存档](docs/runtime-and-play-data.md) | 游戏运行、存档保存与恢复 |
