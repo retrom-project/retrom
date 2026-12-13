@@ -10,6 +10,7 @@ import type {
 } from "./runtime/contract";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { runFixture, runtimeFixture } from "./player-test-fixture";
+import { formatStartupTransfer, STARTUP_RATE_STALL_MS } from "./startup-task-model";
 import { usePlayerSession } from "./use-player-session";
 
 vi.mock("./runtime/provider-dispatcher", () => ({
@@ -61,7 +62,7 @@ function Session({
   onNativeChange = () => undefined,
   startAllowed = true,
 }: SessionProps) {
-  const { mount, state, error, networkWaiting } = usePlayerSession(
+  const { mount, state, error, networkWaiting, startupTransfer } = usePlayerSession(
     run,
     onNativeChange,
     () => undefined,
@@ -72,7 +73,14 @@ function Session({
     async () => {},
     startAllowed,
   );
-  return <div ref={mount}>{state}{error ? <p role="alert">{error}</p> : null}{networkWaiting ? <p>network-waiting</p> : null}</div>;
+  return (
+    <div ref={mount}>
+      {state}
+      {error ? <p role="alert">{error}</p> : null}
+      {networkWaiting ? <p>network-waiting</p> : null}
+      {startupTransfer ? <p data-testid="startup-transfer">{formatStartupTransfer(startupTransfer.loadedBytes, startupTransfer.rateBps)}</p> : null}
+    </div>
+  );
 }
 
 it.each([true, false])("shows a useful failure and never replaces native evidence with the rejected mount code: native=%s", async native => {
@@ -287,4 +295,83 @@ it("shows a network wait while content reads retry and clears it on recovery or 
   expect(screen.queryByText("network-waiting")).toBeNull();
   expect(instance.exit).not.toHaveBeenCalled();
   view.unmount();
+});
+
+it("tracks live indeterminate startup bytes, smooths speed, clears speed on stall/network wait, and resets on ready", async () => {
+  let state: RuntimeStateV1 = "CREATED";
+  let receive: (event: RuntimeEventV1) => void = () => undefined;
+  let resolveMount!: () => void;
+  const instance = runtimeFixture();
+  instance.getState = () => state;
+  instance.subscribe = listener => {receive = listener; return () => undefined;};
+  instance.mount = vi.fn(() => new Promise<void>(resolve => {
+    resolveMount = () => {state = "RUNNING"; resolve();};
+  }));
+  instance.exit = vi.fn(async () => {state = "EXITED";});
+  vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
+
+  vi.useFakeTimers();
+  let now = 1_000;
+  const perfNow = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    const view = render(<Session run={sessionRun()} userId="owner-a" onSnapshot={vi.fn(async () => undefined)} />);
+    await act(async () => {await Promise.resolve();});
+    await act(async () => {await Promise.resolve();});
+    expect(instance.mount).toHaveBeenCalledOnce();
+
+    // First indeterminate byte update shows bytes without an unstable rate.
+    act(() => receive({
+      type: "LOAD_TASK",
+      task: {id: "provider:1", kind: "CORE_INITIALIZATION", state: "RUNNING", progress: {loadedBytes: 524_288, totalBytes: null}},
+    }));
+    expect(screen.getByTestId("startup-transfer")).toHaveTextContent("已下载 512 KB");
+
+    // 500ms later: +2 MiB -> 4.0 MB/s.
+    now = 1_500;
+    act(() => receive({
+      type: "LOAD_TASK",
+      task: {id: "provider:1", kind: "CORE_INITIALIZATION", state: "RUNNING", progress: {loadedBytes: 2_621_440, totalBytes: null}},
+    }));
+    expect(screen.getByTestId("startup-transfer")).toHaveTextContent("已下载 2.5 MB (4.0 MB/s)");
+
+    // Stall timer drops stale speed while keeping downloaded byte count.
+    now = 1_500 + STARTUP_RATE_STALL_MS;
+    act(() => {vi.advanceTimersByTime(STARTUP_RATE_STALL_MS);});
+    expect(screen.getByTestId("startup-transfer")).toHaveTextContent("已下载 2.5 MB");
+    expect(screen.getByTestId("startup-transfer").textContent).not.toContain("/s");
+
+    // Resuming + CONTENT_NETWORK WAITING hides speed and shows waiting state cleanly.
+    now = 5_000;
+    act(() => receive({
+      type: "LOAD_TASK",
+      task: {id: "provider:1", kind: "CORE_INITIALIZATION", state: "RUNNING", progress: {loadedBytes: 3_670_016, totalBytes: null}},
+    }));
+    now = 5_500;
+    act(() => receive({
+      type: "LOAD_TASK",
+      task: {id: "provider:1", kind: "CORE_INITIALIZATION", state: "RUNNING", progress: {loadedBytes: 5_767_168, totalBytes: null}},
+    }));
+    expect(screen.getByTestId("startup-transfer")).toHaveTextContent("已下载 5.5 MB (4.0 MB/s)");
+
+    act(() => receive({type: "CONTENT_NETWORK", state: "WAITING"}));
+    expect(screen.getByText("network-waiting")).toBeInTheDocument();
+    expect(screen.getByTestId("startup-transfer")).toHaveTextContent("已下载 5.5 MB");
+    expect(screen.getByTestId("startup-transfer").textContent).not.toContain("/s");
+
+    // Reaching RUNNING clears the startup transfer readout.
+    await act(async () => {
+      receive({type: "CONTENT_NETWORK", state: "RESTORED"});
+      receive({
+        type: "LOAD_TASK",
+        task: {id: "provider:1", kind: "CORE_INITIALIZATION", state: "COMPLETED", progress: {loadedBytes: 5_767_168, totalBytes: null}},
+      });
+      resolveMount();
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId("startup-transfer")).toBeNull();
+    view.unmount();
+  } finally {
+    perfNow.mockRestore();
+    vi.useRealTimers();
+  }
 });

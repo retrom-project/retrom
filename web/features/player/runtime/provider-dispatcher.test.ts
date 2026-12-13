@@ -136,4 +136,44 @@ describe("verified Provider content-cache recovery", () => {
     await expect(dispatcher.loadProviderRuntime(f.envelope, host, f.importer, f.environment))
       .resolves.toBe(validRuntime);
   });
+
+  it.each(["br", "gzip"])("accepts HTTP %s encoded modules when wire Content-Length is smaller than decoded bytes and digest matches", async (encoding) => {
+    const f = fixture();
+    const {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl} = f.envelope.runtime;
+    const reference = {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl};
+    f.environment.fetcher.mockResolvedValueOnce(new Response("verified module bytes", {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "content-encoding": encoding,
+        "content-length": "8",
+      },
+    }));
+    await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
+      .resolves.toBe(f.provider);
+    expect(f.environment.sha256).toHaveBeenCalledOnce();
+  });
+
+  it("still rejects mismatched Content-Length on uncompressed responses and unsupported Content-Encoding", async () => {
+    const f = fixture();
+    const {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl} = f.envelope.runtime;
+    const reference = {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl};
+    f.environment.fetcher.mockResolvedValueOnce(new Response("verified module bytes", {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "content-length": "8",
+      },
+    }));
+    await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
+      .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
+
+    f.environment.fetcher.mockResolvedValueOnce(new Response("verified module bytes", {
+      headers: {
+        "content-type": "text/javascript; charset=utf-8",
+        "content-encoding": "deflate",
+        "content-length": "8",
+      },
+    }));
+    await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
+      .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
+  });
 });

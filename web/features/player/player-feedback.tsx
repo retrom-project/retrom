@@ -1,3 +1,4 @@
+import {AppIcon} from "@/components/app-icon";
 import {PlayerStartupChoice} from "./player-startup-choice";
 import type {RuntimeStartupInteractionV1} from "./runtime/contract";
 import type {
@@ -8,6 +9,12 @@ import type {
 import type { SaveDraft } from "./save-drafts";
 import { exportDraft } from "./save-drafts";
 import { PlayerStartupTasks } from "./player-startup-tasks";
+import {
+  formatStartupTransfer,
+  resolveStartupTransfer,
+  startupLabels,
+  type StartupTransferSnapshot,
+} from "./startup-task-model";
 
 export function PlayerFeedback({
   error,
@@ -17,6 +24,8 @@ export function PlayerFeedback({
   state,
   step,
   tasks,
+  startupTransfer,
+  networkWaiting = false,
   draft,
   status,
   busy,
@@ -34,6 +43,8 @@ export function PlayerFeedback({
   state: RuntimeStateV1;
   step: string;
   tasks: RuntimeStartupTaskV1[];
+  startupTransfer?: StartupTransferSnapshot | null;
+  networkWaiting?: boolean;
   draft: SaveDraft | null;
   status: string;
   busy: boolean;
@@ -55,7 +66,8 @@ export function PlayerFeedback({
           </button>
         </section></div>
       ) : null}
-      {!error ? <PlayerStartupFeedback state={state} step={step} tasks={tasks} interaction={startupInteraction}
+      {!error ? <PlayerStartupFeedback state={state} step={step} tasks={tasks} startupTransfer={startupTransfer}
+        networkWaiting={networkWaiting} interaction={startupInteraction}
         onChoose={onStartupChoice} onCancel={onCancelStartup} onReturn={onReturn} /> : null}
       {draft && (!background || !busy) ? (
         <div className="player-save-upload-progress">
@@ -88,16 +100,46 @@ export function PlayerFeedback({
   );
 }
 
-function PlayerStartupFeedback({state, step, tasks, interaction, onChoose = () => {}, onCancel, onReturn}: {
-  state: RuntimeStateV1; step: string; tasks: RuntimeStartupTaskV1[];
-  interaction?: RuntimeStartupInteractionV1 | null; onChoose?: (id: string) => void;
-  onCancel?: () => void; onReturn: () => void;
+function PlayerStartupFeedback({
+  state,
+  step,
+  tasks,
+  startupTransfer,
+  networkWaiting = false,
+  interaction,
+  onChoose = () => {},
+  onCancel,
+  onReturn,
+}: {
+  state: RuntimeStateV1;
+  step: string;
+  tasks: RuntimeStartupTaskV1[];
+  startupTransfer?: StartupTransferSnapshot | null;
+  networkWaiting?: boolean;
+  interaction?: RuntimeStartupInteractionV1 | null;
+  onChoose?: (id: string) => void;
+  onCancel?: () => void;
+  onReturn: () => void;
 }) {
   if (!["CREATED", "MOUNTING"].includes(state)) {return null;}
   if (interaction) {return <PlayerStartupChoice interaction={interaction} onChoose={onChoose} onCancel={onCancel ?? onReturn} />;}
+  const resolved = startupTransfer === undefined ? resolveStartupTransfer(tasks) : startupTransfer;
+  const transfer = resolved && networkWaiting ? {...resolved, rateBps: null} : resolved;
   return <div className="player-loading-layer"><section className="player-loading" role="status" aria-live="polite">
     <strong>游戏启动中</strong>
-    {tasks.length ? <PlayerStartupTasks tasks={tasks} /> : <i aria-hidden="true" />}
-    <p>{step}</p>
+    {tasks.length ? <PlayerStartupTasks tasks={tasks} transfer={transfer} /> : <i aria-hidden="true" />}
+    {transfer ? (
+      <p className="player-loading-status" data-startup-transfer="active">
+        <span>{startupLabels[transfer.kind][0]}</span>
+        <span aria-hidden="true">·</span>
+        <span className="player-startup-transfer">{formatStartupTransfer(transfer.loadedBytes, transfer.rateBps)}</span>
+      </p>
+    ) : <p className="player-loading-status">{step}</p>}
+    {networkWaiting ? (
+      <p className="player-startup-network-waiting">
+        <AppIcon name="warning" />
+        <span>网络连接中断，正在重新连接…</span>
+      </p>
+    ) : null}
   </section></div>;
 }

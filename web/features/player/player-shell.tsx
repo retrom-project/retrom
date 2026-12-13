@@ -143,7 +143,7 @@ function PlayerContent({
     },
     [commit],
   );
-  const { mount, runtime, state, error, availability, step, tasks, networkWaiting, startupInteraction } = usePlayerSession(
+  const { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction } = usePlayerSession(
     run,
     saves.nativeChanged,
     requestExit,
@@ -311,6 +311,8 @@ function PlayerContent({
         state={state}
         step={step}
         tasks={tasks}
+        startupTransfer={startupTransfer}
+        networkWaiting={networkWaiting}
         draft={saves.draft}
         status={saves.status}
         busy={saves.busy}
