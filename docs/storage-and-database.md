@@ -15,7 +15,7 @@ PostgreSQL保存事实，Redis保存TTL临时run与原子作用域限流，本�
 | 尚未发布的临时文件、导入暂存 | `temporary/<uuid>` | `work/temporary/<uuid>` | 否 |
 | 浏览器分块上传暂存 | — | `work/uploads/<upload-id>/` | 否 |
 
-`managed/` 只保存不可变持久业务对象（`games/`、`saves/`、`bios/`）；`work/` 必须与 `managed/` 位于同一文件系统（启动时校验设备号），以保障从 `work/temporary/` 到 `managed/` 的原子 `rename` 及 `StageTree` 硬链接；`cache/thumbnails/` 使用独立的 `cache/thumbnails/.tmp/` 暂存并原地原子发布，可随时清空重建，也允许单独挂载高速盘。账号链接密钥另存于 `RETROM_DATA_DIR/account-link.key`。`providers/` 默认由 `RETROM_PROVIDER_ROOT` 独立管理，可按清单重下，不纳入备份。备份只需包含 PostgreSQL、`managed/`、`account-link.key` 及部署配置，不停机一致性备份与恢复步骤见[Docker 部署指南](docker-deployment.md#数据备份与版本升级)。
+`managed/` 只保存不可变持久业务对象（`games/`、`saves/`、`bios/`）；`work/` 必须与 `managed/` 位于同一文件系统（启动时校验设备号），以保障从 `work/temporary/` 到 `managed/` 的原子 `rename` 及 `StageTree` 硬链接；`cache/thumbnails/` 使用独立的 `cache/thumbnails/.tmp/` 暂存并原地原子发布，可随时清空重建，也允许单独挂载高速盘。账号链接密钥另存于 `RETROM_DATA_DIR/account-link.key`。`providers/` 默认由 `RETROM_PROVIDER_ROOT` 独立管理，可按清单重下，不纳入备份。备份只需包含 PostgreSQL、`managed/`、`account-link.key` 及部署配置，完整操作步骤、红线清单与灾备恢复流程见[备份与恢复指南](backup-and-restore.md)及[Docker 部署指南](docker-deployment.md#数据备份与版本升级)。
 
 准备先写 `work/temporary/` 独占文件，计算 SHA/大小、fsync，再原子 rename 并 fsync 文件/父目录。通用存储允许0字节项目文件；ROM/save/BIOS领域在适用边界要求非空。DB事务内不进行复制、解包或Node运行准备。
 

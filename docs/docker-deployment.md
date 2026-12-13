@@ -161,6 +161,8 @@ docker compose --env-file .env exec -T retrom node -e \
 
 ## 数据备份与版本升级
 
+完整备份范围、分步执行顺序、Restic／网盘接入建议、红线避坑清单与灾备恢复步骤见[备份与恢复指南](backup-and-restore.md)。以下为速查摘要：
+
 数据目录 `data/` 已按生命周期拆分为持久区与可再生区：
 
 - **需要备份**：PostgreSQL 数据、`data/managed/`（仅含不可变的 `games/`、`saves/`、`bios/`）、`data/account-link.key`，以及恢复部署所需的 `.env`、Compose、代理配置与证书。
