@@ -5,6 +5,7 @@ import { browserGamepadSource } from "@/features/immersive/gamepad-source";
 import { buttonPressed } from "@/features/immersive/input-model";
 import { ImmersiveNeutralGate } from "./immersive-controls";
 import { waitForNativeSave } from "./runtime/wait-native-save";
+import { focusGame } from "./player-focus";
 
 export function waitForPlayerNeutral() {
   return new Promise<void>((resolve) => {
@@ -33,7 +34,18 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   const pausedByDialog = useRef(false);
   const pending = useRef(false);
   const checkpointWait = useRef<AbortController | null>(null);
-  useEffect(() => () => checkpointWait.current?.abort(), []);
+  const focusFrame = useRef<number | null>(null);
+  function scheduleFocus() {
+    if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); }
+    focusFrame.current = requestAnimationFrame(() => {
+      focusFrame.current = null;
+      focusGame(runtime.current);
+    });
+  }
+  useEffect(() => () => {
+    checkpointWait.current?.abort();
+    if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
+  }, []);
   async function request() {
     if (open || pending.current) { return; }
     pending.current = true;
@@ -59,7 +71,7 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
       if (immersive) { await waitForPlayerNeutral(); }
       if (immersive && pausedByDialog.current && runtime.current?.getState() === "PAUSED") { await runtime.current.resume(); }
       setOpen(false);
-      if (immersive) { requestAnimationFrame(focusGame); }
+      if (immersive || runtime.current?.getState() === "RUNNING") { scheduleFocus(); }
     } catch (failure) { reportError(message(failure, "无法继续游戏。")); }
     finally { pending.current = false; setBusy(false); }
   }
@@ -109,6 +121,7 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
     setOpen(false);
     await instance.requestClose();
     pausedByDialog.current = false;
+    if (runtime.current === instance && instance.getState() === "RUNNING") { scheduleFocus(); }
     return true;
   }
   function dismiss() {
@@ -119,7 +132,6 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   }
   return { open, active: open || busy, opening: busy && !open, busy: busy || saving, saveState, request, cancel, save, confirm, dismiss };
 }
-function focusGame() { document.querySelector<HTMLElement>(".player-runtime-mount canvas, .player-runtime-mount iframe")?.focus({ preventScroll: true }); }
 function message(failure: unknown, fallback: string) { return failure instanceof Error ? failure.message : fallback; }
 
 function waitForCheckpoint(runtime: PlayerRuntimeV1, signal: AbortSignal) {

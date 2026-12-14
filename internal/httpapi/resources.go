@@ -151,8 +151,14 @@ func (s *Server) providerAsset(w http.ResponseWriter, r *http.Request, _ model.P
 	if strings.HasPrefix(filepath.Base(name), ".") || !s.Runtime.AssetAllowed(provider.ProviderID, name) {
 		return model.ErrNotFound
 	}
-	w.Header().Set("Cache-Control", providerAssetCacheControl(name, info.Size(), development))
-	http.ServeContent(w, r, name, info.ModTime(), file)
+	s.serveProviderAsset(w, r, providerAssetFile{
+		name:        name,
+		sourcePath:  filepath.Join(rootPath, filepath.FromSlash(filePath)),
+		digest:      s.Runtime.AssetDigest(provider.ProviderID, name, development),
+		development: development,
+		file:        file,
+		info:        info,
+	})
 	return nil
 }
 

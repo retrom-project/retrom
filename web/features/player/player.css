@@ -162,6 +162,10 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
 .player-loading i { width: 42px; height: 42px; display: block; margin: 0 auto 15px; border: 4px solid #343c4b; border-top-color: #8d7df1; border-radius: 50%; animation: spin 1s linear infinite; }
 .player-loading strong { display: block; color: #edf0f5; font-size: var(--text-body); }
 .player-loading p { margin: 9px 0 0; color: #909aab; font-size: var(--text-caption); }
+.player-loading .player-loading-status { min-height: 1.5em; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 .45em; font-variant-numeric: tabular-nums; }
+.player-startup-transfer { color: #c5cedd; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.player-loading .player-startup-network-waiting { margin: 8px 0 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--player-amber); font-weight: var(--weight-medium); }
+.player-startup-network-waiting svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .player-startup-choice { max-height: calc(100dvh - 40px); display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
 .player-startup-options { min-height: 0; display: grid; gap: 8px; overflow-y: auto; }
 .player-loading a { color: #b9adff; }

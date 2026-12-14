@@ -129,6 +129,7 @@ async function fetchProviderModule(
     ) {
       throw invalidModule();
     }
+    const compressed = parseModuleEncoding(response);
     const declaredLength = response.headers.get("content-length");
     if (
       declaredLength !== null &&
@@ -141,7 +142,7 @@ async function fetchProviderModule(
     const bytes = await readBoundedBody(response, maximumModuleBytes);
     if (
       bytes.byteLength < 1 ||
-      (declaredLength !== null && bytes.byteLength !== Number(declaredLength))
+      (!compressed && declaredLength !== null && bytes.byteLength !== Number(declaredLength))
     ) {
       throw invalidModule();
     }
@@ -155,6 +156,17 @@ async function fetchProviderModule(
     }
     throw invalidModule();
   }
+}
+
+function parseModuleEncoding(response: Response): boolean {
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase() ?? "";
+  if (encoding === "br" || encoding === "gzip") {
+    return true;
+  }
+  if (encoding === "" || encoding === "identity") {
+    return false;
+  }
+  throw invalidModule();
 }
 
 async function readBoundedBody(response: Response, maximumBytes: number) {

@@ -54,15 +54,21 @@ func (c *Client) loadProvider(directory string, provider Provider) error {
 	}
 	var entries struct {
 		Files []struct {
-			Path string `json:"path"`
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
 		} `json:"files"`
 	}
 	if err := json.Unmarshal(rawIntegrity, &entries); err != nil {
 		return fmt.Errorf("decode verified integrity: %w", err)
 	}
 	c.Assets[provider.ProviderID] = make(map[string]bool, len(entries.Files))
+	if c.AssetDigests == nil {
+		c.AssetDigests = make(map[string]map[string]string)
+	}
+	c.AssetDigests[provider.ProviderID] = make(map[string]string, len(entries.Files))
 	for _, entry := range entries.Files {
 		c.Assets[provider.ProviderID][entry.Path] = true
+		c.AssetDigests[provider.ProviderID][entry.Path] = entry.SHA256
 	}
 	manifest, readErr := os.ReadFile(filepath.Join(provider.Root, "provider.json"))
 	if readErr != nil {

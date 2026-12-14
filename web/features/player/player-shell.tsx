@@ -42,6 +42,7 @@ import {usePlayerPresentation} from "./use-player-presentation";
 import {usePlayerTouchGamepad} from "./use-player-touch-gamepad";
 import {usePlayerMenu} from "./use-player-menu";
 import {PlayerStickRestartDialog, usePlayerStickRestart} from "./player-stick-restart";
+import { usePlayerGameFocus } from "./player-focus";
 export function PlayerShell({
   runId,
   returnTo,
@@ -143,7 +144,7 @@ function PlayerContent({
     },
     [commit],
   );
-  const { mount, runtime, state, error, availability, step, tasks, networkWaiting, startupInteraction } = usePlayerSession(
+  const { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction } = usePlayerSession(
     run,
     saves.nativeChanged,
     requestExit,
@@ -172,6 +173,7 @@ function PlayerContent({
     }
     if (instance.getState() === "PAUSED") {
       await instance.resume();
+      restoreGameFocus();
     } else {
       await instance.pause();
     }
@@ -204,12 +206,14 @@ function PlayerContent({
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
   const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError);
   const hud = usePlayerHud(state, playerHudPinned(desktopPointer, overlays, settings.open, menu), desktopPointer);
+  const restoreGameFocus = usePlayerGameFocus({ runtime, mount, state, suppressInput: overlays.suppressInput, hudVisible: hud.visible });
   function resumeFromSurface() {
     setMenu(false);
     hud.hide();
     presentation.retry();
-    if (desktopPointer) {command(surface.resume());}
+    if (desktopPointer) {command(surface.resume().then(() => restoreGameFocus()));}
     else if (runtime.current?.getState() === "PAUSED") {command(pause());}
+    restoreGameFocus();
   }
   function requestExitMenu() { setMenu(false); void exit.request(); }
   function restartFrom(snapshot: RuntimeFinalSnapshotV1 | null, current: string) {
@@ -311,6 +315,8 @@ function PlayerContent({
         state={state}
         step={step}
         tasks={tasks}
+        startupTransfer={startupTransfer}
+        networkWaiting={networkWaiting}
         draft={saves.draft}
         status={saves.status}
         busy={saves.busy}

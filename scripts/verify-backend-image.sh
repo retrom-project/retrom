@@ -51,6 +51,9 @@ from runtime_provider_sync import sync_providers
 sync_providers(root / "data/runtime-inputs.json", providers, seeds=[Path(os.environ["RETROM_PROVIDER_INPUT"])],
                mode="production")
 PY
+# Pre-create the compressed asset cache directories on the host so files written by container UID 1000
+# remain removable during host cleanup when the CI runner UID differs (e.g. 1001).
+mkdir -p "$providers/compressed/br" "$providers/compressed/gzip" "$providers/compressed/.tmp"
 # Only the new directories become writable for the container UID; shared file inodes stay read-only.
 find "$providers" -type d -exec chmod 0777 {} +
 

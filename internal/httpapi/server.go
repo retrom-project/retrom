@@ -11,10 +11,12 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"retrom/internal/authn"
 	"retrom/internal/model"
+	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
 	"retrom/internal/service/bios"
@@ -51,6 +53,8 @@ type (
 		CookieName         string
 		validate           func(*http.Request) error
 		decodeSaveMetadata func(string, *model.SaveInput) error
+		compressedOnce     sync.Once
+		compressed         *providersync.CompressedStore
 	}
 	handler func(http.ResponseWriter, *http.Request, model.Principal) error
 )

@@ -15,7 +15,13 @@ import type {
 } from "./runtime/contract";
 import { disposeRuntime } from "./runtime/dispose-runtime";
 import { startupLabel } from "./startup-label";
-import { StartupTimeline } from "./startup-task-model";
+import {
+  isValidStartupTask,
+  STARTUP_RATE_STALL_MS,
+  StartupTimeline,
+  StartupTransferTracker,
+  type StartupTransferSnapshot,
+} from "./startup-task-model";
 import { createRuntimeHost } from "./runtime/runtime-host";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { validateLaunchEnvelopeBoundary } from "./runtime/envelope";
@@ -50,6 +56,7 @@ export function usePlayerSession(
   const [networkWaiting, setNetworkWaiting] = useState(false);
   const [startupInteraction, setStartupInteraction] = useState<RuntimeStartupInteractionV1 | null>(null);
   const [tasks, setTasks] = useState<RuntimeStartupTaskV1[]>([]);
+  const [startupTransfer, setStartupTransfer] = useState<StartupTransferSnapshot | null>(null);
   const [completed, setCompleted] = useState<{run: typeof run; restore: typeof restore; userId: string; contentLoading: ContentLoading} | null>(null);
   const canStart = startAllowed || !!completed && completed.run === run && completed.restore === restore &&
     completed.userId === userId && completed.contentLoading === contentLoading;
@@ -58,48 +65,68 @@ export function usePlayerSession(
     if (!canStart) { return; }
     const controller = new AbortController();
     const timeline = new StartupTimeline();
+    const transfer = createStartupTransferController(setStartupTransfer);
     let unsubscribe: (() => void) | undefined;
     let instance: PlayerRuntimeV1 | null = null;
     let started = false;
     let fatalReceived = false;
+    let waitingNetwork = false;
     function receiveFatalFailure(failure: RuntimeFailureV1) {
       if (fatalReceived) { return; }
       fatalReceived = true;
+      waitingNetwork = false;
+      transfer.reset();
       setNetworkWaiting(false);
       setError(runtimeFailureMessage(failure));
       logRuntimeFailure(failure);
+    }
+    function receiveStateChanged(nextState: RuntimeStateV1) {
+      if (!["CREATED", "MOUNTING"].includes(nextState)) { transfer.reset(); }
+      if (nextState === "RUNNING" && !permitted()) { void instance?.pause(); return; }
+      setState(nextState);
+    }
+    function receiveLoadTask(task: RuntimeStartupTaskV1) {
+      const nextTasks = timeline.receive(task);
+      const active = timeline.activeTask();
+      if (active) { setStep(startupLabel(active.kind)); }
+      else if (isValidStartupTask(task)) { setStep(startupLabel(task.kind)); }
+      setTasks(nextTasks);
+      transfer.observe(nextTasks, waitingNetwork);
+    }
+    function receiveNetworkState(nextState: "WAITING" | "RESTORED") {
+      waitingNetwork = nextState === "WAITING";
+      setNetworkWaiting(waitingNetwork);
+      if (waitingNetwork) { transfer.pause(); }
     }
     function receive(event: RuntimeEventV1) {
       if (controller.signal.aborted) {
         return;
       }
-      if (event.type === "STATE_CHANGED") {
-        if (event.state === "RUNNING" && !permitted()) { void instance?.pause(); return; }
-        setState(event.state);
-      }
-      if (event.type === "STARTUP_INTERACTION") {setStartupInteraction(event.interaction);}
-      if (event.type === "LOAD_TASK") {
-        setStep(startupLabel(event.task.kind));
-        setTasks(timeline.receive(event.task));
-      }
-      if (event.type === "CONTENT_NETWORK") {
-        setNetworkWaiting(event.state === "WAITING");
-      }
-      if (event.type === "FATAL_ERROR") {
-        receiveFatalFailure(event.failure);
-      }
-      if (event.type === "EXIT_REQUESTED") {
-        callbacks.current.onExit(event.finalSnapshot);
-      }
-      if (event.type === "CHECKPOINT_AVAILABILITY_CHANGED") {
-        setAvailability(event.availability);
-        if (
-          instance &&
-          event.availability.available &&
-          event.availability.revision
-        ) {
-          callbacks.current.onNativeChange(instance);
-        }
+      switch (event.type) {
+        case "STATE_CHANGED":
+          receiveStateChanged(event.state);
+          return;
+        case "STARTUP_INTERACTION":
+          setStartupInteraction(event.interaction);
+          return;
+        case "LOAD_TASK":
+          receiveLoadTask(event.task);
+          return;
+        case "CONTENT_NETWORK":
+          receiveNetworkState(event.state);
+          return;
+        case "FATAL_ERROR":
+          receiveFatalFailure(event.failure);
+          return;
+        case "EXIT_REQUESTED":
+          callbacks.current.onExit(event.finalSnapshot);
+          return;
+        case "CHECKPOINT_AVAILABILITY_CHANGED":
+          setAvailability(event.availability);
+          if (instance && event.availability.available && event.availability.revision) {
+            callbacks.current.onNativeChange(instance);
+          }
+          return;
       }
     }
     async function start() {
@@ -107,6 +134,7 @@ export function usePlayerSession(
         setState("MOUNTING");
         setError("");
         setStartupInteraction(null);
+        transfer.reset();
         const providerTask: RuntimeStartupTaskV1 = { id: "host:provider-module", kind: "PROVIDER_MODULE", state: "RUNNING", progress: null };
         setTasks(timeline.receive(providerTask));
         const original = validateLaunchEnvelopeBoundary(run.envelope);
@@ -149,7 +177,9 @@ export function usePlayerSession(
         }
         started = true;
         setCompleted({run, restore, userId, contentLoading});
-        setState(instance.getState());
+        const nextState = instance.getState();
+        if (!["CREATED", "MOUNTING"].includes(nextState)) { transfer.reset(); }
+        setState(nextState);
         setAvailability(instance.getCheckpointAvailability());
         const response = await api.POST("/api/v1/runs/{runId}/events", {
           params: { path: { runId: run.id } },
@@ -160,6 +190,7 @@ export function usePlayerSession(
         }
       } catch (failure) {
         if (!controller.signal.aborted && !fatalReceived) {
+          transfer.reset();
           setError(failure instanceof Error ? failure.message : "启动失败。");
         }
       }
@@ -167,6 +198,7 @@ export function usePlayerSession(
     void start();
     return () => {
       unsubscribe?.();
+      transfer.dispose();
       runtime.current = null;
       setNetworkWaiting(false);
       if (!instance) {
@@ -198,7 +230,47 @@ export function usePlayerSession(
         .finally(() => controller.abort());
     };
   }, [run, restore, userId, contentLoading, canStart]);
-  return { mount, runtime, state, error, availability, step, tasks, networkWaiting, startupInteraction };
+  return { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction };
+}
+
+function createStartupTransferController(
+  onChange: (snapshot: StartupTransferSnapshot | null) => void,
+) {
+  const tracker = new StartupTransferTracker();
+  let stallTimer: number | undefined;
+  const clearTimer = () => {
+    if (stallTimer !== undefined) {
+      window.clearTimeout(stallTimer);
+      stallTimer = undefined;
+    }
+  };
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  return {
+    observe(tasks: readonly RuntimeStartupTaskV1[], waiting: boolean) {
+      clearTimer();
+      const snapshot = tracker.observe(tasks, now(), waiting);
+      onChange(snapshot);
+      if (snapshot && snapshot.rateBps !== null) {
+        stallTimer = window.setTimeout(() => {
+          stallTimer = undefined;
+          onChange(tracker.stall(now()));
+        }, STARTUP_RATE_STALL_MS);
+      }
+    },
+    pause() {
+      clearTimer();
+      onChange(tracker.pause());
+    },
+    reset() {
+      clearTimer();
+      tracker.reset();
+      onChange(null);
+    },
+    dispose() {
+      clearTimer();
+      tracker.reset();
+    },
+  };
 }
 async function hash(bytes: Uint8Array) {
   const digest = await crypto.subtle.digest(

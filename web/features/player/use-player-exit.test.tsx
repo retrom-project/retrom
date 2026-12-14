@@ -247,3 +247,40 @@ it("unsubscribes a pending checkpoint wait on Player unmount", async () => {
   expect(f.listeners.size).toBe(0);
   expect(f.pause).not.toHaveBeenCalled();
 });
+
+it.each([true, false])("restores same-origin iframe canvas focus when canceling an active RUNNING session (immersive=%s)", async (immersive) => {
+  const mount = document.createElement("div");
+  mount.className = "player-runtime-mount";
+  const iframe = document.createElement("iframe");
+  mount.append(iframe);
+  document.body.append(mount);
+  const childDoc = iframe.contentDocument!;
+  const canvas = childDoc.createElement("canvas");
+  childDoc.body.append(canvas);
+  const winFocus = vi.spyOn(iframe.contentWindow!, "focus").mockImplementation(() => {});
+  try {
+    const f = fixture(immersive, false, "RUNNING");
+    if (!immersive) {
+      vi.spyOn(f.instance, "getCapabilities").mockReturnValue({ ...f.instance.getCapabilities(), pause: false });
+    }
+    vi.spyOn(f.instance, "getCanvas").mockReturnValue(canvas);
+    const { result } = renderHook(() => usePlayerExit(f.options));
+    await act(() => result.current.request());
+    if (immersive) {
+      let closing!: Promise<void>;
+      act(() => { closing = result.current.cancel(); });
+      act(() => frame({ suspended: false, nowMs: 100, gamepads: [] }));
+      await act(async () => { frame({ suspended: false, nowMs: 220, gamepads: [] }); await closing; });
+    } else {
+      await act(() => result.current.cancel());
+    }
+    await act(async () => {
+      await new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); });
+    });
+    expect(document.activeElement).toBe(iframe);
+    expect(winFocus).toHaveBeenCalledOnce();
+    expect(childDoc.activeElement).toBe(canvas);
+  } finally {
+    mount.remove();
+  }
+});

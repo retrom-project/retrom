@@ -29,6 +29,13 @@ func synchronizeProviders(ctx context.Context, root string) ([]runtimeclient.Opt
 		"removedChunks", result.RemovedChunks, "downloadedArtifacts", result.DownloadedArtifacts,
 		"seededArtifacts", result.SeededArtifacts, "repairedArtifacts", result.RepairedArtifacts,
 		"removedArtifacts", result.RemovedArtifacts, "removedBundles", result.RemovedBundles,
-		"versions", result.ProviderVersions)
+		"compressedAssets", result.CompressedAssets, "repairedCompressed", result.RepairedCompressed,
+		"removedCompressed", result.RemovedCompressed, "versions", result.ProviderVersions)
 	return []runtimeclient.Option{runtimeclient.VerifiedInstall()}, nil
+}
+
+func pruneCompressedProviders(root string, active map[string]bool) {
+	if removed := providersync.CleanupCompressed(root, active); removed > 0 {
+		slog.Info("Removed stale compressed Provider assets", "count", removed)
+	}
 }
