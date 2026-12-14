@@ -19,6 +19,14 @@ import json, os, sys
 args = sys.argv[1:]
 with open(os.environ["IMAGE_CHECK_CALLS"], "a") as output:
     output.write(json.dumps(args) + "\\n")
+if args[0] == "create":
+    providers_mount = next(a for a in args if a.endswith("target=/var/lib/retrom/providers"))
+    providers_root = providers_mount.split("source=", 1)[1].split(",", 1)[0]
+    for sub in ("compressed", "compressed/br", "compressed/gzip"):
+        path = os.path.join(providers_root, sub)
+        if not os.path.isdir(path) or (os.stat(path).st_mode & 0o777) != 0o777:
+            sys.stderr.write(f"expected writable {path}\\n")
+            sys.exit(2)
 if args[0] == "inspect": print("false")
 if args[0] == "exec":
     failure = os.environ["IMAGE_CHECK_FAILURE"]
