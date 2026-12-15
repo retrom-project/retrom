@@ -9,55 +9,68 @@ import (
 
 	"github.com/google/uuid"
 
+	"retrom/internal/authn"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
 	"retrom/internal/testsupport"
 )
 
-func TestSessionSlidingExpiryIsCappedAtSevenDays(t *testing.T) {
+func TestSessionSlidingExpiryExtendsPastSevenAndNinetyDaysWithThrottle(t *testing.T) {
 	t.Parallel()
 	f := testsupport.Library(t)
-	now := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
+	start := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
 	id := uuid.NewString()
-	const token = "session-lifetime-test"
-	if err := f.Repository.CreateSession(t.Context(), id, f.Principal.User.ID, token, now.UnixMilli()); err != nil {
+	const token = "session-sliding-lifetime-test"
+	if err := f.Repository.CreateSession(t.Context(), id, f.Principal.User.ID, token, start.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	absolute := now.Add(7 * 24 * time.Hour).UnixMilli()
-	assertSessionExpiry(t, f.Repository, id, now.UnixMilli(), now.Add(3*24*time.Hour).UnixMilli(), absolute)
+	assertSessionExpiry(t, f.Repository, id, start.UnixMilli(),
+		start.Add(authn.SessionIdleLifetime).UnixMilli(), start.Add(authn.SessionIdleLifetime).UnixMilli())
+
 	for _, step := range []struct {
-		after time.Duration
-		idle  time.Duration
+		after   time.Duration
+		renew   bool
+		wantNew bool
+		seenAt  time.Duration
+		expires time.Duration
 	}{
-		{2 * 24 * time.Hour, 5 * 24 * time.Hour},
-		{4 * 24 * time.Hour, 7 * 24 * time.Hour},
-		{6 * 24 * time.Hour, 7 * 24 * time.Hour},
-		{7*24*time.Hour - time.Millisecond, 7 * 24 * time.Hour},
+		{12 * time.Hour, true, false, 0, 90 * 24 * time.Hour},
+		{24*time.Hour - time.Millisecond, true, false, 0, 90 * 24 * time.Hour},
+		{24 * time.Hour, true, true, 24 * time.Hour, 91 * 24 * time.Hour},
+		{24*time.Hour + 30*time.Minute, true, false, 24 * time.Hour, 91 * 24 * time.Hour},
+		{40 * 24 * time.Hour, false, false, 24 * time.Hour, 91 * 24 * time.Hour},
+		{40 * 24 * time.Hour, true, true, 40 * 24 * time.Hour, 130 * 24 * time.Hour},
+		{125 * 24 * time.Hour, true, true, 125 * 24 * time.Hour, 215 * 24 * time.Hour},
 	} {
-		at := now.Add(step.after).UnixMilli()
-		principal, err := f.Repository.Authenticate(t.Context(), token, at)
+		at := start.Add(step.after).UnixMilli()
+		principal, err := f.Repository.Authenticate(t.Context(), token, at, step.renew)
 		if err != nil || principal.User.ID != f.Principal.User.ID || principal.SessionID != id {
-			t.Fatalf("authenticate after %s: principal=%+v error=%v", step.after, principal, err)
+			t.Fatalf("authenticate after %s (renew=%v): principal=%+v error=%v", step.after, step.renew, principal, err)
 		}
-		assertSessionExpiry(t, f.Repository, id, at, now.Add(step.idle).UnixMilli(), absolute)
+		if principal.SessionRenewed != step.wantNew {
+			t.Fatalf("authenticate after %s (renew=%v): renewed=%v want=%v", step.after, step.renew, principal.SessionRenewed, step.wantNew)
+		}
+		exp := start.Add(step.expires).UnixMilli()
+		assertSessionExpiry(t, f.Repository, id, start.Add(step.seenAt).UnixMilli(), exp, exp)
 	}
-	if _, err := f.Repository.Authenticate(t.Context(), token, absolute); !errors.Is(err, model.ErrUnauthorized) {
-		t.Fatalf("absolute expiry error=%v", err)
+
+	expiredAt := start.Add(215 * 24 * time.Hour).UnixMilli()
+	if _, err := f.Repository.Authenticate(t.Context(), token, expiredAt, true); !errors.Is(err, model.ErrUnauthorized) {
+		t.Fatalf("expired after sliding error=%v", err)
 	}
-	assertSessionExpiry(t, f.Repository, id, absolute-1, absolute, absolute)
 }
 
-func TestSessionExpiresAfterThreeDaysWithoutActivity(t *testing.T) {
+func TestSessionExpiresAfterNinetyDaysWithoutActivity(t *testing.T) {
 	t.Parallel()
 	for _, item := range []struct {
 		name    string
 		after   time.Duration
 		allowed bool
 	}{
-		{"past former eight hour limit", 12 * time.Hour, true},
-		{"just before idle expiry", 3*24*time.Hour - time.Millisecond, true},
-		{"exact idle expiry", 3 * 24 * time.Hour, false},
-		{"past idle expiry", 3*24*time.Hour + time.Millisecond, false},
+		{"past former seven day limit", 7*24*time.Hour + time.Hour, true},
+		{"just before idle expiry", 90*24*time.Hour - time.Millisecond, true},
+		{"exact idle expiry", 90 * 24 * time.Hour, false},
+		{"past idle expiry", 90*24*time.Hour + time.Millisecond, false},
 	} {
 		t.Run(item.name, func(t *testing.T) {
 			t.Parallel()
@@ -68,7 +81,7 @@ func TestSessionExpiresAfterThreeDaysWithoutActivity(t *testing.T) {
 			if err := f.Repository.CreateSession(t.Context(), id, f.Principal.User.ID, token, now); err != nil {
 				t.Fatal(err)
 			}
-			_, err := f.Repository.Authenticate(t.Context(), token, now+item.after.Milliseconds())
+			_, err := f.Repository.Authenticate(t.Context(), token, now+item.after.Milliseconds(), true)
 			if item.allowed {
 				if err != nil {
 					t.Fatalf("authenticate after %s: %v", item.after, err)
@@ -77,11 +90,89 @@ func TestSessionExpiresAfterThreeDaysWithoutActivity(t *testing.T) {
 				if !errors.Is(err, model.ErrUnauthorized) {
 					t.Fatalf("expired session error=%v", err)
 				}
-				assertSessionExpiry(t, f.Repository, id, now,
-					now+(3*24*time.Hour).Milliseconds(), now+(7*24*time.Hour).Milliseconds())
+				exp := now + authn.SessionIdleLifetime.Milliseconds()
+				assertSessionExpiry(t, f.Repository, id, now, exp, exp)
 			}
 		})
 	}
+}
+
+func TestLegacyShortSessionUpgradesOnFirstRenewal(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	start := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
+	id := uuid.NewString()
+	const token = "legacy-short-session"
+	if err := f.Repository.CreateSession(t.Context(), id, f.Principal.User.ID, token, start.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Repository.Execute(t.Context(),
+		"UPDATE auth_session_tab SET idle_expires_at_ms=$2,absolute_expires_at_ms=$3 WHERE id=$1",
+		id, start.Add(3*24*time.Hour).UnixMilli(), start.Add(7*24*time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	at := start.Add(10 * time.Minute).UnixMilli()
+	principal, err := f.Repository.Authenticate(t.Context(), token, at, true)
+	if err != nil || !principal.SessionRenewed {
+		t.Fatalf("legacy upgrade principal=%+v error=%v", principal, err)
+	}
+	exp := at + authn.SessionIdleLifetime.Milliseconds()
+	assertSessionExpiry(t, f.Repository, id, at, exp, exp)
+}
+
+func TestExpireAuthSessionsRemovesOldExpiredAndRevokedOnly(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	base := time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)
+	cutoff := base.UnixMilli()
+
+	sessions := []struct {
+		name      string
+		idle      time.Time
+		absolute  time.Time
+		revokedAt *time.Time
+		keep      bool
+	}{
+		{"active", base.Add(10 * 24 * time.Hour), base.Add(10 * 24 * time.Hour), nil, true},
+		{"expired within retention", base.Add(time.Millisecond), base.Add(time.Millisecond), nil, true},
+		{"expired past retention", base.Add(-time.Millisecond), base.Add(-time.Millisecond), nil, false},
+		{"revoked within retention", base.Add(80 * 24 * time.Hour), base.Add(80 * 24 * time.Hour), ptrTime(base), true},
+		{"revoked past retention", base.Add(80 * 24 * time.Hour), base.Add(80 * 24 * time.Hour), ptrTime(base.Add(-time.Millisecond)), false},
+	}
+	ids := make(map[string]bool, len(sessions))
+	for _, item := range sessions {
+		id := uuid.NewString()
+		if err := f.Repository.CreateSession(t.Context(), id, f.Principal.User.ID, "cleanup-"+id, base.Add(-24*time.Hour).UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		var revoked any
+		if item.revokedAt != nil {
+			revoked = item.revokedAt.UnixMilli()
+		}
+		if err := f.Repository.Execute(t.Context(),
+			"UPDATE auth_session_tab SET idle_expires_at_ms=$2,absolute_expires_at_ms=$3,revoked_at_ms=$4 WHERE id=$1",
+			id, item.idle.UnixMilli(), item.absolute.UnixMilli(), revoked); err != nil {
+			t.Fatal(err)
+		}
+		ids[id] = item.keep
+	}
+	if err := f.Repository.ExpireAuthSessions(t.Context(), cutoff); err != nil {
+		t.Fatal(err)
+	}
+	for id, keep := range ids {
+		count, err := f.Repository.Count(t.Context(), "SELECT count(*) FROM auth_session_tab WHERE id=$1", id)
+		want := int64(0)
+		if keep {
+			want = 1
+		}
+		if err != nil || count != want {
+			t.Fatalf("session %s count=%d want=%d error=%v", id, count, want, err)
+		}
+	}
+}
+
+func ptrTime(value time.Time) *time.Time {
+	return &value
 }
 
 func assertSessionExpiry(t *testing.T, r *persistence.Repository, id string, seen, idle, absolute int64) {

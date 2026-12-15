@@ -11,8 +11,8 @@ func (s *Service) Initialized(ctx context.Context) (bool, error) {
 	return value, wrap(err)
 }
 
-func (s *Service) Authenticate(ctx context.Context, token string) (model.Principal, error) {
-	value, err := s.Repository.Authenticate(ctx, token, s.Now().UnixMilli())
+func (s *Service) Authenticate(ctx context.Context, token string, renew bool) (model.Principal, error) {
+	value, err := s.Repository.Authenticate(ctx, token, s.Now().UnixMilli(), renew)
 	return value, wrap(err)
 }
 

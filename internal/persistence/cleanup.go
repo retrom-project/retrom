@@ -144,3 +144,10 @@ func (r *Repository) ExpireScanProgress(ctx context.Context, before int64) error
  SELECT id FROM scan_progress_tab WHERE status<>'running' AND updated_at_ms<$1
  ORDER BY updated_at_ms,id LIMIT 200)`, before)
 }
+
+func (r *Repository) ExpireAuthSessions(ctx context.Context, before int64) error {
+	return r.Execute(ctx, `DELETE FROM auth_session_tab WHERE id IN (
+ SELECT id FROM auth_session_tab
+ WHERE idle_expires_at_ms<$1 OR absolute_expires_at_ms<$1 OR revoked_at_ms<$1
+ ORDER BY absolute_expires_at_ms,idle_expires_at_ms,id LIMIT 200)`, before)
+}

@@ -50,7 +50,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"GET /api/v1/games", s.games, false},
 		{"GET /api/v1/games/letters", s.gameLetters, false},
 		{"GET /api/v1/games/{gameId}", s.game, false},
-		{"GET /api/v1/games/{gameId}/media/{mediaId}", s.media, false},
 		{"GET /api/v1/admin/games", s.games, true},
 		{"GET /api/v1/admin/games/{gameId}", s.game, true},
 		{"PATCH /api/v1/admin/games/{gameId}", s.writeGame, true},
@@ -76,15 +75,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"GET /api/v1/runs/{runId}", s.getRun, false},
 		{"DELETE /api/v1/runs/{runId}", s.closeRun, false},
 		{"POST /api/v1/runs/{runId}/events", s.runEvent, false},
-		{"GET /api/v1/runs/{runId}/resources/{resourceId}/{filename}", s.runResource, false},
-		{"GET /api/v1/runs/{runId}/resources/index/{indexId}", s.runIndex, false},
 		{"GET /api/v1/saves", s.saves, false},
 		{"POST /api/v1/saves", s.writeSave, false},
 		{"PUT /api/v1/saves/{saveId}", s.writeSave, false},
 		{"PATCH /api/v1/saves/{saveId}", s.renameSave, false},
 		{"DELETE /api/v1/saves/{saveId}", s.deleteSave, false},
-		{"GET /api/v1/saves/{saveId}/payload", s.saveFile, false},
-		{"GET /api/v1/saves/{saveId}/screenshot", s.saveFile, false},
 		{"GET /api/v1/admin/bios", s.bios, true},
 		{"PUT /api/v1/admin/bios/{requirementKey}", s.uploadBios, true},
 		{"DELETE /api/v1/admin/bios/{requirementKey}", s.deleteBios, true},
@@ -100,6 +95,19 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/account-links/inspect", s.open(s.inspectLink))
 	mux.HandleFunc("POST /api/v1/auth/invitations/accept", s.open(s.acceptLink))
 	mux.HandleFunc("POST /api/v1/auth/password-resets/complete", s.open(s.completeReset))
-	mux.HandleFunc("GET /runtime/providers/{providerId}/{bundle}/{asset...}", s.authorized(s.providerAsset, false))
+	staticRoutes := []struct {
+		pattern string
+		handle  handler
+	}{
+		{"GET /api/v1/games/{gameId}/media/{mediaId}", s.media},
+		{"GET /api/v1/runs/{runId}/resources/{resourceId}/{filename}", s.runResource},
+		{"GET /api/v1/runs/{runId}/resources/index/{indexId}", s.runIndex},
+		{"GET /api/v1/saves/{saveId}/payload", s.saveFile},
+		{"GET /api/v1/saves/{saveId}/screenshot", s.saveFile},
+		{"GET /runtime/providers/{providerId}/{bundle}/{asset...}", s.providerAsset},
+	}
+	for _, route := range staticRoutes {
+		mux.HandleFunc(route.pattern, s.authorizedWithoutRenew(route.handle))
+	}
 	mux.HandleFunc("GET /__retrom/runtime-isolation/{runId}/{asset}", s.public(s.isolationAsset))
 }

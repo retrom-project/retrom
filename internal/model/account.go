@@ -23,8 +23,9 @@ type AccountLink struct {
 }
 
 type Principal struct {
-	User      User
-	SessionID string
+	User           User
+	SessionID      string
+	SessionRenewed bool
 }
 
 func (p Principal) Admin() error {

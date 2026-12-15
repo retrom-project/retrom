@@ -28,8 +28,11 @@ func (s *Server) authContext(w http.ResponseWriter, r *http.Request, _ model.Pri
 		return wrap(err)
 	}
 	result := authContext{Initialized: initialized}
-	p, token, err := s.principal(r)
+	p, token, err := s.principal(r, true)
 	if err == nil {
+		if p.SessionRenewed {
+			s.setCookie(w, token)
+		}
 		result.User = &p.User
 		result.CSRFToken = csrf(token)
 	} else if !errors.Is(err, model.ErrUnauthorized) {
@@ -78,7 +81,7 @@ func (s *Server) initialize(w http.ResponseWriter, r *http.Request, _ model.Prin
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	p, token, err := s.principal(r)
+	p, token, err := s.principal(r, false)
 	if err == nil {
 		if r.Header.Get("X-Retrom-Csrf") != csrf(token) {
 			return model.ErrForbidden

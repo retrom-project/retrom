@@ -60,12 +60,12 @@ func (r *Repository) Credential(ctx context.Context, username string) (model.Use
 
 func (r *Repository) CreateSession(ctx context.Context, id, userID, token string, now int64) error {
 	digest := sha256.Sum256([]byte(token))
+	expiresAt := now + authn.SessionIdleLifetime.Milliseconds()
 	tag, err := r.db.Exec(ctx, `INSERT INTO auth_session_tab
  (id,user_id,token_sha256,user_session_version,created_at_ms,last_seen_at_ms,idle_expires_at_ms,absolute_expires_at_ms)
- SELECT $1,id,$3,session_version,$4::bigint,$4::bigint,$5::bigint,$6::bigint
+ SELECT $1,id,$3,session_version,$4::bigint,$4::bigint,$5::bigint,$5::bigint
  FROM user_tab WHERE id=$2 AND status='active'`,
-		id, userID, digest[:], now,
-		now+authn.SessionIdleLifetime.Milliseconds(), now+authn.SessionAbsoluteLifetime.Milliseconds())
+		id, userID, digest[:], now, expiresAt)
 	if err != nil {
 		return failure("create session", err)
 	}
@@ -96,30 +96,47 @@ func (r *Repository) FenceCredential(ctx context.Context, userID, expected strin
 	return nil
 }
 
-func (r *Repository) Authenticate(ctx context.Context, token string, now int64) (model.Principal, error) {
+func (r *Repository) Authenticate(ctx context.Context, token string, now int64, renew bool) (model.Principal, error) {
 	digest := sha256.Sum256([]byte(token))
-	principal := model.Principal{}
-	query := "SELECT " + userJSON + ` FROM user_tab u JOIN auth_session_tab s ON s.user_id=u.id
- WHERE s.token_sha256=$1 AND u.status='active' AND s.revoked_at_ms IS NULL AND
- s.user_session_version=u.session_version AND s.idle_expires_at_ms>$2 AND s.absolute_expires_at_ms>$2`
-	user, err := readJSON[model.User](ctx, r, query, digest[:], now)
+	type sessionRecord struct {
+		User                model.User `json:"user"`
+		ID                  string     `json:"id"`
+		IdleExpiresAtMs     int64      `json:"idleExpiresAtMs"`
+		AbsoluteExpiresAtMs int64      `json:"absoluteExpiresAtMs"`
+	}
+	query := `SELECT jsonb_build_object('user',` + userJSON +
+		`,'id',s.id,'idleExpiresAtMs',s.idle_expires_at_ms,'absoluteExpiresAtMs',s.absolute_expires_at_ms)` +
+		` FROM user_tab u JOIN auth_session_tab s ON s.user_id=u.id` +
+		` WHERE s.token_sha256=$1 AND u.status='active' AND s.revoked_at_ms IS NULL AND` +
+		` s.user_session_version=u.session_version AND s.idle_expires_at_ms>$2 AND s.absolute_expires_at_ms>$2`
+	record, err := readJSON[sessionRecord](ctx, r, query, digest[:], now)
 	if errors.Is(err, model.ErrNotFound) {
-		return principal, model.ErrUnauthorized
+		return model.Principal{}, model.ErrUnauthorized
 	}
 	if err != nil {
-		return principal, err
+		return model.Principal{}, err
 	}
-	var id string
-	if err = r.db.QueryRow(ctx, "SELECT id FROM auth_session_tab WHERE token_sha256=$1", digest[:]).Scan(&id); err != nil {
-		return principal, failure("read session", err)
+	principal := model.Principal{User: record.User, SessionID: record.ID}
+	if !renew {
+		return principal, nil
 	}
-	if err = r.Execute(ctx, `UPDATE auth_session_tab SET last_seen_at_ms=$2,
- idle_expires_at_ms=LEAST($2::bigint+$3::bigint,absolute_expires_at_ms) WHERE id=$1`,
-		id, now, authn.SessionIdleLifetime.Milliseconds()); err != nil {
-		return principal, err
+	nextExpiry := now + authn.SessionIdleLifetime.Milliseconds()
+	renewStep := authn.SessionRenewInterval.Milliseconds()
+	if nextExpiry-record.IdleExpiresAtMs < renewStep && nextExpiry-record.AbsoluteExpiresAtMs < renewStep {
+		return principal, nil
 	}
-	principal.User = user
-	principal.SessionID = id
+	tag, err := r.db.Exec(ctx, `UPDATE auth_session_tab
+ SET last_seen_at_ms=GREATEST(last_seen_at_ms,$2::bigint),
+ idle_expires_at_ms=GREATEST(idle_expires_at_ms,$3::bigint),
+ absolute_expires_at_ms=GREATEST(absolute_expires_at_ms,$3::bigint)
+ WHERE id=$1 AND revoked_at_ms IS NULL`, record.ID, now, nextExpiry)
+	if err != nil {
+		return model.Principal{}, failure("renew session", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return model.Principal{}, model.ErrUnauthorized
+	}
+	principal.SessionRenewed = true
 	return principal, nil
 }
 
