@@ -41,14 +41,14 @@ func assertRevokedSessionLifecycle(t *testing.T, repository *persistence.Reposit
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := repository.Authenticate(ctx, "session-secret", 2000)
+	principal, err := repository.Authenticate(ctx, "session-secret", 2000, true)
 	if err != nil || principal.User.ID != user.ID {
 		t.Fatalf("principal=%v err=%v", principal, err)
 	}
 	if err = repository.Logout(ctx, principal.SessionID, 3000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repository.Authenticate(ctx, "session-secret", 4000); !errors.Is(err, model.ErrUnauthorized) {
+	if _, err = repository.Authenticate(ctx, "session-secret", 4000, true); !errors.Is(err, model.ErrUnauthorized) {
 		t.Fatalf("revoked err=%v", err)
 	}
 }
