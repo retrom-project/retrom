@@ -17,8 +17,14 @@ type Port = {
   start: () => void;
   close: () => void;
 };
-function workerHarness() {
-  const bytes = new TextEncoder().encode("postMessage('ready');");
+function workerHarness(options?: {
+  entryFile?: string;
+  body?: string;
+  mediaType?: string;
+}) {
+  const bytes = new TextEncoder().encode(
+    options?.body ?? "postMessage('ready');",
+  );
   const statPaths: string[] = [];
   const listeners = new Map<string, (event: unknown) => void>();
   const port: Port = {
@@ -34,7 +40,7 @@ function workerHarness() {
               status: 200,
               path: message.path,
               sizeBytes: bytes.length,
-              mediaType: "text/javascript",
+              mediaType: options?.mediaType ?? "text/javascript",
             }
           : {
               id: message.id,
@@ -83,9 +89,13 @@ function workerHarness() {
   );
   const bind = context.bind as (
     port: Port,
-    config: { entryFile: string; parentOrigin: string },
+    config: { entryFile: string; parentOrigin: string; bridge: string },
   ) => void;
-  bind(port, { entryFile: "index.html", parentOrigin: "http://host.test" });
+  bind(port, {
+    entryFile: options?.entryFile ?? "index.html",
+    parentOrigin: "http://host.test",
+    bridge: "",
+  });
   return {
     serve: context.serve as (request: Request, path: string) => Promise<Response>,
     statPaths,
@@ -152,4 +162,36 @@ it("preserves literal percent characters in asset paths while rejecting malforme
     "http://isolated.test/run/run/www//secret.txt",
   );
   expect(emptySegment?.status).toBe(404);
+});
+
+it("resolves the injected entry base directory to the entry HTML while rejecting other directories", async () => {
+  const html = "<!doctype html><html><head></head><body>ok</body></html>";
+  const wwwHarness = workerHarness({
+    entryFile: "www/index.html",
+    body: html,
+    mediaType: "text/html",
+  });
+  const baseFetch = await wwwHarness.fetch("http://isolated.test/run/run/www/");
+  expect(baseFetch?.status).toBe(200);
+  expect(await baseFetch?.text()).toContain('<base href="/run/run/www/">');
+  expect(wwwHarness.statPaths).toEqual(["www/index.html"]);
+  const otherDir = await wwwHarness.fetch(
+    "http://isolated.test/run/run/www/img/",
+  );
+  expect(otherDir?.status).toBe(404);
+  const runRoot = await wwwHarness.fetch("http://isolated.test/run/run/");
+  expect(runRoot?.status).toBe(404);
+  const doubleSlash = await wwwHarness.fetch(
+    "http://isolated.test/run/run/www//",
+  );
+  expect(doubleSlash?.status).toBe(404);
+
+  const rootHarness = workerHarness({
+    entryFile: "FOSSILindex.html",
+    body: html,
+    mediaType: "text/html",
+  });
+  const rootBase = await rootHarness.fetch("http://isolated.test/run/run/");
+  expect(rootBase?.status).toBe(200);
+  expect(rootHarness.statPaths).toEqual(["FOSSILindex.html"]);
 });

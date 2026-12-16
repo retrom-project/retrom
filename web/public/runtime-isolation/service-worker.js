@@ -112,6 +112,9 @@ async function reconnectClient() {
 function decodePath(raw) {
   return decodeURIComponent(raw.replace(/%(?![0-9a-fA-F]{2})/g, "%25"));
 }
+function entryRoot(entryFile) {
+  return entryFile.slice(0, entryFile.lastIndexOf("/") + 1);
+}
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const prefix = `/run/${runId}/`;
@@ -125,9 +128,12 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(new Response(null, { status: 400 }));
     return;
   }
+  const isDirectory = path === "" || path.endsWith("/");
+  const normalized = isDirectory ? path.slice(0, -1) : path;
   if (
-    path.split("/").some((part) => ["", ".", ".."].includes(part)) ||
-    path.includes("\\")
+    path.includes("\\") ||
+    (normalized !== "" &&
+      normalized.split("/").some((part) => ["", ".", ".."].includes(part)))
   ) {
     event.respondWith(new Response(null, { status: 404 }));
     return;
@@ -295,19 +301,35 @@ async function entryBytes(path, size) {
     text.slice(0, end) + injected + text.slice(end),
   );
 }
-async function serve(input, path) {
+async function resolveTargetPath(input, path) {
   if (
     !["GET", "HEAD"].includes(input.method) ||
     input.destination === "serviceworker"
   ) {
+    return null;
+  }
+  if (path !== "" && !path.endsWith("/")) {
+    return path;
+  }
+  if (!connection || !configuration) {
+    await reconnect();
+  }
+  if (!configuration || path !== entryRoot(configuration.entryFile)) {
+    return null;
+  }
+  return configuration.entryFile;
+}
+async function serve(input, path) {
+  const resolved = await resolveTargetPath(input, path);
+  if (resolved === null) {
     return new Response(null, { status: 404 });
   }
-  const stat = await request({ type: "STAT", path });
+  const stat = await request({ type: "STAT", path: resolved });
   if (stat.status !== 200) {
     return new Response(null, { status: stat.status === 404 ? 404 : 502 });
   }
-  const entry = path === configuration.entryFile;
-  const bytes = entry ? await entryBytes(path, stat.sizeBytes) : null;
+  const entry = resolved === configuration.entryFile;
+  const bytes = entry ? await entryBytes(resolved, stat.sizeBytes) : null;
   const size = bytes?.length ?? stat.sizeBytes;
   const selected = range(input.headers.get("Range"), size);
   const headers = new Headers({
