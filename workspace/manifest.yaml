@@ -87,6 +87,14 @@
         "openshiina",
         "wolf-web",
         "vmrp",
+        "pcsx_rearmed",
+        "beetle-psx-libretro",
+        "yabause",
+        "opera-libretro",
+        "beetle-pce-libretro",
+        "beetle-pcfx-libretro",
+        "desmume",
+        "desmume2015",
         "emulatorjs-frontend"
       ]
     },
@@ -826,6 +834,78 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/vmrp.git",
       "defaultBranch": "retrom/gffe01e9fc203",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "pcsx_rearmed",
+      "path": "project/retrom-core/pcsx_rearmed",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/pcsx_rearmed.git",
+      "defaultBranch": "retrom/g588e1338f85a",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "beetle-psx-libretro",
+      "path": "project/retrom-core/beetle-psx-libretro",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/beetle-psx-libretro.git",
+      "defaultBranch": "retrom/g779b8942761a",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "yabause",
+      "path": "project/retrom-core/yabause",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/yabause.git",
+      "defaultBranch": "retrom/g7b612a6b63dc",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "opera-libretro",
+      "path": "project/retrom-core/opera-libretro",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/opera-libretro.git",
+      "defaultBranch": "retrom/ge96e6292659b",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "beetle-pce-libretro",
+      "path": "project/retrom-core/beetle-pce-libretro",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/beetle-pce-libretro.git",
+      "defaultBranch": "retrom/ga178f2f002b3",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "beetle-pcfx-libretro",
+      "path": "project/retrom-core/beetle-pcfx-libretro",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/beetle-pcfx-libretro.git",
+      "defaultBranch": "retrom/gb5170235dd6c",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "desmume",
+      "path": "project/retrom-core/desmume",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/desmume.git",
+      "defaultBranch": "retrom/gc6317a446c31",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "desmume2015",
+      "path": "project/retrom-core/desmume2015",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/desmume2015.git",
+      "defaultBranch": "retrom/gb4ae0af744cf",
       "submodules": false,
       "dependsOn": []
     },
