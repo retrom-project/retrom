@@ -17,11 +17,16 @@ type Port = {
   start: () => void;
   close: () => void;
 };
-function workerResponse() {
+function workerHarness() {
   const bytes = new TextEncoder().encode("postMessage('ready');");
+  const statPaths: string[] = [];
+  const listeners = new Map<string, (event: unknown) => void>();
   const port: Port = {
     onmessage: null,
     postMessage(message) {
+      if (message.type === "STAT") {
+        statPaths.push(message.path);
+      }
       const data =
         message.type === "STAT"
           ? {
@@ -48,8 +53,11 @@ function workerResponse() {
     self: {
       location: {
         href: "http://isolated.test/__retrom/runtime-isolation/run/service-worker.js",
+        origin: "http://isolated.test",
       },
-      addEventListener() {},
+      addEventListener(type: string, handler: (event: unknown) => void) {
+        listeners.set(type, handler);
+      },
     },
     URL,
     Headers,
@@ -78,7 +86,24 @@ function workerResponse() {
     config: { entryFile: string; parentOrigin: string },
   ) => void;
   bind(port, { entryFile: "index.html", parentOrigin: "http://host.test" });
-  return context.serve as (request: Request, path: string) => Promise<Response>;
+  return {
+    serve: context.serve as (request: Request, path: string) => Promise<Response>,
+    statPaths,
+    async fetch(url: string): Promise<Response | null> {
+      let result: Promise<Response> | Response | null = null;
+      const handler = listeners.get("fetch");
+      handler?.({
+        request: new Request(url),
+        respondWith(response: Promise<Response> | Response) {
+          result = response;
+        },
+      });
+      return result ? await result : null;
+    },
+  };
+}
+function workerResponse() {
+  return workerHarness().serve;
 }
 it("allows a project Worker response to inherit the document's strict embedder policy", async () => {
   const serve = workerResponse();
@@ -99,4 +124,32 @@ it("allows a project Worker response to inherit the document's strict embedder p
   expect(response.headers.get("Content-Security-Policy")).toContain(
     "worker-src 'self' blob:",
   );
+});
+
+it("preserves literal percent characters in asset paths while rejecting malformed UTF-8 and traversal", async () => {
+  const harness = workerHarness();
+  const literal = await harness.fetch(
+    "http://isolated.test/run/run/www/img/characters/p1%(8).rpgmvp",
+  );
+  expect(literal?.status).toBe(200);
+  const encoded = await harness.fetch(
+    "http://isolated.test/run/run/www/img/characters/a%20b%25c.png",
+  );
+  expect(encoded?.status).toBe(200);
+  expect(harness.statPaths).toEqual([
+    "www/img/characters/p1%(8).rpgmvp",
+    "www/img/characters/a b%c.png",
+  ]);
+  const badUtf8 = await harness.fetch(
+    "http://isolated.test/run/run/www/img/%E0%A4%A.png",
+  );
+  expect(badUtf8?.status).toBe(400);
+  const backslash = await harness.fetch(
+    "http://isolated.test/run/run/www/%2e%2e%5csecret.txt",
+  );
+  expect(backslash?.status).toBe(404);
+  const emptySegment = await harness.fetch(
+    "http://isolated.test/run/run/www//secret.txt",
+  );
+  expect(emptySegment?.status).toBe(404);
 });

@@ -109,6 +109,9 @@ async function reconnectClient() {
   ]);
   await ready;
 }
+function decodePath(raw) {
+  return decodeURIComponent(raw.replace(/%(?![0-9a-fA-F]{2})/g, "%25"));
+}
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   const prefix = `/run/${runId}/`;
@@ -117,7 +120,7 @@ self.addEventListener("fetch", (event) => {
   }
   let path;
   try {
-    path = decodeURIComponent(url.pathname.slice(prefix.length));
+    path = decodePath(url.pathname.slice(prefix.length));
   } catch {
     event.respondWith(new Response(null, { status: 400 }));
     return;
