@@ -76,7 +76,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/auth/login", s.open(s.login))
 	mux.HandleFunc("POST /api/v1/auth/initialize", s.open(s.initialize))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.open(s.logout))
-	mux.HandleFunc("POST /api/v1/auth/change-password", s.authorized(s.password, false))
+	mux.HandleFunc("POST /api/v1/auth/change-password", s.authorizedWithoutRenew(s.password))
 	mux.HandleFunc("GET /api/v1/admin/users", s.authorized(s.users, true))
 	mux.HandleFunc("PATCH /api/v1/admin/users/{userId}", s.authorized(s.updateUser, true))
 	s.routes(mux)
@@ -116,8 +116,22 @@ func (s *Server) open(next handler) http.HandlerFunc {
 }
 
 func (s *Server) authorized(next handler, admin bool) http.HandlerFunc {
+	return s.authorize(next, admin, true)
+}
+
+func (s *Server) authorizedWithoutRenew(next handler) http.HandlerFunc {
+	return s.authorize(next, false, false)
+}
+
+func (s *Server) authorize(next handler, admin, renew bool) http.HandlerFunc {
 	return s.public(func(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-		p, token, err := s.principal(r)
+		cookie, err := r.Cookie(s.CookieName)
+		if err != nil {
+			return model.ErrUnauthorized
+		}
+		validCSRF := r.Method == http.MethodGet || r.Method == http.MethodHead ||
+			hmac.Equal([]byte(r.Header.Get("X-Retrom-Csrf")), []byte(csrf(cookie.Value)))
+		p, err := s.Accounts.Authenticate(r.Context(), cookie.Value, renew && r.Method != http.MethodHead && validCSRF)
 		if err != nil {
 			return wrap(err)
 		}
@@ -126,12 +140,14 @@ func (s *Server) authorized(next handler, admin bool) http.HandlerFunc {
 				return wrap(err)
 			}
 		}
-		validCSRF := hmac.Equal([]byte(r.Header.Get("X-Retrom-Csrf")), []byte(csrf(token)))
-		if r.Method != "GET" && r.Method != "HEAD" && !validCSRF {
+		if !validCSRF {
 			return model.ErrForbidden
 		}
 		if err = s.validate(r); err != nil {
 			return err
+		}
+		if p.SessionRenewed {
+			s.setCookie(w, cookie.Value)
 		}
 		return next(w, r, p)
 	})
@@ -142,12 +158,12 @@ func (s *Server) originValid(r *http.Request) bool {
 		(r.Header.Get("Sec-Fetch-Site") == "" || r.Header.Get("Sec-Fetch-Site") == "same-origin")
 }
 
-func (s *Server) principal(r *http.Request) (model.Principal, string, error) {
+func (s *Server) principal(r *http.Request, renew bool) (model.Principal, string, error) {
 	cookie, err := r.Cookie(s.CookieName)
 	if err != nil {
 		return model.Principal{}, "", model.ErrUnauthorized
 	}
-	p, err := s.Accounts.Authenticate(r.Context(), cookie.Value)
+	p, err := s.Accounts.Authenticate(r.Context(), cookie.Value, renew && r.Method != http.MethodHead)
 	return p, cookie.Value, wrap(err)
 }
 
@@ -160,7 +176,7 @@ func csrf(token string) string {
 func (s *Server) setCookie(w http.ResponseWriter, token string) {
 	cookie := &http.Cookie{
 		Name: s.CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: strings.HasPrefix(s.Origin, "https://"), MaxAge: int(authn.SessionAbsoluteLifetime / time.Second),
+		Secure: strings.HasPrefix(s.Origin, "https://"), MaxAge: int(authn.SessionIdleLifetime / time.Second),
 	}
 	if token == "" {
 		cookie.MaxAge = -1

@@ -4,11 +4,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
 import { api, configureClient, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
+
+export const FOREGROUND_AUTH_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
 type AuthState = {
   context: Schema<"AuthContext"> | null;
   error: string;
@@ -20,7 +24,12 @@ const Auth = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [context, setContext] = useState<Schema<"AuthContext"> | null>(null);
   const [error, setError] = useState("");
+  const lastSyncAt = useRef(0);
+  const syncGeneration = useRef(0);
+  const foregroundInFlight = useRef(false);
   const accept = useCallback((value: Schema<"AuthContext">) => {
+    syncGeneration.current += 1;
+    lastSyncAt.current = Date.now();
     configureClient(value.csrfToken);
     setContext(value);
     setError("");
@@ -35,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [accept]);
   const logout = useCallback(async () => {
+    syncGeneration.current += 1;
     const response = await api.POST("/api/v1/auth/logout");
     if (response.error) {
       setError(response.error.message);
@@ -46,6 +56,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(timer);
   }, [refresh]);
+  const signedIn = Boolean(context?.user);
+  useEffect(() => {
+    if (!signedIn) {
+      return;
+    }
+    let active = true;
+    async function refreshForeground() {
+      if (
+        document.visibilityState !== "visible" ||
+        foregroundInFlight.current ||
+        Date.now() - lastSyncAt.current < FOREGROUND_AUTH_REFRESH_INTERVAL_MS
+      ) {
+        return;
+      }
+      foregroundInFlight.current = true;
+      const generation = syncGeneration.current;
+      try {
+        const next = result(await api.GET("/api/v1/auth/context"));
+        if (active && syncGeneration.current === generation) {
+          accept(next);
+        }
+      } catch {
+        // Keep active views intact across transient offline resumes; retry on the next resume.
+      } finally {
+        foregroundInFlight.current = false;
+      }
+    }
+    const resume = () => {
+      void refreshForeground();
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [accept, signedIn]);
   return (
     <Auth.Provider value={{ context, error, refresh, logout, accept }}>
       {children}

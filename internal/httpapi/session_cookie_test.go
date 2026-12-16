@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestSessionCookieLastsSevenDays(t *testing.T) {
+func TestSessionCookieLastsNinetyDays(t *testing.T) {
 	t.Parallel()
 	for _, origin := range []struct {
 		url    string
@@ -25,7 +25,7 @@ func TestSessionCookieLastsSevenDays(t *testing.T) {
 				t.Fatalf("cookies=%d", len(cookies))
 			}
 			cookie := cookies[0]
-			if cookie.Name != "retrom_session" || cookie.Value != "test-session" || cookie.MaxAge != 7*24*60*60 {
+			if cookie.Name != "retrom_session" || cookie.Value != "test-session" || cookie.MaxAge != 90*24*60*60 {
 				t.Fatalf("unexpected session cookie: %+v", cookie)
 			}
 			if cookie.Path != "/" || !cookie.HttpOnly || cookie.Secure != origin.secure || cookie.SameSite != http.SameSiteStrictMode {

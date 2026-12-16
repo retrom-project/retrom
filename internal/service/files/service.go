@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"retrom/internal/authn"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
 	"retrom/internal/storage"
@@ -45,6 +46,10 @@ func (s *Service) Run(ctx context.Context) {
 
 func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.Repository.ExpireScanProgress(ctx, s.Now().Add(-24*time.Hour).UnixMilli()); err != nil {
+		return wrap(err)
+	}
+	sessionBefore := s.Now().Add(-authn.SessionRetentionAfterExpiry).UnixMilli()
+	if err := s.Repository.ExpireAuthSessions(ctx, sessionBefore); err != nil {
 		return wrap(err)
 	}
 	users, err := s.Repository.DeletedUsers(ctx)

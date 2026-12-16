@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"retrom/internal/authn"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
 	"retrom/internal/storage"
@@ -102,5 +103,42 @@ func assertRetiredRemovalAndActiveBytes(t *testing.T, r *persistence.Repository,
 	bytes, err = os.ReadFile(filepath.Join(directory, first.StorageKey, "child"))
 	if err != nil || string(bytes) != "preserve" {
 		t.Fatalf("failed-removal bytes=%q error=%v", bytes, err)
+	}
+}
+
+func TestSweepRemovesAuthSessionsPastRetentionWindow(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := store.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	expiredID := uuid.NewString()
+	activeID := uuid.NewString()
+	oldCreated := now.Add(-authn.SessionIdleLifetime - authn.SessionRetentionAfterExpiry - time.Hour).UnixMilli()
+	if err = f.Repository.CreateSession(t.Context(), expiredID, f.Principal.User.ID, "expired-sweep-token", oldCreated); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Repository.CreateSession(t.Context(), activeID, f.Principal.User.ID, "active-sweep-token", now.Add(-time.Hour).UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Repository: f.Repository, Storage: store, Now: func() time.Time { return now }, Grace: time.Hour}
+	if err = service.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if service.scanner != nil {
+		service.scanner.Close()
+	}
+	if count, err := f.Repository.Count(t.Context(), "SELECT count(*) FROM auth_session_tab WHERE id=$1", expiredID); err != nil || count != 0 {
+		t.Fatalf("expired session count=%d error=%v", count, err)
+	}
+	if count, err := f.Repository.Count(t.Context(), "SELECT count(*) FROM auth_session_tab WHERE id=$1", activeID); err != nil || count != 1 {
+		t.Fatalf("active session count=%d error=%v", count, err)
 	}
 }
