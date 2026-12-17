@@ -1,6 +1,9 @@
 /** Exercise only normal HTTP against a fresh release image and its private fixture. */
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const origin = "https://retrom.example.com";
 const base = "http://127.0.0.1:8080";
@@ -25,6 +28,35 @@ async function request(path, method = "GET", input) {
 const roots = (await readFile("/etc/ssl/certs/ca-certificates.crt", "utf8").catch(() => ""))
   .split("-----BEGIN CERTIFICATE-----").length - 1;
 if (roots < 100) throw new Error(`IMAGE_TLS_ROOTS_MISSING:${roots}`);
+
+// Media normalization relies on ffmpeg transcoding legacy game videos to H.264/AAC MP4.
+const mediaWork = await mkdtemp(join(tmpdir(), "retrom-ffmpeg-check-"));
+try {
+  const sampleWmv = join(mediaWork, "sample.wmv");
+  const sampleMp4 = join(mediaWork, "sample.mp4");
+  execFileSync("ffmpeg", [
+    "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.2:r=10",
+    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=0.2",
+    "-shortest", "-c:v", "wmv2", "-c:a", "wmav2", "-f", "asf", sampleWmv
+  ], { timeout: 30000 });
+  execFileSync("ffmpeg", [
+    "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+    "-i", sampleWmv,
+    "-map", "0:v:0", "-map", "0:a:0?",
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.1",
+    "-crf", "21", "-preset", "veryfast",
+    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+    "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+    "-movflags", "+faststart", sampleMp4
+  ], { timeout: 30000 });
+  const mp4Bytes = await readFile(sampleMp4);
+  if (mp4Bytes.length < 256 || mp4Bytes.subarray(4, 8).toString("ascii") !== "ftyp") {
+    throw new Error("IMAGE_FFMPEG_TRANSCODE_INVALID");
+  }
+} finally {
+  await rm(mediaWork, { recursive: true, force: true });
+}
 
 const before = await request("/api/v1/auth/context");
 if (before.initialized || before.user !== null) throw new Error("IMAGE_DATABASE_NOT_EMPTY");
@@ -102,5 +134,5 @@ for (const provider of active.providers) {
 }
 if (!checkedBridge) throw new Error("IMAGE_BRIDGE_MISSING");
 await request(`/api/v1/runs/${run.id}`, "DELETE");
-console.log(JSON.stringify({ initialized: true, imported: 1, managedRange: 206,
+console.log(JSON.stringify({ initialized: true, ffmpegTranscode: true, imported: 1, managedRange: 206,
   isolatedAssets: 2, authenticatedBridge: true, checkpointSemantics: "INSTANT", runClosed: true }));

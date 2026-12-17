@@ -1,18 +1,25 @@
 # syntax=docker/dockerfile:1.7
-FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS dependencies
+FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS node
+
+FROM node AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205 AS build
+FROM node AS build
 ARG NEXT_BACKEND_ORIGIN=http://retrom:8080
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=dependencies /app/node_modules node_modules
 COPY . .
-RUN NEXT_BACKEND_ORIGIN="$NEXT_BACKEND_ORIGIN" npm run build
+RUN NEXT_BACKEND_ORIGIN="$NEXT_BACKEND_ORIGIN" npm run build \
+    && rm -rf .next/standalone/node_modules/@img/sharp-linux-* \
+              .next/standalone/node_modules/@img/sharp-libvips-linux-*
 
-FROM node:24.22.1-bookworm-slim@sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205
+# Keep the first three runtime layers identical to Dockerfile so both images share them on disk.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+RUN apk add --no-cache libgcc libstdc++
+COPY --from=node --chmod=0555 /usr/local/bin/node /usr/local/bin/node
 ARG RELEASE_INPUT_DIGEST
 LABEL io.retrom.release-input-sha256=$RELEASE_INPUT_DIGEST
 WORKDIR /app
