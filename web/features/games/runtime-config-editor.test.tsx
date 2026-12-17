@@ -499,3 +499,81 @@ it("omits LaunchSchemeSelector when a TyranoScript project has no patches", asyn
   await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   expect(screen.queryByRole("combobox", { name: "启动方案" })).not.toBeInTheDocument();
 });
+
+function rpgMakerCatalog(): Schema<"RuntimeCatalog"> {
+  return {
+    platforms: [{ id: "rpgmaker", name: "RPG Maker" }],
+    cores: [{ id: "rpgmaker", name: "RPG Maker" }],
+    bindings: [{
+      coreId: "rpgmaker",
+      providerId: "retrom-runtime",
+      targetId: "rpgmaker-mz",
+      platformIds: ["rpgmaker"],
+      contentKinds: ["RPG_MAKER_PROJECT"],
+      engine: "RPGMZ",
+    }],
+    providers: [{
+      providerId: "retrom-runtime",
+      targets: [{
+        id: "rpgmaker-mz",
+        displayName: "RPG Maker MZ",
+        targetOptionsSchema: {
+          type: "object",
+          required: [],
+          properties: {
+            overlayRoot: { type: "string", format: "safe-path", maxLength: 240 },
+          },
+        },
+      }],
+    }],
+  } as unknown as Schema<"RuntimeCatalog">;
+}
+
+it("shows LaunchSchemeSelector for RPG Maker MV/MZ projects with translation patches and hides managed overlayRoot", async () => {
+  mocks.catalog = rpgMakerCatalog();
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "RPG_MAKER_PROJECT", entryFile: "index.html", engine: "RPGMZ" },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "RPG_MAKER_PROJECT", entryFile: "index.html", engine: "RPGMZ" },
+    cores: { rpgmaker: { options: { overlayRoot: ".retrom/patches/mtool" } } },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: ".retrom/patches/mtool",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/mtool", label: "中文翻译补丁（MTool）", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="rpgmaker" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={patched} gameId="rpg-mtool" coreIds={["rpgmaker"]} files={[]} onChange={onChange}
+    />,
+  );
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue(".retrom/patches/mtool");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+  });
+  fireEvent.change(selector, { target: { value: "original" } });
+  expect(onChange).toHaveBeenCalledWith(original);
+});
+
+it("omits LaunchSchemeSelector when an RPG Maker MV/MZ project has no patches", async () => {
+  mocks.catalog = rpgMakerCatalog();
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  render(
+    <RuntimeConfigEditor
+      coreId="rpgmaker" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "RPG_MAKER_PROJECT", entryFile: "index.html", engine: "RPGMZ" } }}
+      gameId="plain-rpg" coreIds={["rpgmaker"]} files={[]} onChange={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  expect(screen.queryByRole("combobox", { name: "启动方案" })).not.toBeInTheDocument();
+});

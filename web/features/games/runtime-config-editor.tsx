@@ -58,7 +58,7 @@ export function RuntimeConfigEditor({
     .find((item) => item.providerId === binding?.providerId)
     ?.targets.find((item) => item.id === binding?.targetId);
   const core = value.cores?.[coreId] ?? {};
-  const supportsLaunchSchemes = launchSchemeKinds.has(value.content.kind);
+  const supportsLaunchSchemes = supportsLaunchSchemesFor(value.content);
   const fields = optionDescriptors(target?.targetOptionsSchema ?? {}).filter(field =>
     (!binding?.romSetSelection || field.key !== "machine") &&
     !(supportsLaunchSchemes && hasLaunchOptions && launchManagedOptionFields.has(field.key)));
@@ -155,7 +155,13 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "SOFTPAL_PROJECT",
   "TYRANOSCRIPT_PROJECT",
   "WOLF_PROJECT",
+  "RPG_MAKER_PROJECT",
 ]);
+
+function supportsLaunchSchemesFor(content: Schema<"RuntimeContent">): boolean {
+  if (!launchSchemeKinds.has(content.kind)) { return false; }
+  return content.kind !== "RPG_MAKER_PROJECT" || content.engine === "RPGMV" || content.engine === "RPGMZ";
+}
 
 const launchManagedOptionFields = new Set(["overlayRoot", "overlayFontPath", "textCodepagePath"]);
 
