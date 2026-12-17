@@ -6,13 +6,15 @@ import type { Schema } from "@/lib/api/types";
 import { RuntimeConfigEditor } from "./runtime-config-editor";
 
 const get = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api/client", async (original) => ({ ...await original<typeof ApiClient>(), api: { GET: get } }));
+const post = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/client", async (original) => ({ ...await original<typeof ApiClient>(), api: { GET: get, POST: post } }));
 let entries: string[];
 const response = (entries: string[]) => ({ data: { entries }, response: new Response() });
 beforeEach(() => {
   entries = ["index.html", "www/index.html"];
   get.mockReset().mockImplementation(async (path: string) => path === "/api/v1/runtime/catalog"
     ? { data: { cores: [], platforms: [], providers: [], bindings: [] }, response: new Response() } : response(entries));
+  post.mockReset().mockResolvedValue({ data: { items: [] }, response: new Response() });
 });
 afterEach(cleanup);
 const files: Schema<"GameFile">[] = ["index.html", "www/index.html", "docs/index.html", "js/rpg_core.js", "data/System.json", "img/title.png"]
