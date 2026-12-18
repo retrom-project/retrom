@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "ee9267cdae7a090e7092af158114f6da2e04f29f7d8f8354bcdb5f105e59da97",
+  "sourceTreeSha256": "96b7693e1ba2853528284dfa560577b472f478db912e41c0cb1b4be7aeb89e37",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.177.0",
-    "commit": "f288d38cc27de650fd31eee0c8ca6ebfa8553a0b"
+    "tag": "v0.178.0",
+    "commit": "ae3051afda9a8323c8d7c9dbba2e845386535305"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.177.0.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.178.0.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12109950,
-    "sha256": "1674e7a1ebdddbd38572a1edac1eadaaae59d8ba48e1a9cb660c039fea17dd9a"
+    "sizeBytes": 12109967,
+    "sha256": "1d9c9decbec7369fb265c05fec6b80670bb2760ee6c49fe5a42daed86bfa4dac"
   },
   "components": [
     {
@@ -1812,18 +1812,18 @@
     },
     {
       "id": "native-wolf_web",
-      "version": "v0.4.3",
+      "version": "v0.4.4",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/wolf-web",
-          "tag": "v0.4.3",
-          "commit": "2b350a189b43ed3388edb5797dfd77993895833b",
+          "tag": "v0.4.4",
+          "commit": "e847a9ff409e4ad4268d94a06db2d0946a284da5",
           "asset": "wolf-web-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1052,
-        "sha256": "bfa8045d6a193f69e73f7bfc87633029074cdc018dd5a5305e3bea80d191a09e"
+        "sha256": "a514aa897f85813702d66917080ff59c4811bcfd24c43f7dbe3cd63be3e7c289"
       }
     },
     {
@@ -1878,21 +1878,21 @@
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.177.0",
-      "bundleSha256": "d65b42d3a76429995ace2dde18ded9ce98bc0dfecddb092687accc81350d001b",
-      "manifestSha256": "468d0db92507e5f29835a770aa7dedbf4569141956ccb6a6c76f09f4a366e2c0",
-      "moduleSha256": "76a15bf6d8d22f6758d1b5c37af1b41eb1a8fb8898d7ea88705a02491e557fdd",
+      "providerVersion": "0.178.0",
+      "bundleSha256": "931b26d1a2759f74e25cd7dfd23c3ddb66e07671e1808aec3b04f5e5ea696ee7",
+      "manifestSha256": "aee8627ab741135455451921af953bab9be5eec83b92a76ebb6d8a6fed7e5873",
+      "moduleSha256": "110cb12b148a9fa9caa0f7900b12faa293a4fea53fc3db41ad035ce193273da4",
       "fileCount": 363,
       "unpackedSizeBytes": 395813902,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.177.0.tar.gz"
+          "asset": "emulatorjs-own-0.178.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 237157,
-        "sha256": "596101cc5328121efb4ba14eeac856c01ea448870cfd27b36b85831fe76e2a4d"
+        "sizeBytes": 237155,
+        "sha256": "a04e01b230c9381ca923f20dff6555f440d7c0a1fc788f0e7ed471be487a1b7e"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -1972,21 +1972,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.177.0",
-      "bundleSha256": "a3785b5950a24933ca5dc6d1f463db624b401c5457bfd8fe7f8516b2806e2e47",
-      "manifestSha256": "1094fe6cc1f623d0878edbbd831358a7b85cce9383d615ca700b0453266d6194",
-      "moduleSha256": "5cd8457d72c79a3d1d46e8cc92a67976e0b80e6afa4f7f27f9f8d374f5681d85",
+      "providerVersion": "0.178.0",
+      "bundleSha256": "9fcb1d9f739c7e20895680fe207799533013e4821636771f46616e41440997c2",
+      "manifestSha256": "826a603b1108efbfe071d8865bb533544f6334275a794c87ba4f13e52b4618fa",
+      "moduleSha256": "75dd7eb86fa4eb899df7a5975b83d1e56a12e188f922493a692f285dceb3e16f",
       "fileCount": 1278,
-      "unpackedSizeBytes": 1436762157,
+      "unpackedSizeBytes": 1436829504,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.177.0.tar.gz"
+          "asset": "retrom-runtime-own-0.178.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 545407,
-        "sha256": "0535e541e51220d26fb019713da48ddc667945df103423faf61df1d4e823e07d"
+        "sizeBytes": 545428,
+        "sha256": "55a4e9a0f6374dd8bb4bd9953de1497bf944cc25758c03b56c97ff47f87b515f"
       },
       "components": [
         "native-ai5",
