@@ -9,7 +9,7 @@ export type UploadTotals = { receivedBytes: number; totalBytes: number; complete
 export const uploadLimits = {
   fileBytes: 4 * 1024 ** 3,
   totalBytes: 20 * 1024 ** 3,
-  files: 50_000,
+  files: 100_000,
   depth: 24,
 };
 

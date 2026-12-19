@@ -17,7 +17,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const maximumGameFiles = 50_000
+const maximumGameFiles = model.MaximumContentMembers
 
 type entry struct {
 	name string

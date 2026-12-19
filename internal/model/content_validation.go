@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	MaximumContentMembers       = 50_000
+	MaximumContentMembers       = 100_000
 	MaximumMemberSize     int64 = 8 * 1024 * 1024 * 1024
 	MaximumContentSize    int64 = 64 * 1024 * 1024 * 1024
 	MaximumPackageSize          = MaximumContentSize + MaximumContentMembers*(2*1024+256) + 1024
