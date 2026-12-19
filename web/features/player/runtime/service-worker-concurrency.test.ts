@@ -134,19 +134,39 @@ it("does not renew a stalled active read on duplicate notifications or another r
   } finally {vi.useRealTimers();}
 });
 
-it("keeps the backlog bounded and admits later requests after it drains", async () => {
+it("handles large boot asset preload bursts without rejecting excess bridge requests", async () => {
   const bridge = deferredContentBridge();
-  const results = Promise.allSettled(Array.from({ length: 400 }, (_, index) =>
-    bridge.request({ type: "STAT", path: `js/plugins/plugin-${index}.js` })));
+  const results = Promise.allSettled(Array.from({ length: 1200 }, (_, index) => {
+    const path = `img/pictures/preload-${index}.png_`;
+    return bridge.serve(new Request(`http://isolated.test/run/run/${path}`), path)
+      .then(async (response) => ({ status: response.status, text: await response.text() }));
+  }));
   let finished = false;
   void results.then(() => { finished = true; });
-  for (let turn = 0; turn < 100 && !finished; turn++) {
+  for (let turn = 0; turn < 200 && !finished; turn++) {
     expect(bridge.pending()).toBeLessThanOrEqual(128);
     bridge.flush();
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   const settled = await results;
-  expect(settled.filter((result) => result.status === "fulfilled")).toHaveLength(384);
+  expect(settled.filter((result) => result.status === "rejected")).toHaveLength(0);
+  expect(settled).toHaveLength(1200);
+  expect(bridge.pending()).toBe(0);
+});
+
+it("keeps the backlog bounded and admits later requests after it drains", async () => {
+  const bridge = deferredContentBridge();
+  const results = Promise.allSettled(Array.from({ length: 4240 }, (_, index) =>
+    bridge.request({ type: "STAT", path: `js/plugins/plugin-${index}.js` })));
+  let finished = false;
+  void results.then(() => { finished = true; });
+  for (let turn = 0; turn < 200 && !finished; turn++) {
+    expect(bridge.pending()).toBeLessThanOrEqual(128);
+    bridge.flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  const settled = await results;
+  expect(settled.filter((result) => result.status === "fulfilled")).toHaveLength(4224);
   const rejected = settled.filter((result) => result.status === "rejected");
   expect(rejected).toHaveLength(16);
   for (const result of rejected) {
