@@ -5,10 +5,57 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"retrom/internal/model"
 )
+
+// treeBlobID derives a deterministic per-run blob ID for a file inside an
+// indexed tree resource. Any change to role, ordinal, path, content digest, or
+// size produces a new ID while identical files keep a stable ID across runs.
+func treeBlobID(role string, ordinal int, file Blob) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte("retrom-tree-blob-v1\x00"))
+	_, _ = h.Write([]byte(role))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(strconv.Itoa(ordinal)))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(file.LogicalPath))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(file.SHA256))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(strconv.FormatInt(file.SizeBytes, 10)))
+	sum := h.Sum(nil)
+	return hex.EncodeToString(sum[:16])
+}
+
+// treeIndexID derives a content-addressed 64-hex index ID covering every file's
+// logical path, size, content hash, media type, filename, and deterministic blob ID.
+// Any file addition, deletion, rename, edit, or media-type change yields a new ID.
+func treeIndexID(role string, ordinal int, files []Blob) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte("retrom-tree-index-v1\x00"))
+	_, _ = h.Write([]byte(role))
+	_, _ = h.Write([]byte{0})
+	_, _ = h.Write([]byte(strconv.Itoa(ordinal)))
+	_, _ = h.Write([]byte{0})
+	for _, file := range files {
+		_, _ = h.Write([]byte(file.LogicalPath))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(strconv.FormatInt(file.SizeBytes, 10)))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(file.SHA256))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(file.MediaType))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(file.Filename))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(file.ID))
+		_, _ = h.Write([]byte{'\n'})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
 
 // projectIndexDigest verifies the runtime's projected immutable path/size/hash
 // facts; contentDigest continues to identify the complete imported game.
