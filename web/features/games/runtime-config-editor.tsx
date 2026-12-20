@@ -184,6 +184,7 @@ const projectKindsWithoutEntry = new Set([
   "SHIINA_PROJECT",
   "SOFTPAL_PROJECT",
   "WOLF_PROJECT",
+  "LIVEMAKER_PROJECT",
 ]);
 
 function ContentFields({
