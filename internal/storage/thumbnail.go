@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 
 	"retrom/internal/format/thumbnail"
@@ -16,30 +17,45 @@ import (
 // EnsureCoverThumbnail returns the managed storage key of the compact 5:7 cover thumbnail for
 // sourceSHA256, generating and atomically caching it from sourceKey if not already present.
 func (s *Store) EnsureCoverThumbnail(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
+	return s.ensureCoverVariant(ctx, model.CoverSmallThumbnailVariant, sourceKey, sourceSHA256,
+		thumbnail.RenderCoverSmall)
+}
+
+// EnsureCoverOptimized returns the managed storage key of the full-resolution quality-95 WebP
+// optimization for a PNG cover, generating and atomically caching it from sourceKey if needed.
+// Returns thumbnail.ErrOptimizationSkipped when the source is not eligible or does not shrink.
+func (s *Store) EnsureCoverOptimized(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
+	return s.ensureCoverVariant(ctx, model.CoverOptimizedVariant, sourceKey, sourceSHA256,
+		thumbnail.RenderCoverOptimized)
+}
+
+func (s *Store) ensureCoverVariant(ctx context.Context, variant, sourceKey, sourceSHA256 string,
+	render func(io.ReadSeeker) ([]byte, error),
+) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("ensure cover thumbnail: %w", err)
+		return "", fmt.Errorf("ensure cover %s: %w", variant, err)
 	}
-	thumbKey, err := model.ThumbnailStorageKey(model.CoverSmallThumbnailVariant, sourceSHA256)
+	cacheKey, err := model.ThumbnailStorageKey(variant, sourceSHA256)
 	if err != nil {
-		return "", fmt.Errorf("cover thumbnail key: %w", err)
+		return "", fmt.Errorf("cover %s key: %w", variant, err)
 	}
-	if s.thumbnailExists(thumbKey) {
-		return thumbKey, nil
+	if s.thumbnailExists(cacheKey) {
+		return cacheKey, nil
 	}
 	writeCtx := context.WithoutCancel(ctx)
-	_, err, _ = s.thumbs.Do(thumbKey, func() (any, error) {
-		if s.thumbnailExists(thumbKey) {
-			return thumbKey, nil
+	_, err, _ = s.thumbs.Do(cacheKey, func() (any, error) {
+		if s.thumbnailExists(cacheKey) {
+			return cacheKey, nil
 		}
-		if buildErr := s.buildCoverThumbnail(writeCtx, sourceKey, thumbKey); buildErr != nil {
+		if buildErr := s.buildCoverVariant(writeCtx, sourceKey, cacheKey, render); buildErr != nil {
 			return "", buildErr
 		}
-		return thumbKey, nil
+		return cacheKey, nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("ensure cover thumbnail: %w", err)
+		return "", fmt.Errorf("ensure cover %s: %w", variant, err)
 	}
-	return thumbKey, nil
+	return cacheKey, nil
 }
 
 func (s *Store) thumbnailExists(key string) bool {
@@ -51,16 +67,18 @@ func (s *Store) thumbnailExists(key string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (s *Store) buildCoverThumbnail(ctx context.Context, sourceKey, thumbKey string) error {
+func (s *Store) buildCoverVariant(ctx context.Context, sourceKey, cacheKey string,
+	render func(io.ReadSeeker) ([]byte, error),
+) error {
 	src, err := s.Read(sourceKey)
 	if err != nil {
 		return err
 	}
 	defer closeFile(src)
 
-	rendered, err := thumbnail.RenderCoverSmall(src)
+	rendered, err := render(src)
 	if err != nil {
-		return fmt.Errorf("render cover thumbnail: %w", err)
+		return fmt.Errorf("render cover variant: %w", err)
 	}
 	if err = s.root.MkdirAll(cacheZone+"/thumbnails/.tmp", 0o700); err != nil {
 		return fmt.Errorf("create thumbnail temporary directory: %w", err)
@@ -70,8 +88,8 @@ func (s *Store) buildCoverThumbnail(ctx context.Context, sourceKey, thumbKey str
 	if err != nil {
 		return errors.Join(err, s.Remove(tempKey))
 	}
-	owner := path.Dir(thumbKey)
-	if err = s.publishThumbnail(tempKey, thumbKey, owner); err != nil {
+	owner := path.Dir(cacheKey)
+	if err = s.publishThumbnail(tempKey, cacheKey, owner); err != nil {
 		return errors.Join(err, s.Remove(tempKey))
 	}
 	return nil

@@ -60,3 +60,31 @@ func TestServeManagedImmutableCachesAndRevalidates(t *testing.T) {
 		}
 	})
 }
+
+func TestAcceptsWebP(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		headers []string
+		want    bool
+	}{
+		{"missing", nil, false},
+		{"png only", []string{"image/png"}, false},
+		{"wildcard only", []string{"image/*,*/*;q=0.8"}, false},
+		{"browser default", []string{"image/avif,image/webp,image/apng,image/*,*/*;q=0.8"}, true},
+		{"uppercase with quality", []string{"IMAGE/WEBP;q=0.7"}, true},
+		{"zero quality", []string{"image/webp;q=0, image/png;q=1"}, false},
+		{"multi header", []string{"image/png", "image/webp"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/cover", http.NoBody)
+			for _, h := range tc.headers {
+				req.Header.Add("Accept", h)
+			}
+			if got := acceptsWebP(req); got != tc.want {
+				t.Fatalf("acceptsWebP(%q) = %v, want %v", tc.headers, got, tc.want)
+			}
+		})
+	}
+}

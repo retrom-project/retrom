@@ -10,8 +10,10 @@ type RGB = { r: number; g: number; b: number };
 interface ObservedResponse {
   url: string;
   status: number;
+  contentType: string;
   cacheControl: string;
   etag: string;
+  vary: string;
   fromCache: boolean;
 }
 
@@ -35,7 +37,7 @@ function pngChunk(type: string, payload: Buffer): Buffer {
   return Buffer.concat([header, typeBytes, payload, checksum]);
 }
 
-function solidPng(width: number, height: number, color: RGB): Buffer {
+function texturedPng(width: number, height: number, color: RGB, seed: number): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -43,14 +45,18 @@ function solidPng(width: number, height: number, color: RGB): Buffer {
   ihdr[9] = 6;
   const rowSize = 1 + width * 4;
   const raw = Buffer.alloc(rowSize * height);
+  let state = seed >>> 0;
   for (let y = 0; y < height; y++) {
     const rowStart = y * rowSize;
     raw[rowStart] = 0;
     for (let x = 0; x < width; x++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      const inCenter = Math.abs(x - width / 2) < 12 && Math.abs(y - height / 2) < 12;
+      const delta = inCenter ? 0 : (((state >>> 24) & 0x3f) - 32);
       const offset = rowStart + 1 + x * 4;
-      raw[offset] = color.r;
-      raw[offset + 1] = color.g;
-      raw[offset + 2] = color.b;
+      raw[offset] = Math.max(0, Math.min(255, color.r + delta));
+      raw[offset + 1] = Math.max(0, Math.min(255, color.g + delta));
+      raw[offset + 2] = Math.max(0, Math.min(255, color.b + delta));
       raw[offset + 3] = 255;
     }
   }
@@ -91,8 +97,10 @@ async function attachMediaObserver(page: Page) {
     records.push({
       url,
       status: event.response.status,
+      contentType: headers["content-type"] ?? "",
       cacheControl: headers["cache-control"] ?? "",
       etag: headers["etag"] ?? "",
+      vary: headers["vary"] ?? "",
       fromCache: Boolean(event.response.fromDiskCache || servedFromCache.has(event.requestId)),
     });
   });
@@ -172,6 +180,11 @@ async function expectLibraryCover(page: Page, game: Schema<"Game">, coverUrl: st
   const card = page.locator(`article.library-game-card[data-window-item="${game.id}"]`);
   const img = card.locator(`img[src="${coverUrl}"]`);
   await waitImageLoaded(img);
+  const dims = await img.evaluate((element) => {
+    const image = element as HTMLImageElement;
+    return { width: image.naturalWidth, height: image.naturalHeight };
+  });
+  expect(dims).toEqual({ width: 240, height: 336 });
   expectNearColor(await sampleImageCenterPixel(img), color);
 }
 
@@ -187,12 +200,14 @@ export async function verifyCoverCache(page: Page, info: TestInfo, game: Schema<
   const secondColor: RGB = { r: 30, g: 185, b: 95 };
   const observer = await attachMediaObserver(page);
   try {
-    const firstCover = await uploadCover(page, game.id, "cover-first.png", solidPng(64, 90, firstColor));
+    const firstCover = await uploadCover(page, game.id, "cover-first.png", texturedPng(240, 336, firstColor, 0x11223344));
     await expect.poll(() => observer.forPath(firstCover.url).length).toBeGreaterThanOrEqual(1);
     const firstNetwork = observer.forPath(firstCover.url)[0]!;
     expect(firstNetwork.status).toBe(200);
+    expect(firstNetwork.contentType).toBe("image/webp");
+    expect(firstNetwork.vary).toContain("Accept");
     expect(firstNetwork.cacheControl).toBe(IMMUTABLE_CACHE_CONTROL);
-    expect(firstNetwork.etag).toMatch(/^"sha256-[0-9a-f]{64}"$/u);
+    expect(firstNetwork.etag).toMatch(/^"opt-cover-opt-[0-9a-f]{64}"$/u);
 
     // Viewing in library and detail reuses the browser HTTP cache for the uploaded cover.
     await expectLibraryCover(page, game, firstCover.url, firstColor);
@@ -202,14 +217,16 @@ export async function verifyCoverCache(page: Page, info: TestInfo, game: Schema<
     expect(firstEntries.some((entry) => entry.fromCache)).toBe(true);
 
     // Replacing the cover mints a new immutable media ID so the browser displays the updated cover.
-    const secondCover = await uploadCover(page, game.id, "cover-second.png", solidPng(64, 90, secondColor));
+    const secondCover = await uploadCover(page, game.id, "cover-second.png", texturedPng(240, 336, secondColor, 0x55667788));
     expect(secondCover.id).not.toBe(firstCover.id);
     expect(secondCover.url).not.toBe(firstCover.url);
     await expect.poll(() => observer.forPath(secondCover.url).length).toBeGreaterThanOrEqual(1);
     const secondNetwork = observer.forPath(secondCover.url)[0]!;
     expect(secondNetwork.status).toBe(200);
+    expect(secondNetwork.contentType).toBe("image/webp");
+    expect(secondNetwork.vary).toContain("Accept");
     expect(secondNetwork.cacheControl).toBe(IMMUTABLE_CACHE_CONTROL);
-    expect(secondNetwork.etag).toMatch(/^"sha256-[0-9a-f]{64}"$/u);
+    expect(secondNetwork.etag).toMatch(/^"opt-cover-opt-[0-9a-f]{64}"$/u);
     expect(secondNetwork.etag).not.toBe(firstNetwork.etag);
 
     await expectLibraryCover(page, game, secondCover.url, secondColor);

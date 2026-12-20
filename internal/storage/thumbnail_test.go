@@ -90,3 +90,95 @@ func TestEnsureCoverThumbnailBuildsCachesAndCoalesces(t *testing.T) {
 		t.Fatalf("thumbnail dims=%dx%d", cfg.Width, cfg.Height)
 	}
 }
+
+func makeTexturedTestPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	state := uint32(0x9e3779b9)
+	for y := range h {
+		for x := range w {
+			state = state*1664525 + 1013904223
+			noise := uint8((state >> 24) & 0x3f)
+			img.SetRGBA(x, y, color.RGBA{
+				R: uint8((x*180)/max(1, w-1)) + noise,
+				G: uint8((y*180)/max(1, h-1)) + noise,
+				B: 100 + noise,
+				A: 255,
+			})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestEnsureCoverOptimizedBuildsCachesAndCoalesces(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	raw := makeTexturedTestPNG(t, 320, 448)
+	written, err := store.Write(t.Context(), "games", uuid.NewString(), bytes.NewReader(raw), 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	keys := make([]string, 6)
+	errs := make([]error, 6)
+	for i := range keys {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			keys[idx], errs[idx] = store.EnsureCoverOptimized(t.Context(), written.Key, written.SHA256)
+		}(i)
+	}
+	wg.Wait()
+
+	wantKey, err := model.ThumbnailStorageKey(model.CoverOptimizedVariant, written.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range keys {
+		if errs[i] != nil || keys[i] != wantKey {
+			t.Fatalf("worker %d key=%q want %q err=%v", i, keys[i], wantKey, errs[i])
+		}
+	}
+
+	if err = store.Remove(written.Key); err != nil {
+		t.Fatal(err)
+	}
+	cachedKey, err := store.EnsureCoverOptimized(t.Context(), written.Key, written.SHA256)
+	if err != nil || cachedKey != wantKey {
+		t.Fatalf("cache hit failed: key=%q err=%v", cachedKey, err)
+	}
+	assertCachedOptimizedCover(t, store, cachedKey, int64(len(raw)), 320, 448)
+}
+
+func assertCachedOptimizedCover(t *testing.T, store *storage.Store, key string, maxSize int64, wantW, wantH int) {
+	t.Helper()
+	file, err := store.Read(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() >= maxSize {
+		t.Fatalf("cached webp size=%d >= source png=%d", info.Size(), maxSize)
+	}
+	cfg, err := webp.DecodeConfig(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Width != wantW || cfg.Height != wantH {
+		t.Fatalf("optimized dims=%dx%d, want %dx%d", cfg.Width, cfg.Height, wantW, wantH)
+	}
+}
