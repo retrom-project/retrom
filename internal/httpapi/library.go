@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"retrom/internal/model"
@@ -114,14 +115,44 @@ func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	resolved, err := s.Library.Media(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"),
-		r.URL.Query().Get("variant"))
+		r.URL.Query().Get("variant"), acceptsWebP(r))
 	if err != nil {
 		return wrap(err)
+	}
+	if resolved.VaryAccept {
+		w.Header().Add("Vary", "Accept")
 	}
 	if resolved.Immutable {
 		return s.serveManagedImmutable(w, r, resolved.StorageKey, resolved.MediaType, resolved.ETag)
 	}
 	return s.serveManaged(w, r, resolved.StorageKey)
+}
+
+func acceptsWebP(r *http.Request) bool {
+	for _, header := range r.Header.Values("Accept") {
+		for token := range strings.SplitSeq(header, ",") {
+			if acceptTokenMatchesWebP(token) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func acceptTokenMatchesWebP(token string) bool {
+	mediaRange, params, _ := strings.Cut(token, ";")
+	if !strings.EqualFold(strings.TrimSpace(mediaRange), "image/webp") {
+		return false
+	}
+	for param := range strings.SplitSeq(params, ";") {
+		key, val, ok := strings.Cut(param, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
+			continue
+		}
+		q, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+		return err == nil && q > 0
+	}
+	return true
 }
 
 func (s *Server) home(w http.ResponseWriter, r *http.Request, p model.Principal) error {

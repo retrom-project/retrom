@@ -2,6 +2,7 @@ package scans
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path"
 
+	"retrom/internal/format/thumbnail"
 	"retrom/internal/model"
 
 	"github.com/google/uuid"
@@ -44,9 +46,7 @@ func (s *Service) media(ctx context.Context, root *os.Root, id string, candidate
 			return nil, model.ErrInvalid
 		}
 		if source.kind == "cover" {
-			if _, thumbErr := s.Storage.EnsureCoverThumbnail(ctx, file.Key, file.SHA256); thumbErr != nil {
-				slog.Warn("prebuild scanned cover thumbnail", "gameId", id, "error", thumbErr)
-			}
+			s.prebuildScannedCover(ctx, id, mediaType, file.Key, file.SHA256)
 		}
 		result = append(result,
 			model.Media{
@@ -60,6 +60,19 @@ func (s *Service) media(ctx context.Context, root *os.Root, id string, candidate
 			})
 	}
 	return result, nil
+}
+
+func (s *Service) prebuildScannedCover(ctx context.Context, gameID, mediaType, key, sha256 string) {
+	if _, thumbErr := s.Storage.EnsureCoverThumbnail(ctx, key, sha256); thumbErr != nil {
+		slog.Warn("prebuild scanned cover thumbnail", "gameId", gameID, "error", thumbErr)
+	}
+	if mediaType != "image/png" {
+		return
+	}
+	if _, optErr := s.Storage.EnsureCoverOptimized(ctx, key, sha256); optErr != nil &&
+		!errors.Is(optErr, thumbnail.ErrOptimizationSkipped) {
+		slog.Warn("prebuild scanned cover optimization", "gameId", gameID, "error", optErr)
+	}
 }
 
 func closeFile(reader io.Closer) {
