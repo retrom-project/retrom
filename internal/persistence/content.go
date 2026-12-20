@@ -102,7 +102,7 @@ func (r *Repository) packageContent(ctx context.Context, file model.GameFile) ([
 			})
 			after = m.LogicalPath
 		}
-		if len(result) > 50_000 {
+		if len(result) > model.MaximumContentMembers {
 			return nil, model.ErrInvalid
 		}
 		if len(members) < 1000 {
