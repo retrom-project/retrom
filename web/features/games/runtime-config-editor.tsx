@@ -156,6 +156,7 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "TYRANOSCRIPT_PROJECT",
   "WOLF_PROJECT",
   "RPG_MAKER_PROJECT",
+  "LIVEMAKER_PROJECT",
 ]);
 
 function supportsLaunchSchemesFor(content: Schema<"RuntimeContent">): boolean {
