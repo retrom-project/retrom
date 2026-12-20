@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "c617dff69f588acf936c66c879e7caf87abb3d946fc9500c18e58a851545de86",
+  "sourceTreeSha256": "d3f7b1c09be6b511d656f62bea0d9b24c68a5a6f87d4882f53c05ddbe84b1e5f",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.186.0",
-    "commit": "a31bbfca7fa2b6e08db98e0f9a727bea0a73b5ab"
+    "tag": "v0.188.0",
+    "commit": "2dd3717208720add05575c016255b52757d9159a"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.186.0.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.188.0.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12135138,
-    "sha256": "c16a5fa63b3508b048a57c39d5433156026d98b4d0991a950c3e5c2c57eb5829"
+    "sizeBytes": 12159402,
+    "sha256": "93fe252dcd660b12796a1a3f3389f25d904b635b069f8ce1066f34493c921386"
   },
   "components": [
     {
@@ -755,6 +755,22 @@
       }
     },
     {
+      "id": "emulatorjs-fork-lavaxemu",
+      "version": "retrom-core-g889442eaea39-r1",
+      "descriptor": {
+        "source": {
+          "kind": "github-release",
+          "repository": "https://github.com/retrom-project/LavaXEmu",
+          "tag": "retrom-core-g889442eaea39-r1",
+          "commit": "12c719ba282c9abb292d662c489e5cb2a53ce3fd",
+          "asset": "rpg-runtime-release.json"
+        },
+        "format": "retrom-release-assets-v1",
+        "sizeBytes": 789,
+        "sha256": "9b1f11158ac8a9eb10b73fc537894e8c7689dfe5b7457924e6b16769037cb5af"
+      }
+    },
+    {
       "id": "emulatorjs-fork-lutro",
       "version": "retrom-core-g6224157a615b-r1",
       "descriptor": {
@@ -1380,18 +1396,18 @@
     },
     {
       "id": "native-kirikiri2",
-      "version": "retrom-core-g13dda190f837-r27",
+      "version": "retrom-core-g13dda190f837-r31",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/kirikiroid2-web",
-          "tag": "retrom-core-g13dda190f837-r27",
-          "commit": "9a373be9ea26d4fa56b9fe3f947f33393f0ec0a8",
+          "tag": "retrom-core-g13dda190f837-r31",
+          "commit": "ffe37b1a01cc4ce37bf657f58f248e81f229f720",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-assets-v1",
         "sizeBytes": 1195,
-        "sha256": "abb351452740f3907c31e6bdffecc0359e0511aca7a94c4caf29749a7d750a00"
+        "sha256": "c30563481197250c77d782e634af897fd1c758f14505f902a5a7d893ece67ece"
       }
     },
     {
@@ -1878,21 +1894,21 @@
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.186.0",
-      "bundleSha256": "b286856176eaac46ee62876eadf5bbd85dd8b30ff62b8f30e2076cdb69ac5b7e",
-      "manifestSha256": "6d2243b5e6d26ef813867a314baba8a9c44bf4dbcdf416349abc847eddbea952",
-      "moduleSha256": "668a0d81d5ee29934f855679b5bc792015de3388b3663bac96112377147069cc",
-      "fileCount": 363,
-      "unpackedSizeBytes": 395816254,
+      "providerVersion": "0.188.0",
+      "bundleSha256": "b92a2d3be6b2dc4554e03a490267712f66f3a858b5a45aaa7426655e6e70f88c",
+      "manifestSha256": "6546dfdfd8e79316ab823998b13ab776a5e8d237b5debb6b265a9d6442110833",
+      "moduleSha256": "958850c4410c8a609d50ee43d74c99303bed867e866542780ee6fb0678bae213",
+      "fileCount": 367,
+      "unpackedSizeBytes": 397742509,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.186.0.tar.gz"
+          "asset": "emulatorjs-own-0.188.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 237883,
-        "sha256": "b96fd191dc6b320b4963a617f6f50535432f0f35cafd9458de174ac97996d9a1"
+        "sizeBytes": 238778,
+        "sha256": "d60ab6043f8c858e477369379aa9f11ad6dbfd83f974dcb728449c12cbbb9f49"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -1941,6 +1957,7 @@
         "emulatorjs-fork-gearboy",
         "emulatorjs-fork-genesis_plus_gx",
         "emulatorjs-fork-hatarib",
+        "emulatorjs-fork-lavaxemu",
         "emulatorjs-fork-lutro",
         "emulatorjs-fork-mame2003",
         "emulatorjs-fork-mame2003_plus",
@@ -1972,21 +1989,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.186.0",
-      "bundleSha256": "5d5e13c297c4390d64ad2533cac2df25340e56702383984fbbe3db990e39e3e0",
-      "manifestSha256": "4afc374972986f4fcc1637e2dd9142f4d1fa73eb1bf16347c7cad04793cc66de",
-      "moduleSha256": "73bb799e375d2ad8f23d4cee04b13559cf5d6f884dc2f60e66d92560b217f6cc",
+      "providerVersion": "0.188.0",
+      "bundleSha256": "92e72bad54ddea504495f186d2821cd4e502ea29146d624499ef9f83af191d1f",
+      "manifestSha256": "eef36f088e013337aea18ad1c582a15adf173ff23d488bf5ef040e584288b443",
+      "moduleSha256": "b1231ab200358f174ffb6ae2f25ea00f0b23eac79c301a9d87ad44fbd6d5a935",
       "fileCount": 1278,
-      "unpackedSizeBytes": 1435706085,
+      "unpackedSizeBytes": 1435760512,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.186.0.tar.gz"
+          "asset": "retrom-runtime-own-0.188.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 554148,
-        "sha256": "37ef77d1b879ca8716bf506d8bcf507a620434a265c5f7242947f201eba16787"
+        "sizeBytes": 554392,
+        "sha256": "8d9f558d87d74f19c7ebcefa40df97c6323d0d1541c63ebdb2190393e81f7db8"
       },
       "components": [
         "native-ai5",
