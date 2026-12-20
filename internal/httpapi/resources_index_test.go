@@ -44,7 +44,7 @@ func TestRespondCompressedJSONNegotiatesBrotliGzipAndIdentity(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			req := httptest.NewRequest(http.MethodGet, "/api/v1/runs/run-1/resources/index/abc", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/runs/run-1/resources/index/abc", nil)
 			if tc.acceptEncoding != "" {
 				req.Header.Set("Accept-Encoding", tc.acceptEncoding)
 			}
@@ -53,7 +53,7 @@ func TestRespondCompressedJSONNegotiatesBrotliGzipAndIdentity(t *testing.T) {
 				t.Fatalf("respondCompressedJSON: %v", err)
 			}
 			res := rec.Result()
-			defer res.Body.Close()
+			defer func() { _ = res.Body.Close() }()
 			if got := res.Header.Get("Content-Encoding"); got != tc.wantEncoding {
 				t.Fatalf("Content-Encoding=%q want %q", got, tc.wantEncoding)
 			}
@@ -64,32 +64,41 @@ func TestRespondCompressedJSONNegotiatesBrotliGzipAndIdentity(t *testing.T) {
 			if gotLen := res.Header.Get("Content-Length"); gotLen != strconv.Itoa(len(wire)) {
 				t.Fatalf("Content-Length=%q want %d", gotLen, len(wire))
 			}
-			var decoded []byte
-			switch tc.wantEncoding {
-			case "br":
-				decoded, err = io.ReadAll(brotli.NewReader(bytes.NewReader(wire)))
-				if len(wire) >= len(rawExpected)/2 {
-					t.Fatalf("expected strong brotli compression, wire=%d raw=%d", len(wire), len(rawExpected))
-				}
-			case "gzip":
-				zr, gzErr := gzip.NewReader(bytes.NewReader(wire))
-				if gzErr != nil {
-					t.Fatal(gzErr)
-				}
-				decoded, err = io.ReadAll(zr)
-				_ = zr.Close()
-				if len(wire) >= len(rawExpected)/2 {
-					t.Fatalf("expected strong gzip compression, wire=%d raw=%d", len(wire), len(rawExpected))
-				}
-			default:
-				decoded = wire
-			}
-			if err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
+			decoded := decodeCompressedTestBody(t, wire, tc.wantEncoding, len(rawExpected))
 			if !bytes.Equal(decoded, rawExpected) {
 				t.Fatalf("decoded JSON mismatch: got %d bytes want %d", len(decoded), len(rawExpected))
 			}
 		})
+	}
+}
+
+func decodeCompressedTestBody(t *testing.T, wire []byte, encoding string, rawLen int) []byte {
+	t.Helper()
+	switch encoding {
+	case "br":
+		if len(wire) >= rawLen/2 {
+			t.Fatalf("expected strong brotli compression, wire=%d raw=%d", len(wire), rawLen)
+		}
+		decoded, err := io.ReadAll(brotli.NewReader(bytes.NewReader(wire)))
+		if err != nil {
+			t.Fatalf("decode brotli body: %v", err)
+		}
+		return decoded
+	case "gzip":
+		if len(wire) >= rawLen/2 {
+			t.Fatalf("expected strong gzip compression, wire=%d raw=%d", len(wire), rawLen)
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = zr.Close() }()
+		decoded, err := io.ReadAll(zr)
+		if err != nil {
+			t.Fatalf("decode gzip body: %v", err)
+		}
+		return decoded
+	default:
+		return wire
 	}
 }

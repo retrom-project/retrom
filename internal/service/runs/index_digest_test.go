@@ -83,10 +83,8 @@ func TestTreeIndexAndBlobIDsAreDeterministicAndInvalidateOnFileChange(t *testing
 		t.Fatal(err)
 	}
 
-	urlOne, _ := resOne["indexUrl"].(string)
-	urlTwo, _ := resTwo["indexUrl"].(string)
-	idOne := strings.TrimPrefix(urlOne, "/api/v1/runs/run-1/resources/index/")
-	idTwo := strings.TrimPrefix(urlTwo, "/api/v1/runs/run-2/resources/index/")
+	idOne := mustIndexID(t, resOne, "run-1")
+	idTwo := mustIndexID(t, resTwo, "run-2")
 	if len(idOne) != 64 || idOne != idTwo {
 		t.Fatalf("expected identical 64-hex indexId across runs, got %q vs %q", idOne, idTwo)
 	}
@@ -102,7 +100,7 @@ func TestTreeIndexAndBlobIDsAreDeterministicAndInvalidateOnFileChange(t *testing
 	if err := service.treeResource(runEdited, resEdited, edited, plan, runtimeclient.Prepared{ROMHash: "h2"}); err != nil {
 		t.Fatal(err)
 	}
-	idEdited := strings.TrimPrefix(resEdited["indexUrl"].(string), "/api/v1/runs/run-3/resources/index/")
+	idEdited := mustIndexID(t, resEdited, "run-3")
 	if idEdited == idOne {
 		t.Fatal("editing a file did not change indexId")
 	}
@@ -114,7 +112,7 @@ func TestTreeIndexAndBlobIDsAreDeterministicAndInvalidateOnFileChange(t *testing
 	if err := service.treeResource(runDeleted, resDeleted, deleted, plan, runtimeclient.Prepared{ROMHash: "h3"}); err != nil {
 		t.Fatal(err)
 	}
-	idDeleted := strings.TrimPrefix(resDeleted["indexUrl"].(string), "/api/v1/runs/run-4/resources/index/")
+	idDeleted := mustIndexID(t, resDeleted, "run-4")
 	if idDeleted == idOne || idDeleted == idEdited {
 		t.Fatal("deleting a file did not change indexId")
 	}
@@ -126,8 +124,17 @@ func TestTreeIndexAndBlobIDsAreDeterministicAndInvalidateOnFileChange(t *testing
 	if err := service.treeResource(runRTP, resRTP, baseFiles(), rtpPlan, runtimeclient.Prepared{ROMHash: "h1"}); err != nil {
 		t.Fatal(err)
 	}
-	idRTP := strings.TrimPrefix(resRTP["indexUrl"].(string), "/api/v1/runs/run-5/resources/index/")
+	idRTP := mustIndexID(t, resRTP, "run-5")
 	if idRTP == idOne || runRTP.Indexes[idRTP][0].ID == runOne.Indexes[idOne][0].ID {
 		t.Fatal("different resource roles collided in indexId or blob ID")
 	}
+}
+
+func mustIndexID(t *testing.T, resource map[string]any, runID string) string {
+	t.Helper()
+	raw, ok := resource["indexUrl"].(string)
+	if !ok {
+		t.Fatalf("missing string indexUrl in resource: %#v", resource)
+	}
+	return strings.TrimPrefix(raw, "/api/v1/runs/"+runID+"/resources/index/")
 }
