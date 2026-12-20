@@ -193,8 +193,18 @@ func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,
 			}, nil
 		}
 		slog.Warn("generate on-demand cover thumbnail", "gameId", id, "mediaId", mediaID, "error", thumbErr)
+		return model.ResolvedMedia{StorageKey: ref.StorageKey, MediaType: ref.MediaType}, nil
 	}
-	return model.ResolvedMedia{StorageKey: ref.StorageKey, MediaType: ref.MediaType}, nil
+	etag := ""
+	if ref.SHA256 != "" {
+		etag = `"sha256-` + ref.SHA256 + `"`
+	}
+	return model.ResolvedMedia{
+		StorageKey: ref.StorageKey,
+		MediaType:  ref.MediaType,
+		ETag:       etag,
+		Immutable:  etag != "",
+	}, nil
 }
 
 func wrap(err error) error {

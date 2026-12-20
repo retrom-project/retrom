@@ -19,6 +19,7 @@ import { verifyGameDetailLayout } from "./game-detail-layout";
 import { verifyDetailDirectoryLink } from "./detail-directory-link";
 import { verifyDetailTitle } from "./detail-title";
 import { verifyContentReplacement } from "./content-replacement";
+import { verifyCoverCache } from "./cover-cache";
 import { verifyBrowserStorage } from "./browser-storage";
 import { verifyAccountSettings, verifyPasswordSession } from "./account-settings";
 import {
@@ -575,4 +576,10 @@ test("content replacement returns an operation and survives a management-page re
   test.setTimeout(90_000);
   await login(page);
   await verifyContentReplacement(page, info, await prepareLibrary(page));
+});
+
+test("uploaded cover is cached by the browser and replaced cover renders updated artwork", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await login(page);
+  await verifyCoverCache(page, info, await prepareLibrary(page));
 });
