@@ -8,6 +8,9 @@ import { AppIcon } from "@/components/app-icon";
 export function FavoriteCard({
   game,
   returnTo,
+  anchorLetter,
+  isJumpTarget,
+  highlightPhase,
   selecting,
   selected,
   onSelect,
@@ -16,6 +19,9 @@ export function FavoriteCard({
 }: {
   game: Game;
   returnTo?: string;
+  anchorLetter?: string;
+  isJumpTarget?: boolean;
+  highlightPhase?: 0 | 1;
   selecting: boolean;
   selected: boolean;
   onSelect: () => void;
@@ -26,7 +32,12 @@ export function FavoriteCard({
   const target = `/games/${game.id}`;
   const remember = () => rememberGameReturnPath(game.id, returnTo);
   return (
-    <article className="favorite-game-card" data-window-item={game.id}>
+    <article
+      className={`favorite-game-card${isJumpTarget ? " is-letter-jump-target" : ""}`}
+      data-window-item={game.id}
+      data-letter-heading={anchorLetter}
+      data-letter-highlight-phase={isJumpTarget ? String(highlightPhase ?? 0) : undefined}
+    >
       <div className="favorite-game-cover">
         <Link href={target} aria-label={`打开${game.title}`} onClick={remember}>
           {cover ? (
@@ -46,6 +57,14 @@ export function FavoriteCard({
           )}
           <span>查看游戏</span>
         </Link>
+        {anchorLetter ? (
+          <span
+            className="letter-card-badge letter-card-badge-overlay"
+            aria-label={`字母 ${anchorLetter} 起始`}
+          >
+            <span className="letter-card-badge-glyph">{anchorLetter}</span>
+          </span>
+        ) : null}
         {selecting ? (
           <button
             type="button"

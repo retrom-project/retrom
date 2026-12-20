@@ -94,15 +94,19 @@ it("shows letter index when sorted by title, jumps via window offset, and toggle
 
   fireEvent.change(screen.getByLabelText("排序方式"), { target: { value: "title" } });
   await waitFor(() => expect(screen.getByRole("navigation", { name: "按字母跳转" })).toBeVisible());
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="A"] .letter-card-badge')).toHaveTextContent("A");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "Z" }));
   await waitFor(() => expect(screen.getByRole("heading", { name: "最终幻想" })).toBeVisible());
   expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="Z"]')).toHaveClass("is-letter-jump-target");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
   expect(document.querySelector(".favorite-list-row")).not.toBeNull();
+  expect(document.querySelector('.letter-section-heading[data-letter-heading="Z"]')).not.toBeNull();
 });
 
 it("omits unknown year text and keeps compact mobile toolbar folder sheet and sort controls", async () => {

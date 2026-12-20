@@ -2,11 +2,23 @@ import type { Schema } from "@/lib/api/types";
 
 export type TitleLetter = Schema<"TitleLetter">;
 
+/** Minimum total matching games before showing letter navigation and section anchors. */
+export const LETTER_INDEX_MIN_TOTAL = 24;
+
 export type LetterSection<T> = {
   letter: string;
   count: number;
   items: T[];
 };
+
+/** Returns whether letter navigation and grouping markers should be displayed for the current list. */
+export function shouldShowLetterIndex(
+  enabled: boolean,
+  letters: readonly TitleLetter[],
+  total: number,
+): boolean {
+  return enabled && letters.length >= 2 && total >= LETTER_INDEX_MIN_TOTAL;
+}
 
 /** Groups contiguous title-ordered items by their titleLetter, attaching each group's full count. */
 export function groupByLetter<T extends { titleLetter: string }>(

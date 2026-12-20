@@ -16,6 +16,7 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useLibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
+import { shouldShowLetterIndex } from "@/lib/letter-sections";
 import { loadGameLetters, loadGames, toggleFavorite } from "@/features/library/api";
 import type { Game } from "@/lib/api/types";
 import type { ListFilters } from "@/features/library/library-browser";
@@ -54,8 +55,11 @@ function useFavoriteData(
     [lettersEnabled, lettersResource.data],
   );
 
+  const showLetterRail =
+    shouldShowLetterIndex(lettersEnabled, letters, games.data?.total ?? 0) &&
+    (games.data?.items.length ?? 0) > 0;
   const jump = useLetterJump({
-    enabled: lettersEnabled,
+    enabled: showLetterRail,
     letters,
     firstItemLetter: games.data?.items[0]?.titleLetter ?? "",
     base: games.base,
@@ -65,7 +69,6 @@ function useFavoriteData(
     onOffsetChange,
   });
 
-  const showLetterRail = lettersEnabled && letters.length >= 2 && (games.data?.items.length ?? 0) > 0;
   return { games, letters, lettersResource, showLetterRail, jump };
 }
 
@@ -251,32 +254,25 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
                 listClassName={`library-game-list favorite-game-list${selecting ? " is-selecting" : ""}`}
                 showLetterHeadings={showLetterRail}
                 letters={letters}
+                highlightedLetter={jump.highlightedLetter}
+                highlightPhase={jump.highlightPhase}
                 containerRef={collectionRef}
-                renderItem={(game) =>
-                  viewMode === "list" ? (
-                    <FavoriteListRow
-                      key={game.id}
-                      game={game}
-                      returnTo={returnTo}
-                      selecting={selecting}
-                      selected={selected.includes(game.id)}
-                      onSelect={() => choose(game.id)}
-                      onOrganize={() => setOrganizing([game.id])}
-                      onRemove={() => remove([game.id])}
-                    />
-                  ) : (
-                    <FavoriteCard
-                      key={game.id}
-                      game={game}
-                      returnTo={returnTo}
-                      selecting={selecting}
-                      selected={selected.includes(game.id)}
-                      onSelect={() => choose(game.id)}
-                      onOrganize={() => setOrganizing([game.id])}
-                      onRemove={() => remove([game.id])}
-                    />
-                  )
-                }
+                renderItem={(game, meta) => (
+                  <FavoriteItem
+                    key={game.id}
+                    game={game}
+                    viewMode={viewMode}
+                    returnTo={returnTo}
+                    anchorLetter={meta?.anchorLetter}
+                    isJumpTarget={meta?.isJumpTarget}
+                    highlightPhase={meta?.highlightPhase}
+                    selecting={selecting}
+                    selected={selected.includes(game.id)}
+                    onSelect={() => choose(game.id)}
+                    onOrganize={() => setOrganizing([game.id])}
+                    onRemove={() => remove([game.id])}
+                  />
+                )}
               />
               {selecting ? (
                 <FavoriteBatchBar
@@ -317,6 +313,60 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
         onConfirmRemoving={() => remove()}
       />
     </div>
+  );
+}
+
+function FavoriteItem({
+  game,
+  viewMode,
+  returnTo,
+  anchorLetter,
+  isJumpTarget,
+  highlightPhase,
+  selecting,
+  selected,
+  onSelect,
+  onOrganize,
+  onRemove,
+}: {
+  game: Game;
+  viewMode: "grid" | "list";
+  returnTo: string;
+  anchorLetter?: string;
+  isJumpTarget?: boolean;
+  highlightPhase?: 0 | 1;
+  selecting: boolean;
+  selected: boolean;
+  onSelect: () => void;
+  onOrganize: () => void;
+  onRemove: () => void;
+}) {
+  if (viewMode === "list") {
+    return (
+      <FavoriteListRow
+        game={game}
+        returnTo={returnTo}
+        selecting={selecting}
+        selected={selected}
+        onSelect={onSelect}
+        onOrganize={onOrganize}
+        onRemove={onRemove}
+      />
+    );
+  }
+  return (
+    <FavoriteCard
+      game={game}
+      returnTo={returnTo}
+      anchorLetter={anchorLetter}
+      isJumpTarget={isJumpTarget}
+      highlightPhase={highlightPhase}
+      selecting={selecting}
+      selected={selected}
+      onSelect={onSelect}
+      onOrganize={onOrganize}
+      onRemove={onRemove}
+    />
   );
 }
 

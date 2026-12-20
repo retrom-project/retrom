@@ -152,6 +152,8 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   const panel = screen.getByRole("complementary", { name: "游戏目录" });
   expect(panel).toBeVisible();
   expect(document.querySelector(".library-section-head")).toBeNull();
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="A"] .letter-card-badge')).toHaveTextContent("A");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "S" }));
@@ -159,6 +161,15 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("navigation", { name: "按字母跳转" })).toBeVisible();
+  const sCard = document.querySelector('[data-letter-heading="S"]')!;
+  expect(sCard).toHaveClass("is-letter-jump-target");
+  const firstPhase = sCard.getAttribute("data-letter-highlight-phase");
+  fireEvent.click(screen.getByRole("button", { name: "S" }));
+  await waitFor(() =>
+    expect(document.querySelector('[data-letter-heading="S"]')?.getAttribute("data-letter-highlight-phase")).not.toBe(
+      firstPhase,
+    ),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "收起目录树" }));
   expect(screen.queryByRole("complementary", { name: "游戏目录" })).toBeNull();
@@ -168,6 +179,28 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
   expect(document.querySelector(".library-game-list")).not.toBeNull();
   expect(document.querySelector(".library-list-row")).not.toBeNull();
+  expect(document.querySelector('.letter-section-heading[data-letter-heading="S"]')).not.toBeNull();
+});
+
+it("hides letter navigation and group badges when total matching games is below 24", async () => {
+  mocks.phone = false;
+  const sparseLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+  mocks.loadGameLetters.mockResolvedValue(
+    sparseLetters.map((letter, offset) => ({ letter, offset, count: 1, previews: [] })),
+  );
+  mocks.loadGames.mockResolvedValue({
+    items: sparseLetters.map((letter) => makeGame(`g-${letter}`, `${letter} Game`, letter, directories[0])),
+    offset: 0,
+    limit: 24,
+    total: sparseLetters.length,
+  });
+
+  render(<LibraryBrowser kind="library" initial={{}} />);
+
+  await waitFor(() => expect(screen.getByRole("heading", { name: "A Game" })).toBeVisible());
+  expect(screen.queryByRole("navigation", { name: "按字母跳转" })).toBeNull();
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector(".letter-card-badge")).toBeNull();
 });
 
 it("syncs the tag select with URL tagId after tags finish loading and keeps it visible when selecting a directory", async () => {

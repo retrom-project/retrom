@@ -2,8 +2,9 @@
 import { useEffect, useState, type RefObject } from "react";
 
 const TOP_ANCHOR_PX = 160;
+const SAME_ROW_TOLERANCE_PX = 4;
 
-/** Tracks which letter section heading is closest to the top of the viewport while scrolling. */
+/** Tracks which letter anchor is closest to the top of the viewport while scrolling. */
 export function useActiveLetter(
   enabled: boolean,
   fallbackLetter: string,
@@ -25,16 +26,30 @@ export function useActiveLetter(
       }
       const headings = root.querySelectorAll<HTMLElement>("[data-letter-heading]");
       let active = "";
+      let activeRowTop: number | null = null;
       for (const heading of headings) {
         const letter = heading.dataset.letterHeading ?? "";
         if (!letter) {
           continue;
         }
-        if (!active || heading.getBoundingClientRect().top <= TOP_ANCHOR_PX) {
+        const rect = heading.getBoundingClientRect();
+        if (!active) {
           active = letter;
-        } else {
+          activeRowTop = rect.top;
+          if (rect.top > TOP_ANCHOR_PX) {
+            break;
+          }
+          continue;
+        }
+        if (rect.top > TOP_ANCHOR_PX) {
           break;
         }
+        const sameRow = activeRowTop !== null && Math.abs(rect.top - activeRowTop) <= SAME_ROW_TOLERANCE_PX;
+        if (sameRow && (rect.bottom > TOP_ANCHOR_PX || rect.height === 0)) {
+          continue;
+        }
+        active = letter;
+        activeRowTop = rect.top;
       }
       if (active) {
         setObserved(active);

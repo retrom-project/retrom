@@ -11,11 +11,17 @@ export function GameCard({
   game,
   href,
   returnTo,
+  anchorLetter,
+  isJumpTarget,
+  highlightPhase,
   onChange,
 }: {
   game: Game;
   href?: string;
   returnTo?: string;
+  anchorLetter?: string;
+  isJumpTarget?: boolean;
+  highlightPhase?: 0 | 1;
   onChange?: () => void;
 }) {
   const { organizing, setOrganizing, busy, ids, target, cover, remember, toggle } = useGameCardActions({
@@ -25,7 +31,12 @@ export function GameCard({
     onChange,
   });
   return (
-    <article className="library-game-card" data-window-item={game.id}>
+    <article
+      className={`library-game-card${isJumpTarget ? " is-letter-jump-target" : ""}`}
+      data-window-item={game.id}
+      data-letter-heading={anchorLetter}
+      data-letter-highlight-phase={isJumpTarget ? String(highlightPhase ?? 0) : undefined}
+    >
       <div className="library-game-cover">
         <Link href={target} aria-label={`打开${game.title}`} onClick={remember}>
           {cover ? (
@@ -43,11 +54,20 @@ export function GameCard({
               <span>{game.platformId}</span>
             </div>
           )}
-          <span className="library-platform-tag">{game.platformId}</span>
           <div className="library-card-hover">
             <strong>查看游戏</strong>
           </div>
         </Link>
+        <div className="library-cover-tags">
+          {anchorLetter ? (
+            <span className="letter-card-badge" aria-label={`字母 ${anchorLetter} 起始`}>
+              <span className="letter-card-badge-glyph">{anchorLetter}</span>
+            </span>
+          ) : null}
+          <span className="library-platform-tag">
+            <span className="library-platform-tag-label">{game.platformId}</span>
+          </span>
+        </div>
         <div className="favorite-actions favorite-actions-card">
           {game.status === "published" ? (
             <button
