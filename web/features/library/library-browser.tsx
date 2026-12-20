@@ -16,7 +16,7 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
-import type { TitleLetter } from "@/lib/letter-sections";
+import { shouldShowLetterIndex, type TitleLetter } from "@/lib/letter-sections";
 import { AdminGameBrowser } from "@/features/games/admin-game-browser";
 import { FolderManager } from "@/features/favorites/folder-manager";
 import { loadCatalog, loadDirectories, loadGameLetters, loadGames, loadTags } from "./api";
@@ -104,8 +104,9 @@ function useLibraryData(
   );
 
   const items = games.data?.items ?? [];
+  const showLetterRail = shouldShowLetterIndex(lettersEnabled, letters, games.data?.total ?? 0);
   const jump = useLetterJump({
-    enabled: lettersEnabled,
+    enabled: showLetterRail,
     letters,
     firstItemLetter: items[0]?.titleLetter ?? "",
     base: games.base,
@@ -116,7 +117,6 @@ function useLibraryData(
   });
 
   const taxonomy = useLibraryTaxonomy(directory, platform);
-  const showLetterRail = lettersEnabled && letters.length >= 2 && (games.data?.total ?? 0) > 0;
   return { games, letters, showLetterRail, jump, ...taxonomy };
 }
 
@@ -243,6 +243,8 @@ function PublicLibraryBrowser({
               games={state.games}
               letters={state.letters}
               activeLetter={state.jump.activeLetter}
+              highlightedLetter={state.jump.highlightedLetter}
+              highlightPhase={state.jump.highlightPhase}
               showLetterRail={state.showLetterRail}
               viewMode={viewMode}
               returnTo={currentHref(state.games.base)}
@@ -347,6 +349,8 @@ function LibraryResults({
   games,
   letters,
   activeLetter,
+  highlightedLetter,
+  highlightPhase,
   showLetterRail,
   viewMode,
   returnTo,
@@ -360,6 +364,8 @@ function LibraryResults({
   games: WindowedResource<Schema<"GamePage">>;
   letters: readonly TitleLetter[];
   activeLetter: string;
+  highlightedLetter: string;
+  highlightPhase: 0 | 1;
   showLetterRail: boolean;
   viewMode: LibraryViewMode;
   returnTo: string;
@@ -391,12 +397,22 @@ function LibraryResults({
               listClassName="library-game-list"
               showLetterHeadings={showLetterRail}
               letters={letters}
+              highlightedLetter={highlightedLetter}
+              highlightPhase={highlightPhase}
               containerRef={collectionRef}
-              renderItem={(game) =>
+              renderItem={(game, meta) =>
                 viewMode === "list" ? (
                   <GameListRow key={game.id} game={game} returnTo={returnTo} onChange={games.reload} />
                 ) : (
-                  <GameCard key={game.id} game={game} returnTo={returnTo} onChange={games.reload} />
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    returnTo={returnTo}
+                    anchorLetter={meta?.anchorLetter}
+                    isJumpTarget={meta?.isJumpTarget}
+                    highlightPhase={meta?.highlightPhase}
+                    onChange={games.reload}
+                  />
                 )
               }
             />
