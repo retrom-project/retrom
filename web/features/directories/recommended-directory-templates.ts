@@ -94,6 +94,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["cavestory", "nxengine", "洞窟物语"],
   ["uzebox", "uzem", "Uzebox"],
   ["bbkrpg", "gam4980", "BBK RPG"],
+  ["lavax", "lavaxemu", "LavaX"],
   ["gamegear", "genesis_plus_gx", "Game Gear"],
   ["sg1000", "genesis_plus_gx", "SG-1000"],
   ["multivision", "genesis_plus_gx", "Multivision"],

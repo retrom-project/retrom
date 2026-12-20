@@ -34,6 +34,7 @@
 | [平台与核心接入](platform-cores-integration.md) | runtime 与 Host 的接入职责及交付入口 |
 | [街机事实源](arcade-dat-baseline.md) | DAT、核心构建与公共投影的关系 |
 | [BBK RPG 接入边界](bbkrpg-integration.md) | 既有接入的 Host 边界与运行规则入口 |
+| [文曲星 LavaX 接入边界](lavax-integration.md) | LavaX / LavaXEmu 平台接入的 Host 边界与运行规则入口 |
 | [质量与测试](engineering-quality-and-testing.md) | 工程检查、真实数据库及浏览器回归 |
 | [实施与交付](implementation-plan.md) | 变更、评审和交付流程 |
 
