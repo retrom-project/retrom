@@ -67,6 +67,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   j2me: "runtime",
   kirikiri: "visual-novel",
   lavax: "computer",
+  livemaker: "visual-novel",
   love2d: "runtime",
   lutro: "runtime",
   lynx: "handheld",

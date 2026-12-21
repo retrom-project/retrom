@@ -409,3 +409,28 @@ func TestContractAcceptsWolfConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsLivemakerConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "LIVEMAKER_PROJECT",
+	}); err != nil {
+		t.Fatalf("LiveMaker content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "sjis", "gbk", "utf8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "LIVEMAKER_PROJECT"},
+			"cores": map[string]any{
+				"livenyan": map[string]any{
+					"options": map[string]any{"textEncoding": encoding},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("LiveMaker textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

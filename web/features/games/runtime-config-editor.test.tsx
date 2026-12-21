@@ -155,7 +155,7 @@ function overlayCatalog(
   if (includeOverlayFields) {
     properties.overlayRoot = { type: "string" };
     properties.overlayFontPath = { type: "string" };
-    if (coreId === "catsystem2_web") {properties.textCodepagePath = {type: "string"};}
+    if (coreId === "catsystem2_web" || coreId === "livenyan") {properties.textCodepagePath = {type: "string"};}
   }
   return {
     platforms: [{ id: platformId, name: platformName }],
@@ -420,6 +420,77 @@ it("omits the launch scheme grid cell when a WOLF project has no launch schemes"
   await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
   expect(optionGrid?.children).toHaveLength(3);
+  expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+});
+
+it("shows LaunchSchemeSelector for entryless LiveMaker projects and hides managed overlay fields", async () => {
+  mocks.catalog = overlayCatalog(
+    "livemaker", "LiveMaker", "livenyan", "LiveMaker (livenyan)", "LIVEMAKER_PROJECT",
+    ["auto", "gbk", "sjis", "utf8"], true,
+  );
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "LIVEMAKER_PROJECT" },
+    cores: { livenyan: { options: { textEncoding: "auto" } } },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "LIVEMAKER_PROJECT" },
+    cores: {
+      livenyan: {
+        options: {
+          textEncoding: "sjis",
+          overlayRoot: ".retrom/patches/syyh_CHS",
+          overlayFontPath: ".retrom/patches/syyh_CHS/font.ttf",
+          textCodepagePath: ".retrom/patches/syyh_CHS/metadata/text-codepage.bin",
+        },
+      },
+    },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: "original",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/syyh_CHS", label: "资源补丁：syyh_CHS", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="livenyan" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={original} gameId="livemaker-game" coreIds={["livenyan"]} files={[]} onChange={onChange}
+    />,
+  );
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue("original");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "补丁文字码表" })).not.toBeInTheDocument();
+  });
+  expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid"));
+  fireEvent.change(selector, { target: { value: ".retrom/patches/syyh_CHS" } });
+  expect(onChange).toHaveBeenCalledWith(patched);
+});
+
+it("omits the launch scheme grid cell when a LiveMaker project has no launch schemes", async () => {
+  mocks.catalog = overlayCatalog(
+    "livemaker", "LiveMaker", "livenyan", "LiveMaker (livenyan)", "LIVEMAKER_PROJECT",
+    ["auto", "gbk", "sjis", "utf8"], true,
+  );
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  render(
+    <RuntimeConfigEditor
+      coreId="livenyan" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "LIVEMAKER_PROJECT" }, cores: { livenyan: { options: { textEncoding: "auto" } } } }}
+      gameId="single-livemaker" coreIds={["livenyan"]} files={[]} onChange={vi.fn()}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
+  expect(optionGrid?.children).toHaveLength(4);
   expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
 });
 

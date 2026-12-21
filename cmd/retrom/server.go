@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"retrom/internal/authn"
@@ -52,12 +53,14 @@ func run(ctx context.Context) error {
 			slog.Error("close Redis", "error", closeErr)
 		}
 	}()
+	mode := environment("RETROM_MODE", "release")
 	service := &accounts.Service{
 		Repository: repository, Redis: redisClient,
 		Hasher: authn.NewPasswordHasher(), Blocklist: blocklist, Now: time.Now,
+		DisableRateLimit: disableRateLimitForMode(mode),
 	}
 
-	if environment("RETROM_MODE", "release") == "test" {
+	if strings.TrimSpace(mode) == "test" {
 		if err = service.BootstrapTest(ctx); err != nil {
 			return fmt.Errorf("bootstrap test account: %w", err)
 		}
@@ -190,6 +193,11 @@ func environment(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func disableRateLimitForMode(mode string) bool {
+	normalized := strings.TrimSpace(mode)
+	return normalized != "" && normalized != "release"
 }
 
 func openRepository(ctx context.Context) (*persistence.Repository, error) {

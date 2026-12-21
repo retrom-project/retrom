@@ -44,6 +44,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "j2me": "j2me",
   "kirikiri": "kirikiri",
   "lavax": "lavax",
+  "livemaker": "livemaker",
   "love2d": "love2d",
   "lutro": "lutro",
   "lynx": "lynx",

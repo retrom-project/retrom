@@ -17,6 +17,7 @@ it("serves distinct real local SVG files for every mapped platform, including vi
   expect(platformArt("catsystem2")).toBe("/images/platforms/catsystem2.svg");
   expect(platformArt("love2d")).toBe("/images/platforms/love2d.svg");
   expect(platformArt("wolf")).toBe("/images/platforms/wolf.svg");
+  expect(platformArt("livemaker")).toBe("/images/platforms/livemaker.svg");
   expect(platformArt("mrp")).toBe("/images/platforms/mrp.svg");
   expect(platformArt("lavax")).toBe("/images/platforms/lavax.svg");
   const requiredPlatforms = new Set([

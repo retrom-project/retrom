@@ -287,6 +287,22 @@ func TestReplacementRetainsWolfOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsLivemakerOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"livenyan":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"LIVEMAKER_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"livenyan":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"LIVEMAKER_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("Diana.exe", "live.dll"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	if content["kind"] != "LIVEMAKER_PROJECT" || content["entryFile"] != "" || cores["livenyan"]["options"]["textEncoding"] != "gbk" {
+		t.Fatalf("LiveMaker reviewer encoding selection lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
