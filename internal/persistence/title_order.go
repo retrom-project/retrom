@@ -64,7 +64,7 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 	query := `WITH filtered AS (
  SELECT g.id,g.title,g.title_initial,g.title_sort_key,
   ROW_NUMBER() OVER (PARTITION BY g.title_initial ORDER BY g.title_sort_key,g.title,g.id) AS rn` +
-		gameRelations + gameFilter + `
+		gameRelations + gameFilterSQL(q.IncludeNSFW) + `
 ), counts AS (
  SELECT title_initial,count(*) AS cnt,min(title_sort_key) AS first_key FROM filtered GROUP BY title_initial
 ), top8 AS (
@@ -79,7 +79,7 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 SELECT c.title_initial,c.cnt,c.first_key,COALESCE(t.previews,'[]'::jsonb)
 FROM counts c LEFT JOIN top8 t ON t.title_initial=c.title_initial ORDER BY c.first_key`
 	rows, err := r.db.Query(ctx, query,
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified, q.IncludeNSFW)
+		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified)
 	if err != nil {
 		return nil, failure("read title letters", err)
 	}

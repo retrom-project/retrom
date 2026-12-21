@@ -10,34 +10,42 @@ import (
 	"retrom/internal/model"
 )
 
-func tagJSON(includeNSFWExpr string) string {
-	return `jsonb_build_object('id',t.id,'name',t.name,'nsfw',t.nsfw,'version',t.version,'gameCount',
+const tagSingleJSON = `jsonb_build_object('id',t.id,'name',t.name,'nsfw',t.nsfw,'version',t.version,'gameCount',
  (SELECT count(*) FROM game_tag_tab gt JOIN game_tab g ON g.id=gt.game_id
- WHERE gt.tag_id=t.id AND g.status='published' AND (` + includeNSFWExpr + ` OR ` + gameNSFWFilter + `)))`
-}
+ WHERE gt.tag_id=t.id AND g.status='published'))`
 
 func (r *Repository) Tags(ctx context.Context, q model.Query) (model.Page[model.Tag], error) {
 	page := model.Page[model.Tag]{Offset: q.Offset, Limit: q.Limit}
-	items, err := listJSON[model.Tag](ctx, r, "SELECT "+tagJSON("$4")+` FROM tag_tab t
- WHERE t.status='active' AND ($4 OR NOT t.nsfw) AND t.name ILIKE '%'||$1||'%' ORDER BY t.name_key,t.id
- LIMIT $2 OFFSET $3`,
-		q.Search,
-		q.Limit,
-		q.Offset,
-		q.IncludeNSFW)
+	tagNSFW := ""
+	if !q.IncludeNSFW {
+		tagNSFW = " AND NOT t.nsfw"
+	}
+	query := `WITH page_tags AS MATERIALIZED (
+ SELECT t.id,t.name,t.name_key,t.nsfw,t.version FROM tag_tab t
+ WHERE t.status='active'` + tagNSFW + ` AND t.name ILIKE '%'||$1||'%'
+ ORDER BY t.name_key,t.id LIMIT $2 OFFSET $3
+), counts AS MATERIALIZED (
+ SELECT gt.tag_id,count(*) AS cnt FROM page_tags pt
+ JOIN game_tag_tab gt ON gt.tag_id=pt.id JOIN game_tab g ON g.id=gt.game_id
+ WHERE g.status='published'` + gameNSFWClause(q.IncludeNSFW) + `
+ GROUP BY gt.tag_id
+)
+SELECT jsonb_build_object('id',pt.id,'name',pt.name,'nsfw',pt.nsfw,'version',pt.version,'gameCount',COALESCE(c.cnt,0))
+FROM page_tags pt LEFT JOIN counts c ON c.tag_id=pt.id ORDER BY pt.name_key,pt.id`
+	items, err := listJSON[model.Tag](ctx, r, query, q.Search, q.Limit, q.Offset)
 	if err != nil {
 		return page, err
 	}
 	count, err := r.Count(ctx,
-		"SELECT count(*) FROM tag_tab WHERE status='active' AND ($2 OR NOT nsfw) AND name ILIKE '%'||$1||'%'",
-		q.Search, q.IncludeNSFW)
+		"SELECT count(*) FROM tag_tab t WHERE t.status='active'"+tagNSFW+" AND t.name ILIKE '%'||$1||'%'",
+		q.Search)
 	page.Items = items
 	page.Total = count
 	return page, err
 }
 
 func (r *Repository) Tag(ctx context.Context, id string) (model.Tag, error) {
-	return readJSON[model.Tag](ctx, r, "SELECT "+tagJSON("true")+" FROM tag_tab t WHERE id=$1 AND status='active'", id)
+	return readJSON[model.Tag](ctx, r, "SELECT "+tagSingleJSON+" FROM tag_tab t WHERE id=$1 AND status='active'", id)
 }
 
 func (r *Repository) WriteTag(ctx context.Context, id, userID, name string, nsfw *bool, version, now int64) error {

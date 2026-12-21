@@ -6,21 +6,24 @@ import (
 	"retrom/internal/model"
 )
 
-func folderJSON(includeNSFWExpr string) string {
-	return `jsonb_build_object('id',ff.id,'name',ff.name,'version',ff.version,'gameCount',
- (SELECT count(*) FROM favorite_folder_game_tab fm JOIN game_tab g ON g.id=fm.game_id
- WHERE fm.user_id=ff.user_id AND fm.folder_id=ff.id AND g.status='published'
- AND (` + includeNSFWExpr + ` OR ` + gameNSFWFilter + `)))`
-}
-
 func (r *Repository) Folders(ctx context.Context, userID string, includeNSFW bool) ([]model.Folder, error) {
-	return listJSON[model.Folder](ctx, r, "SELECT "+folderJSON("$2")+` FROM favorite_folder_tab ff
- WHERE ff.user_id=$1 ORDER BY ff.name_key,ff.id`, userID, includeNSFW)
+	query := `WITH counts AS MATERIALIZED (
+ SELECT fm.folder_id,count(*) AS cnt FROM favorite_folder_game_tab fm
+ JOIN game_tab g ON g.id=fm.game_id
+ WHERE fm.user_id=$1 AND g.status='published'` + gameNSFWClause(includeNSFW) + `
+ GROUP BY fm.folder_id
+)
+SELECT jsonb_build_object('id',ff.id,'name',ff.name,'version',ff.version,'gameCount',COALESCE(c.cnt,0))
+FROM favorite_folder_tab ff LEFT JOIN counts c ON c.folder_id=ff.id
+WHERE ff.user_id=$1 ORDER BY ff.name_key,ff.id`
+	return listJSON[model.Folder](ctx, r, query, userID)
 }
 
 func (r *Repository) Folder(ctx context.Context, userID, id string, includeNSFW bool) (model.Folder, error) {
-	return readJSON[model.Folder](ctx, r, "SELECT "+folderJSON("$3")+
-		" FROM favorite_folder_tab ff WHERE ff.user_id=$1 AND ff.id=$2", userID, id, includeNSFW)
+	return readJSON[model.Folder](ctx, r, `SELECT jsonb_build_object('id',ff.id,'name',ff.name,'version',ff.version,
+ 'gameCount',(SELECT count(*) FROM favorite_folder_game_tab fm JOIN game_tab g ON g.id=fm.game_id
+ WHERE fm.user_id=ff.user_id AND fm.folder_id=ff.id AND g.status='published'`+gameNSFWClause(includeNSFW)+`))
+ FROM favorite_folder_tab ff WHERE ff.user_id=$1 AND ff.id=$2`, userID, id)
 }
 
 func (r *Repository) WriteFolder(ctx context.Context, userID, id, name string, version, now int64) error {

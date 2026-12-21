@@ -7,8 +7,19 @@ import (
 	"retrom/internal/model"
 )
 
-const gameNSFWFilter = `NOT EXISTS(SELECT 1 FROM game_tag_tab gt_nsfw JOIN tag_tab t_nsfw ON t_nsfw.id=gt_nsfw.tag_id
+const gameExcludeNSFW = ` AND NOT (g.id = ANY(SELECT gt_nsfw.game_id FROM tag_tab t_nsfw
+ JOIN game_tag_tab gt_nsfw ON gt_nsfw.tag_id=t_nsfw.id WHERE t_nsfw.status='active' AND t_nsfw.nsfw))`
+
+const gameExcludeNSFWExists = ` AND NOT EXISTS(SELECT 1 FROM game_tag_tab gt_nsfw
+ JOIN tag_tab t_nsfw ON t_nsfw.id=gt_nsfw.tag_id
  WHERE gt_nsfw.game_id=g.id AND t_nsfw.status='active' AND t_nsfw.nsfw)`
+
+func gameNSFWClause(includeNSFW bool) string {
+	if includeNSFW {
+		return ""
+	}
+	return gameExcludeNSFW
+}
 
 const gameJSON = `jsonb_build_object('id',g.id,'platformInstanceId',g.platform_instance_id,'platformId',d.platform_id,
  'directoryName',d.name,'title',g.title,'titleLetter',g.title_initial,'sortName',g.title_sort_name,
@@ -47,8 +58,11 @@ const gameFilter = ` WHERE g.status=$2 AND ($2<>'published' OR d.enabled)
  AND (NOT $7 OR EXISTS(SELECT 1 FROM favorite_tab f WHERE f.game_id=g.id AND f.user_id=$1))
  AND ($8='' OR EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.folder_id=$8
  AND ff.game_id=g.id))
- AND (NOT $9 OR NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=g.id))
- AND ($10 OR ` + gameNSFWFilter + `)`
+ AND (NOT $9 OR NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=g.id))`
+
+func gameFilterSQL(includeNSFW bool) string {
+	return gameFilter + gameNSFWClause(includeNSFW)
+}
 
 func (r *Repository) Games(ctx context.Context, userID, status string, q model.Query) (model.Page[model.Game], error) {
 	page := model.Page[model.Game]{Offset: q.Offset, Limit: q.Limit}
@@ -58,7 +72,7 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 		}
 	}
 	args := []any{
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified, q.IncludeNSFW,
+		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified,
 	}
 	order, projection, relations := "g.title_sort_key,g.title,g.id", "g.id,g.title_sort_key,g.title", gameRelations
 	outerOrder := "p.title_sort_key,p.title,p.id"
@@ -72,15 +86,16 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 		projection += ",random() AS random_order"
 		order, outerOrder = "random_order,g.id", "p.random_order,p.id"
 	}
-	query := `WITH selected AS MATERIALIZED (SELECT ` + projection + relations + gameFilter +
-		` ORDER BY ` + order + ` LIMIT $11 OFFSET $12)
+	filter := gameFilterSQL(q.IncludeNSFW)
+	query := `WITH selected AS MATERIALIZED (SELECT ` + projection + relations + filter +
+		` ORDER BY ` + order + ` LIMIT $10 OFFSET $11)
  SELECT ` + gameJSON + ` FROM selected p JOIN game_tab g ON g.id=p.id
  JOIN platform_instance_tab d ON d.id=g.platform_instance_id ORDER BY ` + outerOrder
 	items, err := listJSON[model.Game](ctx, r, query, append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx, "SELECT count(*)"+gameRelations+gameFilter, args...)
+	count, err := r.Count(ctx, "SELECT count(*)"+gameRelations+filter, args...)
 	page.Items = items
 	page.Total = count
 	return page, err
@@ -194,5 +209,5 @@ func (r *Repository) LockGame(ctx context.Context, id string) (string, int64, er
 
 func (r *Repository) PublishedGameCount(ctx context.Context, includeNSFW bool) (int64, error) {
 	return r.Count(ctx, `SELECT count(*) FROM game_tab g JOIN platform_instance_tab d ON d.id=g.platform_instance_id
- WHERE g.status='published' AND d.enabled AND ($1 OR `+gameNSFWFilter+`)`, includeNSFW)
+ WHERE g.status='published' AND d.enabled`+gameNSFWClause(includeNSFW))
 }
