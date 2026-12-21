@@ -1,17 +1,15 @@
 "use client";
 import { useState } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { FeedbackBanner } from "@/components/ui";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { useToast } from "@/components/toast-provider";
 import { SourcePicker } from "./source-picker";
 import styles from "./scan.module.css";
-async function catalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 export function BiosScan({ onClose, onStarted }: { onClose: () => void; onStarted?: () => void }) {
-  const declarations = useResource(catalog);
+  const declarations = useResource(loadRuntimeCatalog);
   const { notify } = useToast();
   const [path, setPath] = useState("/");
   const [sourcePending, setSourcePending] = useState(false);

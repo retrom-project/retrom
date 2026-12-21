@@ -247,3 +247,18 @@ it("syncs the tag select with URL tagId after tags finish loading and keeps it v
   );
   expect(tagSelect.value).toBe("");
 });
+
+it("loads the runtime catalog on demand only when a platform filter is active", async () => {
+  mocks.loadCatalog.mockResolvedValue({
+    platforms: [{ id: "nes", name: "NES / Famicom" }],
+    cores: [],
+  });
+  const { unmount } = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(mocks.loadGames).toHaveBeenCalled());
+  expect(mocks.loadCatalog).not.toHaveBeenCalled();
+
+  unmount();
+  render(<LibraryBrowser kind="library" initial={{ platformId: "nes" }} />);
+  await waitFor(() => expect(mocks.loadCatalog).toHaveBeenCalledOnce());
+  expect(await screen.findByText("平台：NES / Famicom")).toBeVisible();
+});

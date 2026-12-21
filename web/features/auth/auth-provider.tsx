@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { api, configureClient, result } from "@/lib/api/client";
+import { clearRuntimeCatalogCache } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 
 export const FOREGROUND_AUTH_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => {
     syncGeneration.current += 1;
+    clearRuntimeCatalogCache();
     const response = await api.POST("/api/v1/auth/logout");
     if (response.error) {
       setError(response.error.message);
