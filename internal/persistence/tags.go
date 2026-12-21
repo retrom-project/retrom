@@ -16,14 +16,20 @@ const tagSingleJSON = `jsonb_build_object('id',t.id,'name',t.name,'nsfw',t.nsfw,
 
 func (r *Repository) Tags(ctx context.Context, q model.Query) (model.Page[model.Tag], error) {
 	page := model.Page[model.Tag]{Offset: q.Offset, Limit: q.Limit}
-	tagNSFW := ""
+	where := " WHERE t.status='active'"
+	var args []any
 	if !q.IncludeNSFW {
-		tagNSFW = " AND NOT t.nsfw"
+		where += " AND NOT t.nsfw"
 	}
+	if q.Search != "" {
+		args = append(args, q.Search)
+		where += fmt.Sprintf(" AND t.name ILIKE '%%'||$%d||'%%'", len(args))
+	}
+	limitArg := fmt.Sprintf("$%d", len(args)+1)
+	offsetArg := fmt.Sprintf("$%d", len(args)+2)
 	query := `WITH page_tags AS MATERIALIZED (
- SELECT t.id,t.name,t.name_key,t.nsfw,t.version FROM tag_tab t
- WHERE t.status='active'` + tagNSFW + ` AND t.name ILIKE '%'||$1||'%'
- ORDER BY t.name_key,t.id LIMIT $2 OFFSET $3
+ SELECT t.id,t.name,t.name_key,t.nsfw,t.version FROM tag_tab t` + where + `
+ ORDER BY t.name_key,t.id LIMIT ` + limitArg + ` OFFSET ` + offsetArg + `
 ), counts AS MATERIALIZED (
  SELECT gt.tag_id,count(*) AS cnt FROM page_tags pt
  JOIN game_tag_tab gt ON gt.tag_id=pt.id JOIN game_tab g ON g.id=gt.game_id
@@ -32,13 +38,12 @@ func (r *Repository) Tags(ctx context.Context, q model.Query) (model.Page[model.
 )
 SELECT jsonb_build_object('id',pt.id,'name',pt.name,'nsfw',pt.nsfw,'version',pt.version,'gameCount',COALESCE(c.cnt,0))
 FROM page_tags pt LEFT JOIN counts c ON c.tag_id=pt.id ORDER BY pt.name_key,pt.id`
-	items, err := listJSON[model.Tag](ctx, r, query, q.Search, q.Limit, q.Offset)
+	listArgs := append(append([]any{}, args...), q.Limit, q.Offset)
+	items, err := listJSON[model.Tag](ctx, r, query, listArgs...)
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx,
-		"SELECT count(*) FROM tag_tab t WHERE t.status='active'"+tagNSFW+" AND t.name ILIKE '%'||$1||'%'",
-		q.Search)
+	count, err := r.Count(ctx, "SELECT count(*) FROM tag_tab t"+where, args...)
 	page.Items = items
 	page.Total = count
 	return page, err

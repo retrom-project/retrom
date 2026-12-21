@@ -51,17 +51,74 @@ g.version,
 
 const gameRelations = ` FROM game_tab g JOIN platform_instance_tab d ON d.id=g.platform_instance_id`
 
-const gameFilter = ` WHERE g.status=$2 AND ($2<>'published' OR d.enabled)
- AND ($3='' OR g.title ILIKE '%'||$3||'%') AND ($4='' OR d.id=$4) AND ($5='' OR d.platform_id=$5)
- AND ($6='' OR EXISTS(SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id
- WHERE gt.game_id=g.id AND t.id=$6 AND t.status='active'))
- AND (NOT $7 OR EXISTS(SELECT 1 FROM favorite_tab f WHERE f.game_id=g.id AND f.user_id=$1))
- AND ($8='' OR EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.folder_id=$8
- AND ff.game_id=g.id))
- AND (NOT $9 OR NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=g.id))`
+type gameFilterBuilder struct {
+	where   string
+	args    []any
+	userID  string
+	userRef string
+}
 
-func gameFilterSQL(includeNSFW bool) string {
-	return gameFilter + gameNSFWClause(includeNSFW)
+func (b *gameFilterBuilder) arg(value any) string {
+	b.args = append(b.args, value)
+	return fmt.Sprintf("$%d", len(b.args))
+}
+
+func (b *gameFilterBuilder) userArg() string {
+	if b.userRef == "" {
+		b.userRef = b.arg(b.userID)
+	}
+	return b.userRef
+}
+
+func buildGameFilter(userID, status string, q model.Query, reserveUserID, useNSFWExists bool) gameFilterBuilder {
+	b := gameFilterBuilder{userID: userID}
+	if reserveUserID {
+		b.userRef = b.arg(userID)
+	}
+	b.where = " WHERE g.status=" + b.arg(status)
+	if status == "published" {
+		b.where += " AND d.enabled"
+	}
+	appendGameQueryPredicates(&b, q, useNSFWExists)
+	return b
+}
+
+func appendGameQueryPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists bool) {
+	if q.Search != "" {
+		b.where += " AND g.title ILIKE '%'||" + b.arg(q.Search) + "||'%'"
+	}
+	if q.DirectoryID != "" {
+		b.where += " AND d.id=" + b.arg(q.DirectoryID)
+	}
+	if q.PlatformID != "" {
+		b.where += " AND d.platform_id=" + b.arg(q.PlatformID)
+	}
+	if q.TagID != "" {
+		b.where += " AND EXISTS(SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id" +
+			" WHERE gt.game_id=g.id AND t.id=" + b.arg(q.TagID) + " AND t.status='active')"
+	}
+	appendGameUserPredicates(b, q, useNSFWExists)
+}
+
+func appendGameUserPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists bool) {
+	if q.Favorite {
+		b.where += " AND EXISTS(SELECT 1 FROM favorite_tab f WHERE f.game_id=g.id AND f.user_id=" + b.userArg() + ")"
+	}
+	if q.FolderID != "" {
+		b.where += " AND EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=" + b.userArg() +
+			" AND ff.folder_id=" + b.arg(q.FolderID) + " AND ff.game_id=g.id)"
+	}
+	if q.Unclassified {
+		b.where += " AND NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=" +
+			b.userArg() + " AND ff.game_id=g.id)"
+	}
+	if !q.IncludeNSFW {
+		if useNSFWExists {
+			b.where += gameExcludeNSFWExists
+		} else {
+			b.where += gameExcludeNSFW
+		}
+	}
 }
 
 func (r *Repository) Games(ctx context.Context, userID, status string, q model.Query) (model.Page[model.Game], error) {
@@ -70,9 +127,6 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 		if _, err := r.Tag(ctx, q.TagID); err != nil {
 			return page, err
 		}
-	}
-	args := []any{
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified,
 	}
 	order, projection, relations := "g.title_sort_key,g.title,g.id", "g.id,g.title_sort_key,g.title", gameRelations
 	outerOrder := "p.title_sort_key,p.title,p.id"
@@ -86,16 +140,20 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 		projection += ",random() AS random_order"
 		order, outerOrder = "random_order,g.id", "p.random_order,p.id"
 	}
-	filter := gameFilterSQL(q.IncludeNSFW)
-	query := `WITH selected AS MATERIALIZED (SELECT ` + projection + relations + filter +
-		` ORDER BY ` + order + ` LIMIT $10 OFFSET $11)
+	useExists := q.Sort == "" && q.Offset <= 500
+	listFilter := buildGameFilter(userID, status, q, true, useExists)
+	limitArg := listFilter.arg(q.Limit)
+	offsetArg := listFilter.arg(q.Offset)
+	query := `WITH selected AS MATERIALIZED (SELECT ` + projection + relations + listFilter.where +
+		` ORDER BY ` + order + ` LIMIT ` + limitArg + ` OFFSET ` + offsetArg + `)
  SELECT ` + gameJSON + ` FROM selected p JOIN game_tab g ON g.id=p.id
  JOIN platform_instance_tab d ON d.id=g.platform_instance_id ORDER BY ` + outerOrder
-	items, err := listJSON[model.Game](ctx, r, query, append(args, q.Limit, q.Offset)...)
+	items, err := listJSON[model.Game](ctx, r, query, listFilter.args...)
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx, "SELECT count(*)"+gameRelations+filter, args...)
+	countFilter := buildGameFilter(userID, status, q, false, false)
+	count, err := r.Count(ctx, "SELECT count(*)"+gameRelations+countFilter.where, countFilter.args...)
 	page.Items = items
 	page.Total = count
 	return page, err

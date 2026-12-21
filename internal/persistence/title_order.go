@@ -61,25 +61,29 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 			return nil, err
 		}
 	}
-	query := `WITH filtered AS (
- SELECT g.id,g.title,g.title_initial,g.title_sort_key,
-  ROW_NUMBER() OVER (PARTITION BY g.title_initial ORDER BY g.title_sort_key,g.title,g.id) AS rn` +
-		gameRelations + gameFilterSQL(q.IncludeNSFW) + `
-), counts AS (
- SELECT title_initial,count(*) AS cnt,min(title_sort_key) AS first_key FROM filtered GROUP BY title_initial
-), top8 AS (
- SELECT f.title_initial,
-  jsonb_agg(jsonb_build_object('id',f.id,'title',f.title,'coverUrl',COALESCE((
-   SELECT '/api/v1/games/'||f.id||'/media/'||m.id||'?variant=thumb'
-   FROM game_media_tab m WHERE m.game_id=f.id AND m.kind='cover' AND m.status='active'
-   ORDER BY m.ordinal LIMIT 1
-  ),'')) ORDER BY f.rn) AS previews
- FROM filtered f WHERE f.rn<=8 GROUP BY f.title_initial
+	countFilter := buildGameFilter(userID, status, q, false, false)
+	topFilter := buildGameFilter(userID, status, q, false, true)
+	query := `WITH counts AS MATERIALIZED (
+ SELECT g.title_initial,count(*) AS cnt,min(g.title_sort_key) AS first_key` +
+		gameRelations + countFilter.where + `
+ GROUP BY g.title_initial
 )
 SELECT c.title_initial,c.cnt,c.first_key,COALESCE(t.previews,'[]'::jsonb)
-FROM counts c LEFT JOIN top8 t ON t.title_initial=c.title_initial ORDER BY c.first_key`
-	rows, err := r.db.Query(ctx, query,
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified)
+FROM counts c
+LEFT JOIN LATERAL (
+ SELECT jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'coverUrl',COALESCE((
+  SELECT '/api/v1/games/'||s.id||'/media/'||m.id||'?variant=thumb'
+  FROM game_media_tab m WHERE m.game_id=s.id AND m.kind='cover' AND m.status='active'
+  ORDER BY m.ordinal LIMIT 1
+ ),'')) ORDER BY s.title_sort_key,s.title,s.id) AS previews
+ FROM (
+  SELECT g.id,g.title,g.title_sort_key` +
+		gameRelations + topFilter.where + ` AND g.title_initial=c.title_initial
+  ORDER BY g.title_sort_key,g.title,g.id LIMIT 8
+ ) s
+) t ON true
+ORDER BY c.first_key`
+	rows, err := r.db.Query(ctx, query, countFilter.args...)
 	if err != nil {
 		return nil, failure("read title letters", err)
 	}
