@@ -2,8 +2,6 @@ package persistence
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 
 	"retrom/internal/format/titleorder"
 	"retrom/internal/model"
@@ -51,8 +49,7 @@ func (r *Repository) RefreshTitleOrder(ctx context.Context) (int, error) {
 	}
 }
 
-// GameLetters reports where each letter group starts in the title-ordered list for the same filter,
-// along with up to 8 ordered preview entries (including cover thumbnail URLs) for fast-scroll HUDs.
+// GameLetters reports where each letter group starts in the title-ordered list for the same filter.
 func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 	q model.Query,
 ) ([]model.TitleLetter, error) {
@@ -61,29 +58,12 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 			return nil, err
 		}
 	}
-	countFilter := buildGameFilter(userID, status, q, false, false)
-	topFilter := buildGameFilter(userID, status, q, false, true)
-	query := `WITH counts AS MATERIALIZED (
- SELECT g.title_initial,count(*) AS cnt,min(g.title_sort_key) AS first_key` +
-		gameRelations + countFilter.where + `
+	filter := buildGameFilter(userID, status, q, false, false)
+	query := `SELECT g.title_initial,count(*) AS cnt,min(g.title_sort_key) AS first_key` +
+		gameRelations + filter.where + `
  GROUP BY g.title_initial
-)
-SELECT c.title_initial,c.cnt,c.first_key,COALESCE(t.previews,'[]'::jsonb)
-FROM counts c
-LEFT JOIN LATERAL (
- SELECT jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'coverUrl',COALESCE((
-  SELECT '/api/v1/games/'||s.id||'/media/'||m.id||'?variant=thumb'
-  FROM game_media_tab m WHERE m.game_id=s.id AND m.kind='cover' AND m.status='active'
-  ORDER BY m.ordinal LIMIT 1
- ),'')) ORDER BY s.title_sort_key,s.title,s.id) AS previews
- FROM (
-  SELECT g.id,g.title,g.title_sort_key` +
-		gameRelations + topFilter.where + ` AND g.title_initial=c.title_initial
-  ORDER BY g.title_sort_key,g.title,g.id LIMIT 8
- ) s
-) t ON true
-ORDER BY c.first_key`
-	rows, err := r.db.Query(ctx, query, countFilter.args...)
+ ORDER BY first_key`
+	rows, err := r.db.Query(ctx, query, filter.args...)
 	if err != nil {
 		return nil, failure("read title letters", err)
 	}
@@ -91,18 +71,11 @@ ORDER BY c.first_key`
 	letters, offset := make([]model.TitleLetter, 0, 27), 0
 	for rows.Next() {
 		var (
-			letter      model.TitleLetter
-			first       string
-			previewsRaw []byte
+			letter model.TitleLetter
+			first  string
 		)
-		if err = rows.Scan(&letter.Letter, &letter.Count, &first, &previewsRaw); err != nil {
+		if err = rows.Scan(&letter.Letter, &letter.Count, &first); err != nil {
 			return nil, failure("read title letters", err)
-		}
-		if err = json.Unmarshal(previewsRaw, &letter.Previews); err != nil {
-			return nil, fmt.Errorf("decode title letter previews: %w", err)
-		}
-		if letter.Previews == nil {
-			letter.Previews = make([]model.TitleLetterPreview, 0)
 		}
 		letter.Offset = offset
 		offset += letter.Count

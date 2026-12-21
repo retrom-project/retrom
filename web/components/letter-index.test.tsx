@@ -6,27 +6,10 @@ import { LetterIndex } from "./letter-index";
 afterEach(cleanup);
 
 const letters: TitleLetter[] = [
-  {
-    letter: "A",
-    offset: 0,
-    count: 12,
-    previews: [
-      { id: "00000000-0000-4000-8000-000000000001", title: "Advance Wars", coverUrl: "/api/v1/games/1/media/m1?variant=thumb" },
-      { id: "00000000-0000-4000-8000-000000000002", title: "Astro Boy", coverUrl: "" },
-    ],
-  },
-  { letter: "M", offset: 12, count: 35, previews: [] },
-  {
-    letter: "S",
-    offset: 47,
-    count: 128,
-    previews: Array.from({ length: 8 }, (_, index) => ({
-      id: `00000000-0000-4000-8000-00000000001${index}`,
-      title: `塞尔达 ${index + 1}`,
-      coverUrl: `/api/v1/games/s${index}/media/m${index}?variant=thumb`,
-    })),
-  },
-  { letter: "#", offset: 175, count: 5, previews: [] },
+  { letter: "A", offset: 0, count: 12 },
+  { letter: "M", offset: 12, count: 35 },
+  { letter: "S", offset: 47, count: 128 },
+  { letter: "#", offset: 175, count: 5 },
 ];
 
 it("does not render when fewer than two letter groups exist", () => {
@@ -44,7 +27,7 @@ it("picks offsets on click in horizontal mode and marks the current letter", () 
   expect(onPick).toHaveBeenCalledWith(47, "S");
 });
 
-it("shows scrim and left cover-thumbnail preview card while scrubbing and commits on release", () => {
+it("shows scrim and letter count badge while scrubbing and commits on release", () => {
   const onPick = vi.fn();
   const { container } = render(<LetterIndex letters={letters} current="A" variant="vertical" onPick={onPick} />);
   const rail = screen.getByRole("navigation", { name: "按字母跳转" });
@@ -62,14 +45,13 @@ it("shows scrim and left cover-thumbnail preview card while scrubbing and commit
 
   fireEvent.pointerDown(rail, { pointerId: 1, clientY: 170, pointerType: "touch" });
   expect(container.querySelector(".letter-scrub-scrim")).not.toBeNull();
-  expect(screen.getByRole("status")).toHaveTextContent("A(12)");
-  expect(container.querySelectorAll(".letter-scrub-thumb")).toHaveLength(2);
+  expect(screen.getByRole("status")).toHaveTextContent("A12 款游戏");
+  expect(container.querySelectorAll(".letter-scrub-thumb")).toHaveLength(0);
   expect(screen.getByRole("button", { name: "A" })).not.toHaveAttribute("aria-current");
   expect(onPick).not.toHaveBeenCalled();
 
   fireEvent.pointerMove(rail, { pointerId: 1, clientY: 380, pointerType: "touch" });
-  expect(screen.getByRole("status")).toHaveTextContent("S(128)");
-  expect(container.querySelectorAll(".letter-scrub-thumb img")).toHaveLength(8);
+  expect(screen.getByRole("status")).toHaveTextContent("S128 款游戏");
   expect(onPick).not.toHaveBeenCalled();
 
   fireEvent.pointerUp(rail, { pointerId: 1, clientY: 380, pointerType: "touch" });

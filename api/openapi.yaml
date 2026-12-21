@@ -440,9 +440,6 @@
       "GamePage": {
         "$ref": "./components/common.yaml#/components/schemas/GamePage"
       },
-      "TitleLetterPreview": {
-        "$ref": "./components/common.yaml#/components/schemas/TitleLetterPreview"
-      },
       "TitleLetter": {
         "$ref": "./components/common.yaml#/components/schemas/TitleLetter"
       },

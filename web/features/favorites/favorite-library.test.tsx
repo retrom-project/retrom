@@ -61,8 +61,8 @@ beforeEach(() => {
   mocks.phone = false;
   mocks.GET.mockResolvedValue({ data: { items: [], total: 30 } });
   mocks.loadGameLetters.mockResolvedValue([
-    { letter: "A", offset: 0, count: 24, previews: [] },
-    { letter: "Z", offset: 24, count: 6, previews: [] },
+    { letter: "A", offset: 0, count: 24 },
+    { letter: "Z", offset: 24, count: 6 },
   ]);
   mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => {
     if (query.offset >= 24) {

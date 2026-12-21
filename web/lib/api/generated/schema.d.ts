@@ -1814,18 +1814,10 @@ export interface components {
             /** Format: int64 */
             limit: number;
         };
-        TitleLetterPreview: {
-            /** Format: uuid */
-            id: string;
-            title: string;
-            /** @description Compact cover thumbnail URL (?variant=thumb) when an active cover exists, otherwise empty. */
-            coverUrl: string;
-        };
         TitleLetter: {
             letter: string;
             offset: number;
             count: number;
-            previews: components["schemas"]["TitleLetterPreview"][];
         };
         TitleLetters: {
             items: components["schemas"]["TitleLetter"][];
