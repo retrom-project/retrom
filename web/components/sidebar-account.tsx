@@ -42,7 +42,7 @@ export function SidebarAccount() {
         </summary>
         <div className="account-menu-popover">
           <Link href="/account" onClick={close}><AppIcon name="settings" />账户设置</Link>
-          <button onClick={() => void logout()}><AppIcon name="log-out" />退出登录</button>
+          <button type="button" onClick={() => void logout()}><AppIcon name="log-out" />退出登录</button>
         </div>
       </details>
       <ServiceHealth />

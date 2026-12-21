@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { api, configureClient, result } from "@/lib/api/client";
+import { clearRuntimeCatalogCache } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 
 export const FOREGROUND_AUTH_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -19,6 +20,7 @@ type AuthState = {
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
   accept: (context: Schema<"AuthContext">) => void;
+  updatePreferences: (allowNsfw: boolean) => Promise<void>;
 };
 const Auth = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,8 +45,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     }
   }, [accept]);
+  const updatePreferences = useCallback(async (allowNsfw: boolean) => {
+    const user = result(
+      await api.PATCH("/api/v1/account/preferences", { body: { allowNsfw } }),
+    );
+    setContext((current) => (current ? { ...current, user } : current));
+  }, []);
   const logout = useCallback(async () => {
     syncGeneration.current += 1;
+    clearRuntimeCatalogCache();
     const response = await api.POST("/api/v1/auth/logout");
     if (response.error) {
       setError(response.error.message);
@@ -97,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [accept, signedIn]);
   return (
-    <Auth.Provider value={{ context, error, refresh, logout, accept }}>
+    <Auth.Provider value={{ context, error, refresh, logout, accept, updatePreferences }}>
       {children}
     </Auth.Provider>
   );

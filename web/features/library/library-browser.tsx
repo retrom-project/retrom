@@ -48,13 +48,17 @@ export function LibraryBrowser({
 
 function useLibraryTaxonomy(directoryId: string, platformId: string) {
   const directories = useResource(loadDirectories);
-  const catalog = useResource(loadCatalog);
+  const catalogLoader = useCallback(
+    () => (platformId ? loadCatalog() : Promise.resolve(null)),
+    [platformId],
+  );
+  const catalog = useResource(catalogLoader);
   const tags = useResource(loadTags);
   const directoryList = directories.data?.items ?? [];
   const tagList = tags.data?.items ?? [];
   const selectedDirectory = directoryList.find((item) => item.id === directoryId);
   const platformName = catalog.data?.platforms.find((item) => item.id === platformId)?.name ?? "";
-  const filterError = [directories.error, tags.error, catalog.error].find(Boolean);
+  const filterError = [directories.error, tags.error, platformId ? catalog.error : ""].find(Boolean);
   return {
     directories,
     directoryList,

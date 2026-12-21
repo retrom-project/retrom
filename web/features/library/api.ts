@@ -1,4 +1,5 @@
 import { api, result } from "@/lib/api/client";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 export type GameQuery = {
   q: string;
@@ -48,7 +49,7 @@ export async function loadGameLetters(
   return result(response).items;
 }
 export async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
+  return loadRuntimeCatalog();
 }
 export async function loadDirectories() {
   return result(await api.GET("/api/v1/platform-instances"));

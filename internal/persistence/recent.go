@@ -21,6 +21,13 @@ const recentFilter = ` FROM recent_game_tab rg JOIN game_tab g ON g.id=rg.game_i
  AND ($5::bigint IS NULL OR rg.last_played_at_ms >= $5)
  AND ($6::bigint IS NULL OR rg.last_played_at_ms <= $6)`
 
+func recentFilterSQL(includeNSFW bool) string {
+	if includeNSFW {
+		return recentFilter
+	}
+	return recentFilter + gameExcludeNSFWExists
+}
+
 func (r *Repository) RecentGames(ctx context.Context, userID string, q model.Query) (model.Page[model.Recent], error) {
 	page := model.Page[model.Recent]{Offset: q.Offset, Limit: q.Limit}
 	if q.TagID != "" {
@@ -33,8 +40,9 @@ func (r *Repository) RecentGames(ctx context.Context, userID string, q model.Que
 		order, outerOrder = "g.title_sort_key,g.title,g.id", "p.title_sort_key,p.title,p.game_id"
 	}
 	args := []any{userID, q.DirectoryID, q.Search, q.TagID, q.AfterMs, q.BeforeMs}
+	filter := recentFilterSQL(q.IncludeNSFW)
 	query := `WITH selected AS MATERIALIZED (SELECT rg.game_id,rg.last_played_at_ms,g.title_sort_key,g.title` +
-		recentFilter + ` ORDER BY ` + order + ` LIMIT $7 OFFSET $8)
+		filter + ` ORDER BY ` + order + ` LIMIT $7 OFFSET $8)
  SELECT jsonb_build_object('game',` + gameJSON + `,'lastPlayedAtMs',p.last_played_at_ms)
  FROM selected p JOIN game_tab g ON g.id=p.game_id JOIN platform_instance_tab d ON d.id=g.platform_instance_id
  ORDER BY ` + outerOrder
@@ -42,7 +50,7 @@ func (r *Repository) RecentGames(ctx context.Context, userID string, q model.Que
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx, "SELECT count(*)"+recentFilter, args...)
+	count, err := r.Count(ctx, "SELECT count(*)"+filter, args...)
 	page.Items, page.Total = items, count
 	return page, err
 }

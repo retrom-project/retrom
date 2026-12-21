@@ -37,6 +37,9 @@
     "/api/v1/auth/change-password": {
       "$ref": "./domains/identity.yaml#/paths/~1api~1v1~1auth~1change-password"
     },
+    "/api/v1/account/preferences": {
+      "$ref": "./domains/identity.yaml#/paths/~1api~1v1~1account~1preferences"
+    },
     "/api/v1/auth/account-links/inspect": {
       "$ref": "./domains/identity.yaml#/paths/~1api~1v1~1auth~1account-links~1inspect"
     },
@@ -263,6 +266,9 @@
       "User": {
         "$ref": "./components/common.yaml#/components/schemas/User"
       },
+      "AccountPreferencesRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/AccountPreferencesRequest"
+      },
       "AuthContext": {
         "$ref": "./components/common.yaml#/components/schemas/AuthContext"
       },
@@ -433,9 +439,6 @@
       },
       "GamePage": {
         "$ref": "./components/common.yaml#/components/schemas/GamePage"
-      },
-      "TitleLetterPreview": {
-        "$ref": "./components/common.yaml#/components/schemas/TitleLetterPreview"
       },
       "TitleLetter": {
         "$ref": "./components/common.yaml#/components/schemas/TitleLetter"

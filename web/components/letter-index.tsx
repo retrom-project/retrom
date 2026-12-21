@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import { useRef, useState, type PointerEvent } from "react";
 import type { TitleLetter } from "@/lib/letter-sections";
 
@@ -18,7 +17,7 @@ type ScrubState = {
 /**
  * Title-order letter jump index.
  * - horizontal: sticky desktop bar below the toolbar
- * - vertical: slim right-edge mobile scrub rail with scrim and left-anchored cover-preview card
+ * - vertical: slim right-edge mobile scrub rail with scrim and left-anchored letter/count badge
  */
 export function LetterIndex({ letters, current, variant, onPick }: Props) {
   if (letters.length < 2) {
@@ -66,7 +65,7 @@ function VerticalLetterRail({
     const index = Math.max(0, Math.min(letters.length - 1, Math.floor(ratio * letters.length)));
     const rawY = rect.top + ((index + 0.5) / letters.length) * rect.height;
     const viewportHeight = typeof window === "undefined" ? 844 : window.innerHeight;
-    const anchorY = Math.max(132, Math.min(viewportHeight - 138, rawY));
+    const anchorY = Math.max(56, Math.min(viewportHeight - 56, rawY));
     return { item: letters[index], anchorY };
   }
 
@@ -143,13 +142,12 @@ function VerticalLetterRail({
           </button>
         ))}
       </nav>
-      {scrub ? <LetterScrubPreviewCard item={scrub.item} anchorY={scrub.anchorY} /> : null}
+      {scrub ? <LetterScrubIndicator item={scrub.item} anchorY={scrub.anchorY} /> : null}
     </>
   );
 }
 
-function LetterScrubPreviewCard({ item, anchorY }: { item: TitleLetter; anchorY: number }) {
-  const previews = (item.previews ?? []).slice(0, 8);
+function LetterScrubIndicator({ item, anchorY }: { item: TitleLetter; anchorY: number }) {
   return (
     <div
       className="letter-scrub-card"
@@ -159,26 +157,8 @@ function LetterScrubPreviewCard({ item, anchorY }: { item: TitleLetter; anchorY:
     >
       <div className="letter-scrub-head">
         <strong>{item.letter}</strong>
-        <span>({item.count})</span>
+        <span>{item.count} 款游戏</span>
       </div>
-      {previews.length > 0 ? (
-        <div className="letter-scrub-grid">
-          {previews.map((game) => (
-            <div key={game.id} className="letter-scrub-thumb">
-              {game.coverUrl ? (
-                <Image src={game.coverUrl} alt="" fill sizes="56px" unoptimized />
-              ) : (
-                <span className="letter-scrub-thumb-fallback">{shortLabel(game.title)}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
-}
-
-function shortLabel(title: string) {
-  const trimmed = title.trim();
-  return Array.from(trimmed).slice(0, 2).join("") || "R";
 }

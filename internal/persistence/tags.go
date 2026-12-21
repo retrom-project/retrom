@@ -10,40 +10,63 @@ import (
 	"retrom/internal/model"
 )
 
-const tagJSON = `jsonb_build_object('id',t.id,'name',t.name,'version',t.version,'gameCount',
+const tagSingleJSON = `jsonb_build_object('id',t.id,'name',t.name,'nsfw',t.nsfw,'version',t.version,'gameCount',
  (SELECT count(*) FROM game_tag_tab gt JOIN game_tab g ON g.id=gt.game_id
  WHERE gt.tag_id=t.id AND g.status='published'))`
 
 func (r *Repository) Tags(ctx context.Context, q model.Query) (model.Page[model.Tag], error) {
 	page := model.Page[model.Tag]{Offset: q.Offset, Limit: q.Limit}
-	items, err := listJSON[model.Tag](ctx, r, "SELECT "+tagJSON+` FROM tag_tab t
- WHERE status='active' AND name ILIKE '%'||$1||'%' ORDER BY name_key,
-id LIMIT $2 OFFSET $3`,
-		q.Search,
-		q.Limit,
-		q.Offset)
+	where := " WHERE t.status='active'"
+	var args []any
+	if !q.IncludeNSFW {
+		where += " AND NOT t.nsfw"
+	}
+	if q.Search != "" {
+		args = append(args, q.Search)
+		where += fmt.Sprintf(" AND t.name ILIKE '%%'||$%d||'%%'", len(args))
+	}
+	limitArg := fmt.Sprintf("$%d", len(args)+1)
+	offsetArg := fmt.Sprintf("$%d", len(args)+2)
+	query := `WITH page_tags AS MATERIALIZED (
+ SELECT t.id,t.name,t.name_key,t.nsfw,t.version FROM tag_tab t` + where + `
+ ORDER BY t.name_key,t.id LIMIT ` + limitArg + ` OFFSET ` + offsetArg + `
+), counts AS MATERIALIZED (
+ SELECT gt.tag_id,count(*) AS cnt FROM page_tags pt
+ JOIN game_tag_tab gt ON gt.tag_id=pt.id JOIN game_tab g ON g.id=gt.game_id
+ WHERE g.status='published'` + gameNSFWClause(q.IncludeNSFW) + `
+ GROUP BY gt.tag_id
+)
+SELECT jsonb_build_object('id',pt.id,'name',pt.name,'nsfw',pt.nsfw,'version',pt.version,'gameCount',COALESCE(c.cnt,0))
+FROM page_tags pt LEFT JOIN counts c ON c.tag_id=pt.id ORDER BY pt.name_key,pt.id`
+	listArgs := append(append([]any{}, args...), q.Limit, q.Offset)
+	items, err := listJSON[model.Tag](ctx, r, query, listArgs...)
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx, "SELECT count(*) FROM tag_tab WHERE status='active' AND name ILIKE '%'||$1||'%'", q.Search)
+	count, err := r.Count(ctx, "SELECT count(*) FROM tag_tab t"+where, args...)
 	page.Items = items
 	page.Total = count
 	return page, err
 }
 
 func (r *Repository) Tag(ctx context.Context, id string) (model.Tag, error) {
-	return readJSON[model.Tag](ctx, r, "SELECT "+tagJSON+" FROM tag_tab t WHERE id=$1 AND status='active'", id)
+	return readJSON[model.Tag](ctx, r, "SELECT "+tagSingleJSON+" FROM tag_tab t WHERE id=$1 AND status='active'", id)
 }
 
-func (r *Repository) WriteTag(ctx context.Context, id, userID, name string, version, now int64) error {
+func (r *Repository) WriteTag(ctx context.Context, id, userID, name string, nsfw *bool, version, now int64) error {
 	if version == 0 {
+		nsfwValue := false
+		if nsfw != nil {
+			nsfwValue = *nsfw
+		}
 		_, err := r.db.Exec(ctx, `INSERT INTO tag_tab
- (id,name,name_key,status,active_slot,version,created_by_user_id,updated_by_user_id,created_at_ms,updated_at_ms)
- VALUES($1,$2,$3,'active',1,1,$4,$4,$5,$5)`, id, name, model.NameKey(name), userID, now)
+ (id,name,name_key,nsfw,status,active_slot,version,created_by_user_id,updated_by_user_id,created_at_ms,updated_at_ms)
+ VALUES($1,$2,$3,$4,'active',1,1,$5,$5,$6,$6)`, id, name, model.NameKey(name), nsfwValue, userID, now)
 		return tagWriteFailure("create tag", err)
 	}
-	tag, err := r.db.Exec(ctx, `UPDATE tag_tab SET name=$2,name_key=$3,version=version+1,updated_by_user_id=$4,
- updated_at_ms=$5 WHERE id=$1 AND version=$6 AND status='active'`, id, name, model.NameKey(name), userID, now, version)
+	tag, err := r.db.Exec(ctx, `UPDATE tag_tab SET name=$2,name_key=$3,nsfw=COALESCE($7,nsfw),version=version+1,
+ updated_by_user_id=$4,updated_at_ms=$5 WHERE id=$1 AND version=$6 AND status='active'`,
+		id, name, model.NameKey(name), userID, now, version, nsfw)
 	if err != nil {
 		return tagWriteFailure("update tag", err)
 	}

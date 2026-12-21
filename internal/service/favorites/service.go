@@ -42,8 +42,9 @@ func (s *Service) favoriteQuery(ctx context.Context, p model.Principal, q model.
 		return q, model.ErrInvalid
 	}
 	q.Favorite = true
+	q.IncludeNSFW = p.User.AllowNSFW
 	if q.FolderID != "" {
-		if _, err := s.Repository.Folder(ctx, p.User.ID, q.FolderID); err != nil {
+		if _, err := s.Repository.Folder(ctx, p.User.ID, q.FolderID, p.User.AllowNSFW); err != nil {
 			return q, wrap(err)
 		}
 	}
@@ -51,7 +52,7 @@ func (s *Service) favoriteQuery(ctx context.Context, p model.Principal, q model.
 }
 
 func (s *Service) Folders(ctx context.Context, p model.Principal) ([]model.Folder, error) {
-	result, err := s.Repository.Folders(ctx, p.User.ID)
+	result, err := s.Repository.Folders(ctx, p.User.ID, p.User.AllowNSFW)
 	return result, wrap(err)
 }
 
@@ -75,7 +76,7 @@ func (s *Service) WriteFolder(ctx context.Context,
 	if err := s.Repository.WriteFolder(ctx, p.User.ID, id, name, version, s.Now().UnixMilli()); err != nil {
 		return model.Folder{}, wrap(err)
 	}
-	result, err := s.Repository.Folder(ctx, p.User.ID, id)
+	result, err := s.Repository.Folder(ctx, p.User.ID, id, p.User.AllowNSFW)
 	return result, wrap(err)
 }
 

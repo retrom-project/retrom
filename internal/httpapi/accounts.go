@@ -115,6 +115,20 @@ func (s *Server) password(w http.ResponseWriter, r *http.Request, p model.Princi
 	return nil
 }
 
+func (s *Server) updatePreferences(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input struct {
+		AllowNSFW bool `json:"allowNsfw"`
+	}
+	if err := decode(r, &input); err != nil {
+		return wrap(err)
+	}
+	user, err := s.Accounts.UpdatePreferences(r.Context(), p, input.AllowNSFW)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, user)
+}
+
 func (s *Server) users(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	q, err := query(r)
 	if err != nil {

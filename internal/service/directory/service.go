@@ -59,8 +59,8 @@ func (s *Service) Validate(ctx context.Context, input model.DirectoryInput) erro
 	return nil
 }
 
-func (s *Service) List(ctx context.Context, admin bool) ([]model.Directory, error) {
-	items, err := s.Repository.Directories(ctx, admin)
+func (s *Service) List(ctx context.Context, admin, includeNSFW bool) ([]model.Directory, error) {
+	items, err := s.Repository.Directories(ctx, admin, includeNSFW)
 	return items, wrap(err)
 }
 

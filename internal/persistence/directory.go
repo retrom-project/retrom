@@ -6,19 +6,28 @@ import (
 	"retrom/internal/model"
 )
 
-const directoryJSON = `jsonb_build_object('id',d.id,'platformId',d.platform_id,'name',d.name,
+const directoryFields = `'id',d.id,'platformId',d.platform_id,'name',d.name,
  'slug',d.slug,'description',d.description,'defaultCoreId',d.default_core_id,'enabled',d.enabled,'version',d.version,
  'coreIds',COALESCE((SELECT jsonb_agg(c.core_id ORDER BY c.sort_order,c.core_id) FROM platform_instance_core_tab c
- WHERE c.platform_instance_id=d.id),'[]'::jsonb),
- 'gameCount',(SELECT count(*) FROM game_tab g WHERE g.platform_instance_id=d.id AND g.status='published'))`
+ WHERE c.platform_instance_id=d.id),'[]'::jsonb)`
 
-func (r *Repository) Directories(ctx context.Context, admin bool) ([]model.Directory, error) {
-	return listJSON[model.Directory](ctx, r, "SELECT "+directoryJSON+
-		` FROM platform_instance_tab d WHERE $1 OR d.enabled ORDER BY d.name,d.id`, admin)
+func (r *Repository) Directories(ctx context.Context, admin, includeNSFW bool) ([]model.Directory, error) {
+	query := `WITH counts AS MATERIALIZED (
+ SELECT g.platform_instance_id,count(*) AS cnt FROM game_tab g
+ WHERE g.status='published'` + gameNSFWClause(includeNSFW) + `
+ GROUP BY g.platform_instance_id
+)
+SELECT jsonb_build_object(` + directoryFields + `,'gameCount',COALESCE(gc.cnt,0))
+FROM platform_instance_tab d LEFT JOIN counts gc ON gc.platform_instance_id=d.id
+WHERE $1 OR d.enabled ORDER BY d.name,d.id`
+	return listJSON[model.Directory](ctx, r, query, admin)
 }
 
 func (r *Repository) Directory(ctx context.Context, id string) (model.Directory, error) {
-	return readJSON[model.Directory](ctx, r, "SELECT "+directoryJSON+" FROM platform_instance_tab d WHERE d.id=$1", id)
+	return readJSON[model.Directory](ctx, r,
+		`SELECT jsonb_build_object(`+directoryFields+`,'gameCount',
+ (SELECT count(*) FROM game_tab g WHERE g.platform_instance_id=d.id AND g.status='published'))
+ FROM platform_instance_tab d WHERE d.id=$1`, id)
 }
 
 func (r *Repository) WriteDirectory(ctx context.Context,

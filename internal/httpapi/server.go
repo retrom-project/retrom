@@ -77,6 +77,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux.HandleFunc("POST /api/v1/auth/initialize", s.open(s.initialize))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.open(s.logout))
 	mux.HandleFunc("POST /api/v1/auth/change-password", s.authorizedWithoutRenew(s.password))
+	mux.HandleFunc("PATCH /api/v1/account/preferences", s.authorized(s.updatePreferences, false))
 	mux.HandleFunc("GET /api/v1/admin/users", s.authorized(s.users, true))
 	mux.HandleFunc("PATCH /api/v1/admin/users/{userId}", s.authorized(s.updateUser, true))
 	s.routes(mux)

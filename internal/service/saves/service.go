@@ -39,6 +39,7 @@ func (s *Service) List(ctx context.Context,
 	if !model.OneOf(q.Kind, "", "checkpoint", "game_save") || !model.OneOf(q.Sort, "", "recent", "title") {
 		return model.SavePage{}, model.ErrInvalid
 	}
+	q.IncludeNSFW = q.IncludeNSFW || p.User.AllowNSFW || gameID != ""
 	page, err := s.Repository.Saves(ctx, p.User.ID, gameID, q)
 	if err != nil {
 		return page, wrap(err)

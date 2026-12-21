@@ -172,6 +172,17 @@ func (s *Service) ChangePassword(ctx context.Context, p model.Principal, current
 	return token, wrap(err)
 }
 
+func (s *Service) UpdatePreferences(ctx context.Context, p model.Principal, allowNSFW bool) (model.User, error) {
+	err := s.Repository.Transaction(ctx, func(r *persistence.Repository) error {
+		return wrap(r.UpdateUserPreferences(ctx, p.User.ID, allowNSFW, s.Now().UnixMilli()))
+	})
+	if err != nil {
+		return model.User{}, wrap(err)
+	}
+	updated, err := s.Repository.User(ctx, p.User.ID)
+	return updated, wrap(err)
+}
+
 func (s *Service) UpdateUser(ctx context.Context, p model.Principal, user model.User) (model.User, error) {
 	if err := p.Admin(); err != nil {
 		return model.User{}, wrap(err)

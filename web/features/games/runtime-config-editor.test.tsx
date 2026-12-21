@@ -17,7 +17,7 @@ vi.mock("@/lib/use-resource", async (original) => {
   const actual = await original<typeof UseResource>();
   return {
     useResource: <T,>(loader: (signal?: AbortSignal) => Promise<T>) => {
-      if (loader.name === "loadCatalog") {
+      if (loader.name === "loadRuntimeCatalog") {
         return { data: mocks.catalog as T, loading: false, error: "", reload: vi.fn() };
       }
       return actual.useResource(loader);

@@ -13,9 +13,9 @@ afterEach(cleanup);
 type StubItem = { id: string; title: string; titleLetter: string };
 
 const letters: TitleLetter[] = [
-  { letter: "A", offset: 0, count: 2, previews: [] },
-  { letter: "B", offset: 2, count: 1, previews: [] },
-  { letter: "C", offset: 3, count: 1, previews: [] },
+  { letter: "A", offset: 0, count: 2 },
+  { letter: "B", offset: 2, count: 1 },
+  { letter: "C", offset: 3, count: 1 },
 ];
 
 const items: StubItem[] = [

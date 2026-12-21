@@ -93,8 +93,8 @@ beforeEach(() => {
   mocks.loadCatalog.mockResolvedValue({ platforms: [], cores: [] });
   mocks.loadTags.mockResolvedValue({ items: [] });
   mocks.loadGameLetters.mockResolvedValue([
-    { letter: "A", offset: 0, count: 24, previews: [] },
-    { letter: "S", offset: 24, count: 6, previews: [] },
+    { letter: "A", offset: 0, count: 24 },
+    { letter: "S", offset: 24, count: 6 },
   ]);
   mocks.loadGames.mockImplementation(async (_kind, query: { offset: number; platformInstanceId?: string }) => {
     const dir = directories.find((item) => item.id === query.platformInstanceId) ?? directories[0];
@@ -186,7 +186,7 @@ it("hides letter navigation and group badges when total matching games is below 
   mocks.phone = false;
   const sparseLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
   mocks.loadGameLetters.mockResolvedValue(
-    sparseLetters.map((letter, offset) => ({ letter, offset, count: 1, previews: [] })),
+    sparseLetters.map((letter, offset) => ({ letter, offset, count: 1 })),
   );
   mocks.loadGames.mockResolvedValue({
     items: sparseLetters.map((letter) => makeGame(`g-${letter}`, `${letter} Game`, letter, directories[0])),
@@ -246,4 +246,19 @@ it("syncs the tag select with URL tagId after tags finish loading and keeps it v
     ),
   );
   expect(tagSelect.value).toBe("");
+});
+
+it("loads the runtime catalog on demand only when a platform filter is active", async () => {
+  mocks.loadCatalog.mockResolvedValue({
+    platforms: [{ id: "nes", name: "NES / Famicom" }],
+    cores: [],
+  });
+  const { unmount } = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(mocks.loadGames).toHaveBeenCalled());
+  expect(mocks.loadCatalog).not.toHaveBeenCalled();
+
+  unmount();
+  render(<LibraryBrowser kind="library" initial={{ platformId: "nes" }} />);
+  await waitFor(() => expect(mocks.loadCatalog).toHaveBeenCalledOnce());
+  expect(await screen.findByText("平台：NES / Famicom")).toBeVisible();
 });

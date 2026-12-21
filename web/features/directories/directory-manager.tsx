@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
 import type { Directory, Schema } from "@/lib/api/types";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -16,13 +17,10 @@ import { RecommendedDirectoriesButton } from "./recommended-directories-button";
 async function load() {
   return result(await api.GET("/api/v1/admin/platform-instances"));
 }
-async function catalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 export function DirectoryManager() {
   const { notify } = useToast();
   const directories = useResource(load);
-  const declarations = useResource(catalog);
+  const declarations = useResource(loadRuntimeCatalog);
   const [editing, setEditing] = useState<Directory | "new" | null>(null);
   const [deleting, setDeleting] = useState<Directory | null>(null);
   const [busy, setBusy] = useState(false);
