@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Game } from "@/lib/api/types";
+import { requestListScrollRestore, updateCachedListGameFavorite } from "@/lib/list-scroll-cache";
 import { FavoriteLibrary } from "./favorite-library";
 
 const mocks = vi.hoisted(() => ({
@@ -126,4 +127,46 @@ it("omits unknown year text and keeps compact mobile toolbar folder sheet and so
 
   fireEvent.click(screen.getByRole("button", { name: "全部收藏" }));
   expect(screen.getByRole("dialog", { name: "收藏导航" })).toBeVisible();
+});
+
+it("restores loaded favorites and scroll position on return and drops games unfavorited on detail", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeFavorite(`fav-${index}`, `Fav ${String(index).padStart(2, "0")}`, "A"),
+  );
+  const pageTwo = Array.from({ length: 6 }, (_, index) =>
+    makeFavorite(`fav-${24 + index}`, `Fav ${String(24 + index).padStart(2, "0")}`, "Z"),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 30,
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 960, configurable: true, writable: true });
+
+  const first = render(<FavoriteLibrary initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 28" })).toBeVisible());
+
+  fireEvent.click(screen.getByRole("link", { name: "Fav 28" }));
+  first.unmount();
+  mocks.loadGames.mockClear();
+
+  updateCachedListGameFavorite("fav-28", false);
+  requestListScrollRestore("/favorites");
+  render(<FavoriteLibrary initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Fav 29" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Fav 28" })).toBeNull();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 960);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

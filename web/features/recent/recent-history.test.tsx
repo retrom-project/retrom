@@ -3,6 +3,8 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Schema } from "@/lib/api/types";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { readGameReturnPath } from "@/lib/return-path";
 import { RecentHistory } from "./recent-history";
 
 const mocks = vi.hoisted(() => ({
@@ -106,4 +108,51 @@ it("collapses mobile recent filters behind a toggle button with active count", a
   fireEvent.change(screen.getByRole("combobox", { name: "排序" }), { target: { value: "title" } });
   expect(toggle).toHaveAttribute("data-filter-count", "1");
   expect(screen.queryByRole("button", { name: "重置筛选" })).toBeNull();
+
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true, writable: true });
+  Object.defineProperty(window, "scrollY", { value: 900, configurable: true, writable: true });
+  fireEvent.scroll(window);
+  expect(screen.getByRole("button", { name: "返回顶部" })).toBeVisible();
+});
+
+it("restores loaded recent games, filters, and scroll position on return from game detail", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, i) => makeRecent(`g-${i}`, `Recent ${String(i).padStart(2, "0")}`));
+  const pageTwo = Array.from({ length: 6 }, (_, i) => makeRecent(`g-${24 + i}`, `Recent ${String(24 + i).padStart(2, "0")}`));
+  mocks.GET.mockImplementation(async (_path: string, opts: { params: { query: { offset: number } } }) => ({
+    data: {
+      items: opts.params.query.offset >= 24 ? pageTwo : pageOne,
+      total: 30,
+      offset: opts.params.query.offset,
+      limit: 24,
+    },
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 1320, configurable: true, writable: true });
+
+  const first = render(<RecentHistory />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Recent 00" })).toBeVisible());
+  fireEvent.change(screen.getByRole("combobox", { name: "排序" }), { target: { value: "title" } });
+  await waitFor(() => expect(mocks.GET).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Recent 28" })).toBeVisible());
+
+  fireEvent.click(screen.getAllByRole("link", { name: "Recent 28" })[0]);
+  expect(readGameReturnPath("g-28")).toBe("/recent");
+  first.unmount();
+  mocks.GET.mockClear();
+
+  requestListScrollRestore("/recent");
+  render(<RecentHistory />);
+  expect(screen.getByRole("heading", { name: "Recent 28" })).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "排序" })).toHaveValue("title");
+  expect(mocks.GET).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1320);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

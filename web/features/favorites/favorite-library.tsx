@@ -14,11 +14,12 @@ import { useResource } from "@/lib/use-resource";
 import { useWindowedResource } from "@/lib/use-windowed-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
-import { useLibraryViewMode } from "@/lib/use-view-mode";
+import { useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { shouldShowLetterIndex } from "@/lib/letter-sections";
 import { loadGameLetters, loadGames, toggleFavorite } from "@/features/library/api";
-import type { Game } from "@/lib/api/types";
+import type { Game, Schema } from "@/lib/api/types";
 import type { ListFilters } from "@/features/library/library-browser";
 import { FavoriteFilters } from "./favorite-filters";
 import { FolderManager } from "./folder-manager";
@@ -31,16 +32,19 @@ function useFavoriteData(
   folder: string,
   sort: "recent" | "title",
   initialOffset: number,
+  viewMode: LibraryViewMode,
   collectionRef: React.RefObject<HTMLDivElement | null>,
   onOffsetChange: (offset: number) => void,
 ) {
+  const initialHref = favoritesHref({ q: query, folder, sort, offset: initialOffset });
+  const restore = useListScrollRestoreTarget<Schema<"GamePage">>(initialHref, true);
   const filterParams = useMemo(() => toFavoriteFilter(query, folder, sort), [query, folder, sort]);
   const loader = useCallback(
     ({ offset, limit, signal }: PageRequest) =>
       loadGames("favorites", { ...filterParams, offset, limit }, signal),
     [filterParams],
   );
-  const games = useWindowedResource(loader, gameKey, initialOffset);
+  const games = useWindowedResource(loader, gameKey, initialOffset, true, 0, restore.windowRestore);
 
   const lettersEnabled = sort === "title";
   const letterParams = useMemo(() => toFavoriteLetters(query, folder), [query, folder]);
@@ -51,9 +55,20 @@ function useFavoriteData(
   );
   const lettersResource = useResource(lettersLoader);
   const letters = useMemo(
-    () => (lettersEnabled ? (lettersResource.data ?? []) : []),
-    [lettersEnabled, lettersResource.data],
+    () => (lettersEnabled ? (lettersResource.data ?? restore.initialLetters ?? []) : []),
+    [lettersEnabled, lettersResource.data, restore.initialLetters],
   );
+
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href: favoritesHref({ q: query, folder, sort, offset: games.base }),
+    viewMode,
+    enabled: true,
+    page: games.data,
+    letters,
+    loading: games.loading,
+    containerRef: collectionRef,
+  });
 
   const showLetterRail =
     shouldShowLetterIndex(lettersEnabled, letters, games.data?.total ?? 0) &&
@@ -69,7 +84,7 @@ function useFavoriteData(
     onOffsetChange,
   });
 
-  return { games, letters, lettersResource, showLetterRail, jump };
+  return { games, letters, lettersResource, showLetterRail, jump, captureBeforeNavigate };
 }
 
 export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
@@ -122,11 +137,12 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
     },
     [query, folder, sort],
   );
-  const { games, letters, lettersResource, showLetterRail, jump } = useFavoriteData(
+  const { games, letters, lettersResource, showLetterRail, jump, captureBeforeNavigate } = useFavoriteData(
     query,
     folder,
     sort,
     initialOffset,
+    viewMode,
     collectionRef,
     handleOffsetChange,
   );
@@ -268,6 +284,7 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
                     highlightPhase={meta?.highlightPhase}
                     selecting={selecting}
                     selected={selected.includes(game.id)}
+                    onOpen={captureBeforeNavigate}
                     onSelect={() => choose(game.id)}
                     onOrganize={() => setOrganizing([game.id])}
                     onRemove={() => remove([game.id])}
@@ -325,6 +342,7 @@ function FavoriteItem({
   highlightPhase,
   selecting,
   selected,
+  onOpen,
   onSelect,
   onOrganize,
   onRemove,
@@ -337,6 +355,7 @@ function FavoriteItem({
   highlightPhase?: 0 | 1;
   selecting: boolean;
   selected: boolean;
+  onOpen?: (gameId: string) => void;
   onSelect: () => void;
   onOrganize: () => void;
   onRemove: () => void;
@@ -348,6 +367,7 @@ function FavoriteItem({
         returnTo={returnTo}
         selecting={selecting}
         selected={selected}
+        onOpen={onOpen}
         onSelect={onSelect}
         onOrganize={onOrganize}
         onRemove={onRemove}
@@ -363,6 +383,7 @@ function FavoriteItem({
       highlightPhase={highlightPhase}
       selecting={selecting}
       selected={selected}
+      onOpen={onOpen}
       onSelect={onSelect}
       onOrganize={onOrganize}
       onRemove={onRemove}

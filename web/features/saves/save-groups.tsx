@@ -4,14 +4,19 @@ import { useState } from "react";
 import type { Save, Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
+import { rememberGameReturnPath } from "@/lib/return-path";
 import { SaveCard } from "./save-card";
 export function SaveGroups({
   saves,
   catalog,
+  returnTo = "/saves",
+  onOpenGame,
   onChange,
 }: {
   saves: Save[];
   catalog?: Schema<"RuntimeCatalog"> | null;
+  returnTo?: string;
+  onOpenGame?: (gameId: string) => void;
   onChange: () => void;
 }) {
   const groups = new Map<string, Save[]>();
@@ -23,7 +28,14 @@ export function SaveGroups({
   return (
     <div className="save-library-groups">
       {[...groups].map(([gameId, items]) => (
-        <SaveGroup key={gameId} items={items} catalog={catalog} onChange={onChange} />
+        <SaveGroup
+          key={gameId}
+          items={items}
+          catalog={catalog}
+          returnTo={returnTo}
+          onOpenGame={onOpenGame}
+          onChange={onChange}
+        />
       ))}
     </div>
   );
@@ -31,16 +43,28 @@ export function SaveGroups({
 function SaveGroup({
   items,
   catalog,
+  returnTo,
+  onOpenGame,
   onChange,
 }: {
   items: Save[];
   catalog?: Schema<"RuntimeCatalog"> | null;
+  returnTo: string;
+  onOpenGame?: (gameId: string) => void;
   onChange: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const latest = Math.max(...items.map((save) => save.createdAtMs));
+  const gameId = items[0].game.id;
+  const remember = () => {
+    rememberGameReturnPath(gameId, returnTo);
+    onOpenGame?.(gameId);
+  };
   return (
-        <section className={`save-library-group${expanded ? " is-expanded" : ""}${items.length === 5 ? " has-five-saves" : ""}`}>
+        <section
+          className={`save-library-group${expanded ? " is-expanded" : ""}${items.length === 5 ? " has-five-saves" : ""}`}
+          data-window-item={gameId}
+        >
           <header className="save-library-group-head">
             <div className="save-library-group-main">
               <span className="save-library-group-icon">
@@ -56,7 +80,7 @@ function SaveGroup({
                 <strong>{items.length}</strong> 份存档
               </span>
               <span>最近保存 <strong><BrowserTime value={latest} /></strong></span>
-              <Link href={`/games/${items[0].game.id}`}>查看游戏详情</Link>
+              <Link href={`/games/${gameId}`} onClick={remember}>查看游戏详情</Link>
             </div>
           </header>
           <div className="save-library-grid">

@@ -9,6 +9,7 @@ export function FavoriteListRow({
   returnTo,
   selecting,
   selected,
+  onOpen,
   onSelect,
   onOrganize,
   onRemove,
@@ -17,12 +18,16 @@ export function FavoriteListRow({
   returnTo?: string;
   selecting: boolean;
   selected: boolean;
+  onOpen?: (gameId: string) => void;
   onSelect: () => void;
   onOrganize: () => void;
   onRemove: () => void;
 }) {
   const target = `/games/${game.id}`;
-  const remember = () => rememberGameReturnPath(game.id, returnTo);
+  const remember = () => {
+    rememberGameReturnPath(game.id, returnTo);
+    onOpen?.(game.id);
+  };
   return (
     <article
       className={`library-list-row favorite-list-row${selected ? " is-selected" : ""}`}

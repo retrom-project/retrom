@@ -1,14 +1,17 @@
 "use client";
 import { DraftRecovery } from "@/features/player/draft-recovery";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, result } from "@/lib/api/client";
-import type { Save } from "@/lib/api/types";
+import type { Save, Schema } from "@/lib/api/types";
 import { PageHeader, EmptyState } from "@/components/ui";
+import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
 import type { PageRequest } from "@/lib/use-infinite-resource";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { loadDetail } from "@/features/library/api";
@@ -16,15 +19,33 @@ import { SaveGroups } from "./save-groups";
 import { SaveFeatured } from "./save-featured";
 import { SaveFilters } from "./save-filters";
 import type { SaveFiltersValue } from "./save-filters";
-export function SaveManager({ gameId = "" }: { gameId?: string }) {
-  const router = useRouter();
-  const [clearedGameId, setClearedGameId] = useState("");
-  const scopedGameId = gameId && gameId !== clearedGameId ? gameId : "";
-  const [filters, setFilters] = useState<SaveFiltersValue>({
-    q: "",
-    kind: "",
-    sort: "recent",
-  });
+
+function readSaveFiltersMeta(meta: Record<string, unknown> | null): SaveFiltersValue {
+  const kind = meta?.kind === "checkpoint" || meta?.kind === "game_save" ? meta.kind : "";
+  const sort = meta?.sort === "title" ? "title" : "recent";
+  return {
+    q: typeof meta?.q === "string" ? meta.q : "",
+    kind,
+    sort,
+  };
+}
+
+function readLatestMeta(meta: Record<string, unknown> | null): Schema<"SavePage"> | null {
+  const candidate = meta?.latest;
+  return candidate && typeof candidate === "object" && "items" in candidate
+    ? (candidate as Schema<"SavePage">)
+    : null;
+}
+
+function useSaveManagerData(
+  scopedGameId: string,
+  currentHref: string,
+  listRef: React.RefObject<HTMLDivElement | null>,
+) {
+  const restore = useListScrollRestoreTarget<Schema<"SavePage">>(currentHref, true);
+  const initialFilters = useMemo(() => readSaveFiltersMeta(restore.initialMeta), [restore.initialMeta]);
+  const initialLatest = useMemo(() => readLatestMeta(restore.initialMeta), [restore.initialMeta]);
+  const [filters, setFilters] = useState<SaveFiltersValue>(initialFilters);
   const loader = useCallback(
     async ({ offset, limit, signal }: PageRequest) =>
       result(
@@ -60,18 +81,45 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
       ),
     [scopedGameId],
   );
-  const saves = useInfiniteResource(loader, saveKey);
+  const saves = useInfiniteResource(loader, saveKey, undefined, restore.windowRestore);
   const latest = useResource(latestLoader);
+  const latestData = latest.data ?? initialLatest;
   const catalog = useResource(loadRuntimeCatalog);
+  const meta = useMemo(
+    () => ({ q: filters.q, kind: filters.kind, sort: filters.sort, latest: latestData ?? undefined }),
+    [filters, latestData],
+  );
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href: currentHref,
+    viewMode: "list",
+    enabled: true,
+    page: saves.data,
+    meta,
+    loading: saves.loading,
+    containerRef: listRef,
+  });
   const reloadAll = useCallback(() => {
     saves.reload();
     latest.reload();
   }, [saves, latest]);
+  return { filters, setFilters, saves, latestData, catalog, captureBeforeNavigate, reloadAll };
+}
+
+export function SaveManager({ gameId = "" }: { gameId?: string }) {
+  const router = useRouter();
+  const phone = usePhoneLayout();
+  const [clearedGameId, setClearedGameId] = useState("");
+  const scopedGameId = gameId && gameId !== clearedGameId ? gameId : "";
+  const currentHref = scopedGameId ? `/saves?gameId=${encodeURIComponent(scopedGameId)}` : "/saves";
+  const listRef = useRef<HTMLDivElement>(null);
+  const { filters, setFilters, saves, latestData, catalog, captureBeforeNavigate, reloadAll } =
+    useSaveManagerData(scopedGameId, currentHref, listRef);
   const clearScope = useCallback(() => {
     setClearedGameId(gameId);
     router.replace("/saves", { scroll: false });
   }, [gameId, router]);
-  const fallbackTitle = latest.data?.items[0]?.game.title ?? saves.data?.items[0]?.game.title;
+  const fallbackTitle = latestData?.items[0]?.game.title ?? saves.data?.items[0]?.game.title;
   return (
     <>
       <DraftRecovery />
@@ -80,8 +128,13 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
         description="查看保存画面，找到想恢复的游戏状态，并随时从这里继续。"
         actions={<SaveHeadSummary total={saves.data?.total} gameCount={saves.data?.gameCount} />}
       />
-      {latest.data ? (
-        <SaveFeatured save={latest.data.items.find((save) => save.restorable)} catalog={catalog.data} />
+      {latestData ? (
+        <SaveFeatured
+          save={latestData.items.find((save) => save.restorable)}
+          catalog={catalog.data}
+          returnTo={currentHref}
+          onOpenGame={captureBeforeNavigate}
+        />
       ) : null}
       {scopedGameId ? (
         <SaveScopeBanner gameId={scopedGameId} fallbackTitle={fallbackTitle} onClear={clearScope} />
@@ -90,8 +143,18 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
       <ResourceState resource={saves}>
         {(data) =>
           data.items.length ? (
-            <div className={`stack save-results${saves.refreshing ? " is-refreshing" : ""}`} aria-busy={saves.refreshing}>
-              <SaveGroups saves={data.items} catalog={catalog.data} onChange={reloadAll} />
+            <div
+              ref={listRef}
+              className={`stack save-results${saves.refreshing ? " is-refreshing" : ""}`}
+              aria-busy={saves.refreshing}
+            >
+              <SaveGroups
+                saves={data.items}
+                catalog={catalog.data}
+                returnTo={currentHref}
+                onOpenGame={captureBeforeNavigate}
+                onChange={reloadAll}
+              />
               <InfiniteScrollFooter {...saves} count={data.items.length} total={data.total} />
             </div>
           ) : (
@@ -102,6 +165,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
           )
         }
       </ResourceState>
+      <MobileBackToTop enabled={phone} />
     </>
   );
 }

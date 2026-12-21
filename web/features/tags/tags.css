@@ -56,8 +56,8 @@ a.tag-chip:hover, a.tag-chip:focus-visible { color: var(--purple-dark); border-c
 .tag-editor-footer-content { width: 100%; display: grid; gap: 8px; }
 .tag-editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .tag-name-field small { justify-self: end; color: var(--muted); }
-.tag-nsfw-field { margin-top: 14px; padding: 12px 14px; display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); cursor: pointer; }
-.tag-nsfw-field input { margin-top: 3px; flex: 0 0 auto; }
+.tag-nsfw-field { margin-top: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); cursor: pointer; }
+.tag-nsfw-field input { margin: 0; flex: 0 0 auto; }
 .tag-nsfw-field span { display: grid; gap: 4px; }
 .tag-nsfw-field strong { color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-semibold); }
 .tag-nsfw-field small { color: var(--muted); font-size: var(--text-caption); line-height: 1.45; }

@@ -7,6 +7,8 @@ import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 import { DetailLaunch } from "./detail-launch";
 import { DetailTitle } from "./detail-title";
@@ -33,10 +35,19 @@ export function GameDetailContent(props: DetailProps) {
   const resolvedReturn = useGameReturnPath(game.id, props.returnTo);
   const backHref = mode === "review" ? "/admin/reviews" : resolvedReturn;
   const backLabel = mode === "review" ? "返回待审核" : `返回${returnBackLabel(backHref)}`;
+  const restoreOnBack = useHasListScrollSnapshot(backHref, mode !== "review");
   return (
     <div className="game-detail-content">
       <nav className="game-detail-breadcrumb" aria-label="返回导航">
-        <Link href={backHref}>
+        <Link
+          href={backHref}
+          scroll={!restoreOnBack}
+          onClick={() => {
+            if (mode !== "review") {
+              requestListScrollRestore(backHref);
+            }
+          }}
+        >
           <AppIcon name="arrow-left" />
           {backLabel}
         </Link>

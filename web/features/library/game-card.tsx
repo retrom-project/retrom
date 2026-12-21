@@ -14,6 +14,7 @@ export function GameCard({
   anchorLetter,
   isJumpTarget,
   highlightPhase,
+  onOpen,
   onChange,
 }: {
   game: Game;
@@ -22,12 +23,14 @@ export function GameCard({
   anchorLetter?: string;
   isJumpTarget?: boolean;
   highlightPhase?: 0 | 1;
+  onOpen?: (gameId: string) => void;
   onChange?: () => void;
 }) {
   const { organizing, setOrganizing, busy, ids, target, cover, remember, toggle } = useGameCardActions({
     game,
     href,
     returnTo,
+    onOpen,
     onChange,
   });
   return (

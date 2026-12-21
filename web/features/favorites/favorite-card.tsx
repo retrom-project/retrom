@@ -13,6 +13,7 @@ export function FavoriteCard({
   highlightPhase,
   selecting,
   selected,
+  onOpen,
   onSelect,
   onOrganize,
   onRemove,
@@ -24,13 +25,17 @@ export function FavoriteCard({
   highlightPhase?: 0 | 1;
   selecting: boolean;
   selected: boolean;
+  onOpen?: (gameId: string) => void;
   onSelect: () => void;
   onOrganize: () => void;
   onRemove: () => void;
 }) {
   const cover = game.media.find((media) => media.kind === "cover");
   const target = `/games/${game.id}`;
-  const remember = () => rememberGameReturnPath(game.id, returnTo);
+  const remember = () => {
+    rememberGameReturnPath(game.id, returnTo);
+    onOpen?.(game.id);
+  };
   return (
     <article
       className={`favorite-game-card${isJumpTarget ? " is-letter-jump-target" : ""}`}
