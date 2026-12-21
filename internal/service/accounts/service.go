@@ -19,13 +19,14 @@ import (
 )
 
 type Service struct {
-	Repository   *persistence.Repository
-	Redis        *temporary.Redis
-	Hasher       *authn.PasswordHasher
-	Blocklist    authn.Blocklist
-	LinkKey      []byte
-	PublicOrigin string
-	Now          func() time.Time
+	Repository       *persistence.Repository
+	Redis            *temporary.Redis
+	Hasher           *authn.PasswordHasher
+	Blocklist        authn.Blocklist
+	LinkKey          []byte
+	PublicOrigin     string
+	Now              func() time.Time
+	DisableRateLimit bool
 }
 
 func (s *Service) NewUser(ctx context.Context, username, name, password, role string) (model.User, string, error) {
@@ -113,8 +114,8 @@ func (s *Service) Login(ctx context.Context, username, password, ip string) (mod
 	if err != nil {
 		return user, "", wrap(err)
 	}
-	if err = s.Redis.Delete(ctx, "limit:"+subject("login-user", normalized)); err != nil {
-		return user, "", wrap(err)
+	if err = s.clearLoginRate(ctx, normalized); err != nil {
+		return user, "", err
 	}
 	now := s.Now().UnixMilli()
 	user.LastLoginAtMs = &now
@@ -200,7 +201,17 @@ func (s *Service) UpdateUser(ctx context.Context, p model.Principal, user model.
 }
 
 func (s *Service) rate(ctx context.Context, scope, value string, maximum int) error {
+	if s.DisableRateLimit {
+		return nil
+	}
 	return wrap(s.Redis.Limit(ctx, subject(scope, value), maximum))
+}
+
+func (s *Service) clearLoginRate(ctx context.Context, username string) error {
+	if s.DisableRateLimit {
+		return nil
+	}
+	return wrap(s.Redis.Delete(ctx, "limit:"+subject("login-user", username)))
 }
 
 func subject(scope, value string) string {
