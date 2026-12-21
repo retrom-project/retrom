@@ -6,6 +6,7 @@ type (
 	Tag struct {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
+		NSFW      bool   `json:"nsfw"`
 		Version   int64  `json:"version"`
 		GameCount int64  `json:"gameCount"`
 	}
@@ -143,6 +144,7 @@ type (
 		Unclassified bool
 		Favorite     bool
 		GroupByGame  bool
+		IncludeNSFW  bool
 		Status       string
 		Kind         string
 		Sort         string

@@ -28,7 +28,8 @@
           "status",
           "version",
           "createdAtMs",
-          "lastLoginAtMs"
+          "lastLoginAtMs",
+          "allowNsfw"
         ],
         "properties": {
           "id": {
@@ -71,6 +72,21 @@
             "format": "int64",
             "minimum": 0,
             "nullable": true
+          },
+          "allowNsfw": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccountPreferencesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allowNsfw"
+        ],
+        "properties": {
+          "allowNsfw": {
+            "type": "boolean"
           }
         }
       },
@@ -585,6 +601,7 @@
         "required": [
           "id",
           "name",
+          "nsfw",
           "version",
           "gameCount"
         ],
@@ -595,6 +612,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "nsfw": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer",
@@ -617,6 +637,9 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "nsfw": {
+            "type": "boolean"
           }
         }
       },
@@ -630,6 +653,9 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "nsfw": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer",

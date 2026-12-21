@@ -52,7 +52,7 @@ it("renders visible video preview, screenshot showcase fallback, and metadata pi
     ...baseGame,
     genre: "动作",
     developer: "Hudson Soft",
-    tags: [{ id: "t1", name: "横版过关", version: 1, gameCount: 1 }],
+    tags: [{ id: "t1", name: "横版过关", nsfw: false, version: 1, gameCount: 1 }],
     media: [
       { id: "c1", kind: "cover" as const, url: "/cover.png", mediaType: "image/png", ordinal: 0 },
       { id: "s1", kind: "screenshot" as const, url: "/shot.png", mediaType: "image/png", ordinal: 0 },

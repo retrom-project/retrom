@@ -6,18 +6,21 @@ import (
 	"retrom/internal/model"
 )
 
-const folderJSON = `jsonb_build_object('id',ff.id,'name',ff.name,'version',ff.version,'gameCount',
+func folderJSON(includeNSFWExpr string) string {
+	return `jsonb_build_object('id',ff.id,'name',ff.name,'version',ff.version,'gameCount',
  (SELECT count(*) FROM favorite_folder_game_tab fm JOIN game_tab g ON g.id=fm.game_id
- WHERE fm.user_id=ff.user_id AND fm.folder_id=ff.id AND g.status='published'))`
-
-func (r *Repository) Folders(ctx context.Context, userID string) ([]model.Folder, error) {
-	return listJSON[model.Folder](ctx, r, "SELECT "+folderJSON+` FROM favorite_folder_tab ff
- WHERE ff.user_id=$1 ORDER BY ff.name_key,ff.id`, userID)
+ WHERE fm.user_id=ff.user_id AND fm.folder_id=ff.id AND g.status='published'
+ AND (` + includeNSFWExpr + ` OR ` + gameNSFWFilter + `)))`
 }
 
-func (r *Repository) Folder(ctx context.Context, userID, id string) (model.Folder, error) {
-	return readJSON[model.Folder](ctx, r, "SELECT "+folderJSON+
-		" FROM favorite_folder_tab ff WHERE ff.user_id=$1 AND ff.id=$2", userID, id)
+func (r *Repository) Folders(ctx context.Context, userID string, includeNSFW bool) ([]model.Folder, error) {
+	return listJSON[model.Folder](ctx, r, "SELECT "+folderJSON("$2")+` FROM favorite_folder_tab ff
+ WHERE ff.user_id=$1 ORDER BY ff.name_key,ff.id`, userID, includeNSFW)
+}
+
+func (r *Repository) Folder(ctx context.Context, userID, id string, includeNSFW bool) (model.Folder, error) {
+	return readJSON[model.Folder](ctx, r, "SELECT "+folderJSON("$3")+
+		" FROM favorite_folder_tab ff WHERE ff.user_id=$1 AND ff.id=$2", userID, id, includeNSFW)
 }
 
 func (r *Repository) WriteFolder(ctx context.Context, userID, id, name string, version, now int64) error {
@@ -37,7 +40,7 @@ func (r *Repository) WriteFolder(ctx context.Context, userID, id, name string, v
 }
 
 func (r *Repository) DeleteFolder(ctx context.Context, userID, id string) error {
-	if _, err := r.Folder(ctx, userID, id); err != nil {
+	if _, err := r.Folder(ctx, userID, id, true); err != nil {
 		return err
 	}
 	if err := r.Execute(ctx,
@@ -58,7 +61,7 @@ func (r *Repository) SetFavorite(ctx context.Context, userID, gameID string, fol
 		return model.ErrNotFound
 	}
 	for _, id := range folders {
-		if _, err = r.Folder(ctx, userID, id); err != nil {
+		if _, err = r.Folder(ctx, userID, id, true); err != nil {
 			return err
 		}
 	}

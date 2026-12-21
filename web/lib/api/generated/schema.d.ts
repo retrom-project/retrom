@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UpdateAccountPreferences"];
+        trace?: never;
+    };
     "/api/v1/auth/account-links/inspect": {
         parameters: {
             query?: never;
@@ -1287,6 +1303,10 @@ export interface components {
             createdAtMs: number;
             /** Format: int64 */
             lastLoginAtMs: number | null;
+            allowNsfw: boolean;
+        };
+        AccountPreferencesRequest: {
+            allowNsfw: boolean;
         };
         AuthContext: {
             initialized: boolean;
@@ -1415,6 +1435,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            nsfw: boolean;
             /** Format: int64 */
             version: number;
             /** Format: int64 */
@@ -1422,9 +1443,11 @@ export interface components {
         };
         TagWriteRequest: {
             name: string;
+            nsfw?: boolean;
         };
         TagUpdateRequest: {
             name: string;
+            nsfw?: boolean;
             /** Format: int64 */
             version: number;
         };
@@ -2603,6 +2626,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    UpdateAccountPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
             };
             /** @description Request failed */
             400: {

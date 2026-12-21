@@ -20,6 +20,7 @@ func (s *Server) games(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return err
 	}
+	q.IncludeNSFW = strings.Contains(r.URL.Path, "/admin/") || p.User.AllowNSFW
 	items, err := s.Library.List(r.Context(), p, gameStatus(r), q)
 	if err != nil {
 		return wrap(err)
@@ -32,6 +33,7 @@ func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return err
 	}
+	q.IncludeNSFW = strings.Contains(r.URL.Path, "/admin/") || p.User.AllowNSFW
 	items, err := s.Library.Letters(r.Context(), p, gameStatus(r), q)
 	if err != nil {
 		return wrap(err)
@@ -44,7 +46,7 @@ func (s *Server) game(w http.ResponseWriter, r *http.Request, p model.Principal)
 	if err != nil {
 		return wrap(err)
 	}
-	saves, err := s.Saves.List(r.Context(), p, result.Game.ID, model.Query{Limit: 100})
+	saves, err := s.Saves.List(r.Context(), p, result.Game.ID, model.Query{Limit: 100, IncludeNSFW: true})
 	if err != nil {
 		return wrap(err)
 	}

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PhoneShell } from "./phone-shell";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Fragment, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
@@ -37,6 +37,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     <AppShellContent>{children}</AppShellContent>
   </Suspense>;
 }
+function shellContentKey(pathname: string, allowNsfw: boolean | undefined) {
+  if (
+    pathname.startsWith("/admin") ||
+    pathname === "/account" ||
+    pathname.startsWith("/games/")
+  ) {
+    return "stable";
+  }
+  return String(Boolean(allowNsfw));
+}
+
 function AppShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -106,10 +117,15 @@ function AppShellContent({ children }: { children: ReactNode }) {
   if (pathname.startsWith("/play/") || pathname.startsWith("/immersive")) {
     return <>{children}</>;
   }
+  const content = (
+    <Fragment key={shellContentKey(pathname, context.user.allowNsfw)}>
+      {children}
+    </Fragment>
+  );
   return phone && !pathname.startsWith("/admin") ? (
-    <PhoneShell pathname={pathname} search={search}><PwaNotice />{children}</PhoneShell>
+    <PhoneShell pathname={pathname} search={search}><PwaNotice />{content}</PhoneShell>
   ) : (
-    <StandardShell pathname={pathname}><PwaNotice />{children}</StandardShell>
+    <StandardShell pathname={pathname}><PwaNotice />{content}</StandardShell>
   );
 }
 function Navigation({

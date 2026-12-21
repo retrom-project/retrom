@@ -10,7 +10,7 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
   return { ...actual, api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } };
 });
 
-const tag = { id: "tag-one", name: "动作游戏", version: 1, gameCount: 0 };
+const tag = { id: "tag-one", name: "动作游戏", nsfw: false, version: 1, gameCount: 0 };
 const getTags = api.GET<"/api/v1/admin/tags", { params: { query: { offset: number; limit: number; q: string } } }>;
 beforeEach(() => {
   vi.resetAllMocks();
@@ -39,7 +39,7 @@ it("keeps a duplicate name editable and reports one toast before a successful re
   fireEvent.click(screen.getByRole("button", { name: "保存标签" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("标签已创建，可以继续添加。"));
   expect(screen.getByLabelText("标签名称")).toHaveValue("");
-  expect(api.POST).toHaveBeenLastCalledWith("/api/v1/admin/tags", { body: { name: "冒险游戏" } });
+  expect(api.POST).toHaveBeenLastCalledWith("/api/v1/admin/tags", { body: { name: "冒险游戏", nsfw: false } });
 });
 
 it("does not mislabel a stale edit as a duplicate name", async () => {
@@ -60,9 +60,9 @@ it("filters tags by usage status and sorts by linked game count", async () => {
   vi.mocked(getTags).mockResolvedValue({
     data: {
       items: [
-        { id: "tag-unused", name: "闲置标签", version: 1, gameCount: 0 },
-        { id: "tag-low", name: "冷门标签", version: 1, gameCount: 1 },
-        { id: "tag-hot", name: "热门标签", version: 1, gameCount: 6 },
+        { id: "tag-unused", name: "闲置标签", nsfw: false, version: 1, gameCount: 0 },
+        { id: "tag-low", name: "冷门标签", nsfw: false, version: 1, gameCount: 1 },
+        { id: "tag-hot", name: "热门标签", nsfw: true, version: 1, gameCount: 6 },
       ],
       total: 3,
       offset: 0,
@@ -83,4 +83,29 @@ it("filters tags by usage status and sorts by linked game count", async () => {
   fireEvent.click(screen.getByRole("tab", { name: /已使用/ }));
   expect(screen.getByText("热门标签")).toBeVisible();
   expect(screen.queryByText("闲置标签")).not.toBeInTheDocument();
+  expect(screen.getByText("NSFW")).toBeVisible();
+});
+
+it("creates and updates tags with the nsfw flag", async () => {
+  vi.mocked(api.POST).mockResolvedValueOnce({
+    data: { id: "tag-nsfw", name: "R18", nsfw: true, version: 1, gameCount: 0 }, response: new Response(),
+  } as Awaited<ReturnType<typeof api.POST>>);
+  vi.mocked(api.PATCH).mockResolvedValueOnce({
+    data: { ...tag, nsfw: true, version: 2 }, response: new Response(),
+  } as Awaited<ReturnType<typeof api.PATCH>>);
+  render(<TagManager />);
+  fireEvent.click(screen.getByRole("button", { name: "新建标签" }));
+  fireEvent.change(screen.getByLabelText("标签名称"), { target: { value: "R18" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: /NSFW/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存标签" }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/v1/admin/tags", { body: { name: "R18", nsfw: true } }));
+
+  fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /NSFW/ }));
+  fireEvent.click(screen.getByRole("button", { name: "保存标签" }));
+  await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/v1/admin/tags/{tagId}", {
+    params: { path: { tagId: tag.id } },
+    body: { name: tag.name, nsfw: true, version: tag.version },
+  }));
 });

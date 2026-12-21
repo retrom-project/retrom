@@ -33,6 +33,9 @@ func (s *Service) List(ctx context.Context,
 		if err := p.Admin(); err != nil {
 			return model.Page[model.Game]{}, wrap(err)
 		}
+		q.IncludeNSFW = true
+	} else if p.User.AllowNSFW {
+		q.IncludeNSFW = true
 	}
 	items, err := s.Repository.Games(ctx, p.User.ID, status, q)
 	return items, wrap(err)
@@ -46,6 +49,9 @@ func (s *Service) Letters(ctx context.Context, p model.Principal, status string,
 		if err := p.Admin(); err != nil {
 			return nil, wrap(err)
 		}
+		q.IncludeNSFW = true
+	} else if p.User.AllowNSFW {
+		q.IncludeNSFW = true
 	}
 	items, err := s.Repository.GameLetters(ctx, p.User.ID, status, q)
 	return items, wrap(err)

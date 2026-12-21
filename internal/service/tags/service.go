@@ -35,7 +35,13 @@ func (s *Service) List(ctx context.Context, q model.Query) (model.Page[model.Tag
 	return result, wrap(err)
 }
 
-func (s *Service) Write(ctx context.Context, p model.Principal, id, name string, version int64) (model.Tag, error) {
+func (s *Service) Write(
+	ctx context.Context,
+	p model.Principal,
+	id, name string,
+	nsfw *bool,
+	version int64,
+) (model.Tag, error) {
 	if err := p.Admin(); err != nil {
 		return model.Tag{}, wrap(err)
 	}
@@ -49,7 +55,7 @@ func (s *Service) Write(ctx context.Context, p model.Principal, id, name string,
 	} else if version < 1 {
 		return model.Tag{}, model.ErrInvalid
 	}
-	if err := s.Repository.WriteTag(ctx, id, p.User.ID, name, version, s.Now().UnixMilli()); err != nil {
+	if err := s.Repository.WriteTag(ctx, id, p.User.ID, name, nsfw, version, s.Now().UnixMilli()); err != nil {
 		return model.Tag{}, wrap(err)
 	}
 	item, err := s.Repository.Tag(ctx, id)

@@ -18,30 +18,30 @@ func TestTagNameConflictIsDistinctFromVersionConflict(t *testing.T) {
 	ctx, userID := t.Context(), uuid.NewString()
 	firstID, secondID := uuid.NewString(), uuid.NewString()
 	for id, name := range map[string]string{firstID: "Action Games", secondID: "Adventure"} {
-		if err := repository.WriteTag(ctx, id, userID, name, 0, 1000); err != nil {
+		if err := repository.WriteTag(ctx, id, userID, name, nil, 0, 1000); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, name := range []string{"Action Games", "  ACTION   games  "} {
-		err := repository.WriteTag(ctx, uuid.NewString(), userID, name, 0, 2000)
+		err := repository.WriteTag(ctx, uuid.NewString(), userID, name, nil, 0, 2000)
 		assertTagConflict(t, err, model.ErrTagNameConflict)
 	}
-	err := repository.WriteTag(ctx, secondID, userID, "action games", 1, 2000)
+	err := repository.WriteTag(ctx, secondID, userID, "action games", nil, 1, 2000)
 	assertTagConflict(t, err, model.ErrTagNameConflict)
 	unchanged, err := repository.Tag(ctx, secondID)
 	if err != nil || unchanged.Name != "Adventure" || unchanged.Version != 1 {
 		t.Fatalf("failed rename changed tag: %+v error=%v", unchanged, err)
 	}
-	if err = repository.WriteTag(ctx, secondID, userID, "Exploration", 1, 3000); err != nil {
+	if err = repository.WriteTag(ctx, secondID, userID, "Exploration", nil, 1, 3000); err != nil {
 		t.Fatal(err)
 	}
-	assertTagConflict(t, repository.WriteTag(ctx, secondID, userID, "Action Games", 1, 4000), model.ErrConflict)
-	assertTagConflict(t, repository.WriteTag(ctx, secondID, userID, "Different", 0, 4000), model.ErrConflict)
+	assertTagConflict(t, repository.WriteTag(ctx, secondID, userID, "Action Games", nil, 1, 4000), model.ErrConflict)
+	assertTagConflict(t, repository.WriteTag(ctx, secondID, userID, "Different", nil, 0, 4000), model.ErrConflict)
 	if err = repository.DeleteTag(ctx, firstID, userID, 1, 5000); err != nil {
 		t.Fatal(err)
 	}
 	replacementID := uuid.NewString()
-	if err = repository.WriteTag(ctx, replacementID, userID, "Action Games", 0, 6000); err != nil {
+	if err = repository.WriteTag(ctx, replacementID, userID, "Action Games", nil, 0, 6000); err != nil {
 		t.Fatalf("deleted name was not reusable: %v", err)
 	}
 	replacement, err := repository.Tag(ctx, replacementID)
@@ -52,7 +52,7 @@ func TestTagNameConflictIsDistinctFromVersionConflict(t *testing.T) {
 	if err = repository.DeleteTag(ctx, replacementID, userID, 1, 7000); err != nil {
 		t.Fatal(err)
 	}
-	if err = repository.WriteTag(ctx, uuid.NewString(), userID, "Action Games", 0, 8000); err != nil {
+	if err = repository.WriteTag(ctx, uuid.NewString(), userID, "Action Games", nil, 0, 8000); err != nil {
 		t.Fatalf("name with two deleted tags was not reusable: %v", err)
 	}
 }
@@ -65,7 +65,7 @@ func TestConcurrentTagNameCreatesHaveOneWinner(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			results <- repository.WriteTag(ctx, uuid.NewString(), userID, "Concurrent tag", 0, 1000)
+			results <- repository.WriteTag(ctx, uuid.NewString(), userID, "Concurrent tag", nil, 0, 1000)
 		}()
 	}
 	close(start)

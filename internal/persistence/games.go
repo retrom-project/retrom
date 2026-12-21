@@ -7,6 +7,9 @@ import (
 	"retrom/internal/model"
 )
 
+const gameNSFWFilter = `NOT EXISTS(SELECT 1 FROM game_tag_tab gt_nsfw JOIN tag_tab t_nsfw ON t_nsfw.id=gt_nsfw.tag_id
+ WHERE gt_nsfw.game_id=g.id AND t_nsfw.status='active' AND t_nsfw.nsfw)`
+
 const gameJSON = `jsonb_build_object('id',g.id,'platformInstanceId',g.platform_instance_id,'platformId',d.platform_id,
  'directoryName',d.name,'title',g.title,'titleLetter',g.title_initial,'sortName',g.title_sort_name,
  'description',g.description,'developer',g.developer,'publisher',g.publisher,
@@ -27,7 +30,8 @@ g.version,
  'contentHash',g.content_hash,'createdAtMs',g.created_at_ms,'updatedAtMs',g.updated_at_ms,
  'favorite',EXISTS(SELECT 1 FROM favorite_tab f WHERE f.user_id=$1 AND f.game_id=g.id),
  'lastPlayedAtMs',(SELECT rg.last_played_at_ms FROM recent_game_tab rg WHERE rg.user_id=$1 AND rg.game_id=g.id),
- 'tags',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',t.id,'name',t.name,'version',t.version,'gameCount',0)
+ 'tags',COALESCE((SELECT jsonb_agg(jsonb_build_object(
+  'id',t.id,'name',t.name,'nsfw',t.nsfw,'version',t.version,'gameCount',0)
  ORDER BY t.name_key,t.id) FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id
  WHERE gt.game_id=g.id AND t.status='active'),'[]'::jsonb),
  'media',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'kind',m.kind,'ordinal',m.ordinal,
@@ -43,7 +47,8 @@ const gameFilter = ` WHERE g.status=$2 AND ($2<>'published' OR d.enabled)
  AND (NOT $7 OR EXISTS(SELECT 1 FROM favorite_tab f WHERE f.game_id=g.id AND f.user_id=$1))
  AND ($8='' OR EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.folder_id=$8
  AND ff.game_id=g.id))
- AND (NOT $9 OR NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=g.id))`
+ AND (NOT $9 OR NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=g.id))
+ AND ($10 OR ` + gameNSFWFilter + `)`
 
 func (r *Repository) Games(ctx context.Context, userID, status string, q model.Query) (model.Page[model.Game], error) {
 	page := model.Page[model.Game]{Offset: q.Offset, Limit: q.Limit}
@@ -52,7 +57,9 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 			return page, err
 		}
 	}
-	args := []any{userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified}
+	args := []any{
+		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified, q.IncludeNSFW,
+	}
 	order, projection, relations := "g.title_sort_key,g.title,g.id", "g.id,g.title_sort_key,g.title", gameRelations
 	outerOrder := "p.title_sort_key,p.title,p.id"
 	switch q.Sort {
@@ -66,7 +73,7 @@ func (r *Repository) Games(ctx context.Context, userID, status string, q model.Q
 		order, outerOrder = "random_order,g.id", "p.random_order,p.id"
 	}
 	query := `WITH selected AS MATERIALIZED (SELECT ` + projection + relations + gameFilter +
-		` ORDER BY ` + order + ` LIMIT $10 OFFSET $11)
+		` ORDER BY ` + order + ` LIMIT $11 OFFSET $12)
  SELECT ` + gameJSON + ` FROM selected p JOIN game_tab g ON g.id=p.id
  JOIN platform_instance_tab d ON d.id=g.platform_instance_id ORDER BY ` + outerOrder
 	items, err := listJSON[model.Game](ctx, r, query, append(args, q.Limit, q.Offset)...)
@@ -185,7 +192,7 @@ func (r *Repository) LockGame(ctx context.Context, id string) (string, int64, er
 	return status, version, nil
 }
 
-func (r *Repository) PublishedGameCount(ctx context.Context) (int64, error) {
+func (r *Repository) PublishedGameCount(ctx context.Context, includeNSFW bool) (int64, error) {
 	return r.Count(ctx, `SELECT count(*) FROM game_tab g JOIN platform_instance_tab d ON d.id=g.platform_instance_id
- WHERE g.status='published' AND d.enabled`)
+ WHERE g.status='published' AND d.enabled AND ($1 OR `+gameNSFWFilter+`)`, includeNSFW)
 }

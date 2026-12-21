@@ -30,6 +30,7 @@ export function TagManager() {
   const [editing, setEditing] = useState<Tag | "new" | null>(null);
   const [deleting, setDeleting] = useState<Tag | null>(null);
   const [name, setName] = useState("");
+  const [nsfw, setNsfw] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
@@ -60,17 +61,21 @@ export function TagManager() {
   );
 
   function edit(tag: Tag | "new") {
-    setName(tag === "new" ? "" : tag.name); setEditing(tag);
+    setName(tag === "new" ? "" : tag.name);
+    setNsfw(tag === "new" ? false : tag.nsfw);
+    setEditing(tag);
   }
   async function save() {
     setBusy(true);
     try {
       if (editing === "new") {
-        result(await api.POST("/api/v1/admin/tags", { body: { name: name.trim() } }));
-        setName(""); notify({ tone: "good", message: "标签已创建，可以继续添加。" });
+        result(await api.POST("/api/v1/admin/tags", { body: { name: name.trim(), nsfw } }));
+        setName("");
+        setNsfw(false);
+        notify({ tone: "good", message: "标签已创建，可以继续添加。" });
       } else if (editing) {
         result(await api.PATCH("/api/v1/admin/tags/{tagId}", {
-          params: { path: { tagId: editing.id } }, body: { name: name.trim(), version: editing.version },
+          params: { path: { tagId: editing.id } }, body: { name: name.trim(), nsfw, version: editing.version },
         }));
         notify({ tone: "good", message: "标签已更新" });
         setEditing(null);
@@ -130,7 +135,7 @@ export function TagManager() {
         {data.total > 100 ? <div className="list-pagination"><span>当前展示 {data.items.length} / {data.total} 个标签</span><div><button className="button secondary" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 100))}>上一页</button><button className="button secondary" disabled={offset + 100 >= data.total} onClick={() => setOffset(offset + 100)}>下一页</button></div></div> : null}
       </>}</ResourceState>
     </div>
-    <TagEditor editing={editing} busy={busy} name={name} onName={setName} onClose={() => setEditing(null)} onSave={() => void save()} />
+    <TagEditor editing={editing} busy={busy} name={name} nsfw={nsfw} onName={setName} onNsfw={setNsfw} onClose={() => setEditing(null)} onSave={() => void save()} />
     <ConfirmDialog open={!!deleting} title="删除标签" description="删除后不再显示此标签。同名重新创建的标签需要重新关联游戏。" tone="danger" busy={busy} confirmLabel="删除标签" confirmDisabled={confirmName !== deleting?.name} onCancel={() => setDeleting(null)} onConfirm={() => void remove()}>
       {deleting ? <div className="tag-delete-impact"><p>关联 {deleting.gameCount} 款已发布游戏。</p><label><span>输入完整名称“{deleting.name}”确认</span><input value={confirmName} onChange={(event) => setConfirmName(event.target.value)} /></label></div> : null}
     </ConfirmDialog>
@@ -232,9 +237,12 @@ function TagCardGrid({
         return (
           <article key={tag.id} className={`tag-card${unused ? " is-unused" : ""}`}>
             <div className="tag-card-head">
-              <span className="tag-chip" title={tag.name}>
-                <span className="tag-chip-label">{tag.name}</span>
-              </span>
+              <div className="tag-card-title">
+                <span className="tag-chip" title={tag.name}>
+                  <span className="tag-chip-label">{tag.name}</span>
+                </span>
+                {tag.nsfw ? <span className="tag-nsfw-badge">NSFW</span> : null}
+              </div>
               <Link
                 className={`tag-card-count${unused ? " is-unused" : ""}`}
                 href={`/admin/games?tagId=${tag.id}`}
@@ -257,12 +265,19 @@ function TagCardGrid({
   );
 }
 
-function TagEditor({ editing, busy, name, onName, onClose, onSave }: {
-  editing: Tag | "new" | null; busy: boolean; name: string;
-  onName: (value: string) => void; onClose: () => void; onSave: () => void;
+function TagEditor({ editing, busy, name, nsfw, onName, onNsfw, onClose, onSave }: {
+  editing: Tag | "new" | null; busy: boolean; name: string; nsfw: boolean;
+  onName: (value: string) => void; onNsfw: (value: boolean) => void; onClose: () => void; onSave: () => void;
 }) {
   return <ResponsiveSheet open={editing !== null} busy={busy} title={editing === "new" ? "新建标签" : "编辑标签"} description="使用简短、清晰的名称整理游戏。" placement="right" className="tag-editor-sheet" onClose={onClose} footer={<div className="tag-editor-footer-content"><div className="tag-editor-actions"><button className="button secondary" disabled={busy} onClick={onClose}>取消</button><button className="button" disabled={busy || !name.trim() || [...name].length > 40} onClick={onSave}>{busy ? "正在保存…" : "保存标签"}</button></div></div>}>
     <label className="tag-name-field"><span>标签名称</span><input aria-label="标签名称" maxLength={160} value={name} onChange={(event) => onName(event.target.value)} /><small>{[...name].length}/40 个字符</small></label>
+    <label className="tag-nsfw-field">
+      <input type="checkbox" checked={nsfw} disabled={busy} onChange={(event) => onNsfw(event.target.checked)} />
+      <span>
+        <strong>NSFW / 成人内容标签</strong>
+        <small>用户关闭 NSFW 内容显示时，将默认隐藏带有该标签的游戏、最近游玩与存档。</small>
+      </span>
+    </label>
     <div className="tag-normalized-preview"><span>保存名称</span><strong>{name.trim() || "—"}</strong></div>
     <p className="tag-editor-help">同名标签删除后可以重新创建，但不会恢复原来的游戏关联。</p>
   </ResponsiveSheet>;

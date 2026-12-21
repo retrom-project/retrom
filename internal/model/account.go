@@ -9,6 +9,7 @@ type User struct {
 	Version        int64  `json:"version"`
 	CreatedAtMs    int64  `json:"createdAtMs"`
 	LastLoginAtMs  *int64 `json:"lastLoginAtMs"`
+	AllowNSFW      bool   `json:"allowNsfw"`
 	SessionVersion int64  `json:"-"`
 }
 

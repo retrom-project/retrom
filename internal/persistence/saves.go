@@ -28,7 +28,8 @@ func (r *Repository) Saves(ctx context.Context, userID, gameID string, q model.Q
 	filter := ` FROM save_tab s JOIN game_tab g ON g.id=s.game_id
  JOIN platform_instance_tab d ON d.id=g.platform_instance_id
  WHERE s.user_id=$1 AND s.status='active' AND ($2='' OR s.game_id=$2)
- AND ($3='' OR g.title ILIKE '%'||$3||'%' OR s.name ILIKE '%'||$3||'%') AND ($4='' OR s.save_type=$4)`
+ AND ($3='' OR g.title ILIKE '%'||$3||'%' OR s.name ILIKE '%'||$3||'%') AND ($4='' OR s.save_type=$4)
+ AND ($5 OR ` + gameNSFWFilter + `)`
 	outerOrder := "p.updated_at_ms DESC,p.id"
 	if q.Sort == "title" {
 		outerOrder = "p.title_sort_key,p.title,p.name,p.id"
@@ -39,11 +40,11 @@ func (r *Repository) Saves(ctx context.Context, userID, gameID string, q model.Q
 			` ORDER BY s.game_id,s.updated_at_ms DESC,s.id`
 	}
 	query := `WITH candidates AS (` + candidates + `),
- selected AS MATERIALIZED (SELECT p.* FROM candidates p ORDER BY ` + outerOrder + ` LIMIT $5 OFFSET $6)
+ selected AS MATERIALIZED (SELECT p.* FROM candidates p ORDER BY ` + outerOrder + ` LIMIT $6 OFFSET $7)
  SELECT ` + saveJSON + ` FROM selected p JOIN save_tab s ON s.id=p.id
  JOIN game_tab g ON g.id=s.game_id JOIN platform_instance_tab d ON d.id=g.platform_instance_id
  ORDER BY ` + outerOrder
-	args := []any{userID, gameID, q.Search, q.Kind}
+	args := []any{userID, gameID, q.Search, q.Kind, q.IncludeNSFW}
 	items, err := listJSON[model.Save](ctx, r, query, append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return page, err

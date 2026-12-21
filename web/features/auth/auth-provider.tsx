@@ -19,6 +19,7 @@ type AuthState = {
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
   accept: (context: Schema<"AuthContext">) => void;
+  updatePreferences: (allowNsfw: boolean) => Promise<void>;
 };
 const Auth = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,6 +44,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
     }
   }, [accept]);
+  const updatePreferences = useCallback(async (allowNsfw: boolean) => {
+    const user = result(
+      await api.PATCH("/api/v1/account/preferences", { body: { allowNsfw } }),
+    );
+    setContext((current) => (current ? { ...current, user } : current));
+  }, []);
   const logout = useCallback(async () => {
     syncGeneration.current += 1;
     const response = await api.POST("/api/v1/auth/logout");
@@ -97,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [accept, signedIn]);
   return (
-    <Auth.Provider value={{ context, error, refresh, logout, accept }}>
+    <Auth.Provider value={{ context, error, refresh, logout, accept, updatePreferences }}>
       {children}
     </Auth.Provider>
   );

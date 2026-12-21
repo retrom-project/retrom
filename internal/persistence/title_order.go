@@ -79,7 +79,7 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 SELECT c.title_initial,c.cnt,c.first_key,COALESCE(t.previews,'[]'::jsonb)
 FROM counts c LEFT JOIN top8 t ON t.title_initial=c.title_initial ORDER BY c.first_key`
 	rows, err := r.db.Query(ctx, query,
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified)
+		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified, q.IncludeNSFW)
 	if err != nil {
 		return nil, failure("read title letters", err)
 	}
