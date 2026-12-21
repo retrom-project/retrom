@@ -39,7 +39,6 @@ RUN apk add --no-cache build-base curl pkgconf tar xz x264-dev zlib-dev \
         --disable-debug \
         --disable-doc \
         --disable-ffplay \
-        --disable-ffprobe \
         --disable-network \
         --disable-autodetect \
         --disable-everything \
@@ -53,9 +52,9 @@ RUN apk add --no-cache build-base curl pkgconf tar xz x264-dev zlib-dev \
         --enable-encoder=libx264,aac,wmv2,wmav2,pcm_s16le,wrapped_avframe \
         --enable-filter=scale,format,aformat,aresample,null,anull,fps,setpts,asetpts,pad,crop,transpose,hflip,vflip,volume,color,anullsrc \
         --enable-bsf=aac_adtstoasc,h264_mp4toannexb,dump_extra,extract_extradata \
-    && make -j"$(nproc)" ffmpeg \
-    && strip ffmpeg \
-    && install -m 0555 ffmpeg /out/ffmpeg \
+    && make -j"$(nproc)" ffmpeg ffprobe \
+    && strip ffmpeg ffprobe \
+    && install -m 0555 ffmpeg ffprobe /out/ \
     && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz
 
 # Explicit BuildKit contexts runtime-tool and runtime-dependencies are mandatory. Providers are not in
@@ -71,6 +70,7 @@ RUN apk add --no-cache x264-libs \
     && adduser -D -H -u 1000 -G retrom retrom \
     && mkdir -p /var/lib/retrom && chown 1000:1000 /var/lib/retrom
 COPY --from=ffmpeg-build --chmod=0555 /out/ffmpeg /usr/local/bin/ffmpeg
+COPY --from=ffmpeg-build --chmod=0555 /out/ffprobe /usr/local/bin/ffprobe
 COPY --from=build --chmod=0555 /out/retrom /usr/local/bin/retrom
 # The Go backend downloads Provider artifacts over HTTPS and trusts only the system roots;
 # take them from the pinned build stage rather than installing ca-certificates tooling.
