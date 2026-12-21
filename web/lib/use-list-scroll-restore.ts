@@ -1,12 +1,23 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import type { TitleLetter } from "@/lib/letter-sections";
 import type { LibraryViewMode } from "@/lib/use-view-mode";
 import type { WindowedPage, WindowRestoreTarget } from "@/lib/use-windowed-resource";
 import {
   finishListScrollRestore,
+  hasListScrollSnapshot,
   peekListScrollRestore,
   saveListScrollSnapshot,
+  subscribeListScrollCache,
   type ListScrollRestoreTarget,
 } from "@/lib/list-scroll-cache";
 
@@ -16,7 +27,8 @@ type SyncOptions<P extends WindowedPage> = {
   viewMode: LibraryViewMode;
   enabled: boolean;
   page: P | null;
-  letters: readonly TitleLetter[];
+  letters?: readonly TitleLetter[];
+  meta?: Record<string, unknown>;
   loading: boolean;
   containerRef: RefObject<HTMLElement | null>;
 };
@@ -54,6 +66,15 @@ function applyRestoreScroll(
   window.scrollTo(0, target.scrollY);
 }
 
+/** Hydration-safe check for whether returning to href can restore a saved list position. */
+export function useHasListScrollSnapshot(href: string, enabled = true): boolean {
+  return useSyncExternalStore(
+    subscribeListScrollCache,
+    () => (enabled ? hasListScrollSnapshot(href) : false),
+    () => false,
+  );
+}
+
 /** Reads any pending return-navigation snapshot before windowed data hooks initialize. */
 export function useListScrollRestoreTarget<P extends WindowedPage>(href: string, enabled: boolean) {
   const [restoreTarget] = useState<ListScrollRestoreTarget<P, TitleLetter> | null>(() =>
@@ -74,7 +95,12 @@ export function useListScrollRestoreTarget<P extends WindowedPage>(href: string,
       ? restoreTarget.letters
       : null;
 
-  return { restoreTarget, windowRestore, initialLetters };
+  const initialMeta =
+    restoreTarget?.kind === "snapshot" && restoreTarget.meta
+      ? restoreTarget.meta
+      : null;
+
+  return { restoreTarget, windowRestore, initialLetters, initialMeta };
 }
 
 /**
@@ -87,15 +113,16 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
   viewMode,
   enabled,
   page,
-  letters,
+  letters = [],
+  meta,
   loading,
   containerRef,
 }: SyncOptions<P>) {
   const finishedRef = useRef(false);
-  const latestRef = useRef({ href, viewMode, page, letters });
+  const latestRef = useRef({ href, viewMode, page, letters, meta });
   useLayoutEffect(() => {
-    latestRef.current = { href, viewMode, page, letters };
-  }, [href, viewMode, page, letters]);
+    latestRef.current = { href, viewMode, page, letters, meta };
+  }, [href, viewMode, page, letters, meta]);
 
   useLayoutEffect(() => {
     if (!enabled || !restoreTarget || finishedRef.current || loading || !page || !page.items.length) {
@@ -155,6 +182,7 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
       href: current.href,
       page: current.page,
       letters: current.letters.length ? current.letters : undefined,
+      meta: current.meta,
       scrollY: window.scrollY,
       gameId,
       viewMode: current.viewMode,

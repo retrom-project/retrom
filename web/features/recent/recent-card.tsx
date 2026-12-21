@@ -4,18 +4,25 @@ import type { Schema } from "@/lib/api/types";
 import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { AppIcon } from "@/components/app-icon";
+import { rememberGameReturnPath } from "@/lib/return-path";
 export function RecentCard({
   item,
   primary = false,
+  onOpen,
 }: {
   item: Schema<"RecentGame">;
   primary?: boolean;
+  onOpen?: (gameId: string) => void;
 }) {
   const cover = item.game.media.find((media) => media.kind === "cover");
   const href = `/games/${item.game.id}`;
+  const remember = () => {
+    rememberGameReturnPath(item.game.id, "/recent");
+    onOpen?.(item.game.id);
+  };
   return (
-    <article className="recent-history-row">
-      <Link className="recent-history-cover" href={href}>
+    <article className="recent-history-row" data-window-item={item.game.id}>
+      <Link className="recent-history-cover" href={href} onClick={remember}>
         {cover ? (
           <Image src={cover.url} fill unoptimized sizes="120px" alt="" />
         ) : (
@@ -24,7 +31,7 @@ export function RecentCard({
       </Link>
       <div className="recent-history-content">
         <div className="recent-history-main">
-          <Link href={href}>
+          <Link href={href} onClick={remember}>
             <h2>{item.game.title}</h2>
           </Link>
           <p>
@@ -45,7 +52,7 @@ export function RecentCard({
         </div>
       </div>
       <div className="recent-history-actions">
-        <Link className="recent-history-detail" href={href}>
+        <Link className="recent-history-detail" href={href} onClick={remember}>
           游戏详情<AppIcon name="arrow-right" />
         </Link>
         <div className="recent-history-launch">

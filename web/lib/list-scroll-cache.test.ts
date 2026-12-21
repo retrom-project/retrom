@@ -152,3 +152,31 @@ it("evicts oldest snapshots beyond LRU capacity", () => {
   expect(hasListScrollSnapshot("/library?q=item-1")).toBe(false);
   expect(hasListScrollSnapshot("/library?q=item-4")).toBe(true);
 });
+
+it("removes nested game entries from recent and saves snapshots when a game is withdrawn", () => {
+  saveListScrollSnapshot({
+    href: "/recent",
+    page: {
+      items: [{ game: { id: "g-1" }, lastPlayedAtMs: 1 }, { game: { id: "g-2" }, lastPlayedAtMs: 2 }],
+      offset: 0,
+      limit: 24,
+      total: 2,
+    },
+    meta: { sort: "title" },
+    scrollY: 700,
+    gameId: "g-1",
+    viewMode: "list",
+  });
+
+  removeCachedListGame("g-1");
+  requestListScrollRestore("/recent");
+  const restored = peekListScrollRestore<{
+    items: Array<{ game: { id: string } }>;
+    offset: number;
+    limit: number;
+    total: number;
+  }>("/recent");
+  expect(restored?.kind).toBe("snapshot");
+  expect(restored?.kind === "snapshot" && restored.page.items.map((x) => x.game.id)).toEqual(["g-2"]);
+  expect(restored?.kind === "snapshot" && restored.meta).toEqual({ sort: "title" });
+});

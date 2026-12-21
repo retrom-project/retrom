@@ -9,6 +9,7 @@ export type ListScrollSnapshot<P extends CachedWindowPage = CachedWindowPage, L 
   href: string;
   page: P;
   letters?: readonly L[];
+  meta?: Record<string, unknown>;
   scrollY: number;
   gameId: string;
   viewMode: "grid" | "list";
@@ -29,6 +30,7 @@ export type ListScrollRestoreTarget<P extends CachedWindowPage = CachedWindowPag
       href: string;
       page: P;
       letters?: readonly L[];
+      meta?: Record<string, unknown>;
       scrollY: number;
       gameId: string;
       viewMode: "grid" | "list";
@@ -48,8 +50,22 @@ const MAX_FALLBACK_RELOAD_COUNT = 240;
 const STORAGE_KEY = "retrom.listScroll.snapshot";
 
 const snapshots = new Map<string, ListScrollSnapshot>();
+const cacheListeners = new Set<() => void>();
 let pendingRestoreHref: string | null = null;
 let popstateBound = false;
+
+function notifyCacheListeners() {
+  for (const listener of cacheListeners) {
+    listener();
+  }
+}
+
+export function subscribeListScrollCache(listener: () => void) {
+  cacheListeners.add(listener);
+  return () => {
+    cacheListeners.delete(listener);
+  };
+}
 
 export function normalizeListHref(href: string): string {
   try {
@@ -169,6 +185,7 @@ export function saveListScrollSnapshot<P extends CachedWindowPage, L = unknown>(
     gameId: normalized.gameId,
     viewMode: normalized.viewMode,
   });
+  notifyCacheListeners();
 }
 
 export function hasListScrollSnapshot(href: string): boolean {
@@ -201,6 +218,7 @@ export function peekListScrollRestore<P extends CachedWindowPage, L = unknown>(
       href: key,
       page: entry.page,
       letters: entry.letters,
+      meta: entry.meta,
       scrollY: entry.scrollY,
       gameId: entry.gameId,
       viewMode: entry.viewMode,
@@ -238,6 +256,7 @@ export function invalidateListScrollSnapshot(href: string) {
   if (persisted?.href === key) {
     writePersistedPosition(null);
   }
+  notifyCacheListeners();
 }
 
 function isFavoritesHref(href: string): boolean {
@@ -248,8 +267,16 @@ function isGameRecord(value: unknown): value is { id: string; favorite?: boolean
   return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string";
 }
 
+function matchesGameId(value: unknown, gameId: string): boolean {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as { id?: unknown; game?: { id?: unknown } };
+  return record.id === gameId || record.game?.id === gameId;
+}
+
 function removeGameFromEntry(entry: ListScrollSnapshot, gameId: string): ListScrollSnapshot | null {
-  const nextItems = entry.page.items.filter((item) => !isGameRecord(item) || item.id !== gameId);
+  const nextItems = entry.page.items.filter((item) => !matchesGameId(item, gameId));
   if (nextItems.length === entry.page.items.length) {
     return null;
   }
@@ -313,4 +340,5 @@ export function clearListScrollCache() {
   snapshots.clear();
   pendingRestoreHref = null;
   writePersistedPosition(null);
+  notifyCacheListeners();
 }
