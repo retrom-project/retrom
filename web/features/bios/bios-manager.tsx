@@ -6,6 +6,7 @@ import {
   writeHeaders,
   ApiError,
 } from "@/lib/api/client";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { PageHeader } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -14,13 +15,10 @@ import { useToast } from "@/components/toast-provider";
 async function load() {
   return result(await api.GET("/api/v1/admin/bios"));
 }
-async function catalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 export function BiosManager() {
   const { notify } = useToast();
   const bios = useResource(load);
-  const declarations = useResource(catalog);
+  const declarations = useResource(loadRuntimeCatalog);
   async function install(key: string, file: File) {
     const body = new FormData();
     body.set("file", file);

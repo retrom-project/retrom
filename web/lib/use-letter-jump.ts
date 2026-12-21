@@ -14,6 +14,8 @@ type JumpOptions = {
   onOffsetChange?: (offset: number) => void;
 };
 
+const JUMP_HIGHLIGHT_MS = 1600;
+
 /** Coordinates letter-index jumps, scroll alignment, and active-letter highlighting for windowed lists. */
 export function useLetterJump({
   enabled,
@@ -26,10 +28,35 @@ export function useLetterJump({
   onOffsetChange,
 }: JumpOptions) {
   const [pinnedLetter, setPinnedLetter] = useState("");
+  const [highlight, setHighlight] = useState<{ letter: string; seq: number }>({ letter: "", seq: 0 });
   const pendingScroll = useRef<string | null>(null);
   const pinnedUntil = useRef(0);
+  const highlightTimer = useRef<number | null>(null);
   const revision = `${base}:${itemCount}:${firstItemLetter}`;
   const observed = useActiveLetter(enabled && letters.length >= 2, firstItemLetter, containerRef, revision);
+
+  const flashHighlight = useCallback((letter: string) => {
+    if (highlightTimer.current !== null) {
+      window.clearTimeout(highlightTimer.current);
+      highlightTimer.current = null;
+    }
+    if (!letter) {
+      setHighlight((prev) => ({ letter: "", seq: prev.seq }));
+      return;
+    }
+    setHighlight((prev) => ({ letter, seq: prev.seq + 1 }));
+    highlightTimer.current = window.setTimeout(() => {
+      highlightTimer.current = null;
+      setHighlight((prev) => ({ letter: "", seq: prev.seq }));
+    }, JUMP_HIGHLIGHT_MS);
+  }, []);
+
+  useEffect(() => () => {
+    if (highlightTimer.current !== null) {
+      window.clearTimeout(highlightTimer.current);
+      highlightTimer.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!pinnedLetter) {
@@ -68,6 +95,7 @@ export function useLetterJump({
       return;
     }
     onOffsetChange?.(offset);
+    flashHighlight(letter);
     if (containerRef.current) {
       const target = index === 0 || !letter
         ? null
@@ -78,10 +106,12 @@ export function useLetterJump({
         alignTarget(containerRef.current, target, index === 0 || !letter);
       }
     }
-  }, [moveTo, onOffsetChange, containerRef]);
+  }, [moveTo, onOffsetChange, containerRef, flashHighlight]);
 
   return {
     activeLetter: pinnedLetter || observed || firstItemLetter,
+    highlightedLetter: enabled ? highlight.letter : "",
+    highlightPhase: (highlight.seq % 2) as 0 | 1,
     jumpToLetter,
   };
 }

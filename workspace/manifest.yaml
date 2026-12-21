@@ -95,6 +95,7 @@
         "beetle-pcfx-libretro",
         "desmume",
         "desmume2015",
+        "lavaxemu",
         "livenyan",
         "emulatorjs-frontend"
       ]
@@ -907,6 +908,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/desmume2015.git",
       "defaultBranch": "retrom/gb4ae0af744cf",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "lavaxemu",
+      "path": "project/retrom-core/LavaXEmu",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/LavaXEmu.git",
+      "defaultBranch": "retrom/g889442eaea39",
       "submodules": false,
       "dependsOn": []
     },

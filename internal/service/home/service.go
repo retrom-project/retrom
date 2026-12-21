@@ -16,7 +16,7 @@ type Service struct {
 
 func (s *Service) Get(ctx context.Context, p model.Principal) (model.Home, error) {
 	result := model.Home{}
-	recent, err := s.Repository.RecentGames(ctx, p.User.ID, model.Query{Limit: 12})
+	recent, err := s.Repository.RecentGames(ctx, p.User.ID, model.Query{Limit: 12, IncludeNSFW: p.User.AllowNSFW})
 	if err != nil {
 		return result, wrap(err)
 	}
@@ -27,16 +27,17 @@ func (s *Service) Get(ctx context.Context, p model.Principal) (model.Home, error
 	}
 	result.Saves = savesPage.Items
 	result.Summary.SaveCount = savesPage.Total
-	favorites, err := s.Repository.Games(ctx, p.User.ID, "published", model.Query{Limit: 12, Favorite: true})
+	favorites, err := s.Repository.Games(ctx, p.User.ID, "published",
+		model.Query{Limit: 12, Favorite: true, IncludeNSFW: p.User.AllowNSFW})
 	if err != nil {
 		return result, wrap(err)
 	}
 	result.Favorites = favorites.Items
-	result.Directories, err = s.Repository.Directories(ctx, false)
+	result.Directories, err = s.Repository.Directories(ctx, false, p.User.AllowNSFW)
 	if err != nil {
 		return result, wrap(err)
 	}
-	result.Summary.GameCount, err = s.Repository.PublishedGameCount(ctx)
+	result.Summary.GameCount, err = s.Repository.PublishedGameCount(ctx, p.User.AllowNSFW)
 	return result, wrap(err)
 }
 

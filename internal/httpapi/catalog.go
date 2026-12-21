@@ -15,8 +15,9 @@ func (s *Server) providerModules(w http.ResponseWriter, _ *http.Request, _ model
 	return respond(w, model.List[model.RuntimeProviderModule]{Items: s.Runtime.ProviderModules()})
 }
 
-func (s *Server) directories(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	items, err := s.Directory.List(r.Context(), strings.Contains(r.URL.Path, "/admin/"))
+func (s *Server) directories(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	admin := strings.Contains(r.URL.Path, "/admin/")
+	items, err := s.Directory.List(r.Context(), admin, admin || p.User.AllowNSFW)
 	if err != nil {
 		return wrap(err)
 	}
@@ -43,11 +44,12 @@ func (s *Server) deleteDirectory(w http.ResponseWriter, r *http.Request, p model
 	return noContent(w, s.Directory.Delete(r.Context(), p, r.PathValue("directoryId"), version))
 }
 
-func (s *Server) tags(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
+func (s *Server) tags(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	q, err := query(r)
 	if err != nil {
 		return err
 	}
+	q.IncludeNSFW = strings.Contains(r.URL.Path, "/admin/") || p.User.AllowNSFW
 	items, err := s.Tags.List(r.Context(), q)
 	if err != nil {
 		return wrap(err)
@@ -58,12 +60,13 @@ func (s *Server) tags(w http.ResponseWriter, r *http.Request, _ model.Principal)
 func (s *Server) writeTag(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	var input struct {
 		Name    string `json:"name"`
+		NSFW    *bool  `json:"nsfw"`
 		Version int64  `json:"version"`
 	}
 	if err := decode(r, &input); err != nil {
 		return err
 	}
-	item, err := s.Tags.Write(r.Context(), p, r.PathValue("tagId"), input.Name, input.Version)
+	item, err := s.Tags.Write(r.Context(), p, r.PathValue("tagId"), input.Name, input.NSFW, input.Version)
 	if err != nil {
 		return wrap(err)
 	}

@@ -4,12 +4,19 @@ import { render } from "@/components/toast-test-utils";
 import { api } from "@/lib/api/client";
 import { AccountPage } from "./account-page";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn(async () => {}) }));
+const { refresh, updatePreferences } = vi.hoisted(() => ({
+  refresh: vi.fn(async () => {}),
+  updatePreferences: vi.fn(async () => {}),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({
-  useAuth: () => ({ refresh, context: { user: { username: "account-user", displayName: "Account user", role: "user" } } }),
+  useAuth: () => ({
+    refresh,
+    updatePreferences,
+    context: { user: { username: "account-user", displayName: "Account user", role: "user", allowNsfw: false } },
+  }),
 }));
 vi.mock("./browser-storage-settings", () => ({ BrowserStorageSettings: () => null }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); refresh.mockClear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); refresh.mockClear(); updatePreferences.mockClear(); });
 
 function openPassword() {
   fireEvent.click(screen.getByRole("button", { name: "修改密码" }));
@@ -75,4 +82,13 @@ test("prevents closing or submitting twice while the password request is pending
   expect(post).toHaveBeenCalledOnce();
   await act(async () => finish());
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("toggles the NSFW content display preference", async () => {
+  render(<AccountPage />);
+  const toggle = screen.getByRole("checkbox", { name: /显示 NSFW 内容/ });
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(await screen.findByText("已允许显示 NSFW 内容。")).toBeVisible();
+  expect(updatePreferences).toHaveBeenCalledWith(true);
 });

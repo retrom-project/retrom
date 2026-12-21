@@ -23,6 +23,10 @@ type WindowState<P extends WindowedPage> = {
   loadingBefore: boolean;
 };
 
+export type WindowRestoreTarget<P extends WindowedPage> =
+  | { kind: "snapshot"; page: P }
+  | { kind: "reload"; offset: number; count: number };
+
 /**
  * A contiguous window of a long list that can start anywhere. Jumping to a far letter opens a new
  * window at that offset instead of reading every page before it; moving up loads earlier pages.
@@ -44,12 +48,20 @@ export function useWindowedResource<P extends WindowedPage>(
   startOffset = 0,
   enabled = true,
   resetKey = 0,
+  initialRestore?: WindowRestoreTarget<P> | null,
 ): WindowedResource<P> {
-  const [state, setState] = useState<WindowState<P>>(() => initialState(loader, enabled));
+  const [state, setState] = useState<WindowState<P>>(() =>
+    enabled && initialRestore?.kind === "snapshot"
+      ? { ...initialState(loader, false), data: initialRestore.page }
+      : initialState(loader, enabled),
+  );
   const current = useRef(state);
   const request = useRef<AbortController | null>(null);
   const keyRef = useRef(itemKey);
   const start = useRef(startOffset);
+  const restoreRef = useRef<{ loader: WindowLoader<P>; target: WindowRestoreTarget<P> } | null>(
+    enabled && initialRestore ? { loader, target: initialRestore } : null,
+  );
   useLayoutEffect(() => {
     keyRef.current = itemKey;
     start.current = startOffset;
@@ -101,7 +113,28 @@ export function useWindowedResource<P extends WindowedPage>(
   }, [loader, publish, read]);
 
   useEffect(() => {
-    void resetKey;
+    const restore = restoreRef.current;
+    if (enabled && resetKey === 0 && restore && restore.loader === loader) {
+      if (restore.target.kind === "snapshot") {
+        current.current = { ...initialState(loader, false), data: restore.target.page };
+        setState(current.current);
+        return () => request.current?.abort();
+      }
+      current.current = initialState(loader, true);
+      setState(current.current);
+      const { offset, count } = restore.target;
+      void reloadWindow(read, keyRef.current, offset, count).then(
+        (page) => publish({ data: page, loading: false, loadingMore: false }),
+        (failure: unknown) => {
+          if (isAbortError(failure)) {
+            return;
+          }
+          publish({ loading: false, error: errorMessage(failure) });
+        },
+      );
+      return () => request.current?.abort();
+    }
+    restoreRef.current = null;
     current.current = initialState(loader, enabled);
     setState(current.current);
     if (!enabled) {
@@ -110,7 +143,7 @@ export function useWindowedResource<P extends WindowedPage>(
     }
     void open(Math.max(0, start.current));
     return () => request.current?.abort();
-  }, [loader, open, enabled, resetKey]);
+  }, [loader, open, enabled, resetKey, publish, read]);
 
   const loadMore = useCallback(() => {
     const data = current.current.data;

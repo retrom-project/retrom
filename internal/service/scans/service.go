@@ -251,18 +251,42 @@ func (s *Service) configure(ctx context.Context,
 		}
 		locators[file.LogicalKey] = runtimeclient.Locator{Path: absolute, Offset: file.Offset, SizeBytes: file.SizeBytes}
 	}
-	var config json.RawMessage
-	err := s.Runtime.Call(ctx,
-		"configure",
-		map[string]any{
-			"platformId":    directory.PlatformID,
-			"coreIds":       directory.CoreIDs,
-			"files":         runtimeclient.Files(files),
-			"locators":      locators,
-			"providerRoots": s.Runtime.ProviderRoots(),
-		},
-		&config)
-	return config, wrap(err)
+	base := map[string]any{
+		"platformId":    directory.PlatformID,
+		"coreIds":       directory.CoreIDs,
+		"files":         runtimeclient.Files(files),
+		"locators":      locators,
+		"providerRoots": s.Runtime.ProviderRoots(),
+	}
+	config, err := configureWithLaunchFallback(func(payload map[string]any) (json.RawMessage, error) {
+		var result json.RawMessage
+		callErr := s.Runtime.Call(ctx, "configure", payload, &result)
+		return result, wrap(callErr)
+	}, base)
+	return config, err
+}
+
+// Multi-patch packages cannot guess a patch during unattended scan/replace import.
+// Fall back explicitly to the verified "original" launch baseline so the game enters
+// pending_review and admins can choose a patch via LaunchSchemeSelector before publishing.
+func configureWithLaunchFallback(
+	call func(payload map[string]any) (json.RawMessage, error),
+	base map[string]any,
+) (json.RawMessage, error) {
+	config, err := call(base)
+	if err == nil {
+		return config, nil
+	}
+	var contentErr *model.RuntimeContentError
+	if !errors.As(err, &contentErr) || contentErr.Code != "RUNTIME_LAUNCH_REQUIRED" {
+		return nil, err
+	}
+	fallback := make(map[string]any, len(base)+1)
+	for k, v := range base {
+		fallback[k] = v
+	}
+	fallback["selection"] = map[string]any{"launch": "original"}
+	return call(fallback)
 }
 
 func (s *Service) List(ctx context.Context, p model.Principal, q model.Query) (model.Page[model.Scan], error) {

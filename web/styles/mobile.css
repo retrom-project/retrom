@@ -455,7 +455,9 @@
   .library-game-card:hover,
   .favorite-game-card:hover { transform: none; }
   .library-card-hover { display: none; }
-  .library-platform-tag { left: 8px; top: 8px; max-width: calc(100% - 16px); overflow: hidden; font-size: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
+  .library-cover-tags { left: 8px; top: 8px; max-width: calc(100% - 54px); }
+  .letter-card-badge-overlay { left: 8px; top: 8px; }
+  .library-platform-tag { font-size: var(--text-caption); }
   .library-game-body { min-height: 94px; padding: 10px; }
   .library-game-title-row h2 { display: -webkit-box; overflow: hidden; font-size: var(--text-small); white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .library-game-title-row > button { width: 44px; height: 44px; margin: -8px -8px 0 0; }

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Directory, Game } from "@/lib/api/types";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { LibraryBrowser } from "./library-browser";
 
 const mocks = vi.hoisted(() => ({
@@ -93,8 +94,8 @@ beforeEach(() => {
   mocks.loadCatalog.mockResolvedValue({ platforms: [], cores: [] });
   mocks.loadTags.mockResolvedValue({ items: [] });
   mocks.loadGameLetters.mockResolvedValue([
-    { letter: "A", offset: 0, count: 24, previews: [] },
-    { letter: "S", offset: 24, count: 6, previews: [] },
+    { letter: "A", offset: 0, count: 24 },
+    { letter: "S", offset: 24, count: 6 },
   ]);
   mocks.loadGames.mockImplementation(async (_kind, query: { offset: number; platformInstanceId?: string }) => {
     const dir = directories.find((item) => item.id === query.platformInstanceId) ?? directories[0];
@@ -152,6 +153,8 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   const panel = screen.getByRole("complementary", { name: "游戏目录" });
   expect(panel).toBeVisible();
   expect(document.querySelector(".library-section-head")).toBeNull();
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="A"] .letter-card-badge')).toHaveTextContent("A");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "S" }));
@@ -159,6 +162,15 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("navigation", { name: "按字母跳转" })).toBeVisible();
+  const sCard = document.querySelector('[data-letter-heading="S"]')!;
+  expect(sCard).toHaveClass("is-letter-jump-target");
+  const firstPhase = sCard.getAttribute("data-letter-highlight-phase");
+  fireEvent.click(screen.getByRole("button", { name: "S" }));
+  await waitFor(() =>
+    expect(document.querySelector('[data-letter-heading="S"]')?.getAttribute("data-letter-highlight-phase")).not.toBe(
+      firstPhase,
+    ),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "收起目录树" }));
   expect(screen.queryByRole("complementary", { name: "游戏目录" })).toBeNull();
@@ -168,6 +180,28 @@ it("shows floating directory panel, flicker-free horizontal letter jump, and gri
   fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
   expect(document.querySelector(".library-game-list")).not.toBeNull();
   expect(document.querySelector(".library-list-row")).not.toBeNull();
+  expect(document.querySelector('.letter-section-heading[data-letter-heading="S"]')).not.toBeNull();
+});
+
+it("hides letter navigation and group badges when total matching games is below 24", async () => {
+  mocks.phone = false;
+  const sparseLetters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
+  mocks.loadGameLetters.mockResolvedValue(
+    sparseLetters.map((letter, offset) => ({ letter, offset, count: 1 })),
+  );
+  mocks.loadGames.mockResolvedValue({
+    items: sparseLetters.map((letter) => makeGame(`g-${letter}`, `${letter} Game`, letter, directories[0])),
+    offset: 0,
+    limit: 24,
+    total: sparseLetters.length,
+  });
+
+  render(<LibraryBrowser kind="library" initial={{}} />);
+
+  await waitFor(() => expect(screen.getByRole("heading", { name: "A Game" })).toBeVisible());
+  expect(screen.queryByRole("navigation", { name: "按字母跳转" })).toBeNull();
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector(".letter-card-badge")).toBeNull();
 });
 
 it("syncs the tag select with URL tagId after tags finish loading and keeps it visible when selecting a directory", async () => {
@@ -213,4 +247,75 @@ it("syncs the tag select with URL tagId after tags finish loading and keeps it v
     ),
   );
   expect(tagSelect.value).toBe("");
+});
+
+it("loads the runtime catalog on demand only when a platform filter is active", async () => {
+  mocks.loadCatalog.mockResolvedValue({
+    platforms: [{ id: "nes", name: "NES / Famicom" }],
+    cores: [],
+  });
+  const { unmount } = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(mocks.loadGames).toHaveBeenCalled());
+  expect(mocks.loadCatalog).not.toHaveBeenCalled();
+
+  unmount();
+  render(<LibraryBrowser kind="library" initial={{ platformId: "nes" }} />);
+  await waitFor(() => expect(mocks.loadCatalog).toHaveBeenCalledOnce());
+  expect(await screen.findByText("平台：NES / Famicom")).toBeVisible();
+});
+
+it("restores loaded items and scroll position when returning via detail breadcrumb or browser back, but not on fresh navigation", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${index}`, `Game ${String(index).padStart(2, "0")}`, "A", directories[0]),
+  );
+  const pageTwo = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${24 + index}`, `Game ${String(24 + index).padStart(2, "0")}`, "S", directories[0]),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 48,
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 1850, configurable: true, writable: true });
+
+  const first = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible());
+
+  fireEvent.click(screen.getByRole("link", { name: "Game 40" }));
+  first.unmount();
+  mocks.loadGames.mockClear();
+
+  requestListScrollRestore("/library");
+  const returned = render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1850);
+  returned.unmount();
+
+  scrollTo.mockClear();
+  window.history.replaceState(null, "", "/library");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const popped = render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1850);
+  popped.unmount();
+
+  scrollTo.mockClear();
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(mocks.loadGames).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("heading", { name: "Game 40" })).toBeNull();
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 1850);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

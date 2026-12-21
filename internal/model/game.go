@@ -6,6 +6,7 @@ type (
 	Tag struct {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
+		NSFW      bool   `json:"nsfw"`
 		Version   int64  `json:"version"`
 		GameCount int64  `json:"gameCount"`
 	}
@@ -30,6 +31,7 @@ type (
 		MediaType  string
 		ETag       string
 		Immutable  bool
+		VaryAccept bool
 	}
 )
 
@@ -70,19 +72,11 @@ type Game struct {
 	UpdatedAtMs        int64   `json:"updatedAtMs"`
 }
 
-// TitleLetterPreview is a lightweight game summary shown in mobile fast-scroll letter previews.
-type TitleLetterPreview struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	CoverURL string `json:"coverUrl"`
-}
-
 // TitleLetter is one letter group of a title-ordered game list and where it starts.
 type TitleLetter struct {
-	Letter   string               `json:"letter"`
-	Offset   int                  `json:"offset"`
-	Count    int                  `json:"count"`
-	Previews []TitleLetterPreview `json:"previews"`
+	Letter string `json:"letter"`
+	Offset int    `json:"offset"`
+	Count  int    `json:"count"`
 }
 
 type TitleLetters struct {
@@ -142,6 +136,7 @@ type (
 		Unclassified bool
 		Favorite     bool
 		GroupByGame  bool
+		IncludeNSFW  bool
 		Status       string
 		Kind         string
 		Sort         string

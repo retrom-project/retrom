@@ -5,14 +5,26 @@ import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { formatBytes } from "@/lib/format-bytes";
+import { rememberGameReturnPath } from "@/lib/return-path";
 import { resolveCoreDisplayName } from "@/lib/runtime-catalog";
 export function SaveFeatured({
   save,
   catalog,
+  returnTo = "/saves",
+  onOpenGame,
 }: {
   save: Save | undefined;
   catalog?: Schema<"RuntimeCatalog"> | null;
+  returnTo?: string;
+  onOpenGame?: (gameId: string) => void;
 }) {
+  const remember = () => {
+    if (!save) {
+      return;
+    }
+    rememberGameReturnPath(save.game.id, returnTo);
+    onOpenGame?.(save.game.id);
+  };
   return (
     <section
       className="save-latest-section"
@@ -50,7 +62,7 @@ export function SaveFeatured({
               <i />
               最近保存
             </div>
-            <Link href={`/games/${save.game.id}`}>
+            <Link href={`/games/${save.game.id}`} onClick={remember}>
               <h3>{save.game.title}</h3>
             </Link>
             <p>
@@ -87,7 +99,7 @@ export function SaveFeatured({
               {save.restoreWarning === "core_changed" ? null : <AppIcon name="play" />}
               从这里继续
             </LaunchButton>
-            <Link className="button secondary" href={`/games/${save.game.id}`}>
+            <Link className="button secondary" href={`/games/${save.game.id}`} onClick={remember}>
               查看游戏详情
             </Link>
             <small>

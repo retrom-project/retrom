@@ -43,6 +43,12 @@
 .account-facts dd.account-fact-text { font-weight: var(--weight-regular); }
 .account-facts dd.account-fact-text.is-muted { color: var(--muted); }
 .account-status-note { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--ink); font-size: var(--text-small); }
+.account-preferences-panel { margin-top: var(--space-5); }
+.account-preference-toggle { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
+.account-preference-toggle input { margin: 0; flex: 0 0 auto; }
+.account-preference-toggle span { display: grid; gap: var(--space-1); }
+.account-preference-toggle strong { color: var(--ink); font-size: var(--text-body); font-weight: var(--weight-semibold); }
+.account-preference-toggle small { color: var(--muted); font-size: var(--text-caption); line-height: 1.5; }
 .browser-storage-settings { margin-top: var(--space-5); }
 .browser-storage-body { display: grid; gap: var(--space-4); }
 .browser-storage-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }

@@ -1,23 +1,38 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { PageHeader, EmptyState } from "@/components/ui";
+import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
 import type { PageRequest } from "@/lib/use-infinite-resource";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { AppIcon } from "@/components/app-icon";
 import { RecentCard } from "./recent-card";
 import { loadDirectories } from "@/features/library/api";
+
+function readRecentMeta(meta: Record<string, unknown> | null) {
+  return {
+    q: typeof meta?.q === "string" ? meta.q : "",
+    directory: typeof meta?.directory === "string" ? meta.directory : "",
+    sort: meta?.sort === "title" ? ("title" as const) : ("recent" as const),
+    after: typeof meta?.after === "string" ? meta.after : "",
+  };
+}
+
 export function RecentHistory() {
-  const [q, setQ] = useState("");
-  const [directory, setDirectory] = useState("");
-  const [sort, setSort] = useState<"title" | "recent">("recent");
-  const [after, setAfter] = useState("");
+  const restore = useListScrollRestoreTarget<Schema<"RecentPage">>("/recent", true);
+  const initialFilters = useMemo(() => readRecentMeta(restore.initialMeta), [restore.initialMeta]);
+  const [q, setQ] = useState(initialFilters.q);
+  const [directory, setDirectory] = useState(initialFilters.directory);
+  const [sort, setSort] = useState<"title" | "recent">(initialFilters.sort);
+  const [after, setAfter] = useState(initialFilters.after);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const phone = usePhoneLayout();
   const loader = useCallback(
     async ({ offset, limit, signal }: PageRequest) =>
@@ -38,7 +53,18 @@ export function RecentHistory() {
       ),
     [q, directory, sort, after],
   );
-  const recent = useInfiniteResource(loader, recentKey);
+  const recent = useInfiniteResource(loader, recentKey, undefined, restore.windowRestore);
+  const meta = useMemo(() => ({ q, directory, sort, after }), [q, directory, sort, after]);
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href: "/recent",
+    viewMode: "list",
+    enabled: true,
+    page: recent.data,
+    meta,
+    loading: recent.loading,
+    containerRef: listRef,
+  });
   const directories = useResource(loadDirectories);
   const activeCount = (directory ? 1 : 0) + (sort !== "recent" ? 1 : 0) + (after ? 1 : 0);
   return (
@@ -68,11 +94,17 @@ export function RecentHistory() {
         {(data) =>
           data.items.length ? (
             <div
+              ref={listRef}
               className={`recent-history-list${recent.refreshing ? " is-refreshing" : ""}`}
               aria-busy={recent.refreshing}
             >
               {data.items.map((item, index) => (
-                <RecentCard item={item} primary={index === 0} key={item.game.id} />
+                <RecentCard
+                  item={item}
+                  primary={index === 0}
+                  onOpen={captureBeforeNavigate}
+                  key={item.game.id}
+                />
               ))}
               <InfiniteScrollFooter {...recent} count={data.items.length} total={data.total} />
             </div>
@@ -84,6 +116,7 @@ export function RecentHistory() {
           )
         }
       </ResourceState>
+      <MobileBackToTop enabled={phone} />
     </>
   );
 }

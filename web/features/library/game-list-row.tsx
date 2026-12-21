@@ -10,17 +10,20 @@ export function GameListRow({
   game,
   href,
   returnTo,
+  onOpen,
   onChange,
 }: {
   game: Game;
   href?: string;
   returnTo?: string;
+  onOpen?: (gameId: string) => void;
   onChange?: () => void;
 }) {
   const { organizing, setOrganizing, busy, ids, target, remember, toggle } = useGameCardActions({
     game,
     href,
     returnTo,
+    onOpen,
     onChange,
   });
   return (

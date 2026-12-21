@@ -35,7 +35,9 @@ a.tag-chip:hover, a.tag-chip:focus-visible { color: var(--purple-dark); border-c
 .tag-card:hover { border-color: var(--purple-line); background: var(--surface-raised); }
 .tag-card.is-unused { background: var(--surface-subtle); }
 .tag-card-head { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tag-card-title { min-width: 0; display: flex; align-items: center; gap: 6px; }
 .tag-card-head .tag-chip { max-width: 100%; }
+.tag-nsfw-badge { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--danger-line); border-radius: 999px; color: var(--danger); background: var(--danger-soft); font-size: var(--text-caption); font-weight: var(--weight-semibold); line-height: 1.25; }
 .tag-card-count { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 4px; color: var(--purple-dark); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tag-card-count strong { font-size: var(--text-lead); font-weight: var(--weight-semibold); }
 .tag-card-count:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -54,6 +56,11 @@ a.tag-chip:hover, a.tag-chip:focus-visible { color: var(--purple-dark); border-c
 .tag-editor-footer-content { width: 100%; display: grid; gap: 8px; }
 .tag-editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .tag-name-field small { justify-self: end; color: var(--muted); }
+.tag-nsfw-field { margin-top: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); cursor: pointer; }
+.tag-nsfw-field input { margin: 0; flex: 0 0 auto; }
+.tag-nsfw-field span { display: grid; gap: 4px; }
+.tag-nsfw-field strong { color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-semibold); }
+.tag-nsfw-field small { color: var(--muted); font-size: var(--text-caption); line-height: 1.45; }
 .tag-normalized-preview { margin-top: 16px; padding: 14px; display: grid; gap: 5px; border: 1px solid var(--purple-line); border-radius: var(--radius-panel); background: var(--surface); }
 .tag-normalized-preview span { color: var(--muted); font-size: var(--text-caption); }
 .tag-normalized-preview strong { overflow-wrap: anywhere; }

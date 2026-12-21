@@ -80,7 +80,26 @@
 .phone-app-frame .library-list-thumb { width: 40px; }
 .phone-app-frame .library-list-played { display: none; }
 .phone-app-frame .library-list-action { width: 44px; height: 44px; }
+.phone-app-frame .windowed-collection-root [data-letter-heading],
 .phone-app-frame .letter-section-heading { scroll-margin-top: 16px; }
+.phone-app-frame .library-game-card.is-letter-jump-target,
+.phone-app-frame .favorite-game-card.is-letter-jump-target { box-shadow: none; animation: none; }
+.phone-app-frame .library-game-card.is-letter-jump-target::after,
+.phone-app-frame .favorite-game-card.is-letter-jump-target::after { display: none; }
+.phone-app-frame .is-letter-jump-target .library-game-cover,
+.phone-app-frame .is-letter-jump-target .favorite-game-cover { box-shadow: 0 0 0 2px var(--purple-dark), 0 0 0 5px rgb(120 97 223 / 34%); animation: letter-jump-card-a 1.6s ease-out; }
+.phone-app-frame .is-letter-jump-target[data-letter-highlight-phase="1"] .library-game-cover,
+.phone-app-frame .is-letter-jump-target[data-letter-highlight-phase="1"] .favorite-game-cover { animation-name: letter-jump-card-b; }
+.phone-app-frame .is-letter-jump-target .library-game-cover::after,
+.phone-app-frame .is-letter-jump-target .favorite-game-cover::after { content: ""; position: absolute; z-index: 8; inset: 0; border-radius: inherit; background: rgb(192 175 255 / 28%); opacity: 0; pointer-events: none; animation: letter-jump-sheen-a 1.6s ease-out; }
+.phone-app-frame .is-letter-jump-target[data-letter-highlight-phase="1"] .library-game-cover::after,
+.phone-app-frame .is-letter-jump-target[data-letter-highlight-phase="1"] .favorite-game-cover::after { animation-name: letter-jump-sheen-b; }
+@media (prefers-reduced-motion: reduce) {
+  .phone-app-frame .is-letter-jump-target .library-game-cover,
+  .phone-app-frame .is-letter-jump-target .favorite-game-cover,
+  .phone-app-frame .is-letter-jump-target .library-game-cover::after,
+  .phone-app-frame .is-letter-jump-target .favorite-game-cover::after { animation: none; }
+}
 .phone-app-frame .library-game-card { min-width: 0; width: auto; overflow: visible; border: 0; background: transparent; box-shadow: none; }
 .phone-app-frame .library-game-cover { overflow: hidden; border-radius: var(--radius-cover); }
 .phone-app-frame .library-game-body { min-height: 0; padding: 8px 0 0; }

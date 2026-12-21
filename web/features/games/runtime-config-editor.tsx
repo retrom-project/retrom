@@ -8,7 +8,7 @@ import { RPGEntrySelector } from "./rpg-entry-selector";
 import { ContentEntrySelector } from "./content-entry-selector";
 import { LaunchSchemeSelector } from "./launch-scheme-selector";
 import { ROMSetSelector } from "./rom-set-selector";
-import { api, result } from "@/lib/api/client";
+import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { contentKindLabel } from "./content-kind";
@@ -17,9 +17,6 @@ import {
   optionDescriptors,
   RuntimeOptionFields,
 } from "./runtime-option-fields";
-async function loadCatalog() {
-  return result(await api.GET("/api/v1/runtime/catalog"));
-}
 export function RuntimeConfigEditor({
   value,
   savedValue,
@@ -46,7 +43,7 @@ export function RuntimeConfigEditor({
   onChange: (value: Schema<"RuntimeConfig">) => void;
 }) {
   const [hasLaunchOptions, setHasLaunchOptions] = useState(false);
-  const catalog = useResource(loadCatalog);
+  const catalog = useResource(loadRuntimeCatalog);
   const available = directoryCoreSelection(coreIds, coreId, coreId, catalog.data);
   const binding = catalog.data?.bindings.find(
     (item) =>

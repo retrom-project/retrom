@@ -21,6 +21,7 @@ function signedInContext(csrfToken: string): Schema<"AuthContext"> {
       version: 1,
       createdAtMs: 1_000,
       lastLoginAtMs: 1_000,
+      allowNsfw: false,
     },
   };
 }

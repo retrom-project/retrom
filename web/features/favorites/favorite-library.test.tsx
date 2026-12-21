@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Game } from "@/lib/api/types";
+import { requestListScrollRestore, updateCachedListGameFavorite } from "@/lib/list-scroll-cache";
 import { FavoriteLibrary } from "./favorite-library";
 
 const mocks = vi.hoisted(() => ({
@@ -61,8 +62,8 @@ beforeEach(() => {
   mocks.phone = false;
   mocks.GET.mockResolvedValue({ data: { items: [], total: 30 } });
   mocks.loadGameLetters.mockResolvedValue([
-    { letter: "A", offset: 0, count: 24, previews: [] },
-    { letter: "Z", offset: 24, count: 6, previews: [] },
+    { letter: "A", offset: 0, count: 24 },
+    { letter: "Z", offset: 24, count: 6 },
   ]);
   mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => {
     if (query.offset >= 24) {
@@ -94,15 +95,19 @@ it("shows letter index when sorted by title, jumps via window offset, and toggle
 
   fireEvent.change(screen.getByLabelText("排序方式"), { target: { value: "title" } });
   await waitFor(() => expect(screen.getByRole("navigation", { name: "按字母跳转" })).toBeVisible());
+  expect(document.querySelector(".letter-section-heading")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="A"] .letter-card-badge')).toHaveTextContent("A");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "Z" }));
   await waitFor(() => expect(screen.getByRole("heading", { name: "最终幻想" })).toBeVisible());
   expect(screen.queryByText("前面还有 24 款游戏")).toBeNull();
+  expect(document.querySelector('[data-letter-heading="Z"]')).toHaveClass("is-letter-jump-target");
   expect(mocks.loadGameLetters).toHaveBeenCalledTimes(1);
 
   fireEvent.click(screen.getByRole("button", { name: "紧凑列表视图" }));
   expect(document.querySelector(".favorite-list-row")).not.toBeNull();
+  expect(document.querySelector('.letter-section-heading[data-letter-heading="Z"]')).not.toBeNull();
 });
 
 it("omits unknown year text and keeps compact mobile toolbar folder sheet and sort controls", async () => {
@@ -122,4 +127,46 @@ it("omits unknown year text and keeps compact mobile toolbar folder sheet and so
 
   fireEvent.click(screen.getByRole("button", { name: "全部收藏" }));
   expect(screen.getByRole("dialog", { name: "收藏导航" })).toBeVisible();
+});
+
+it("restores loaded favorites and scroll position on return and drops games unfavorited on detail", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeFavorite(`fav-${index}`, `Fav ${String(index).padStart(2, "0")}`, "A"),
+  );
+  const pageTwo = Array.from({ length: 6 }, (_, index) =>
+    makeFavorite(`fav-${24 + index}`, `Fav ${String(24 + index).padStart(2, "0")}`, "Z"),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 30,
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 960, configurable: true, writable: true });
+
+  const first = render(<FavoriteLibrary initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 28" })).toBeVisible());
+
+  fireEvent.click(screen.getByRole("link", { name: "Fav 28" }));
+  first.unmount();
+  mocks.loadGames.mockClear();
+
+  updateCachedListGameFavorite("fav-28", false);
+  requestListScrollRestore("/favorites");
+  render(<FavoriteLibrary initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Fav 29" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Fav 28" })).toBeNull();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 960);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

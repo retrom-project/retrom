@@ -24,20 +24,40 @@ export type InfiniteResource<P> = Resource<P> & {
 };
 const PAGE_SIZE = 24;
 
+export type InfiniteRestoreTarget<P extends Page> =
+  | { kind: "snapshot"; page: P }
+  | { kind: "reload"; offset: number; count: number };
+
 export function useInfiniteResource<P extends Page>(
   loader: Loader<P>,
   itemKey: (item: P["items"][number]) => string,
   initialCount = PAGE_SIZE,
+  initialRestore?: InfiniteRestoreTarget<P> | null,
 ): InfiniteResource<P> {
-  const [state, setState] = useState<State<P>>(() => initialState(loader));
-  const latestData = useRef<P | null>(null);
+  const [state, setState] = useState<State<P>>(() =>
+    initialRestore?.kind === "snapshot"
+      ? snapshotState(loader, initialRestore.page)
+      : initialState(loader),
+  );
+  const latestData = useRef<P | null>(
+    initialRestore?.kind === "snapshot" ? initialRestore.page : null,
+  );
+  const restoreRef = useRef<{ loader: Loader<P>; target: InfiniteRestoreTarget<P> } | null>(
+    initialRestore ? { loader, target: initialRestore } : null,
+  );
   const actions = useRef({ more: () => {}, reload: () => {} });
   const loadMore = useCallback(() => actions.current.more(), []);
   const reload = useCallback(() => actions.current.reload(), []);
   useEffect(() => {
     let active = true;
-    let current = startState(loader, latestData.current);
-    let nextOffset = 0;
+    const restore = restoreRef.current;
+    const matchingRestore = restore && restore.loader === loader ? restore.target : null;
+    if (!matchingRestore) { restoreRef.current = null; }
+    const hydrated = matchingRestore?.kind === "snapshot" ? matchingRestore.page : null;
+    const targetCount =
+      matchingRestore?.kind === "reload" ? Math.max(initialCount, matchingRestore.count) : initialCount;
+    let current = hydrated ? snapshotState(loader, hydrated) : startState(loader, latestData.current);
+    let nextOffset = hydrated ? hydrated.offset + hydrated.items.length : 0;
     let request: AbortController | null = null;
     let retryRefresh = false;
     function publish(changes: Partial<State<P>>) {
@@ -56,7 +76,7 @@ export function useInfiniteResource<P extends Page>(
         const { data, offset, hasMore } = await readPages(loader, itemKey, controller.signal, {
           offset: refresh ? 0 : nextOffset,
           data: refresh ? null : current.data,
-          target: nextTarget(refresh, replacingSource, initialCount, nextOffset),
+          target: nextTarget(refresh, replacingSource, targetCount, nextOffset),
           refresh,
         });
         if (controller.signal.aborted) { return; }
@@ -76,7 +96,12 @@ export function useInfiniteResource<P extends Page>(
       more: () => void read(current.moreError ? retryRefresh : false),
       reload: () => void read(true),
     };
-    void read(true);
+    if (hydrated) {
+      latestData.current = hydrated;
+      publish(current);
+    } else {
+      void read(true);
+    }
     return () => { active = false; request?.abort(); };
   }, [loader, itemKey, initialCount]);
   const visible = state.source === loader ? state : startState(loader, state.data);
@@ -99,6 +124,11 @@ async function readPages<P extends Page>(loader: Loader<P>, key: (item: P["items
 
 function initialState<P>(source: Loader<P>): State<P> {
   return { source, data: null, error: "", loading: true, refreshing: false, loadingMore: false, moreError: "", hasMore: false };
+}
+
+function snapshotState<P extends Page>(source: Loader<P>, data: P): State<P> {
+  const hasMore = data.items.length > 0 && data.offset + data.items.length < data.total;
+  return { source, data, error: "", loading: false, refreshing: false, loadingMore: false, moreError: "", hasMore };
 }
 
 function startState<P>(source: Loader<P>, previous: P | null): State<P> {

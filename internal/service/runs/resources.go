@@ -8,8 +8,6 @@ import (
 	"retrom/internal/model"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/storage"
-
-	"github.com/google/uuid"
 )
 
 func (s *Service) resources(ctx context.Context, run *Context, files []model.ContentFile,
@@ -43,6 +41,10 @@ func selectPlanFiles(byKey map[string]model.ContentFile, plan runtimeclient.Reso
 	selected, err := selectFiles(byKey, plan.Files)
 	if err != nil {
 		return nil, err
+	}
+	if plan.Kind == "FILE_TREE" || plan.Kind == "NATIVE_WEB" || plan.Kind == "ISOLATED_WEB" {
+		prepareTreeBlobs(selected, plan)
+		return selected, nil
 	}
 	if plan.Encoding != "" || plan.Kind != "ROM_BLOB" && plan.Kind != "SEEKABLE_BLOB" {
 		return selected, nil
@@ -108,16 +110,22 @@ func (s *Service) blobResource(ctx context.Context, run *Context, resource map[s
 	return nil
 }
 
-func (s *Service) treeResource(run *Context, resource map[string]any, selected []Blob,
-	plan runtimeclient.Resource, prepared runtimeclient.Prepared,
-) error {
-	index := uuid.NewString()
+func prepareTreeBlobs(selected []Blob, plan runtimeclient.Resource) {
 	for i := range selected {
 		if mapped := plan.Paths[selected[i].LogicalPath]; mapped != "" {
 			selected[i].LogicalPath = mapped
 		}
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].LogicalPath < selected[j].LogicalPath })
+	for i := range selected {
+		selected[i].ID = treeBlobID(plan.Role, plan.Ordinal, selected[i])
+	}
+}
+
+func (s *Service) treeResource(run *Context, resource map[string]any, selected []Blob,
+	plan runtimeclient.Resource, prepared runtimeclient.Prepared,
+) error {
+	prepareTreeBlobs(selected, plan)
 	if plan.IndexDigest != "" {
 		digest, err := projectIndexDigest(selected)
 		if plan.Kind != "FILE_TREE" || err != nil || digest != plan.IndexDigest {
@@ -125,6 +133,7 @@ func (s *Service) treeResource(run *Context, resource map[string]any, selected [
 		}
 		resource["indexDigest"] = digest
 	}
+	index := treeIndexID(plan.Role, plan.Ordinal, selected)
 	run.Indexes[index] = selected
 	resource["indexUrl"] = "/api/v1/runs/" + run.Run.ID + "/resources/index/" + index
 	resource["contentDigest"] = prepared.ROMHash

@@ -16,7 +16,8 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
-import type { TitleLetter } from "@/lib/letter-sections";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import { shouldShowLetterIndex, type TitleLetter } from "@/lib/letter-sections";
 import { AdminGameBrowser } from "@/features/games/admin-game-browser";
 import { FolderManager } from "@/features/favorites/folder-manager";
 import { loadCatalog, loadDirectories, loadGameLetters, loadGames, loadTags } from "./api";
@@ -48,13 +49,17 @@ export function LibraryBrowser({
 
 function useLibraryTaxonomy(directoryId: string, platformId: string) {
   const directories = useResource(loadDirectories);
-  const catalog = useResource(loadCatalog);
+  const catalogLoader = useCallback(
+    () => (platformId ? loadCatalog() : Promise.resolve(null)),
+    [platformId],
+  );
+  const catalog = useResource(catalogLoader);
   const tags = useResource(loadTags);
   const directoryList = directories.data?.items ?? [];
   const tagList = tags.data?.items ?? [];
   const selectedDirectory = directoryList.find((item) => item.id === directoryId);
   const platformName = catalog.data?.platforms.find((item) => item.id === platformId)?.name ?? "";
-  const filterError = [directories.error, tags.error, catalog.error].find(Boolean);
+  const filterError = [directories.error, tags.error, platformId ? catalog.error : ""].find(Boolean);
   return {
     directories,
     directoryList,
@@ -72,10 +77,13 @@ function useLibraryData(
   values: FilterValues,
   listEnabled: boolean,
   navRevision: number,
+  viewMode: LibraryViewMode,
+  currentHref: (offsetOverride?: number) => string,
   collectionRef: React.RefObject<HTMLDivElement | null>,
   onOffsetChange: (offset: number) => void,
 ) {
   const { q, directory, platform, tag, folder, sort } = values;
+  const restore = useListScrollRestoreTarget<Schema<"GamePage">>(currentHref(values.offset), listEnabled);
   const filterParams = useMemo(
     () => buildFilterParams(q, directory, platform, tag, folder, sort),
     [q, directory, platform, tag, folder, sort],
@@ -85,7 +93,14 @@ function useLibraryData(
       loadGames(kind, { ...filterParams, offset, limit }, signal),
     [kind, filterParams],
   );
-  const games = useWindowedResource(gamesLoader, gameKey, values.offset, listEnabled, navRevision);
+  const games = useWindowedResource(
+    gamesLoader,
+    gameKey,
+    values.offset,
+    listEnabled,
+    navRevision,
+    restore.windowRestore,
+  );
 
   const lettersEnabled = listEnabled && sort === "title";
   const letterParams = useMemo(
@@ -99,13 +114,25 @@ function useLibraryData(
   );
   const lettersResource = useResource(lettersLoader);
   const letters = useMemo(
-    () => (lettersEnabled ? (lettersResource.data ?? []) : []),
-    [lettersEnabled, lettersResource.data],
+    () => (lettersEnabled ? (lettersResource.data ?? restore.initialLetters ?? []) : []),
+    [lettersEnabled, lettersResource.data, restore.initialLetters],
   );
 
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href: currentHref(games.base),
+    viewMode,
+    enabled: listEnabled,
+    page: games.data,
+    letters,
+    loading: games.loading,
+    containerRef: collectionRef,
+  });
+
   const items = games.data?.items ?? [];
+  const showLetterRail = shouldShowLetterIndex(lettersEnabled, letters, games.data?.total ?? 0);
   const jump = useLetterJump({
-    enabled: lettersEnabled,
+    enabled: showLetterRail,
     letters,
     firstItemLetter: items[0]?.titleLetter ?? "",
     base: games.base,
@@ -116,8 +143,7 @@ function useLibraryData(
   });
 
   const taxonomy = useLibraryTaxonomy(directory, platform);
-  const showLetterRail = lettersEnabled && letters.length >= 2 && (games.data?.total ?? 0) > 0;
-  return { games, letters, showLetterRail, jump, ...taxonomy };
+  return { games, letters, showLetterRail, jump, captureBeforeNavigate, ...taxonomy };
 }
 
 function PublicLibraryBrowser({
@@ -143,6 +169,8 @@ function PublicLibraryBrowser({
     values,
     !showDirectoryLanding,
     navRevision,
+    viewMode,
+    currentHref,
     collectionRef,
     replaceOffset,
   );
@@ -243,12 +271,15 @@ function PublicLibraryBrowser({
               games={state.games}
               letters={state.letters}
               activeLetter={state.jump.activeLetter}
+              highlightedLetter={state.jump.highlightedLetter}
+              highlightPhase={state.jump.highlightPhase}
               showLetterRail={state.showLetterRail}
               viewMode={viewMode}
               returnTo={currentHref(state.games.base)}
               collectionRef={collectionRef}
               selectedDirectory={state.selectedDirectory}
               values={values}
+              onOpenGame={state.captureBeforeNavigate}
               onJump={(offset, letter) => void state.jump.jumpToLetter(offset, letter)}
               onExpandSearch={expandAllDirectories}
             />
@@ -347,12 +378,15 @@ function LibraryResults({
   games,
   letters,
   activeLetter,
+  highlightedLetter,
+  highlightPhase,
   showLetterRail,
   viewMode,
   returnTo,
   collectionRef,
   selectedDirectory,
   values,
+  onOpenGame,
   onJump,
   onExpandSearch,
 }: {
@@ -360,12 +394,15 @@ function LibraryResults({
   games: WindowedResource<Schema<"GamePage">>;
   letters: readonly TitleLetter[];
   activeLetter: string;
+  highlightedLetter: string;
+  highlightPhase: 0 | 1;
   showLetterRail: boolean;
   viewMode: LibraryViewMode;
   returnTo: string;
   collectionRef: React.RefObject<HTMLDivElement | null>;
   selectedDirectory: Directory | undefined;
   values: FilterValues;
+  onOpenGame: (gameId: string) => void;
   onJump: (offset: number, letter: string) => void;
   onExpandSearch: () => void;
 }) {
@@ -391,12 +428,29 @@ function LibraryResults({
               listClassName="library-game-list"
               showLetterHeadings={showLetterRail}
               letters={letters}
+              highlightedLetter={highlightedLetter}
+              highlightPhase={highlightPhase}
               containerRef={collectionRef}
-              renderItem={(game) =>
+              renderItem={(game, meta) =>
                 viewMode === "list" ? (
-                  <GameListRow key={game.id} game={game} returnTo={returnTo} onChange={games.reload} />
+                  <GameListRow
+                    key={game.id}
+                    game={game}
+                    returnTo={returnTo}
+                    onOpen={onOpenGame}
+                    onChange={games.reload}
+                  />
                 ) : (
-                  <GameCard key={game.id} game={game} returnTo={returnTo} onChange={games.reload} />
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    returnTo={returnTo}
+                    anchorLetter={meta?.anchorLetter}
+                    isJumpTarget={meta?.isJumpTarget}
+                    highlightPhase={meta?.highlightPhase}
+                    onOpen={onOpenGame}
+                    onChange={games.reload}
+                  />
                 )
               }
             />

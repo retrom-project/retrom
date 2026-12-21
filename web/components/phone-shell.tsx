@@ -5,6 +5,8 @@ import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
 import { BrandMark } from "./brand-mark";
 import { useAuth } from "@/features/auth/auth-provider";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 export function PhoneShell({
   pathname,
@@ -20,11 +22,17 @@ export function PhoneShell({
   const gameId = detail ? pathname.slice("/games/".length).split("/")[0] ?? "" : "";
   const explicitReturn = detail ? (new URLSearchParams(search).get("returnTo") ?? undefined) : undefined;
   const backHref = useGameReturnPath(gameId, explicitReturn);
+  const restoreOnBack = useHasListScrollSnapshot(backHref, detail);
   return (
     <div className="phone-app-frame">
       <header className="phone-app-header">
         {detail ? (
-          <Link className="phone-back" href={backHref}>
+          <Link
+            className="phone-back"
+            href={backHref}
+            scroll={!restoreOnBack}
+            onClick={() => requestListScrollRestore(backHref)}
+          >
             <AppIcon name="arrow-left" />
             <strong>{returnBackLabel(backHref)}</strong>
           </Link>

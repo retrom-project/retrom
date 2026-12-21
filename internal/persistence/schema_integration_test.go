@@ -22,7 +22,7 @@ func TestSchemaAndSessionLifecycle(t *testing.T) {
 func assertEmptyApplicationSchema(t *testing.T, repository *persistence.Repository) {
 	t.Helper()
 	assertSchemaPolicy(t, repository)
-	directories, err := repository.Directories(t.Context(), true)
+	directories, err := repository.Directories(t.Context(), true, true)
 	if err != nil || len(directories) != 0 {
 		t.Fatalf("directories=%v err=%v", directories, err)
 	}

@@ -23,6 +23,10 @@ const (
 	CoverSmallMaxHeight = 168
 	CoverSmallQuality   = 82
 
+	// CoverOptimizedVariant identifies the full-resolution quality-95 WebP optimization for PNG covers.
+	CoverOptimizedVariant = "cover-opt"
+	CoverOptimizedQuality = 95
+
 	maxSourceDimension = 16384
 	maxSourcePixels    = 64 * 1024 * 1024
 )
@@ -32,6 +36,9 @@ var (
 	ErrUnsupportedFormat = errors.New("unsupported thumbnail image format")
 	// ErrImageTooLarge reports source dimensions that exceed safe thumbnail decode limits.
 	ErrImageTooLarge = errors.New("thumbnail source dimensions exceed limit")
+	// ErrOptimizationSkipped reports a cover that is not eligible for WebP optimization
+	// or whose encoded WebP output is not smaller than the original source.
+	ErrOptimizationSkipped = errors.New("cover does not benefit from webp optimization")
 	// darkCanvas matches Retrom's dark cover frame so transparent covers blend cleanly into WebP output.
 	darkCanvas = color.RGBA{R: 0x17, G: 0x1d, B: 0x30, A: 0xff}
 )
@@ -70,6 +77,49 @@ func RenderCoverSmall(src io.ReadSeeker) ([]byte, error) {
 	var out bytes.Buffer
 	if err = webp.Encode(&out, dst, opts); err != nil {
 		return nil, fmt.Errorf("encode cover thumbnail: %w", err)
+	}
+	return out.Bytes(), nil
+}
+
+// RenderCoverOptimized converts a PNG cover to a quality-95 WebP at its original resolution
+// while preserving transparency. Non-PNG inputs and outputs that do not reduce byte size return
+// ErrOptimizationSkipped so callers retain the original bytes.
+func RenderCoverOptimized(src io.ReadSeeker) ([]byte, error) {
+	mediaType, err := sniffImageType(src)
+	if err != nil {
+		return nil, err
+	}
+	if mediaType != "image/png" {
+		return nil, ErrOptimizationSkipped
+	}
+	sourceSize, err := src.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, fmt.Errorf("measure cover source: %w", err)
+	}
+	cfg, err := decodeConfig(src, mediaType)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 ||
+		cfg.Width > maxSourceDimension || cfg.Height > maxSourceDimension ||
+		int64(cfg.Width)*int64(cfg.Height) > maxSourcePixels {
+		return nil, ErrImageTooLarge
+	}
+	img, err := decodeImage(src, mediaType)
+	if err != nil {
+		return nil, err
+	}
+	opts := webp.DefaultOptions()
+	opts.Quality = CoverOptimizedQuality
+	opts.Method = 4
+	opts.UseSharpYUV = true
+
+	var out bytes.Buffer
+	if err = webp.Encode(&out, img, opts); err != nil {
+		return nil, fmt.Errorf("encode optimized cover: %w", err)
+	}
+	if int64(out.Len()) >= sourceSize {
+		return nil, ErrOptimizationSkipped
 	}
 	return out.Bytes(), nil
 }

@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "1ac020ce6c69b1609afad6b664d4121e57e7e3817aa9e8d68ffb270b3f994ca3",
+  "sourceTreeSha256": "2505bf2cb5e0ae06496a4250af5d2e61b1e6efb52413c38480fb19a3b08b2c33",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.182.0",
-    "commit": "48548bf37f4997ac66a09aa312159b8ca6d36b96"
+    "tag": "v0.190.0",
+    "commit": "2f4ebe4d5d951c5684750813547fc20e7a34a5ad"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.182.0.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.190.0.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12127516,
-    "sha256": "929d227e7ff3ca321e5c4684eadf0dd3cb83e95439eeaaf6f014003ad5bcf078"
+    "sizeBytes": 12159493,
+    "sha256": "d774f98fee95548e5847e67263a7144daa78710d01c639bc7e4f4dcf2f0edeab"
   },
   "components": [
     {
@@ -755,6 +755,22 @@
       }
     },
     {
+      "id": "emulatorjs-fork-lavaxemu",
+      "version": "retrom-core-g889442eaea39-r1",
+      "descriptor": {
+        "source": {
+          "kind": "github-release",
+          "repository": "https://github.com/retrom-project/LavaXEmu",
+          "tag": "retrom-core-g889442eaea39-r1",
+          "commit": "12c719ba282c9abb292d662c489e5cb2a53ce3fd",
+          "asset": "rpg-runtime-release.json"
+        },
+        "format": "retrom-release-assets-v1",
+        "sizeBytes": 789,
+        "sha256": "9b1f11158ac8a9eb10b73fc537894e8c7689dfe5b7457924e6b16769037cb5af"
+      }
+    },
+    {
       "id": "emulatorjs-fork-lutro",
       "version": "retrom-core-g6224157a615b-r1",
       "descriptor": {
@@ -1300,18 +1316,18 @@
     },
     {
       "id": "native-ethornell",
-      "version": "retrom-core-gf789215aec81-r4",
+      "version": "retrom-core-gf789215aec81-r6",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/ethornell-rs",
-          "tag": "retrom-core-gf789215aec81-r4",
-          "commit": "187750eb0e31b902ca69a396dc30dfe9edd8d283",
+          "tag": "retrom-core-gf789215aec81-r6",
+          "commit": "324c1ed4fd24e87082f5bd125c47a124bb422946",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1990,
-        "sha256": "87b7b8e4f91063bc367e85d307fbddd46dcb63b015f1f77c0f69890044bf6053"
+        "sha256": "95983c04a7c0ddacb9f65682e5daa232f090075fef28d1665151abb2231a61e1"
       }
     },
     {
@@ -1380,18 +1396,18 @@
     },
     {
       "id": "native-kirikiri2",
-      "version": "retrom-core-g13dda190f837-r27",
+      "version": "retrom-core-g13dda190f837-r31",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/kirikiroid2-web",
-          "tag": "retrom-core-g13dda190f837-r27",
-          "commit": "9a373be9ea26d4fa56b9fe3f947f33393f0ec0a8",
+          "tag": "retrom-core-g13dda190f837-r31",
+          "commit": "ffe37b1a01cc4ce37bf657f58f248e81f229f720",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-assets-v1",
         "sizeBytes": 1195,
-        "sha256": "abb351452740f3907c31e6bdffecc0359e0511aca7a94c4caf29749a7d750a00"
+        "sha256": "c30563481197250c77d782e634af897fd1c758f14505f902a5a7d893ece67ece"
       }
     },
     {
@@ -1444,18 +1460,18 @@
     },
     {
       "id": "native-mkxp",
-      "version": "retrom-core-f2efc98-r21",
+      "version": "retrom-core-f2efc98-r22",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/mkxp-z-libretro-emscripten",
-          "tag": "retrom-core-f2efc98-r21",
-          "commit": "58f505f2808369cc39ce52b6c0fabbd0fa450047",
+          "tag": "retrom-core-f2efc98-r22",
+          "commit": "50c7d22ad7a15842c910fe643babf9ba7aa7da8c",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-assets-v1",
         "sizeBytes": 1037,
-        "sha256": "a1fba4052d13fe08218e42bd81d0ab0b74cab9727ed38a159bc5fa05d58a7523"
+        "sha256": "bcbf1a3b5a06f39b446d13b326549676b8fb1fcc2f05ba9743a2fd47c0afea05"
       }
     },
     {
@@ -1812,18 +1828,18 @@
     },
     {
       "id": "native-wolf_web",
-      "version": "v0.4.6",
+      "version": "v0.4.11",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/wolf-web",
-          "tag": "v0.4.6",
-          "commit": "31b6416b96564af2d5947240466c22f7107f83c2",
+          "tag": "v0.4.11",
+          "commit": "4480a4c1bc1519655f94679144fd4a4b20081387",
           "asset": "wolf-web-release.json"
         },
         "format": "retrom-release-files-v1",
-        "sizeBytes": 1052,
-        "sha256": "45369c88425a6739e09580b63f3f8c52a2dfcec5224e756c22e7775473bd0416"
+        "sizeBytes": 1054,
+        "sha256": "e140c6cc1c82dc3f054b7b896cc2896378d45a9fe948e0b345101d7346810c62"
       }
     },
     {
@@ -1878,21 +1894,21 @@
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.182.0",
-      "bundleSha256": "3a0bc26dd0e8f5195ebf5678d264729f4447c5e9100606335bb8f284f5e42697",
-      "manifestSha256": "20c2500754c81fd7de9d788392df4bc2ba370ff05ffe0b20ebb7779f31df9f0f",
-      "moduleSha256": "404d1e92813094dcb07623e9636135ee6a1f03b9da69dd3d7e94b04c9a47d94e",
-      "fileCount": 363,
-      "unpackedSizeBytes": 395813902,
+      "providerVersion": "0.190.0",
+      "bundleSha256": "7268344aae958e9b64a197458fa48cb464de52c481a8a0bbd9ba7436e83c2eba",
+      "manifestSha256": "1994c13f68a22768b8b1f4df16b16b0bbd3c7d08dbaa2bf67d841b5e89bb0e4f",
+      "moduleSha256": "752d6bc7f4c2a474a47da7bb52e7cca7935a0e36a14b999938a7f42600eb888b",
+      "fileCount": 367,
+      "unpackedSizeBytes": 397742509,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.182.0.tar.gz"
+          "asset": "emulatorjs-own-0.190.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 237147,
-        "sha256": "c29b49cf39e7dbfb81205c372caa5407ed3a98ff469f4c7083721a4e7db4ddc9"
+        "sizeBytes": 238776,
+        "sha256": "58ea60e9f98c24e53cf687c79889b2a6a04e7c5b7beb91ee7330de7f2c044a9a"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -1941,6 +1957,7 @@
         "emulatorjs-fork-gearboy",
         "emulatorjs-fork-genesis_plus_gx",
         "emulatorjs-fork-hatarib",
+        "emulatorjs-fork-lavaxemu",
         "emulatorjs-fork-lutro",
         "emulatorjs-fork-mame2003",
         "emulatorjs-fork-mame2003_plus",
@@ -1972,21 +1989,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.182.0",
-      "bundleSha256": "901f3a397cbf71e35a16ae7cfb2e1a66fa6de786d923f338e6a67502f246e7b9",
-      "manifestSha256": "b5785464831181bc2d4993708a5eb91534e7570508bca12b82266c85aa13557c",
-      "moduleSha256": "e2f330f36d281d1b2b155440d689d83ccb4a1d8be8eab9eb5247515fd0ee091a",
+      "providerVersion": "0.190.0",
+      "bundleSha256": "39dca8a2a71ada66018758056a845dad061f1a574b077217b58c245df32cdef4",
+      "manifestSha256": "d4ae4739a885ef2086596a0e644503ded4653bdcbc095ed3885cff30243153d9",
+      "moduleSha256": "dbaa894659effc7f18e2c5a8f44661a3c72d1387f8571c625dbb420b378c1422",
       "fileCount": 1278,
-      "unpackedSizeBytes": 1435550008,
+      "unpackedSizeBytes": 1435865310,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.182.0.tar.gz"
+          "asset": "retrom-runtime-own-0.190.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 551565,
-        "sha256": "49521406eeaec6146d9276ab6382241876cbbca0af65df5c695d3fb891f78c54"
+        "sizeBytes": 554412,
+        "sha256": "5929aa267b8e64f225d33bd53d3744b6f66c4e705b7327474d973bef269b31f6"
       },
       "components": [
         "native-ai5",

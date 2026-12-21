@@ -11,7 +11,8 @@ import (
 )
 
 const userJSON = `jsonb_build_object('id',u.id,'username',u.username,'displayName',u.display_name,
- 'role',u.role,'status',u.status,'version',u.version,'createdAtMs',u.created_at_ms,'lastLoginAtMs',u.last_login_at_ms)`
+ 'role',u.role,'status',u.status,'version',u.version,'createdAtMs',u.created_at_ms,'lastLoginAtMs',u.last_login_at_ms,
+ 'allowNsfw',COALESCE((u.ext_info->>'allowNsfw')::boolean,false))`
 
 func (r *Repository) Initialized(ctx context.Context) (bool, error) {
 	var initialized bool
@@ -201,6 +202,19 @@ func (r *Repository) UpdateUser(ctx context.Context, user model.User, now int64)
 	return r.Execute(ctx,
 		`UPDATE account_link_tab SET revoked_at_ms=$2,version=version+1,revoked_by_kind='account_disabled'
  WHERE target_user_id=$1 AND consumed_at_ms IS NULL AND revoked_at_ms IS NULL`, user.ID, now)
+}
+
+func (r *Repository) UpdateUserPreferences(ctx context.Context, id string, allowNSFW bool, now int64) error {
+	tag, err := r.db.Exec(ctx, `UPDATE user_tab
+ SET ext_info=jsonb_set(ext_info,'{allowNsfw}',to_jsonb($2::boolean),true),updated_at_ms=$3
+ WHERE id=$1 AND status='active'`, id, allowNSFW, now)
+	if err != nil {
+		return failure("update user preferences", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return model.ErrNotFound
+	}
+	return nil
 }
 
 func (r *Repository) RequireUser(ctx context.Context, id string) error {

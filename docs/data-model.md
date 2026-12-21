@@ -11,7 +11,7 @@
 | 表 | 当前事实 |
 | --- | --- |
 | instance_state_tab | 空实例一次初始化及管理员标识 |
-| user_tab | 唯一身份、角色、状态、会话代数和CAS版本 |
+| user_tab | 唯一身份、角色、状态、偏好扩展（ext_info）、会话代数和CAS版本 |
 | user_credential_tab | 密码hash、方案、变化时间 |
 | auth_session_tab | hash令牌、闲置/绝对有效期和撤销 |
 | account_link_tab | 邀请/密码重置的hash令牌、一次消费、撤销和版本 |
@@ -25,7 +25,7 @@
 | recent_game_tab | User/Game最后成功运行时间 |
 | bios_file_tab | requirementKey当前安装与退休文件 |
 | scan_progress_tab | 临时扫描类型、状态、总数与计数 |
-| tag_tab | 共享标签、软删除和版本 |
+| tag_tab | 共享标签、NSFW标记、软删除和版本 |
 | game_tag_tab | Game/Tag关系 |
 | favorite_tab | User/Game收藏 |
 | favorite_folder_tab | User私人收藏夹 |

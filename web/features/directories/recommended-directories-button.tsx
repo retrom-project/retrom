@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/toast-provider";
 import { api, result } from "@/lib/api/client";
+import { refreshRuntimeCatalog } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 import { createRecommendedDirectories, recommendedDirectories } from "./recommended-directories";
 
@@ -18,7 +19,7 @@ export function RecommendedDirectoriesButton({ catalog, onCreated }: { catalog: 
     setBusy(true);
     try {
       // Refresh declarations when clicked; the page may have been open across a Provider change.
-      const current = result(await api.GET("/api/v1/runtime/catalog", { signal: controller.signal }));
+      const current = await refreshRuntimeCatalog(controller.signal);
       const summary = await createRecommendedDirectories(recommendedDirectories(current), {
         list: async () => result(await api.GET("/api/v1/admin/platform-instances", { signal: controller.signal })).items,
         create: async (body) => result(await api.POST("/api/v1/admin/platform-instances", { body })),

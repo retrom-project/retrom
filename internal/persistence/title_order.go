@@ -2,8 +2,6 @@ package persistence
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 
 	"retrom/internal/format/titleorder"
 	"retrom/internal/model"
@@ -51,8 +49,7 @@ func (r *Repository) RefreshTitleOrder(ctx context.Context) (int, error) {
 	}
 }
 
-// GameLetters reports where each letter group starts in the title-ordered list for the same filter,
-// along with up to 8 ordered preview entries (including cover thumbnail URLs) for fast-scroll HUDs.
+// GameLetters reports where each letter group starts in the title-ordered list for the same filter.
 func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 	q model.Query,
 ) ([]model.TitleLetter, error) {
@@ -61,25 +58,12 @@ func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 			return nil, err
 		}
 	}
-	query := `WITH filtered AS (
- SELECT g.id,g.title,g.title_initial,g.title_sort_key,
-  ROW_NUMBER() OVER (PARTITION BY g.title_initial ORDER BY g.title_sort_key,g.title,g.id) AS rn` +
-		gameRelations + gameFilter + `
-), counts AS (
- SELECT title_initial,count(*) AS cnt,min(title_sort_key) AS first_key FROM filtered GROUP BY title_initial
-), top8 AS (
- SELECT f.title_initial,
-  jsonb_agg(jsonb_build_object('id',f.id,'title',f.title,'coverUrl',COALESCE((
-   SELECT '/api/v1/games/'||f.id||'/media/'||m.id||'?variant=thumb'
-   FROM game_media_tab m WHERE m.game_id=f.id AND m.kind='cover' AND m.status='active'
-   ORDER BY m.ordinal LIMIT 1
-  ),'')) ORDER BY f.rn) AS previews
- FROM filtered f WHERE f.rn<=8 GROUP BY f.title_initial
-)
-SELECT c.title_initial,c.cnt,c.first_key,COALESCE(t.previews,'[]'::jsonb)
-FROM counts c LEFT JOIN top8 t ON t.title_initial=c.title_initial ORDER BY c.first_key`
-	rows, err := r.db.Query(ctx, query,
-		userID, status, q.Search, q.DirectoryID, q.PlatformID, q.TagID, q.Favorite, q.FolderID, q.Unclassified)
+	filter := buildGameFilter(userID, status, q, false, false)
+	query := `SELECT g.title_initial,count(*) AS cnt,min(g.title_sort_key) AS first_key` +
+		gameRelations + filter.where + `
+ GROUP BY g.title_initial
+ ORDER BY first_key`
+	rows, err := r.db.Query(ctx, query, filter.args...)
 	if err != nil {
 		return nil, failure("read title letters", err)
 	}
@@ -87,18 +71,11 @@ FROM counts c LEFT JOIN top8 t ON t.title_initial=c.title_initial ORDER BY c.fir
 	letters, offset := make([]model.TitleLetter, 0, 27), 0
 	for rows.Next() {
 		var (
-			letter      model.TitleLetter
-			first       string
-			previewsRaw []byte
+			letter model.TitleLetter
+			first  string
 		)
-		if err = rows.Scan(&letter.Letter, &letter.Count, &first, &previewsRaw); err != nil {
+		if err = rows.Scan(&letter.Letter, &letter.Count, &first); err != nil {
 			return nil, failure("read title letters", err)
-		}
-		if err = json.Unmarshal(previewsRaw, &letter.Previews); err != nil {
-			return nil, fmt.Errorf("decode title letter previews: %w", err)
-		}
-		if letter.Previews == nil {
-			letter.Previews = make([]model.TitleLetterPreview, 0)
 		}
 		letter.Offset = offset
 		offset += letter.Count

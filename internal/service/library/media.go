@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"retrom/internal/format/thumbnail"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
 
@@ -39,7 +40,7 @@ func (s *Service) UploadMedia(ctx context.Context, p model.Principal, id, kind s
 	if err != nil {
 		return model.GameDetail{}, wrap(err)
 	}
-	s.prebuildCoverThumbnail(ctx, id, kind, file.Key, file.SHA256)
+	s.prebuildCoverVariants(ctx, id, kind, mediaType, file.Key, file.SHA256)
 	media := model.Media{
 		ID: uuid.NewString(), Kind: kind, StorageKey: file.Key, SizeBytes: file.Size,
 		SHA256: file.SHA256, MediaType: mediaType,
@@ -64,12 +65,18 @@ func (s *Service) UploadMedia(ctx context.Context, p model.Principal, id, kind s
 	return s.Detail(ctx, p, id, status)
 }
 
-func (s *Service) prebuildCoverThumbnail(ctx context.Context, gameID, kind, key, sha256 string) {
+func (s *Service) prebuildCoverVariants(ctx context.Context, gameID, kind, mediaType, key, sha256 string) {
 	if kind != "cover" {
 		return
 	}
 	if _, err := s.Storage.EnsureCoverThumbnail(ctx, key, sha256); err != nil {
 		slog.Warn("prebuild uploaded cover thumbnail", "gameId", gameID, "error", err)
+	}
+	if mediaType == "image/png" {
+		if _, err := s.Storage.EnsureCoverOptimized(ctx, key, sha256); err != nil &&
+			!errors.Is(err, thumbnail.ErrOptimizationSkipped) {
+			slog.Warn("prebuild uploaded cover optimization", "gameId", gameID, "error", err)
+		}
 	}
 }
 

@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -8,9 +11,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
+	"github.com/andybalholm/brotli"
+
 	"retrom/internal/model"
+	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/runs"
 	"retrom/internal/storage"
@@ -61,6 +68,19 @@ func (s *Server) runResource(w http.ResponseWriter, r *http.Request, p model.Pri
 	return s.serveRunBlob(w, r, blob)
 }
 
+type runIndexEntry struct {
+	Path      string `json:"path"`
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256"`
+	SizeBytes int64  `json:"sizeBytes"`
+	MediaType string `json:"mediaType"`
+}
+
+type runIndexPayload struct {
+	SchemaVersion int             `json:"schemaVersion"`
+	Files         []runIndexEntry `json:"files"`
+}
+
 func (s *Server) runIndex(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	_, index, err := s.Runs.Resource(r.Context(), p, r.PathValue("runId"), r.PathValue("indexId"))
 	if err != nil {
@@ -69,14 +89,70 @@ func (s *Server) runIndex(w http.ResponseWriter, r *http.Request, p model.Princi
 	if index == nil {
 		return model.ErrNotFound
 	}
-	files := make([]map[string]any, 0, len(index))
+	runID := r.PathValue("runId")
+	files := make([]runIndexEntry, 0, len(index))
 	for _, file := range index {
-		files = append(files, map[string]any{
-			"path": file.LogicalPath, "url": runs.ResourceURL(r.PathValue("runId"), file),
-			"sha256": file.SHA256, "sizeBytes": file.SizeBytes, "mediaType": file.MediaType,
+		files = append(files, runIndexEntry{
+			Path:      file.LogicalPath,
+			URL:       runs.ResourceURL(runID, file),
+			SHA256:    file.SHA256,
+			SizeBytes: file.SizeBytes,
+			MediaType: file.MediaType,
 		})
 	}
-	return respond(w, map[string]any{"schemaVersion": 1, "files": files})
+	return respondCompressedJSON(w, r, runIndexPayload{SchemaVersion: 1, Files: files})
+}
+
+func respondCompressedJSON(w http.ResponseWriter, r *http.Request, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("encode response: %w", err)
+	}
+	w.Header().Add("Vary", "Accept-Encoding")
+	w.Header().Set("Content-Type", "application/json")
+	encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding"))
+	payload, encoded, err := compressPayload(raw, encoding)
+	if err != nil {
+		return err
+	}
+	if encoded != "" {
+		w.Header().Set("Content-Encoding", encoded)
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	if _, err := w.Write(payload); err != nil {
+		return fmt.Errorf("write response: %w", err)
+	}
+	return nil
+}
+
+func compressPayload(raw []byte, encoding string) ([]byte, string, error) {
+	switch encoding {
+	case providersync.EncodingBrotli:
+		var buf bytes.Buffer
+		zw := brotli.NewWriterLevel(&buf, 4)
+		if _, err := zw.Write(raw); err != nil {
+			return nil, "", fmt.Errorf("compress brotli: %w", err)
+		}
+		if err := zw.Close(); err != nil {
+			return nil, "", fmt.Errorf("finish brotli: %w", err)
+		}
+		return buf.Bytes(), providersync.EncodingBrotli, nil
+	case providersync.EncodingGzip:
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+		if err != nil {
+			return nil, "", fmt.Errorf("init gzip: %w", err)
+		}
+		if _, err := zw.Write(raw); err != nil {
+			return nil, "", fmt.Errorf("compress gzip: %w", err)
+		}
+		if err := zw.Close(); err != nil {
+			return nil, "", fmt.Errorf("finish gzip: %w", err)
+		}
+		return buf.Bytes(), providersync.EncodingGzip, nil
+	default:
+		return raw, "", nil
+	}
 }
 
 func (s *Server) serveManaged(w http.ResponseWriter, r *http.Request, key string) error {
