@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { GameDetailContent } from "./game-detail-content";
 import { useCallback, useState } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
+import { removeCachedListGame, updateCachedListGameFavorite } from "@/lib/list-scroll-cache";
 import { useResource } from "@/lib/use-resource";
 import { loadDetail, toggleFavorite } from "@/features/library/api";
 import { ResourceState } from "@/components/resource-state";
@@ -81,6 +82,7 @@ export function GameDetail({
       result(await api.POST("/api/v1/admin/games/{gameId}/withdraw", {
         params: { path: { gameId } }, body: { version: detail.data.game.version },
       }));
+      removeCachedListGame(gameId);
       notify({ tone: "good", message: "游戏已退回审核，文件与存档已保留" });
       router.replace(`/admin/reviews/${gameId}`);
     } catch (failure) {
@@ -94,8 +96,10 @@ export function GameDetail({
     }
     setBusy(true);
     try {
-      await toggleFavorite(gameId, !detail.data.game.favorite);
-      notify({ tone: "good", message: detail.data.game.favorite ? "已取消收藏" : "已收藏游戏" });
+      const nextFavorite = !detail.data.game.favorite;
+      await toggleFavorite(gameId, nextFavorite);
+      updateCachedListGameFavorite(gameId, nextFavorite);
+      notify({ tone: "good", message: nextFavorite ? "已收藏游戏" : "已取消收藏" });
       detail.reload();
     } catch (failure) {
       notify({ tone: "bad", message: failure instanceof Error ? failure.message : "收藏操作失败，请重试。" });

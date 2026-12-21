@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Directory, Game } from "@/lib/api/types";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { LibraryBrowser } from "./library-browser";
 
 const mocks = vi.hoisted(() => ({
@@ -261,4 +262,60 @@ it("loads the runtime catalog on demand only when a platform filter is active", 
   render(<LibraryBrowser kind="library" initial={{ platformId: "nes" }} />);
   await waitFor(() => expect(mocks.loadCatalog).toHaveBeenCalledOnce());
   expect(await screen.findByText("平台：NES / Famicom")).toBeVisible();
+});
+
+it("restores loaded items and scroll position when returning via detail breadcrumb or browser back, but not on fresh navigation", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${index}`, `Game ${String(index).padStart(2, "0")}`, "A", directories[0]),
+  );
+  const pageTwo = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${24 + index}`, `Game ${String(24 + index).padStart(2, "0")}`, "S", directories[0]),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 48,
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 1850, configurable: true, writable: true });
+
+  const first = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible());
+
+  fireEvent.click(screen.getByRole("link", { name: "Game 40" }));
+  first.unmount();
+  mocks.loadGames.mockClear();
+
+  requestListScrollRestore("/library");
+  const returned = render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1850);
+  returned.unmount();
+
+  scrollTo.mockClear();
+  window.history.replaceState(null, "", "/library");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const popped = render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible();
+  expect(mocks.loadGames).not.toHaveBeenCalled();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1850);
+  popped.unmount();
+
+  scrollTo.mockClear();
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(mocks.loadGames).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("heading", { name: "Game 40" })).toBeNull();
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 1850);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

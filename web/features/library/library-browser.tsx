@@ -16,6 +16,7 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { shouldShowLetterIndex, type TitleLetter } from "@/lib/letter-sections";
 import { AdminGameBrowser } from "@/features/games/admin-game-browser";
 import { FolderManager } from "@/features/favorites/folder-manager";
@@ -76,10 +77,13 @@ function useLibraryData(
   values: FilterValues,
   listEnabled: boolean,
   navRevision: number,
+  viewMode: LibraryViewMode,
+  currentHref: (offsetOverride?: number) => string,
   collectionRef: React.RefObject<HTMLDivElement | null>,
   onOffsetChange: (offset: number) => void,
 ) {
   const { q, directory, platform, tag, folder, sort } = values;
+  const restore = useListScrollRestoreTarget<Schema<"GamePage">>(currentHref(values.offset), listEnabled);
   const filterParams = useMemo(
     () => buildFilterParams(q, directory, platform, tag, folder, sort),
     [q, directory, platform, tag, folder, sort],
@@ -89,7 +93,14 @@ function useLibraryData(
       loadGames(kind, { ...filterParams, offset, limit }, signal),
     [kind, filterParams],
   );
-  const games = useWindowedResource(gamesLoader, gameKey, values.offset, listEnabled, navRevision);
+  const games = useWindowedResource(
+    gamesLoader,
+    gameKey,
+    values.offset,
+    listEnabled,
+    navRevision,
+    restore.windowRestore,
+  );
 
   const lettersEnabled = listEnabled && sort === "title";
   const letterParams = useMemo(
@@ -103,9 +114,20 @@ function useLibraryData(
   );
   const lettersResource = useResource(lettersLoader);
   const letters = useMemo(
-    () => (lettersEnabled ? (lettersResource.data ?? []) : []),
-    [lettersEnabled, lettersResource.data],
+    () => (lettersEnabled ? (lettersResource.data ?? restore.initialLetters ?? []) : []),
+    [lettersEnabled, lettersResource.data, restore.initialLetters],
   );
+
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href: currentHref(games.base),
+    viewMode,
+    enabled: listEnabled,
+    page: games.data,
+    letters,
+    loading: games.loading,
+    containerRef: collectionRef,
+  });
 
   const items = games.data?.items ?? [];
   const showLetterRail = shouldShowLetterIndex(lettersEnabled, letters, games.data?.total ?? 0);
@@ -121,7 +143,7 @@ function useLibraryData(
   });
 
   const taxonomy = useLibraryTaxonomy(directory, platform);
-  return { games, letters, showLetterRail, jump, ...taxonomy };
+  return { games, letters, showLetterRail, jump, captureBeforeNavigate, ...taxonomy };
 }
 
 function PublicLibraryBrowser({
@@ -147,6 +169,8 @@ function PublicLibraryBrowser({
     values,
     !showDirectoryLanding,
     navRevision,
+    viewMode,
+    currentHref,
     collectionRef,
     replaceOffset,
   );
@@ -255,6 +279,7 @@ function PublicLibraryBrowser({
               collectionRef={collectionRef}
               selectedDirectory={state.selectedDirectory}
               values={values}
+              onOpenGame={state.captureBeforeNavigate}
               onJump={(offset, letter) => void state.jump.jumpToLetter(offset, letter)}
               onExpandSearch={expandAllDirectories}
             />
@@ -361,6 +386,7 @@ function LibraryResults({
   collectionRef,
   selectedDirectory,
   values,
+  onOpenGame,
   onJump,
   onExpandSearch,
 }: {
@@ -376,6 +402,7 @@ function LibraryResults({
   collectionRef: React.RefObject<HTMLDivElement | null>;
   selectedDirectory: Directory | undefined;
   values: FilterValues;
+  onOpenGame: (gameId: string) => void;
   onJump: (offset: number, letter: string) => void;
   onExpandSearch: () => void;
 }) {
@@ -406,7 +433,13 @@ function LibraryResults({
               containerRef={collectionRef}
               renderItem={(game, meta) =>
                 viewMode === "list" ? (
-                  <GameListRow key={game.id} game={game} returnTo={returnTo} onChange={games.reload} />
+                  <GameListRow
+                    key={game.id}
+                    game={game}
+                    returnTo={returnTo}
+                    onOpen={onOpenGame}
+                    onChange={games.reload}
+                  />
                 ) : (
                   <GameCard
                     key={game.id}
@@ -415,6 +448,7 @@ function LibraryResults({
                     anchorLetter={meta?.anchorLetter}
                     isJumpTarget={meta?.isJumpTarget}
                     highlightPhase={meta?.highlightPhase}
+                    onOpen={onOpenGame}
                     onChange={games.reload}
                   />
                 )

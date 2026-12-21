@@ -77,3 +77,37 @@ it("reopens at the new startOffset when resetKey changes", async () => {
   await waitFor(() => expect(result.current.base).toBe(0));
   expect(loader.mock.calls.map(([req]) => req.offset)).toEqual([48, 0]);
 });
+
+it("hydrates synchronously from a snapshot restore without fetching until filters change", async () => {
+  const loader = vi.fn(async ({ offset, limit }: PageRequest) => makePage(offset, limit));
+  const snapshotPage = {
+    items: Array.from({ length: 48 }, (_, index) => ({ id: `g-${index}` })),
+    offset: 0,
+    limit: 24,
+    total: 80,
+  };
+  const { result, rerender } = renderHook(
+    ({ currentLoader }) =>
+      useWindowedResource(currentLoader, key, 0, true, 0, { kind: "snapshot", page: snapshotPage }),
+    { initialProps: { currentLoader: loader } },
+  );
+
+  expect(result.current.loading).toBe(false);
+  expect(result.current.data?.items).toHaveLength(48);
+  expect(loader).not.toHaveBeenCalled();
+
+  const nextLoader = vi.fn(async ({ offset, limit }: PageRequest) => makePage(offset, limit, 12));
+  rerender({ currentLoader: nextLoader });
+  await waitFor(() => expect(result.current.data?.items).toHaveLength(12));
+  expect(nextLoader).toHaveBeenCalledTimes(1);
+});
+
+it("reloads multiple pages when restoring from a reload fallback target", async () => {
+  const loader = vi.fn(async ({ offset, limit }: PageRequest) => makePage(offset, limit, 80));
+  const { result } = renderHook(() =>
+    useWindowedResource(loader, key, 0, true, 0, { kind: "reload", offset: 0, count: 48 }),
+  );
+
+  await waitFor(() => expect(result.current.data?.items).toHaveLength(48));
+  expect(loader.mock.calls.map(([req]) => req.offset)).toEqual([0, 24]);
+});

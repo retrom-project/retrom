@@ -1,0 +1,154 @@
+import { beforeEach, expect, it } from "vitest";
+import {
+  clearListScrollCache,
+  finishListScrollRestore,
+  hasListScrollSnapshot,
+  normalizeListHref,
+  peekListScrollRestore,
+  removeCachedListGame,
+  requestListScrollRestore,
+  saveListScrollSnapshot,
+  updateCachedListGameFavorite,
+} from "./list-scroll-cache";
+
+function makePage(ids: string[], offset = 0, total = 100) {
+  return {
+    items: ids.map((id) => ({ id, favorite: false })),
+    offset,
+    limit: 24,
+    total,
+  };
+}
+
+beforeEach(() => {
+  clearListScrollCache();
+  window.history.replaceState(null, "", "/library");
+});
+
+it("normalizes query parameter ordering when matching snapshots", () => {
+  expect(normalizeListHref("/library?tagId=t1&q=mario")).toBe("/library?q=mario&tagId=t1");
+  saveListScrollSnapshot({
+    href: "/library?tagId=t1&q=mario",
+    page: makePage(["g-1", "g-2"]),
+    scrollY: 1420,
+    gameId: "g-2",
+    viewMode: "grid",
+  });
+
+  expect(hasListScrollSnapshot("/library?q=mario&tagId=t1")).toBe(true);
+  // Without an explicit back request or popstate, fresh navigation does not restore.
+  expect(peekListScrollRestore("/library?q=mario&tagId=t1")).toBeNull();
+
+  requestListScrollRestore("/library?q=mario&tagId=t1");
+  const restored = peekListScrollRestore("/library?q=mario&tagId=t1");
+  expect(restored).toEqual(
+    expect.objectContaining({
+      kind: "snapshot",
+      scrollY: 1420,
+      gameId: "g-2",
+      viewMode: "grid",
+    }),
+  );
+
+  finishListScrollRestore("/library?q=mario&tagId=t1");
+  expect(peekListScrollRestore("/library?q=mario&tagId=t1")).toBeNull();
+});
+
+it("activates restore automatically on browser popstate to a snapshotted route", () => {
+  saveListScrollSnapshot({
+    href: "/library?platformInstanceId=dir-1",
+    page: makePage(["g-1", "g-2"]),
+    scrollY: 2100,
+    gameId: "g-2",
+    viewMode: "list",
+  });
+
+  window.history.replaceState(null, "", "/library?platformInstanceId=dir-1");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+
+  const restored = peekListScrollRestore("/library?platformInstanceId=dir-1");
+  expect(restored?.kind).toBe("snapshot");
+  expect(restored?.scrollY).toBe(2100);
+});
+
+it("falls back to sessionStorage reload metadata when in-memory cache was cleared by a full page reload", () => {
+  saveListScrollSnapshot({
+    href: "/library",
+    page: makePage(Array.from({ length: 72 }, (_, i) => `g-${i}`), 24, 300),
+    scrollY: 3250,
+    gameId: "g-50",
+    viewMode: "grid",
+  });
+
+  // Simulate an in-memory reset after window.location.reload() while sessionStorage remains.
+  const persisted = window.sessionStorage.getItem("retrom.listScroll.snapshot");
+  clearListScrollCache();
+  window.sessionStorage.setItem("retrom.listScroll.snapshot", persisted!);
+
+  expect(hasListScrollSnapshot("/library")).toBe(true);
+  requestListScrollRestore("/library");
+  expect(peekListScrollRestore("/library")).toEqual({
+    kind: "reload",
+    href: "/library",
+    offset: 24,
+    count: 72,
+    scrollY: 3250,
+    gameId: "g-50",
+    viewMode: "grid",
+  });
+});
+
+it("syncs favorite toggles and game removals across cached library and favorites snapshots", () => {
+  saveListScrollSnapshot({
+    href: "/library",
+    page: makePage(["g-1", "g-2"], 0, 2),
+    scrollY: 800,
+    gameId: "g-1",
+    viewMode: "grid",
+  });
+  saveListScrollSnapshot({
+    href: "/favorites",
+    page: {
+      items: [
+        { id: "g-1", favorite: true },
+        { id: "g-2", favorite: true },
+      ],
+      offset: 0,
+      limit: 24,
+      total: 2,
+    },
+    scrollY: 600,
+    gameId: "g-1",
+    viewMode: "grid",
+  });
+
+  updateCachedListGameFavorite("g-1", false);
+  requestListScrollRestore("/library");
+  const lib = peekListScrollRestore<{ items: { id: string; favorite: boolean }[]; offset: number; limit: number; total: number }>("/library");
+  expect(lib?.kind === "snapshot" && lib.page.items[0]?.favorite).toBe(false);
+
+  requestListScrollRestore("/favorites");
+  const fav = peekListScrollRestore<{ items: { id: string }[]; offset: number; limit: number; total: number }>("/favorites");
+  expect(fav?.kind === "snapshot" && fav.page.items.map((x) => x.id)).toEqual(["g-2"]);
+  expect(fav?.kind === "snapshot" && fav.page.total).toBe(1);
+
+  removeCachedListGame("g-2");
+  requestListScrollRestore("/library");
+  const libAfterWithdraw = peekListScrollRestore<{ items: { id: string }[]; offset: number; limit: number; total: number }>("/library");
+  expect(libAfterWithdraw?.kind === "snapshot" && libAfterWithdraw.page.items.map((x) => x.id)).toEqual(["g-1"]);
+  expect(libAfterWithdraw?.kind === "snapshot" && libAfterWithdraw.page.total).toBe(1);
+});
+
+it("evicts oldest snapshots beyond LRU capacity", () => {
+  for (let i = 1; i <= 4; i += 1) {
+    saveListScrollSnapshot({
+      href: `/library?q=item-${i}`,
+      page: makePage([`g-${i}`]),
+      scrollY: i * 100,
+      gameId: `g-${i}`,
+      viewMode: "grid",
+    });
+  }
+  expect(hasListScrollSnapshot("/library?q=item-1")).toBe(false);
+  expect(hasListScrollSnapshot("/library?q=item-4")).toBe(true);
+});

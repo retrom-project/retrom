@@ -9,11 +9,13 @@ export function useGameCardActions({
   game,
   href,
   returnTo,
+  onOpen,
   onChange,
 }: {
   game: Game;
   href?: string;
   returnTo?: string;
+  onOpen?: (gameId: string) => void;
   onChange?: () => void;
 }) {
   const [organizing, setOrganizing] = useState(false);
@@ -22,7 +24,10 @@ export function useGameCardActions({
   const { notify } = useToast();
   const target = href ?? `/games/${game.id}`;
   const cover = game.media.find((media) => media.kind === "cover");
-  const remember = useCallback(() => rememberGameReturnPath(game.id, returnTo), [game.id, returnTo]);
+  const remember = useCallback(() => {
+    rememberGameReturnPath(game.id, returnTo);
+    onOpen?.(game.id);
+  }, [game.id, returnTo, onOpen]);
 
   async function toggle() {
     setBusy(true);
