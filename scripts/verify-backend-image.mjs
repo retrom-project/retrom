@@ -54,6 +54,16 @@ try {
   if (mp4Bytes.length < 256 || mp4Bytes.subarray(4, 8).toString("ascii") !== "ftyp") {
     throw new Error("IMAGE_FFMPEG_TRANSCODE_INVALID");
   }
+  const probe = JSON.parse(execFileSync("ffprobe", [
+    "-v", "error",
+    "-show_entries", "format=duration:stream=codec_type,width,height,duration",
+    "-of", "json",
+    sampleMp4,
+  ], { encoding: "utf8", timeout: 15000 }));
+  const videoStream = (probe.streams ?? []).find((s) => s && s.codec_type === "video");
+  if (!videoStream || videoStream.width !== 64 || videoStream.height !== 64) {
+    throw new Error("IMAGE_FFPROBE_CHECK_INVALID");
+  }
 } finally {
   await rm(mediaWork, { recursive: true, force: true });
 }
@@ -134,5 +144,5 @@ for (const provider of active.providers) {
 }
 if (!checkedBridge) throw new Error("IMAGE_BRIDGE_MISSING");
 await request(`/api/v1/runs/${run.id}`, "DELETE");
-console.log(JSON.stringify({ initialized: true, ffmpegTranscode: true, imported: 1, managedRange: 206,
+console.log(JSON.stringify({ initialized: true, ffmpegTranscode: true, ffprobe: true, imported: 1, managedRange: 206,
   isolatedAssets: 2, authenticatedBridge: true, checkpointSemantics: "INSTANT", runClosed: true }));
