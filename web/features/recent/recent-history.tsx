@@ -5,6 +5,7 @@ import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { PageHeader, EmptyState } from "@/components/ui";
+import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
@@ -115,6 +116,7 @@ export function RecentHistory() {
           )
         }
       </ResourceState>
+      <MobileBackToTop enabled={phone} />
     </>
   );
 }

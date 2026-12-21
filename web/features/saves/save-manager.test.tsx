@@ -8,10 +8,12 @@ import { readGameReturnPath } from "@/lib/return-path";
 import { SaveManager } from "./save-manager";
 
 const mocks = vi.hoisted(() => ({
+  phone: false,
   GET: vi.fn(),
   loadRuntimeCatalog: vi.fn(),
 }));
 
+vi.mock("@/lib/use-phone-layout", () => ({ usePhoneLayout: () => mocks.phone }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
@@ -58,6 +60,7 @@ function makeSave(index: number): Save {
 }
 
 beforeEach(() => {
+  mocks.phone = false;
   mocks.loadRuntimeCatalog.mockResolvedValue({ platforms: [], cores: [] });
 });
 
@@ -112,4 +115,19 @@ it("restores loaded saves, filters, and scroll position on return from game deta
 
   raf.mockRestore();
   scrollTo.mockRestore();
+});
+
+it("shows the mobile back-to-top button on saves after scrolling past one viewport", async () => {
+  mocks.phone = true;
+  mocks.GET.mockResolvedValue({ data: { items: [makeSave(0)], total: 1, gameCount: 1, offset: 0, limit: 24 } });
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true, writable: true });
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
+
+  render(<SaveManager />);
+  await waitFor(() => expect(screen.getAllByRole("heading", { name: "Save Game 00" }).length).toBeGreaterThan(0));
+  expect(screen.queryByRole("button", { name: "返回顶部" })).toBeNull();
+
+  Object.defineProperty(window, "scrollY", { value: 900, configurable: true, writable: true });
+  fireEvent.scroll(window);
+  expect(screen.getByRole("button", { name: "返回顶部" })).toBeVisible();
 });

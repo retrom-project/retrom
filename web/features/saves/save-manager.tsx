@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { api, result } from "@/lib/api/client";
 import type { Save, Schema } from "@/lib/api/types";
 import { PageHeader, EmptyState } from "@/components/ui";
+import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
 import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { loadDetail } from "@/features/library/api";
@@ -106,6 +108,7 @@ function useSaveManagerData(
 
 export function SaveManager({ gameId = "" }: { gameId?: string }) {
   const router = useRouter();
+  const phone = usePhoneLayout();
   const [clearedGameId, setClearedGameId] = useState("");
   const scopedGameId = gameId && gameId !== clearedGameId ? gameId : "";
   const currentHref = scopedGameId ? `/saves?gameId=${encodeURIComponent(scopedGameId)}` : "/saves";
@@ -162,6 +165,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
           )
         }
       </ResourceState>
+      <MobileBackToTop enabled={phone} />
     </>
   );
 }

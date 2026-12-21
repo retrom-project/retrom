@@ -108,6 +108,11 @@ it("collapses mobile recent filters behind a toggle button with active count", a
   fireEvent.change(screen.getByRole("combobox", { name: "排序" }), { target: { value: "title" } });
   expect(toggle).toHaveAttribute("data-filter-count", "1");
   expect(screen.queryByRole("button", { name: "重置筛选" })).toBeNull();
+
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true, writable: true });
+  Object.defineProperty(window, "scrollY", { value: 900, configurable: true, writable: true });
+  fireEvent.scroll(window);
+  expect(screen.getByRole("button", { name: "返回顶部" })).toBeVisible();
 });
 
 it("restores loaded recent games, filters, and scroll position on return from game detail", async () => {
