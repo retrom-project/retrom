@@ -198,7 +198,15 @@ export class RoomGuestWebRTCManager {
     offer: RTCSessionDescriptionInit,
   ) {
     if (this.pc) {
+      this.clearRttTimer();
+      try { this.inputChannel?.close(); } catch { /* ignore */ }
+      try { this.controlChannel?.close(); } catch { /* ignore */ }
       try { this.pc.close(); } catch { /* ignore */ }
+      this.inputChannel = null;
+      this.controlChannel = null;
+      this.pendingIceCandidates = [];
+      this.lastStatsSnapshot = null;
+      this.hasRemoteAudioTrack = false;
     }
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
@@ -208,7 +216,7 @@ export class RoomGuestWebRTCManager {
     const outgoingIceCandidates: RTCIceCandidateInit[] = [];
 
     pc.addEventListener("track", (event) => {
-      if (this.peerSessionId !== peerSessionId) {
+      if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
         return;
       }
       const receiver = event.receiver as LowLatencyReceiver;
@@ -232,7 +240,7 @@ export class RoomGuestWebRTCManager {
     });
 
     pc.addEventListener("datachannel", (event) => {
-      if (this.peerSessionId !== peerSessionId) {
+      if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
         return;
       }
       const channel = event.channel;
@@ -246,7 +254,7 @@ export class RoomGuestWebRTCManager {
     });
 
     pc.addEventListener("icecandidate", (event) => {
-      if (!event.candidate || this.peerSessionId !== peerSessionId) {
+      if (!event.candidate || this.peerSessionId !== peerSessionId || this.pc !== pc) {
         return;
       }
       const payload = event.candidate.toJSON();
@@ -259,7 +267,7 @@ export class RoomGuestWebRTCManager {
     });
 
     const handleConnectionState = () => {
-      if (this.peerSessionId !== peerSessionId) {
+      if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
         return;
       }
       const iceState = pc.iceConnectionState;
@@ -320,16 +328,21 @@ export class RoomGuestWebRTCManager {
   }
 
   private bindControlChannel(channel: RTCDataChannel) {
+    const sendPing = () => {
+      if (this.controlChannel === channel && channel.readyState === "open") {
+        channel.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
+      }
+    };
     channel.addEventListener("open", () => {
+      if (this.controlChannel !== channel) {
+        return;
+      }
       this.clearRttTimer();
-      this.rttTimer = window.setInterval(() => {
-        if (channel.readyState === "open") {
-          channel.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
-        }
-      }, RTT_PING_INTERVAL_MS);
+      sendPing();
+      this.rttTimer = window.setInterval(sendPing, RTT_PING_INTERVAL_MS);
     });
     channel.addEventListener("message", (event) => {
-      if (typeof event.data !== "string") {
+      if (this.controlChannel !== channel || typeof event.data !== "string") {
         return;
       }
       try {
@@ -344,7 +357,11 @@ export class RoomGuestWebRTCManager {
         }
       } catch { /* ignore */ }
     });
-    channel.addEventListener("close", () => this.clearRttTimer());
+    channel.addEventListener("close", () => {
+      if (this.controlChannel === channel) {
+        this.clearRttTimer();
+      }
+    });
   }
 
   private scheduleRetry() {

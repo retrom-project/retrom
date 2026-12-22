@@ -124,7 +124,9 @@ export function HostRoomBridge(props: Props) {
     let cancelled = false;
     void (async () => {
       try {
-        const handle = await runtime.captureMediaStream?.({ fps: 60 });
+        // Omit explicit fps so canvas.captureStream() captures 1:1 on each emulator frame
+        // without Blink's 16.67ms timer beat-aliasing dropping jittered 60fps frames.
+        const handle = await runtime.captureMediaStream?.();
         if (cancelled) {
           handle?.stop();
           return;

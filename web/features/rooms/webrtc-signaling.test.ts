@@ -188,4 +188,60 @@ describe("WebRTC room signaling race guards", () => {
 
     host.dispose();
   });
+
+  it("renegotiates each existing peer once on codec preference change without looping or guest retry", async () => {
+    const hostSent: RoomWSMessage[] = [];
+    const guestSent: RoomWSMessage[] = [];
+    const guestStates: string[] = [];
+
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream() as unknown as MediaStream, stop: () => undefined },
+      null,
+      (msg) => { hostSent.push(msg); return true; },
+    );
+    const guest = new RoomGuestWebRTCManager(
+      (msg) => { guestSent.push(msg); return true; },
+      async () => null,
+      { onStream: () => undefined, onState: (s) => guestStates.push(s), onRtt: () => undefined },
+    );
+
+    guest.ensureConnected();
+    const sessionId = guestSent[0].peerSessionId!;
+
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: sessionId,
+      role: "player",
+    });
+    const firstOffer = hostSent.find((m) => m.type === "rtc_offer")!;
+    await guest.handleSignal({ ...firstOffer, fromUserId: "host-1" });
+    const firstAnswer = guestSent.find((m) => m.type === "rtc_answer")!;
+    await host.handleSignal({ ...firstAnswer, fromUserId: "guest-1" });
+
+    expect(createdPCs).toHaveLength(2);
+    const oldGuestPc = createdPCs[1];
+
+    // Switch codec preference -> must reconnect the existing peer exactly once (not infinite loop!)
+    host.setCodecPreference("vp9");
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const offers = hostSent.filter((m) => m.type === "rtc_offer");
+    expect(offers).toHaveLength(2);
+    expect(createdPCs).toHaveLength(3);
+
+    // Guest accepts replacement offer cleanly; closing oldGuestPc must not trigger reconnecting state
+    guestStates.length = 0;
+    await guest.handleSignal({ ...offers[1], fromUserId: "host-1" });
+    oldGuestPc.dispatchEvent(new Event("iceconnectionstatechange"));
+    oldGuestPc.dispatchEvent(new Event("connectionstatechange"));
+
+    expect(createdPCs).toHaveLength(4);
+    expect(guestSent.filter((m) => m.type === "rtc_answer")).toHaveLength(2);
+    expect(guestStates).not.toContain("reconnecting");
+
+    host.dispose();
+    guest.dispose();
+  });
 });

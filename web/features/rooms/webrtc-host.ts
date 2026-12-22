@@ -100,7 +100,7 @@ export class RoomHostWebRTCManager {
     const audioTracks = this.mediaHandle.stream.getTracks().filter((t) => t.kind === "audio");
     const hasAudio = audioTracks.length > 0;
     const out: RoomStreamStats[] = [];
-    for (const entry of this.peers.values()) {
+    for (const entry of [...this.peers.values()]) {
       const label = this.describePeerLabel(entry);
       try {
         const result = await collectPeerStreamStats(entry.pc, {
@@ -138,7 +138,7 @@ export class RoomHostWebRTCManager {
       return;
     }
     this.codecPreference = preference;
-    for (const entry of this.peers.values()) {
+    for (const entry of [...this.peers.values()]) {
       void this.connectPeer(entry.userId, entry.peerSessionId, entry.role);
     }
   }
@@ -180,12 +180,20 @@ export class RoomHostWebRTCManager {
       return;
     }
     try {
-      await entry.pc.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
+      const rawAnswer = message.payload as RTCSessionDescriptionInit;
+      const targetKbps = Math.round(this.targetBitrateBps(entry) / 1000);
+      // Chromium reads x-google-start/min/max-bitrate from the remote SDP to set
+      // the sender's initial BWE (otherwise it starts at ~300 kbps and downscales).
+      const answer: RTCSessionDescriptionInit = rawAnswer.sdp
+        ? { type: rawAnswer.type, sdp: tuneSessionSdp(rawAnswer.sdp, targetKbps, SDP_VIDEO_CEILING_KBPS) }
+        : rawAnswer;
+      await entry.pc.setRemoteDescription(answer);
       if (this.peers.get(entry.userId) !== entry) {
         return;
       }
       entry.remoteDescriptionSet = true;
       await this.flushPendingIce(entry);
+      void this.applyBitrate(entry);
     } catch { /* Ignore stale answer races. */ }
   }
 
@@ -430,7 +438,6 @@ export class RoomHostWebRTCManager {
 
   private async applyBitrate(entry: HostPeerEntry) {
     const maxBitrate = this.targetBitrateBps(entry);
-    const maxFramerate = 60;
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;
@@ -442,11 +449,13 @@ export class RoomHostWebRTCManager {
         }
         const encoding = params.encodings[0] as ExtendedRtpEncoding;
         encoding.maxBitrate = maxBitrate;
-        encoding.maxFramerate = maxFramerate;
+        // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
+        // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
+        delete encoding.maxFramerate;
         encoding.scaleResolutionDownBy = 1;
         encoding.priority = "high";
         encoding.networkPriority = "high";
-        params.degradationPreference = "maintain-framerate";
+        params.degradationPreference = "maintain-resolution";
         await sender.setParameters(params);
       } catch { /* Browser may restrict setParameters before negotiation completes. */ }
     }
