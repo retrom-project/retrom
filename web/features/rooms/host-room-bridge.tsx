@@ -12,7 +12,7 @@ import {
   type BitratePreset,
   type HostPeerDiagnostics,
 } from "./webrtc-host";
-import type { RoomStreamStats } from "./webrtc-stats";
+import type { RoomStreamStats, VideoCodecPreference } from "./webrtc-stats";
 import type { RoomWSMessage } from "./protocol";
 
 type Props = {
@@ -67,6 +67,7 @@ export function HostRoomBridge(props: Props) {
   const { roomId, currentUserId, runtime, runtimeState, open, onClosePanel, onRoomClosed } = props;
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
+  const [codecPreference, setCodecPreference] = useState<VideoCodecPreference>("auto");
   const [statsOpen, setStatsOpen] = useState(true);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
@@ -123,7 +124,7 @@ export function HostRoomBridge(props: Props) {
     let cancelled = false;
     void (async () => {
       try {
-        const handle = await runtime.captureMediaStream?.();
+        const handle = await runtime.captureMediaStream?.({ fps: 60 });
         if (cancelled) {
           handle?.stop();
           return;
@@ -187,6 +188,11 @@ export function HostRoomBridge(props: Props) {
     managerRef.current?.setBitratePreset(preset);
   }, []);
 
+  const handleCodecChange = useCallback((preference: VideoCodecPreference) => {
+    setCodecPreference(preference);
+    managerRef.current?.setCodecPreference(preference);
+  }, []);
+
   const handleCloseRoom = useCallback(async () => {
     if (roomId) {
       try {
@@ -220,9 +226,11 @@ export function HostRoomBridge(props: Props) {
             isHost
             peers={peers}
             bitratePreset={bitratePreset}
+            codecPreference={codecPreference}
             statsOpen={statsOpen}
             onToggleStats={() => setStatsOpen((prev) => !prev)}
             onBitrateChange={handleBitrateChange}
+            onCodecChange={handleCodecChange}
             onRoomUpdated={socket.setRoom}
             onCloseRoom={handleCloseRoom}
             onClosePanel={onClosePanel}

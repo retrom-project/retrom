@@ -5,6 +5,7 @@ import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
 import type { BitratePreset, HostPeerDiagnostics } from "./webrtc-host";
+import type { VideoCodecPreference } from "./webrtc-stats";
 
 type Props = {
   room: Schema<"Room">;
@@ -12,9 +13,11 @@ type Props = {
   isHost: boolean;
   peers?: HostPeerDiagnostics[];
   bitratePreset?: BitratePreset;
+  codecPreference?: VideoCodecPreference;
   statsOpen?: boolean;
   onToggleStats?: () => void;
   onBitrateChange?: (preset: BitratePreset) => void;
+  onCodecChange?: (preference: VideoCodecPreference) => void;
   onRoomUpdated: (room: Schema<"Room">) => void;
   onCloseRoom?: () => Promise<void>;
   onClosePanel: () => void;
@@ -88,8 +91,10 @@ export function RoomPanel(props: Props) {
             room={room}
             busy={busy}
             bitratePreset={props.bitratePreset}
+            codecPreference={props.codecPreference}
             statsOpen={props.statsOpen}
             onBitrateChange={props.onBitrateChange}
+            onCodecChange={props.onCodecChange}
             onToggleStats={props.onToggleStats}
             onMutate={mutate}
           />
@@ -202,16 +207,20 @@ function RoomHostControls({
   room,
   busy,
   bitratePreset,
+  codecPreference,
   statsOpen,
   onBitrateChange,
+  onCodecChange,
   onToggleStats,
   onMutate,
 }: {
   room: Schema<"Room">;
   busy: boolean;
   bitratePreset?: BitratePreset;
+  codecPreference?: VideoCodecPreference;
   statsOpen?: boolean;
   onBitrateChange?: (preset: BitratePreset) => void;
+  onCodecChange?: (preference: VideoCodecPreference) => void;
   onToggleStats?: () => void;
   onMutate: (body: Schema<"UpdateRoomRequest">) => Promise<void>;
 }) {
@@ -243,9 +252,24 @@ function RoomHostControls({
             value={bitratePreset}
             onChange={(e) => onBitrateChange(e.target.value as BitratePreset)}
           >
-            <option value="low">省流（2.5 Mbps）</option>
-            <option value="standard">标准（6.0 Mbps）</option>
-            <option value="high">超清（12.0 Mbps）</option>
+            <option value="low">流畅（3.0 Mbps）</option>
+            <option value="standard">标准（4.5 Mbps）</option>
+            <option value="high">超清（10.0 Mbps）</option>
+          </select>
+        </label>
+      ) : null}
+      {codecPreference && onCodecChange ? (
+        <label className="field">
+          视频编码
+          <select
+            aria-label="视频编码"
+            value={codecPreference}
+            onChange={(e) => onCodecChange(e.target.value as VideoCodecPreference)}
+          >
+            <option value="auto">自动（低延迟 H.264 / VP9）</option>
+            <option value="h264">H.264（硬编低延迟）</option>
+            <option value="vp9">VP9（像素锐利）</option>
+            <option value="vp8">VP8（极速兼容）</option>
           </select>
         </label>
       ) : null}

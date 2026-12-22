@@ -57,7 +57,9 @@ type RawStatsReport = Record<string, unknown> & {
  * instead of ramping up slowly from ~300 kbps (which downscales retro pixel art),
  * and configures Opus audio for crisp stereo game sound.
  */
-export function preferSharpVideoCodecs(pc: RTCPeerConnection): void {
+export type VideoCodecPreference = "auto" | "h264" | "vp9" | "vp8";
+
+export function preferSharpVideoCodecs(pc: RTCPeerConnection, preference: VideoCodecPreference = "auto"): void {
   if (typeof RTCRtpSender === "undefined" || typeof RTCRtpSender.getCapabilities !== "function") {
     return;
   }
@@ -65,15 +67,8 @@ export function preferSharpVideoCodecs(pc: RTCPeerConnection): void {
   if (!caps?.codecs?.length) {
     return;
   }
-  const rank = (mime: string) => {
-    const upper = mime.toUpperCase();
-    if (upper === "VIDEO/H264") { return 0; }
-    if (upper === "VIDEO/VP9") { return 1; }
-    if (upper === "VIDEO/VP8") { return 2; }
-    if (upper === "VIDEO/AV1") { return 3; }
-    return 4;
-  };
-  const sorted = [...caps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
+  const rank = (codec: { mimeType: string; sdpFmtpLine?: string }) => rankVideoCodec(codec, preference);
+  const sorted = [...caps.codecs].sort((a, b) => rank(a) - rank(b));
   for (const transceiver of pc.getTransceivers()) {
     if (transceiver.sender.track?.kind === "video" && typeof transceiver.setCodecPreferences === "function") {
       try { transceiver.setCodecPreferences(sorted); } catch { /* Optional browser codec preference. */ }
@@ -81,9 +76,36 @@ export function preferSharpVideoCodecs(pc: RTCPeerConnection): void {
   }
 }
 
+const CODEC_ORDER_BY_PREF: Record<VideoCodecPreference, readonly string[]> = {
+  auto: ["H264_CB", "VP9", "VP8", "H264_BASE", "H264", "AV1"],
+  h264: ["H264_CB", "H264_BASE", "H264", "VP9", "VP8", "AV1"],
+  vp9: ["VP9", "VP8", "H264_CB", "H264_BASE", "H264", "AV1"],
+  vp8: ["VP8", "VP9", "H264_CB", "H264_BASE", "H264", "AV1"],
+};
+
+function classifyVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }): string {
+  const upper = codec.mimeType.toUpperCase();
+  if (upper === "VIDEO/H264") {
+    const fmtp = (codec.sdpFmtpLine ?? "").toLowerCase();
+    if (fmtp.includes("42e01f")) { return "H264_CB"; }
+    if (fmtp.includes("42001f") || fmtp.includes("42e0")) { return "H264_BASE"; }
+    return "H264";
+  }
+  if (upper === "VIDEO/VP9") { return "VP9"; }
+  if (upper === "VIDEO/VP8") { return "VP8"; }
+  if (upper === "VIDEO/AV1") { return "AV1"; }
+  return "OTHER";
+}
+
+function rankVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }, preference: VideoCodecPreference): number {
+  const order = CODEC_ORDER_BY_PREF[preference];
+  const index = order.indexOf(classifyVideoCodec(codec));
+  return index >= 0 ? index : order.length;
+}
+
 export function tuneSessionSdp(sdp: string, maxVideoBitrateKbps: number): string {
-  const startKbps = Math.max(1500, Math.min(maxVideoBitrateKbps, Math.round(maxVideoBitrateKbps * 0.65)));
-  const minKbps = Math.max(800, Math.min(startKbps, Math.round(maxVideoBitrateKbps * 0.35)));
+  const startKbps = Math.max(1200, Math.min(maxVideoBitrateKbps, Math.round(maxVideoBitrateKbps * 0.55)));
+  const minKbps = Math.max(600, Math.min(startKbps, 900));
   const lines = sdp.split("\r\n");
   const { videoPayloads, opusPayloads } = indexSdpPayloads(lines);
   const videoFmtp = {
@@ -339,13 +361,18 @@ function extractVideoStats(
   nativeEmuFps: number | null,
 ) {
   const codec = resolveCodec(byId, videoRtp);
+  const impl = typeof videoRtp?.encoderImplementation === "string"
+    ? videoRtp.encoderImplementation
+    : typeof videoRtp?.decoderImplementation === "string"
+      ? videoRtp.decoderImplementation
+      : null;
   return {
     videoWidth: numberField(videoRtp?.frameWidth),
     videoHeight: numberField(videoRtp?.frameHeight),
     fps: numberField(videoRtp?.framesPerSecond),
     videoBitrateKbps,
     videoCodec: codec?.name ?? null,
-    encoderImpl: typeof videoRtp?.encoderImplementation === "string" ? videoRtp.encoderImplementation : null,
+    encoderImpl: impl,
     avgEncodeMs,
     nativeEmuFps,
     framesDropped: numberField(videoRtp?.framesDropped),

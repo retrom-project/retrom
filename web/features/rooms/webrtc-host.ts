@@ -19,6 +19,7 @@ import {
   tuneSessionSdp,
   type RoomStreamStats,
   type StatsSampleSnapshot,
+  type VideoCodecPreference,
 } from "./webrtc-stats";
 
 const WATCHDOG_INTERVAL_MS = 500;
@@ -27,12 +28,12 @@ const INPUT_SILENCE_RELEASE_MS = 1500;
 export type BitratePreset = "low" | "standard" | "high";
 
 const PLAYER_BITRATE_BPS: Record<BitratePreset, number> = {
-  low: 2_500_000,
-  standard: 6_000_000,
-  high: 12_000_000,
+  low: 3_000_000,
+  standard: 4_500_000,
+  high: 10_000_000,
 };
 
-const SPECTATOR_MAX_BITRATE_BPS = 4_000_000;
+const SPECTATOR_MAX_BITRATE_BPS = 3_500_000;
 
 type ExtendedRtpParameters = RTCRtpSendParameters & {
   degradationPreference?: "maintain-framerate" | "maintain-resolution" | "balanced";
@@ -75,6 +76,7 @@ export class RoomHostWebRTCManager {
   private room: Schema<"Room"> | null = null;
   private iceServers: RTCIceServer[] = [];
   private bitratePreset: BitratePreset = "standard";
+  private codecPreference: VideoCodecPreference = "auto";
   private watchdogTimer: number | null = null;
   private disposed = false;
 
@@ -127,6 +129,16 @@ export class RoomHostWebRTCManager {
     this.bitratePreset = preset;
     for (const entry of this.peers.values()) {
       void this.applyBitrate(entry);
+    }
+  }
+
+  setCodecPreference(preference: VideoCodecPreference) {
+    if (this.codecPreference === preference) {
+      return;
+    }
+    this.codecPreference = preference;
+    for (const entry of this.peers.values()) {
+      void this.connectPeer(entry.userId, entry.peerSessionId, entry.role);
     }
   }
 
@@ -302,7 +314,7 @@ export class RoomHostWebRTCManager {
       } catch { /* Fallback if browser rejects empty transceiver. */ }
     }
     if (typeof entry.pc.getTransceivers === "function") {
-      preferSharpVideoCodecs(entry.pc);
+      preferSharpVideoCodecs(entry.pc, this.codecPreference);
     }
   }
 
