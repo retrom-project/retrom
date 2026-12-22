@@ -27,6 +27,8 @@ describe("collectPeerStreamStats", () => {
       ["v1", {
         type: "inbound-rtp", kind: "video", timestamp: 2000, bytesReceived: 750_000,
         frameWidth: 1152, frameHeight: 720, framesPerSecond: 60, framesDropped: 1,
+        framesDecoded: 60, totalDecodeTime: 0.12, jitterBufferDelay: 0.48,
+        jitterBufferEmittedCount: 60, totalProcessingDelay: 0.6,
         packetsLost: 0, jitter: 0.004, codecId: "cv",
       }],
       ["a1", {
@@ -48,9 +50,21 @@ describe("collectPeerStreamStats", () => {
       id: "guest",
       direction: "inbound",
       label: "接收画面",
-      previous: { timestampMs: 1000, videoBytes: 0, audioBytes: 0, framesEncoded: 0, totalEncodeTimeSec: 0 },
+      previous: {
+        timestampMs: 1000,
+        videoBytes: 0,
+        audioBytes: 0,
+        framesEncoded: 0,
+        totalEncodeTimeSec: 0,
+        framesDecoded: 0,
+        totalDecodeTimeSec: 0,
+        jitterBufferDelaySec: 0,
+        jitterBufferEmittedCount: 0,
+        totalProcessingDelaySec: 0,
+      },
       audioFallbackState: "active",
-      measuredRttMs: 3,
+      measuredRttMs: 4,
+      hostEncodeMs: 2.5,
     });
 
     expect(stats.videoWidth).toBe(1152);
@@ -63,8 +77,12 @@ describe("collectPeerStreamStats", () => {
     expect(stats.audioChannels).toBe(2);
     expect(stats.audioSampleRate).toBe(48000);
     expect(stats.audioLevel).toBeCloseTo(0.42);
-    expect(stats.rttMs).toBe(3);
+    expect(stats.rttMs).toBe(4);
     expect(stats.jitterMs).toBe(4);
+    expect(stats.jitterBufferMs).toBe(8);
+    expect(stats.decodeMs).toBe(2);
+    expect(stats.hostEncodeMs).toBe(2.5);
+    expect(stats.streamLatencyMs).toBe(14.5);
     expect(stats.candidatePair).toBe("host ↔ host (UDP)");
   });
 });

@@ -573,6 +573,11 @@
   color: var(--ink);
 }
 
+.room-stats-grid dd.room-stats-highlight {
+  color: var(--cyan);
+  font-weight: var(--weight-semibold);
+}
+
 .room-stats-meter-cell {
   display: flex;
   align-items: center;

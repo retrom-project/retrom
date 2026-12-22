@@ -24,6 +24,10 @@ export type RoomStreamStats = {
   audioPacketsLost: number | null;
   rttMs: number | null;
   jitterMs: number | null;
+  jitterBufferMs: number | null;
+  decodeMs: number | null;
+  hostEncodeMs: number | null;
+  streamLatencyMs: number | null;
   candidatePair: string | null;
 };
 
@@ -33,6 +37,11 @@ export type StatsSampleSnapshot = {
   audioBytes: number;
   framesEncoded: number;
   totalEncodeTimeSec: number;
+  framesDecoded: number;
+  totalDecodeTimeSec: number;
+  jitterBufferDelaySec: number;
+  jitterBufferEmittedCount: number;
+  totalProcessingDelaySec: number;
 };
 
 type RawStatsReport = Record<string, unknown> & {
@@ -216,6 +225,7 @@ export async function collectPeerStreamStats(
     audioFallbackState: AudioTrackHealth;
     measuredRttMs: number | null;
     nativeEmuFps?: number | null;
+    hostEncodeMs?: number | null;
   },
 ): Promise<{ stats: RoomStreamStats; snapshot: StatsSampleSnapshot }> {
   const byId = await indexStatsReport(pc);
@@ -227,7 +237,15 @@ export async function collectPeerStreamStats(
   const rates = computeSampleRates(snapshot, options.previous);
   const video = extractVideoStats(byId, videoRtp, rates.videoKbps, rates.avgEncodeMs, options.nativeEmuFps ?? null);
   const audio = extractAudioStats(byId, audioRtp, rates.audioKbps, options.audioFallbackState);
-  const network = extractNetworkStats(byId, pair, videoRtp, audioRtp, options.measuredRttMs);
+  const network = extractNetworkStats(
+    byId,
+    pair,
+    videoRtp,
+    audioRtp,
+    options.measuredRttMs,
+    rates,
+    options.direction === "inbound" ? (options.hostEncodeMs ?? null) : rates.avgEncodeMs,
+  );
 
   return {
     stats: {
@@ -259,24 +277,58 @@ function buildSampleSnapshot(
   const bytesKey = direction === "inbound" ? "bytesReceived" : "bytesSent";
   return {
     timestampMs: numberField(videoRtp?.timestamp) ?? numberField(audioRtp?.timestamp) ?? performance.now(),
-    videoBytes: numberField(videoRtp?.[bytesKey]) ?? 0,
-    audioBytes: numberField(audioRtp?.[bytesKey]) ?? 0,
-    framesEncoded: numberField(videoRtp?.framesEncoded) ?? 0,
-    totalEncodeTimeSec: numberField(videoRtp?.totalEncodeTime) ?? 0,
+    videoBytes: numOrZero(videoRtp, bytesKey),
+    audioBytes: numOrZero(audioRtp, bytesKey),
+    framesEncoded: numOrZero(videoRtp, "framesEncoded"),
+    totalEncodeTimeSec: numOrZero(videoRtp, "totalEncodeTime"),
+    framesDecoded: numOrZero(videoRtp, "framesDecoded"),
+    totalDecodeTimeSec: numOrZero(videoRtp, "totalDecodeTime"),
+    jitterBufferDelaySec: numOrZero(videoRtp, "jitterBufferDelay"),
+    jitterBufferEmittedCount: numOrZero(videoRtp, "jitterBufferEmittedCount"),
+    totalProcessingDelaySec: numOrZero(videoRtp, "totalProcessingDelay"),
   };
 }
 
-function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleSnapshot | null) {
+function numOrZero(report: RawStatsReport | null, key: string): number {
+  return report ? (numberField(report[key]) ?? 0) : 0;
+}
+
+type ComputedSampleRates = {
+  videoKbps: number | null;
+  audioKbps: number | null;
+  avgEncodeMs: number | null;
+  decodeMs: number | null;
+  jitterBufferMs: number | null;
+  processingMs: number | null;
+};
+
+function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleSnapshot | null): ComputedSampleRates {
   const deltaSec = previous ? (current.timestampMs - previous.timestampMs) / 1000 : 0;
-  const deltaFrames = previous ? current.framesEncoded - previous.framesEncoded : 0;
-  const deltaEncodeSec = previous ? current.totalEncodeTimeSec - previous.totalEncodeTimeSec : 0;
   return {
     videoKbps: computeKbps(current.videoBytes, previous?.videoBytes ?? null, deltaSec),
     audioKbps: computeKbps(current.audioBytes, previous?.audioBytes ?? null, deltaSec),
-    avgEncodeMs: deltaFrames > 0 && deltaEncodeSec >= 0
-      ? Number(((deltaEncodeSec / deltaFrames) * 1000).toFixed(1))
-      : null,
+    avgEncodeMs: deltaAvgMs(current.totalEncodeTimeSec, previous?.totalEncodeTimeSec, current.framesEncoded, previous?.framesEncoded),
+    decodeMs: deltaAvgMs(current.totalDecodeTimeSec, previous?.totalDecodeTimeSec, current.framesDecoded, previous?.framesDecoded),
+    jitterBufferMs: deltaAvgMs(
+      current.jitterBufferDelaySec,
+      previous?.jitterBufferDelaySec,
+      current.jitterBufferEmittedCount,
+      previous?.jitterBufferEmittedCount,
+    ),
+    processingMs: deltaAvgMs(current.totalProcessingDelaySec, previous?.totalProcessingDelaySec, current.framesDecoded, previous?.framesDecoded),
   };
+}
+
+function deltaAvgMs(curSec: number, prevSec: number | undefined, curCount: number, prevCount: number | undefined): number | null {
+  if (prevSec === undefined || prevCount === undefined) {
+    return curCount > 0 && curSec > 0 ? Number(((curSec / curCount) * 1000).toFixed(1)) : null;
+  }
+  const dCount = curCount - prevCount;
+  const dSec = curSec - prevSec;
+  if (dCount <= 0 || dSec < 0) {
+    return null;
+  }
+  return Number(((dSec / dCount) * 1000).toFixed(1));
 }
 
 function extractVideoStats(
@@ -330,16 +382,43 @@ function extractNetworkStats(
   videoRtp: RawStatsReport | null,
   audioRtp: RawStatsReport | null,
   measuredRttMs: number | null,
+  rates: ComputedSampleRates,
+  hostEncodeMs: number | null,
 ) {
   const iceRttMs = pair && typeof pair.currentRoundTripTime === "number"
     ? Math.round(pair.currentRoundTripTime * 1000)
     : null;
+  const rttMs = measuredRttMs ?? iceRttMs;
   const jitterSec = numberField(videoRtp?.jitter) ?? numberField(audioRtp?.jitter);
+  const streamLatencyMs = estimateStreamLatencyMs(rttMs, hostEncodeMs, rates);
   return {
-    rttMs: measuredRttMs ?? iceRttMs,
+    rttMs,
     jitterMs: jitterSec !== null ? Math.round(jitterSec * 1000) : null,
+    jitterBufferMs: rates.jitterBufferMs,
+    decodeMs: rates.decodeMs,
+    hostEncodeMs,
+    streamLatencyMs,
     candidatePair: formatCandidatePair(byId, pair),
   };
+}
+
+function estimateStreamLatencyMs(
+  rttMs: number | null,
+  hostEncodeMs: number | null,
+  rates: ComputedSampleRates,
+): number | null {
+  const oneWayNet = rttMs !== null ? rttMs / 2 : null;
+  const receivePipeline = rates.processingMs ?? sumOptional(rates.jitterBufferMs, rates.decodeMs);
+  if (oneWayNet === null && receivePipeline === null && hostEncodeMs === null) {
+    return null;
+  }
+  const total = (oneWayNet ?? 0) + (hostEncodeMs ?? 0) + (receivePipeline ?? 0);
+  return Number(total.toFixed(1));
+}
+
+function sumOptional(a: number | null, b: number | null): number | null {
+  if (a === null && b === null) { return null; }
+  return (a ?? 0) + (b ?? 0);
 }
 
 function findRtpReport(byId: Map<string, RawStatsReport>, type: string, kind: "video" | "audio") {

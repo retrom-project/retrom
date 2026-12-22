@@ -44,6 +44,7 @@ export class RoomGuestWebRTCManager {
   private diagnostics: GuestDiagnostics = emptyGuestDiagnostics();
   private lastStatsSnapshot: StatsSampleSnapshot | null = null;
   private lastRttMs: number | null = null;
+  private lastHostEncodeMs: number | null = null;
   private hasRemoteAudioTrack = false;
   private connectTimer: number | null = null;
   private rttTimer: number | null = null;
@@ -112,6 +113,7 @@ export class RoomGuestWebRTCManager {
         previous: this.lastStatsSnapshot,
         audioFallbackState: fallback,
         measuredRttMs: this.lastRttMs,
+        hostEncodeMs: this.lastHostEncodeMs,
       });
       this.lastStatsSnapshot = result.snapshot;
       return result.stats;
@@ -333,6 +335,9 @@ export class RoomGuestWebRTCManager {
         if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
           const measured = Math.max(0, Math.round(performance.now() - msg.t));
           this.lastRttMs = measured;
+          if (typeof msg.encMs === "number" && Number.isFinite(msg.encMs)) {
+            this.lastHostEncodeMs = msg.encMs;
+          }
           this.callbacks.onRtt(measured);
         }
       } catch { /* ignore */ }
@@ -363,6 +368,7 @@ export class RoomGuestWebRTCManager {
     this.pendingIceCandidates = [];
     this.lastStatsSnapshot = null;
     this.lastRttMs = null;
+    this.lastHostEncodeMs = null;
     this.hasRemoteAudioTrack = false;
     this.diagnostics = emptyGuestDiagnostics();
     try { this.inputChannel?.close(); } catch { /* ignore */ }

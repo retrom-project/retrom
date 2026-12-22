@@ -139,19 +139,49 @@ function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
         </dl>
       </div>
 
-      <div className="room-stats-group">
-        <span className="room-stats-section-label">网络</span>
-        <dl className="room-stats-grid">
-          <dt>往返延迟</dt>
-          <dd>{stats.rttMs !== null ? `${stats.rttMs} ms` : "—"}</dd>
-          <dt>抖动</dt>
-          <dd>{stats.jitterMs !== null ? `${stats.jitterMs} ms` : "—"}</dd>
-          <dt>传输路径</dt>
-          <dd>{stats.candidatePair ?? "—"}</dd>
-        </dl>
-      </div>
+      <StatsNetworkGroup stats={stats} />
     </div>
   );
+}
+
+function StatsNetworkGroup({ stats }: { stats: RoomStreamStats }) {
+  const isInbound = stats.direction === "inbound";
+  const decodeLabel = formatPairMs(stats.jitterBufferMs, stats.decodeMs);
+  return (
+    <div className="room-stats-group">
+      <span className="room-stats-section-label">网络与延迟</span>
+      <dl className="room-stats-grid">
+        {isInbound ? (
+          <>
+            <dt>串流延迟（估）</dt>
+            <dd className="room-stats-highlight">
+              {stats.streamLatencyMs !== null ? `${stats.streamLatencyMs.toFixed(1)} ms` : "—"}
+            </dd>
+            <dt>缓冲 / 解码</dt>
+            <dd>{decodeLabel}</dd>
+            {stats.hostEncodeMs !== null ? (
+              <>
+                <dt>房主编码耗时</dt>
+                <dd>{`${stats.hostEncodeMs.toFixed(1)} ms`}</dd>
+              </>
+            ) : null}
+          </>
+        ) : null}
+        <dt>网络往返 RTT</dt>
+        <dd>{stats.rttMs !== null ? `${stats.rttMs} ms` : "—"}</dd>
+        <dt>网络抖动</dt>
+        <dd>{stats.jitterMs !== null ? `${stats.jitterMs} ms` : "—"}</dd>
+        <dt>传输路径</dt>
+        <dd>{stats.candidatePair ?? "—"}</dd>
+      </dl>
+    </div>
+  );
+}
+
+function formatPairMs(a: number | null, b: number | null): string {
+  const left = a !== null ? `${a.toFixed(1)} ms` : "—";
+  const right = b !== null ? `${b.toFixed(1)} ms` : "—";
+  return `${left} / ${right}`;
 }
 
 function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {

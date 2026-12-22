@@ -62,6 +62,7 @@ type HostPeerEntry = {
   outgoingIceCandidates: RTCIceCandidateInit[];
   pendingIceCandidates: RTCIceCandidateInit[];
   lastStatsSnapshot: StatsSampleSnapshot | null;
+  lastEncodeMs: number | null;
   lastSeq: number | null;
   lastInputAtMs: number;
   hasActiveInput: boolean;
@@ -109,6 +110,9 @@ export class RoomHostWebRTCManager {
           nativeEmuFps,
         });
         entry.lastStatsSnapshot = result.snapshot;
+        if (result.stats.avgEncodeMs !== null) {
+          entry.lastEncodeMs = result.stats.avgEncodeMs;
+        }
         out.push(result.stats);
       } catch { /* Ignore peer closed mid-poll. */ }
     }
@@ -243,6 +247,7 @@ export class RoomHostWebRTCManager {
       outgoingIceCandidates: [],
       pendingIceCandidates: [],
       lastStatsSnapshot: null,
+      lastEncodeMs: null,
       lastSeq: null,
       lastInputAtMs: performance.now(),
       hasActiveInput: false,
@@ -372,9 +377,35 @@ export class RoomHostWebRTCManager {
     try {
       const msg = JSON.parse(raw) as RoomControlMessage;
       if (msg.type === "rtt_ping" && entry.controlChannel?.readyState === "open") {
-        entry.controlChannel.send(JSON.stringify({ type: "rtt_pong", t: msg.t }));
+        const reply: RoomControlMessage = {
+          type: "rtt_pong",
+          t: msg.t,
+          ...(entry.lastEncodeMs !== null ? { encMs: entry.lastEncodeMs } : {}),
+        };
+        entry.controlChannel.send(JSON.stringify(reply));
+        if (entry.lastEncodeMs === null) {
+          void this.refreshPeerEncodeMs(entry);
+        }
       }
     } catch { /* Ignore malformed control messages. */ }
+  }
+
+  private async refreshPeerEncodeMs(entry: HostPeerEntry) {
+    if (this.disposed || this.peers.get(entry.userId) !== entry) {
+      return;
+    }
+    try {
+      const report = await entry.pc.getStats();
+      report.forEach((item: Record<string, unknown>) => {
+        if (item.type === "outbound-rtp" && item.kind === "video") {
+          const frames = typeof item.framesEncoded === "number" ? item.framesEncoded : 0;
+          const totalSec = typeof item.totalEncodeTime === "number" ? item.totalEncodeTime : 0;
+          if (frames > 0 && totalSec > 0) {
+            entry.lastEncodeMs = Number(((totalSec / frames) * 1000).toFixed(1));
+          }
+        }
+      });
+    } catch { /* Ignore peer closed. */ }
   }
 
   private targetBitrateBps(entry: HostPeerEntry): number {
