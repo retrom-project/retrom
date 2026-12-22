@@ -1,11 +1,15 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { api, result } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
 import type { BitratePreset, HostPeerDiagnostics } from "./webrtc-host";
-import type { VideoCodecPreference } from "./webrtc-stats";
+import {
+  getSupportedVideoCodecs,
+  type ExplicitVideoCodec,
+  type VideoCodecPreference,
+} from "./webrtc-stats";
 
 type Props = {
   room: Schema<"Room">;
@@ -224,6 +228,16 @@ function RoomHostControls({
   onToggleStats?: () => void;
   onMutate: (body: Schema<"UpdateRoomRequest">) => Promise<void>;
 }) {
+  const supportedCodecs = useMemo(() => getSupportedVideoCodecs(), []);
+  const codecOption = (value: ExplicitVideoCodec, label: string) => {
+    const unsupported = supportedCodecs !== null && !supportedCodecs.has(value);
+    return (
+      <option key={value} value={value} disabled={unsupported}>
+        {unsupported ? `${label}（当前端不支持）` : label}
+      </option>
+    );
+  };
+
   return (
     <div className="room-host-controls">
       <label className="field">
@@ -267,9 +281,11 @@ function RoomHostControls({
             onChange={(e) => onCodecChange(e.target.value as VideoCodecPreference)}
           >
             <option value="auto">自动（优先 VP9 / H.264）</option>
-            <option value="vp9">VP9（像素锐利）</option>
-            <option value="h264">H.264（硬编低延迟）</option>
-            <option value="vp8">VP8（极速兼容）</option>
+            {codecOption("vp9", "VP9（像素锐利）")}
+            {codecOption("h265", "H.265（硬编高压缩）")}
+            {codecOption("av1", "AV1（极致压缩）")}
+            {codecOption("h264", "H.264（硬编低延迟）")}
+            {codecOption("vp8", "VP8（极速兼容）")}
           </select>
         </label>
       ) : null}

@@ -57,7 +57,33 @@ type RawStatsReport = Record<string, unknown> & {
  * instead of ramping up slowly from ~300 kbps (which downscales retro pixel art),
  * and configures Opus audio for crisp stereo game sound.
  */
-export type VideoCodecPreference = "auto" | "h264" | "vp9" | "vp8";
+export type VideoCodecPreference = "auto" | "vp9" | "h265" | "av1" | "h264" | "vp8";
+
+export type ExplicitVideoCodec = Exclude<VideoCodecPreference, "auto">;
+
+/**
+ * Returns the set of video codecs advertised by the local browser's WebRTC
+ * sender, or `null` when the browser does not expose codec capabilities.
+ */
+export function getSupportedVideoCodecs(): Set<ExplicitVideoCodec> | null {
+  if (typeof RTCRtpSender === "undefined" || typeof RTCRtpSender.getCapabilities !== "function") {
+    return null;
+  }
+  const caps = RTCRtpSender.getCapabilities("video");
+  if (!caps?.codecs?.length) {
+    return null;
+  }
+  const supported = new Set<ExplicitVideoCodec>();
+  for (const codec of caps.codecs) {
+    const upper = codec.mimeType.toUpperCase();
+    if (upper === "VIDEO/VP9") { supported.add("vp9"); }
+    else if (upper === "VIDEO/H265" || upper === "VIDEO/HEVC") { supported.add("h265"); }
+    else if (upper === "VIDEO/AV1") { supported.add("av1"); }
+    else if (upper === "VIDEO/H264") { supported.add("h264"); }
+    else if (upper === "VIDEO/VP8") { supported.add("vp8"); }
+  }
+  return supported;
+}
 
 export function preferSharpVideoCodecs(pc: RTCPeerConnection, preference: VideoCodecPreference = "auto"): void {
   if (typeof RTCRtpSender === "undefined" || typeof RTCRtpSender.getCapabilities !== "function") {
@@ -77,10 +103,12 @@ export function preferSharpVideoCodecs(pc: RTCPeerConnection, preference: VideoC
 }
 
 const CODEC_ORDER_BY_PREF: Record<VideoCodecPreference, readonly string[]> = {
-  auto: ["VP9", "H264_CB", "VP8", "H264_BASE", "H264", "AV1"],
-  h264: ["H264_CB", "H264_BASE", "H264", "VP9", "VP8", "AV1"],
-  vp9: ["VP9", "VP8", "H264_CB", "H264_BASE", "H264", "AV1"],
-  vp8: ["VP8", "VP9", "H264_CB", "H264_BASE", "H264", "AV1"],
+  auto: ["VP9", "H264_CB", "VP8", "H265", "H264_BASE", "H264", "AV1"],
+  vp9: ["VP9", "VP8", "H264_CB", "H265", "H264_BASE", "H264", "AV1"],
+  h265: ["H265", "VP9", "H264_CB", "VP8", "H264_BASE", "H264", "AV1"],
+  av1: ["AV1", "VP9", "H265", "H264_CB", "VP8", "H264_BASE", "H264"],
+  h264: ["H264_CB", "H264_BASE", "H264", "VP9", "VP8", "H265", "AV1"],
+  vp8: ["VP8", "VP9", "H264_CB", "H264_BASE", "H264", "H265", "AV1"],
 };
 
 function classifyVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }): string {
@@ -91,6 +119,7 @@ function classifyVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }): 
     if (fmtp.includes("42001f") || fmtp.includes("42e0")) { return "H264_BASE"; }
     return "H264";
   }
+  if (upper === "VIDEO/H265" || upper === "VIDEO/HEVC") { return "H265"; }
   if (upper === "VIDEO/VP9") { return "VP9"; }
   if (upper === "VIDEO/VP8") { return "VP8"; }
   if (upper === "VIDEO/AV1") { return "AV1"; }
@@ -132,7 +161,7 @@ function nextSdpSection(line: string, current: "none" | "video" | "audio" | "oth
 function indexSdpPayloads(lines: string[]) {
   const videoPayloads = new Set<string>();
   const opusPayloads = new Set<string>();
-  const videoCodecs = new Set(["VP8", "VP9", "H264", "AV1"]);
+  const videoCodecs = new Set(["VP8", "VP9", "H264", "H265", "HEVC", "AV1"]);
   let section: "none" | "video" | "audio" | "other" = "none";
 
   for (const line of lines) {
