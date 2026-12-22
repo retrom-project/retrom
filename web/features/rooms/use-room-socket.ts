@@ -82,7 +82,17 @@ export function useRoomSocket(
       }
     };
 
-    const connect = () => {
+    const scheduleReconnect = () => {
+      if (disposed) {
+        return;
+      }
+      setReconnecting(true);
+      const delay = backoffMs;
+      backoffMs = Math.min(MAX_RECONNECT_MS, backoffMs * 2);
+      reconnectTimer = window.setTimeout(() => void startSession(), delay);
+    };
+
+    const openWebSocket = () => {
       if (disposed) {
         return;
       }
@@ -143,14 +153,34 @@ export function useRoomSocket(
           setClosedReason(event.reason || "ROOM_CLOSED");
           return;
         }
-        setReconnecting(true);
-        const delay = backoffMs;
-        backoffMs = Math.min(MAX_RECONNECT_MS, backoffMs * 2);
-        reconnectTimer = window.setTimeout(connect, delay);
+        scheduleReconnect();
       });
     };
 
-    connect();
+    const startSession = async () => {
+      if (disposed) {
+        return;
+      }
+      const probe = await probeRoomAvailability(roomId);
+      if (disposed) {
+        return;
+      }
+      if (probe.kind === "closed") {
+        setConnected(false);
+        setReconnecting(false);
+        setClosedReason(probe.reason);
+        return;
+      }
+      if (probe.kind === "open") {
+        setClosedReason(null);
+        setRoomState(probe.room);
+        openWebSocket();
+        return;
+      }
+      scheduleReconnect();
+    };
+
+    void startSession();
     return () => {
       disposed = true;
       clearTimers();
@@ -161,6 +191,7 @@ export function useRoomSocket(
       }
       setConnected(false);
       setReconnecting(false);
+      setClosedReason(null);
     };
   }, [roomId]);
 
@@ -174,4 +205,33 @@ export function useRoomSocket(
     refreshIceConfig,
     setRoom: setRoomState,
   };
+}
+
+type RoomProbeResult =
+  | { kind: "open"; room: Schema<"Room"> }
+  | { kind: "closed"; reason: string }
+  | { kind: "retry" };
+
+async function probeRoomAvailability(roomId: string): Promise<RoomProbeResult> {
+  try {
+    const res = await api.GET("/api/v1/rooms/{roomId}", {
+      params: { path: { roomId } },
+    });
+    if (res.data) {
+      if (res.data.status !== "open") {
+        return { kind: "closed", reason: "ROOM_CLOSED" };
+      }
+      return { kind: "open", room: res.data };
+    }
+    const status = res.response.status;
+    if (status === 404 || status === 410) {
+      return { kind: "closed", reason: "ROOM_CLOSED" };
+    }
+    if (status === 403) {
+      return { kind: "closed", reason: "FORBIDDEN" };
+    }
+    return { kind: "retry" };
+  } catch {
+    return { kind: "retry" };
+  }
 }

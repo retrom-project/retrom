@@ -157,7 +157,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       />
 
       <RoomStatsOverlay
-        open={statsOpen && !isHost}
+        open={statsOpen && !isHost && !socket.closedReason}
         title="联机串流监测"
         items={streamStats}
         emptyMessage="等待 WebRTC 串流建立后显示实时分辨率、帧率、码率与声音信息。"
@@ -410,10 +410,11 @@ function RemotePlayerOverlay({
   onUnlock: () => void;
 }) {
   if (closedReason) {
+    const notice = describeClosedReason(closedReason);
     return (
       <div className="remote-player-overlay" role="alert">
-        <h2>联机房间已关闭</h2>
-        <p>房主已结束本局联机，或房间因超时关闭。</p>
+        <h2>{notice.title}</h2>
+        <p>{notice.description}</p>
         <button className="button" onClick={onBack}>返回联机大厅</button>
       </div>
     );
@@ -455,4 +456,17 @@ function RemotePlayerOverlay({
     );
   }
   return null;
+}
+
+function describeClosedReason(reason: string): { title: string; description: string } {
+  if (reason === "KICKED") {
+    return { title: "已被移出房间", description: "房主已将你移出本局联机房间。" };
+  }
+  if (reason === "REPLACED") {
+    return { title: "已在其他页面加入", description: "当前账号已在其他标签页或窗口打开了这个房间。" };
+  }
+  if (reason === "FORBIDDEN") {
+    return { title: "无法访问该房间", description: "你没有该联机房间的访问权限，请联系房主获取邀请码。" };
+  }
+  return { title: "联机房间已关闭", description: "房主已结束本局联机，或房间因超时关闭。" };
 }
