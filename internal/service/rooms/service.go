@@ -261,7 +261,7 @@ func (s *Service) reclaimStaleHostRoom(ctx context.Context, p model.Principal, n
 	}
 	hostOnline := s.Hub.IsOnline(existing.ID, p.User.ID)
 	_, runErr := s.Runs.Get(ctx, p, existing.HostRunID)
-	runMissing := errors.Is(runErr, model.ErrNotFound)
+	runMissing := errors.Is(runErr, model.ErrNotFound) || errors.Is(runErr, model.ErrContextExpired)
 	if hostOnline && !runMissing {
 		return model.ErrConflict
 	}
@@ -414,8 +414,11 @@ func (s *Service) hostRunMissing(ctx context.Context, runID string) bool {
 	if s.Redis == nil || runID == "" {
 		return false
 	}
-	_, err := s.Redis.HashValue(ctx, "run:"+runID, "context", 0)
-	return errors.Is(err, model.ErrNotFound)
+	exists, err := s.Redis.Exists(ctx, "run:"+runID)
+	if err != nil {
+		return false
+	}
+	return !exists
 }
 
 func (s *Service) hostAlive(ctx context.Context, row persistence.RoomHostRow, now time.Time) bool {
