@@ -11,6 +11,7 @@ import (
 type RoomHostRow struct {
 	ID          string
 	HostUserID  string
+	HostRunID   string
 	GameID      string
 	CreatedAtMs int64
 }
@@ -53,6 +54,16 @@ func (r *Repository) CreateRoom(ctx context.Context, room model.Room) error {
 
 func (r *Repository) Room(ctx context.Context, id string) (model.Room, error) {
 	return readJSON[model.Room](ctx, r, roomSelect+` WHERE r.id=$1`, id)
+}
+
+func (r *Repository) ActiveRoomByHost(ctx context.Context, hostUserID string) (model.Room, error) {
+	return readJSON[model.Room](ctx, r,
+		roomSelect+` WHERE r.host_user_id=$1 AND r.active_slot=1 AND r.status='open'`, hostUserID)
+}
+
+func (r *Repository) ActiveRoomByRun(ctx context.Context, hostRunID string) (model.Room, error) {
+	return readJSON[model.Room](ctx, r,
+		roomSelect+` WHERE r.host_run_id=$1 AND r.active_slot=1 AND r.status='open'`, hostRunID)
 }
 
 func (r *Repository) RoomByInviteCode(ctx context.Context, code string) (model.Room, error) {
@@ -114,7 +125,7 @@ func (r *Repository) CloseRoom(ctx context.Context, id string, version, nowMs in
 }
 
 func (r *Repository) OpenRoomHosts(ctx context.Context) ([]RoomHostRow, error) {
-	rows, err := r.db.Query(ctx, `SELECT r.id, r.host_user_id, r.game_id, r.created_at_ms
+	rows, err := r.db.Query(ctx, `SELECT r.id, r.host_user_id, r.host_run_id, r.game_id, r.created_at_ms
  FROM play_room_tab r WHERE r.status='open' AND r.active_slot=1`)
 	if err != nil {
 		return nil, failure("list open room hosts", err)
@@ -123,7 +134,7 @@ func (r *Repository) OpenRoomHosts(ctx context.Context) ([]RoomHostRow, error) {
 	result := make([]RoomHostRow, 0)
 	for rows.Next() {
 		var row RoomHostRow
-		if err = rows.Scan(&row.ID, &row.HostUserID, &row.GameID, &row.CreatedAtMs); err != nil {
+		if err = rows.Scan(&row.ID, &row.HostUserID, &row.HostRunID, &row.GameID, &row.CreatedAtMs); err != nil {
 			return nil, failure("scan open room host", err)
 		}
 		result = append(result, row)

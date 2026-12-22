@@ -102,10 +102,15 @@ async function createOptionalRoomParam(hostRoom: boolean, runId: string) {
   if (!hostRoom) {
     return "";
   }
-  const room = result(
-    await api.POST("/api/v1/rooms", {
-      body: { runId, visibility: "friends" },
-    }),
-  );
-  return `&roomId=${encodeURIComponent(room.id)}`;
+  try {
+    const room = result(
+      await api.POST("/api/v1/rooms", {
+        body: { runId, visibility: "friends" },
+      }),
+    );
+    return `&roomId=${encodeURIComponent(room.id)}`;
+  } catch (failure) {
+    await api.DELETE("/api/v1/runs/{runId}", { params: { path: { runId } } }).catch(() => undefined);
+    throw failure;
+  }
 }

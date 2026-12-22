@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
 import { ResourceState } from "@/components/resource-state";
@@ -10,8 +11,11 @@ import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
 
 export function RoomsLobby() {
+  const { context } = useAuth();
+  const userId = context?.user?.id ?? "";
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
+  const [closingId, setClosingId] = useState<string | null>(null);
   const router = useRouter();
   const { notify } = useToast();
 
@@ -19,6 +23,21 @@ export function RoomsLobby() {
     return result(await api.GET("/api/v1/rooms"));
   }, []);
   const rooms = useResource(loader);
+
+  async function handleCloseRoom(roomId: string) {
+    if (closingId) { return; }
+    setClosingId(roomId);
+    try {
+      const res = await api.DELETE("/api/v1/rooms/{roomId}", { params: { path: { roomId } } });
+      if (res.error) { throw new Error(res.error.message); }
+      notify({ tone: "good", message: "已关闭联机房间。" });
+      await rooms.reload();
+    } catch (error) {
+      notify({ tone: "bad", message: error instanceof Error ? error.message : "关闭房间失败。" });
+    } finally {
+      setClosingId(null);
+    }
+  }
 
   async function handleJoinByCode(event: React.FormEvent) {
     event.preventDefault();
@@ -97,16 +116,31 @@ export function RoomsLobby() {
                       <small>{room.directoryName} · {room.coreId}</small>
                     </div>
                     <div className="room-card-meta">
-                      <span>房主：{room.hostDisplayName}</span>
+                      <span>房主：{room.hostUserId === userId ? `${room.hostDisplayName}（你）` : room.hostDisplayName}</span>
                       <span>
                         座位 {room.seats.ports.length}/{room.maxPlayers}
                         {room.spectatorCount > 0 ? ` · 观战 ${room.spectatorCount}` : ""}
                       </span>
                     </div>
                     <div className="room-card-actions">
-                      <Link className="button" href={`/rooms/${room.id}`}>
-                        进入房间
-                      </Link>
+                      {room.hostUserId === userId ? (
+                        <>
+                          <button
+                            className="button secondary"
+                            disabled={closingId === room.id}
+                            onClick={() => void handleCloseRoom(room.id)}
+                          >
+                            {closingId === room.id ? "关闭中…" : "关闭房间"}
+                          </button>
+                          <Link className="button" href={`/play/${room.hostRunId}?returnTo=%2Frooms&roomId=${room.id}`}>
+                            回到房主画面
+                          </Link>
+                        </>
+                      ) : (
+                        <Link className="button" href={`/rooms/${room.id}`}>
+                          进入房间
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </article>

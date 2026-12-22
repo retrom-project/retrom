@@ -150,7 +150,9 @@
 
 .room-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .remote-player-page {
@@ -262,6 +264,13 @@
 .remote-player-overlay p {
   margin: 0;
   color: var(--muted);
+}
+
+.remote-player-overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
 }
 
 .room-panel-overlay {

@@ -21,7 +21,7 @@ import (
 const (
 	inviteAlphabet         = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 	heartbeatTTL           = 35 * time.Second
-	cleanupInterval        = 30 * time.Second
+	cleanupInterval        = 15 * time.Second
 	closedRoomRetention    = 7 * 24 * time.Hour
 	closedRoomCleanupBatch = 200
 	joinCodeRateLimit      = 30
@@ -79,6 +79,9 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Cre
 	}
 	now := s.now()
 	nowMs := now.UnixMilli()
+	if err = s.reclaimStaleHostRoom(ctx, p, nowMs); err != nil {
+		return model.Room{}, err
+	}
 	inviteCode, err := generateInviteCode()
 	if err != nil {
 		return model.Room{}, err
@@ -230,6 +233,46 @@ func (s *Service) Close(ctx context.Context, p model.Principal, roomID string) e
 	return nil
 }
 
+// CloseByHostRun closes any open room bound to a host run that just ended.
+func (s *Service) CloseByHostRun(ctx context.Context, runID string) {
+	if !model.UUID(runID) {
+		return
+	}
+	room, err := s.Repository.ActiveRoomByRun(ctx, runID)
+	if err != nil {
+		return
+	}
+	nowMs := s.now().UnixMilli()
+	closeErr := s.Repository.CloseRoom(ctx, room.ID, 0, nowMs)
+	if closeErr != nil && !errors.Is(closeErr, model.ErrNotFound) {
+		slog.Error("close room for ended run failed", "roomId", room.ID, "runId", runID, "error", closeErr)
+		return
+	}
+	s.Hub.CloseRoom(room.ID, "HOST_CLOSED")
+}
+
+func (s *Service) reclaimStaleHostRoom(ctx context.Context, p model.Principal, nowMs int64) error {
+	existing, err := s.Repository.ActiveRoomByHost(ctx, p.User.ID)
+	if errors.Is(err, model.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("check active host room: %w", err)
+	}
+	hostOnline := s.Hub.IsOnline(existing.ID, p.User.ID)
+	_, runErr := s.Runs.Get(ctx, p, existing.HostRunID)
+	runMissing := errors.Is(runErr, model.ErrNotFound)
+	if hostOnline && !runMissing {
+		return model.ErrConflict
+	}
+	closeErr := s.Repository.CloseRoom(ctx, existing.ID, 0, nowMs)
+	if closeErr != nil && !errors.Is(closeErr, model.ErrNotFound) {
+		return fmt.Errorf("close stale host room: %w", closeErr)
+	}
+	s.Hub.CloseRoom(existing.ID, "HOST_CLOSED")
+	return nil
+}
+
 func (s *Service) IceConfig(ctx context.Context, p model.Principal, roomID string) (model.RoomIceConfig, error) {
 	if _, err := s.Get(ctx, p, roomID); err != nil {
 		return model.RoomIceConfig{}, err
@@ -354,12 +397,25 @@ func (s *Service) sweepRoom(ctx context.Context, row persistence.RoomHostRow, no
 		s.Hub.CloseRoom(row.ID, "UNAVAILABLE")
 		return
 	}
+	if s.hostRunMissing(ctx, row.HostRunID) {
+		_ = s.Repository.CloseRoom(ctx, row.ID, 0, now.UnixMilli())
+		s.Hub.CloseRoom(row.ID, "HOST_CLOSED")
+		return
+	}
 	if !s.hostAlive(ctx, row, now) {
 		_ = s.Repository.CloseRoom(ctx, row.ID, 0, now.UnixMilli())
 		s.Hub.CloseRoom(row.ID, "HOST_TIMEOUT")
 		return
 	}
 	s.sweepExpiredSeats(ctx, row.ID, now)
+}
+
+func (s *Service) hostRunMissing(ctx context.Context, runID string) bool {
+	if s.Redis == nil || runID == "" {
+		return false
+	}
+	_, err := s.Redis.HashValue(ctx, "run:"+runID, "context", 0)
+	return errors.Is(err, model.ErrNotFound)
 }
 
 func (s *Service) hostAlive(ctx context.Context, row persistence.RoomHostRow, now time.Time) bool {
