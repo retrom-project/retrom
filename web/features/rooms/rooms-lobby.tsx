@@ -41,7 +41,7 @@ export function RoomsLobby() {
 
   return (
     <section className="page rooms-lobby-page">
-      <header className="page-head">
+      <header className="page-head rooms-lobby-head">
         <div>
           <h1>联机大厅</h1>
           <p className="rooms-lobby-subtitle">加入朋友开启的远程同乐或观战房间；也可以在任意游戏详情页创建房间。</p>

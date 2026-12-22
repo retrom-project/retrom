@@ -131,14 +131,14 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         <div className="remote-player-actions">
           <button className="button secondary" onClick={toggleMute} aria-label={muted ? "取消静音" : "静音"}>
             <AppIcon name={muted ? "volume-x" : "volume-2"} />
-            {muted ? "已静音" : "声音"}
+            <span className="remote-btn-label">{muted ? "已静音" : "声音"}</span>
           </button>
           <button className="button secondary" onClick={toggleFullscreen} aria-label="全屏">
             <AppIcon name="maximize" />
           </button>
-          <button className="button" onClick={() => setPanelOpen((prev) => !prev)}>
+          <button className="button" onClick={() => setPanelOpen((prev) => !prev)} aria-label="房间与座位">
             <AppIcon name="gamepad-2" />
-            房间与座位
+            <span className="remote-btn-label">房间与座位</span>
           </button>
         </div>
       </header>
