@@ -60,8 +60,95 @@ const SOFTWARE_RENDERER_RE = /swiftshader|llvmpipe|softpipe|software|basic rende
 const RAPID_SYNC_BURST_THRESHOLD = 3;
 const RAPID_TRIGGER_BURST_THRESHOLD = 6;
 const RECENT_WINDOW_MS = 60_000;
+const WEBGL_RENDERER_STORAGE_KEY = "retrom:webgl-renderer-v1";
+const WORKER_PROBE_TIMEOUT_MS = 4_000;
+
+const WORKER_PROBE_SCRIPT = [
+  "try {",
+  "  var canvas = new OffscreenCanvas(1, 1);",
+  '  var gl2 = canvas.getContext("webgl2");',
+  '  var gl = gl2 || canvas.getContext("webgl");',
+  "  if (!gl) {",
+  '    self.postMessage({ ok: true, api: "none", raw: null });',
+  "  } else {",
+  '    var api = gl2 ? "webgl2" : "webgl";',
+  '    var debugInfo = gl.getExtension("WEBGL_debug_renderer_info");',
+  "    var raw = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);",
+  '    var lose = gl.getExtension("WEBGL_lose_context");',
+  "    if (lose) { lose.loseContext(); }",
+  '    self.postMessage({ ok: true, api: api, raw: typeof raw === "string" ? raw : null });',
+  "  }",
+  "} catch (err) {",
+  "  self.postMessage({ ok: false });",
+  "}",
+].join("\n");
 
 let cachedRenderer: WebGlRendererInfo | null = null;
+let inFlightRendererProbe: Promise<WebGlRendererInfo> | null = null;
+
+function isValidCachedRenderer(value: unknown): value is WebGlRendererInfo {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  const validApi = candidate.api === "WebGL2" || candidate.api === "WebGL" || candidate.api === "不可用";
+  const validTone =
+    candidate.tone === "good" || candidate.tone === "warn" || candidate.tone === "bad" || candidate.tone === "muted";
+  return (
+    validApi &&
+    validTone &&
+    typeof candidate.label === "string" &&
+    (typeof candidate.raw === "string" || candidate.raw === null) &&
+    typeof candidate.software === "boolean"
+  );
+}
+
+export function readCachedWebGlRenderer(): WebGlRendererInfo | null {
+  if (cachedRenderer) {
+    return cachedRenderer;
+  }
+  if (typeof sessionStorage === "undefined") {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(WEBGL_RENDERER_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidCachedRenderer(parsed)) {
+      return null;
+    }
+    cachedRenderer = parsed;
+    return cachedRenderer;
+  } catch {
+    return null;
+  }
+}
+
+function cacheWebGlRenderer(info: WebGlRendererInfo): WebGlRendererInfo {
+  cachedRenderer = info;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.setItem(WEBGL_RENDERER_STORAGE_KEY, JSON.stringify(info));
+    } catch {
+      // Ignore storage quota or private-mode access errors.
+    }
+  }
+  return info;
+}
+
+export function resetWebGlRendererCache(): void {
+  cachedRenderer = null;
+  inFlightRendererProbe = null;
+  if (typeof sessionStorage !== "undefined") {
+    try {
+      sessionStorage.removeItem(WEBGL_RENDERER_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors.
+    }
+  }
+}
 
 export function simplifyRendererName(raw: string): string {
   const trimmed = raw.trim();
@@ -103,8 +190,9 @@ export function describeRendererString(
 }
 
 export function probeWebGlRenderer(): WebGlRendererInfo {
-  if (cachedRenderer) {
-    return cachedRenderer;
+  const cached = readCachedWebGlRenderer();
+  if (cached) {
+    return cached;
   }
   if (typeof document === "undefined") {
     return { api: "不可用", label: "不可用", raw: null, software: false, tone: "muted" };
@@ -116,8 +204,7 @@ export function probeWebGlRenderer(): WebGlRendererInfo {
     const gl2 = canvas.getContext("webgl2");
     const gl = gl2 ?? canvas.getContext("webgl");
     if (!gl) {
-      cachedRenderer = describeRendererString(null, "不可用");
-      return cachedRenderer;
+      return cacheWebGlRenderer(describeRendererString(null, "不可用"));
     }
     const api: WebGlRendererInfo["api"] = gl2 ? "WebGL2" : "WebGL";
     const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
@@ -126,12 +213,89 @@ export function probeWebGlRenderer(): WebGlRendererInfo {
       : gl.getParameter(gl.RENDERER);
     const lose = gl.getExtension("WEBGL_lose_context");
     lose?.loseContext();
-    cachedRenderer = describeRendererString(typeof rawValue === "string" ? rawValue : null, api);
-    return cachedRenderer;
+    return cacheWebGlRenderer(describeRendererString(typeof rawValue === "string" ? rawValue : null, api));
   } catch {
-    cachedRenderer = describeRendererString(null, "不可用");
-    return cachedRenderer;
+    return cacheWebGlRenderer(describeRendererString(null, "不可用"));
   }
+}
+
+function canUseOffscreenWorker(): boolean {
+  return (
+    typeof Worker === "function" &&
+    typeof OffscreenCanvas === "function" &&
+    typeof Blob === "function" &&
+    typeof URL !== "undefined" &&
+    typeof URL.createObjectURL === "function"
+  );
+}
+
+function mapWorkerApi(api: unknown): WebGlRendererInfo["api"] {
+  if (api === "webgl2") {
+    return "WebGL2";
+  }
+  if (api === "webgl") {
+    return "WebGL";
+  }
+  return "不可用";
+}
+
+function probeWebGlRendererInWorker(): Promise<WebGlRendererInfo | null> {
+  if (!canUseOffscreenWorker()) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let url: string | null = null;
+    let worker: Worker | null = null;
+    let settled = false;
+    const finish = (info: WebGlRendererInfo | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      globalThis.clearTimeout(timer);
+      worker?.terminate();
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+      resolve(info);
+    };
+    const timer = globalThis.setTimeout(() => finish(null), WORKER_PROBE_TIMEOUT_MS);
+    try {
+      url = URL.createObjectURL(new Blob([WORKER_PROBE_SCRIPT], { type: "text/javascript" }));
+      worker = new Worker(url);
+      worker.onmessage = (event: MessageEvent<{ ok?: boolean; api?: unknown; raw?: unknown }>) => {
+        if (!event.data?.ok) {
+          finish(null);
+          return;
+        }
+        const raw = typeof event.data.raw === "string" ? event.data.raw : null;
+        finish(describeRendererString(raw, mapWorkerApi(event.data.api)));
+      };
+      worker.onerror = () => finish(null);
+      worker.onmessageerror = () => finish(null);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+export function probeWebGlRendererAsync(): Promise<WebGlRendererInfo> {
+  const cached = readCachedWebGlRenderer();
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+  if (inFlightRendererProbe) {
+    return inFlightRendererProbe;
+  }
+  const probe = probeWebGlRendererInWorker()
+    .then((workerResult) => (workerResult ? cacheWebGlRenderer(workerResult) : probeWebGlRenderer()))
+    .finally(() => {
+      if (inFlightRendererProbe === probe) {
+        inFlightRendererProbe = null;
+      }
+    });
+  inFlightRendererProbe = probe;
+  return probe;
 }
 
 export function readIsolationStatus(requiresThreads: boolean): IsolationStatus {

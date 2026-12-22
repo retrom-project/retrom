@@ -31,7 +31,8 @@ import {
 import {
   buildFullDebugReport,
   formatViewportWithDpr,
-  probeWebGlRenderer,
+  probeWebGlRendererAsync,
+  readCachedWebGlRenderer,
   readIsolationStatus,
   readStorageQuota,
   type SaveDiagnosticsInput,
@@ -278,28 +279,68 @@ function useStorageQuota(open: boolean): StorageQuotaInfo | null {
   return quota;
 }
 
-function useWebGlRenderer(open: boolean): WebGlRendererInfo {
-  const [renderer, setRenderer] = useState<WebGlRendererInfo>({
-    api: "不可用",
-    label: "检测中…",
-    raw: null,
-    software: false,
-    tone: "muted",
-  });
+const PENDING_RENDERER: WebGlRendererInfo = {
+  api: "不可用",
+  label: "检测中…",
+  raw: null,
+  software: false,
+  tone: "muted",
+};
+
+const RENDERER_PROBE_IDLE_TIMEOUT_MS = 1_500;
+const RENDERER_PROBE_FALLBACK_DELAY_MS = 150;
+
+function scheduleRendererProbe(task: () => void): () => void {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(() => task(), { timeout: RENDERER_PROBE_IDLE_TIMEOUT_MS });
+    return () => {
+      if (typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(id);
+      }
+    };
+  }
+  const timer = window.setTimeout(task, RENDERER_PROBE_FALLBACK_DELAY_MS);
+  return () => window.clearTimeout(timer);
+}
+
+function useWebGlRenderer(open: boolean, ready: boolean): WebGlRendererInfo {
+  const [renderer, setRenderer] = useState<WebGlRendererInfo>(
+    () => readCachedWebGlRenderer() ?? PENDING_RENDERER,
+  );
   useEffect(() => {
     if (!open) {
       return;
     }
+    const cached = readCachedWebGlRenderer();
+    if (cached) {
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setRenderer((current) =>
+            current.raw === cached.raw && current.label === cached.label ? current : cached,
+          );
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    if (!ready) {
+      return;
+    }
     let cancelled = false;
-    queueMicrotask(() => {
-      if (!cancelled) {
-        setRenderer(probeWebGlRenderer());
-      }
+    const cancelScheduled = scheduleRendererProbe(() => {
+      void probeWebGlRendererAsync().then((next) => {
+        if (!cancelled) {
+          setRenderer(next);
+        }
+      });
     });
     return () => {
       cancelled = true;
+      cancelScheduled();
     };
-  }, [open]);
+  }, [open, ready]);
   return renderer;
 }
 
@@ -352,7 +393,7 @@ export function PlayerDebugPanel({
   const { metrics, fpsSeries, audio, audioSeries, network, networkRateBps, networkSeries, logs, wallNowMs } =
     usePlayerDebugTelemetry(open, ready, paused, runtime, hostNetwork, networkWaiting);
   const quota = useStorageQuota(open);
-  const renderer = useWebGlRenderer(open);
+  const renderer = useWebGlRenderer(open, ready);
 
   if (!open) {
     return null;

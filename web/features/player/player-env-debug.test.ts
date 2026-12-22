@@ -1,10 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   describeCacheBackend,
   describeRendererString,
   describeSaveDiagnostics,
   formatStorageQuota,
   formatViewportWithDpr,
+  probeWebGlRendererAsync,
+  readCachedWebGlRenderer,
+  resetWebGlRendererCache,
   simplifyRendererName,
 } from "./player-env-debug";
 import { EMPTY_SAVE_SYNC_METRICS } from "./use-save-session";
@@ -120,5 +123,116 @@ describe("player-env-debug", () => {
       syncTone: "bad",
       triggerLabel: null,
     });
+  });
+});
+
+describe("probeWebGlRendererAsync", () => {
+  afterEach(() => {
+    resetWebGlRendererCache();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("probes off the main thread via Worker + OffscreenCanvas, cleans up, and caches in memory and sessionStorage", async () => {
+    const terminated = vi.fn();
+    const createObjectURL = vi.fn(() => "blob:webgl-probe");
+    const revokeObjectURL = vi.fn();
+    let createdWorkers = 0;
+
+    class MockWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      terminate = terminated;
+      constructor() {
+        createdWorkers += 1;
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: {
+              ok: true,
+              api: "webgl2",
+              raw: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0)",
+            },
+          } as MessageEvent);
+        });
+      }
+    }
+
+    vi.stubGlobal("Worker", MockWorker);
+    vi.stubGlobal("OffscreenCanvas", class MockOffscreenCanvas {});
+    vi.spyOn(URL, "createObjectURL").mockImplementation(createObjectURL);
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeObjectURL);
+    const createElementSpy = vi.spyOn(document, "createElement");
+
+    const [first, second] = await Promise.all([probeWebGlRendererAsync(), probeWebGlRendererAsync()]);
+    expect(first).toEqual({
+      api: "WebGL2",
+      label: "NVIDIA GeForce RTX 4070",
+      raw: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0)",
+      software: false,
+      tone: "muted",
+    });
+    expect(second).toEqual(first);
+    expect(createdWorkers).toBe(1);
+    expect(terminated).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:webgl-probe");
+    expect(createElementSpy).not.toHaveBeenCalledWith("canvas");
+
+    const third = await probeWebGlRendererAsync();
+    expect(third).toEqual(first);
+    expect(createdWorkers).toBe(1);
+    expect(readCachedWebGlRenderer()).toEqual(first);
+    expect(sessionStorage.getItem("retrom:webgl-renderer-v1")).toContain("NVIDIA GeForce RTX 4070");
+  });
+
+  it("falls back to main-thread probe when Worker fails and caches the result", async () => {
+    const terminated = vi.fn();
+    const revokeObjectURL = vi.fn();
+    class FailingWorker {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      terminate = terminated;
+      constructor() {
+        queueMicrotask(() => {
+          this.onerror?.();
+        });
+      }
+    }
+
+    vi.stubGlobal("Worker", FailingWorker);
+    vi.stubGlobal("OffscreenCanvas", class MockOffscreenCanvas {});
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fail");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(revokeObjectURL);
+
+    const loseContext = vi.fn();
+    const fakeGl = {
+      RENDERER: 0x1f01,
+      getExtension: (name: string) =>
+        name === "WEBGL_lose_context" ? { loseContext } : null,
+      getParameter: () => "Apple M3 Pro",
+    };
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation(((tagName: string) => {
+      const element = originalCreateElement(tagName);
+      if (tagName === "canvas") {
+        (element as HTMLCanvasElement).getContext = vi.fn((contextId: string) =>
+          contextId === "webgl2" ? fakeGl : null,
+        ) as unknown as HTMLCanvasElement["getContext"];
+      }
+      return element;
+    }) as typeof document.createElement);
+
+    const info = await probeWebGlRendererAsync();
+    expect(info).toEqual({
+      api: "WebGL2",
+      label: "Apple M3 Pro",
+      raw: "Apple M3 Pro",
+      software: false,
+      tone: "muted",
+    });
+    expect(terminated).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:fail");
+    expect(loseContext).toHaveBeenCalledOnce();
   });
 });
