@@ -48,7 +48,7 @@ describe("collectPeerStreamStats", () => {
       id: "guest",
       direction: "inbound",
       label: "接收画面",
-      previous: { timestampMs: 1000, videoBytes: 0, audioBytes: 0 },
+      previous: { timestampMs: 1000, videoBytes: 0, audioBytes: 0, framesEncoded: 0, totalEncodeTimeSec: 0 },
       audioFallbackState: "active",
       measuredRttMs: 3,
     });

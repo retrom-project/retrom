@@ -67,9 +67,10 @@ export function HostRoomBridge(props: Props) {
   const { roomId, currentUserId, runtime, runtimeState, open, onClosePanel, onRoomClosed } = props;
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
-  const [statsOpen, setStatsOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(true);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
+  const emuFrameSampleRef = useRef<{ frames: number; atMs: number } | null>(null);
   const pendingConnectRequestsRef = useRef<Map<string, RoomWSMessage>>(new Map());
   const latestRoomRef = useRef<Schema<"Room"> | null>(null);
   const latestIceConfigRef = useRef<Schema<"RoomIceConfig"> | null>(null);
@@ -122,7 +123,7 @@ export function HostRoomBridge(props: Props) {
     let cancelled = false;
     void (async () => {
       try {
-        const handle = await runtime.captureMediaStream?.({ fps: 60 });
+        const handle = await runtime.captureMediaStream?.();
         if (cancelled) {
           handle?.stop();
           return;
@@ -163,11 +164,13 @@ export function HostRoomBridge(props: Props) {
 
   useEffect(() => {
     if (!roomId || !statsOpen) {
+      emuFrameSampleRef.current = null;
       return;
     }
     let cancelled = false;
     const poll = () => {
-      void managerRef.current?.collectStats().then((next) => {
+      const emuFps = sampleNativeEmuFps(runtime, emuFrameSampleRef);
+      void managerRef.current?.collectStats(emuFps).then((next) => {
         if (!cancelled) { setStreamStats(next); }
       });
     };
@@ -177,7 +180,7 @@ export function HostRoomBridge(props: Props) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [roomId, statsOpen]);
+  }, [roomId, statsOpen, runtime]);
 
   const handleBitrateChange = useCallback((preset: BitratePreset) => {
     setBitratePreset(preset);
@@ -228,4 +231,21 @@ export function HostRoomBridge(props: Props) {
       ) : null}
     </>
   );
+}
+
+function sampleNativeEmuFps(
+  runtime: PlayerRuntimeV1 | null,
+  sampleRef: React.RefObject<{ frames: number; atMs: number } | null>,
+): number | null {
+  const count = runtime?.getFrameCount?.();
+  if (typeof count !== "number" || !Number.isFinite(count)) {
+    return null;
+  }
+  const now = performance.now();
+  const prev = sampleRef.current;
+  sampleRef.current = { frames: count, atMs: now };
+  if (!prev || now <= prev.atMs || count < prev.frames) {
+    return null;
+  }
+  return Number((((count - prev.frames) * 1000) / (now - prev.atMs)).toFixed(1));
 }

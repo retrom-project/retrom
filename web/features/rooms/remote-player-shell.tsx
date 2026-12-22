@@ -25,7 +25,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(true);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const [joiningSeat, setJoiningSeat] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);

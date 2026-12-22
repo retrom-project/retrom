@@ -89,7 +89,7 @@ export class RoomHostWebRTCManager {
     }
   }
 
-  async collectStats(): Promise<RoomStreamStats[]> {
+  async collectStats(nativeEmuFps: number | null = null): Promise<RoomStreamStats[]> {
     if (this.disposed) {
       return [];
     }
@@ -106,6 +106,7 @@ export class RoomHostWebRTCManager {
           previous: entry.lastStatsSnapshot,
           audioFallbackState: hasAudio ? "active" : "no_track",
           measuredRttMs: entry.rttMs,
+          nativeEmuFps,
         });
         entry.lastStatsSnapshot = result.snapshot;
         out.push(result.stats);
@@ -283,9 +284,6 @@ export class RoomHostWebRTCManager {
   private attachStreamTracks(entry: HostPeerEntry) {
     const tracks = this.mediaHandle.stream.getTracks();
     for (const track of tracks) {
-      if (track.kind === "video" && "contentHint" in track) {
-        try { track.contentHint = "detail"; } catch { /* Optional browser hint. */ }
-      }
       const sender = entry.pc.addTrack(track, this.mediaHandle.stream);
       if (track.kind === "audio" && !entry.audioSender) {
         entry.audioSender = sender;
@@ -386,7 +384,7 @@ export class RoomHostWebRTCManager {
 
   private async applyBitrate(entry: HostPeerEntry) {
     const maxBitrate = this.targetBitrateBps(entry);
-    const maxFramerate = entry.role === "player" ? 60 : 30;
+    const maxFramerate = 60;
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;

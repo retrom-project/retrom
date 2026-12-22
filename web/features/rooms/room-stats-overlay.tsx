@@ -112,39 +112,13 @@ export function RoomStatsOverlay({ open, title, items, emptyMessage, onClose }: 
 }
 
 function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
-  const resolution = stats.videoWidth && stats.videoHeight ? `${stats.videoWidth}×${stats.videoHeight}` : "—";
-  const fps = stats.fps !== null ? `${stats.fps.toFixed(1)} fps` : "—";
-  const videoRate = formatBitrate(stats.videoBitrateKbps);
   const audioRate = stats.audioBitrateKbps !== null ? `${stats.audioBitrateKbps} kbps` : "—";
   const audioSpec = formatAudioSpec(stats);
   const levelPercent = stats.audioLevel !== null ? Math.min(100, Math.round(stats.audioLevel * 100)) : 0;
 
   return (
     <div className="room-stats-body">
-      <div className="room-stats-group">
-        <span className="room-stats-section-label">画面（{stats.direction === "inbound" ? "接收" : "推流"}）</span>
-        <dl className="room-stats-grid">
-          <dt>分辨率</dt>
-          <dd>{resolution}</dd>
-          <dt>帧率</dt>
-          <dd>{fps}</dd>
-          <dt>视频码率</dt>
-          <dd>{videoRate}</dd>
-          <dt>视频编码</dt>
-          <dd>{stats.videoCodec ?? "—"}</dd>
-          {stats.direction === "outbound" ? (
-            <>
-              <dt>质量受限</dt>
-              <dd>{formatLimitation(stats.qualityLimitation)}</dd>
-            </>
-          ) : (
-            <>
-              <dt>丢帧 / 丢包</dt>
-              <dd>{`${stats.framesDropped ?? 0} / ${stats.videoPacketsLost ?? 0}`}</dd>
-            </>
-          )}
-        </dl>
-      </div>
+      <StatsVideoGroup stats={stats} />
 
       <div className="room-stats-group">
         <span className="room-stats-section-label">声音</span>
@@ -180,6 +154,46 @@ function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
   );
 }
 
+function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
+  const resolution = stats.videoWidth && stats.videoHeight ? `${stats.videoWidth}×${stats.videoHeight}` : "—";
+  const fps = stats.fps !== null ? `${stats.fps.toFixed(1)} fps` : "—";
+  const isOutbound = stats.direction === "outbound";
+  return (
+    <div className="room-stats-group">
+      <span className="room-stats-section-label">画面（{isOutbound ? "推流" : "接收"}）</span>
+      <dl className="room-stats-grid">
+        <dt>分辨率</dt>
+        <dd>{resolution}</dd>
+        {isOutbound && stats.nativeEmuFps !== null ? (
+          <>
+            <dt>模拟器帧率</dt>
+            <dd>{`${stats.nativeEmuFps.toFixed(1)} fps`}</dd>
+          </>
+        ) : null}
+        <dt>{isOutbound ? "推流帧率" : "接收帧率"}</dt>
+        <dd>{fps}</dd>
+        <dt>视频码率</dt>
+        <dd>{formatBitrate(stats.videoBitrateKbps)}</dd>
+        <dt>视频编码</dt>
+        <dd>{formatCodecLabel(stats.videoCodec, stats.encoderImpl)}</dd>
+        {isOutbound ? (
+          <>
+            <dt>编码耗时</dt>
+            <dd>{stats.avgEncodeMs !== null ? `${stats.avgEncodeMs.toFixed(1)} ms/帧` : "—"}</dd>
+            <dt>质量受限</dt>
+            <dd>{formatLimitation(stats.qualityLimitation)}</dd>
+          </>
+        ) : (
+          <>
+            <dt>丢帧 / 丢包</dt>
+            <dd>{`${stats.framesDropped ?? 0} / ${stats.videoPacketsLost ?? 0}`}</dd>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 function clampPosition(pos: Position, element: HTMLElement | null): Position {
   if (typeof window === "undefined") { return pos; }
   const width = element?.offsetWidth || PANEL_WIDTH_ESTIMATE;
@@ -210,6 +224,13 @@ function formatAudioHealth(state: RoomStreamStats["audioState"]): string {
   if (state === "muted") { return "已静音"; }
   if (state === "blocked") { return "等待交互解锁"; }
   return "无音轨";
+}
+
+function formatCodecLabel(codec: string | null, impl: string | null): string {
+  if (!codec) { return "—"; }
+  if (!impl) { return codec; }
+  const shortImpl = impl.length > 16 ? `${impl.slice(0, 15)}…` : impl;
+  return `${codec} (${shortImpl})`;
 }
 
 function formatLimitation(reason: string | null): string {

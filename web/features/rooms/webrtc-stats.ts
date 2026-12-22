@@ -9,6 +9,9 @@ export type RoomStreamStats = {
   fps: number | null;
   videoBitrateKbps: number | null;
   videoCodec: string | null;
+  encoderImpl: string | null;
+  avgEncodeMs: number | null;
+  nativeEmuFps: number | null;
   framesDropped: number | null;
   videoPacketsLost: number | null;
   qualityLimitation: string | null;
@@ -28,6 +31,8 @@ export type StatsSampleSnapshot = {
   timestampMs: number;
   videoBytes: number;
   audioBytes: number;
+  framesEncoded: number;
+  totalEncodeTimeSec: number;
 };
 
 type RawStatsReport = Record<string, unknown> & {
@@ -53,10 +58,10 @@ export function preferSharpVideoCodecs(pc: RTCPeerConnection): void {
   }
   const rank = (mime: string) => {
     const upper = mime.toUpperCase();
-    if (upper === "VIDEO/VP9") { return 0; }
-    if (upper === "VIDEO/H264") { return 1; }
-    if (upper === "VIDEO/AV1") { return 2; }
-    if (upper === "VIDEO/VP8") { return 3; }
+    if (upper === "VIDEO/H264") { return 0; }
+    if (upper === "VIDEO/VP9") { return 1; }
+    if (upper === "VIDEO/VP8") { return 2; }
+    if (upper === "VIDEO/AV1") { return 3; }
     return 4;
   };
   const sorted = [...caps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
@@ -210,6 +215,7 @@ export async function collectPeerStreamStats(
     previous: StatsSampleSnapshot | null;
     audioFallbackState: AudioTrackHealth;
     measuredRttMs: number | null;
+    nativeEmuFps?: number | null;
   },
 ): Promise<{ stats: RoomStreamStats; snapshot: StatsSampleSnapshot }> {
   const byId = await indexStatsReport(pc);
@@ -219,7 +225,7 @@ export async function collectPeerStreamStats(
   const pair = findActiveCandidatePair(byId);
   const snapshot = buildSampleSnapshot(videoRtp, audioRtp, options.direction);
   const rates = computeSampleRates(snapshot, options.previous);
-  const video = extractVideoStats(byId, videoRtp, rates.videoKbps);
+  const video = extractVideoStats(byId, videoRtp, rates.videoKbps, rates.avgEncodeMs, options.nativeEmuFps ?? null);
   const audio = extractAudioStats(byId, audioRtp, rates.audioKbps, options.audioFallbackState);
   const network = extractNetworkStats(byId, pair, videoRtp, audioRtp, options.measuredRttMs);
 
@@ -255,14 +261,21 @@ function buildSampleSnapshot(
     timestampMs: numberField(videoRtp?.timestamp) ?? numberField(audioRtp?.timestamp) ?? performance.now(),
     videoBytes: numberField(videoRtp?.[bytesKey]) ?? 0,
     audioBytes: numberField(audioRtp?.[bytesKey]) ?? 0,
+    framesEncoded: numberField(videoRtp?.framesEncoded) ?? 0,
+    totalEncodeTimeSec: numberField(videoRtp?.totalEncodeTime) ?? 0,
   };
 }
 
 function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleSnapshot | null) {
   const deltaSec = previous ? (current.timestampMs - previous.timestampMs) / 1000 : 0;
+  const deltaFrames = previous ? current.framesEncoded - previous.framesEncoded : 0;
+  const deltaEncodeSec = previous ? current.totalEncodeTimeSec - previous.totalEncodeTimeSec : 0;
   return {
     videoKbps: computeKbps(current.videoBytes, previous?.videoBytes ?? null, deltaSec),
     audioKbps: computeKbps(current.audioBytes, previous?.audioBytes ?? null, deltaSec),
+    avgEncodeMs: deltaFrames > 0 && deltaEncodeSec >= 0
+      ? Number(((deltaEncodeSec / deltaFrames) * 1000).toFixed(1))
+      : null,
   };
 }
 
@@ -270,6 +283,8 @@ function extractVideoStats(
   byId: Map<string, RawStatsReport>,
   videoRtp: RawStatsReport | null,
   videoBitrateKbps: number | null,
+  avgEncodeMs: number | null,
+  nativeEmuFps: number | null,
 ) {
   const codec = resolveCodec(byId, videoRtp);
   return {
@@ -278,6 +293,9 @@ function extractVideoStats(
     fps: numberField(videoRtp?.framesPerSecond),
     videoBitrateKbps,
     videoCodec: codec?.name ?? null,
+    encoderImpl: typeof videoRtp?.encoderImplementation === "string" ? videoRtp.encoderImplementation : null,
+    avgEncodeMs,
+    nativeEmuFps,
     framesDropped: numberField(videoRtp?.framesDropped),
     videoPacketsLost: numberField(videoRtp?.packetsLost),
     qualityLimitation: typeof videoRtp?.qualityLimitationReason === "string"
