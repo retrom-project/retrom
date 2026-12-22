@@ -103,15 +103,20 @@ function rankVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }, prefe
   return index >= 0 ? index : order.length;
 }
 
-export function tuneSessionSdp(sdp: string, maxVideoBitrateKbps: number): string {
-  const startKbps = Math.max(1200, Math.min(maxVideoBitrateKbps, Math.round(maxVideoBitrateKbps * 0.55)));
-  const minKbps = Math.max(600, Math.min(startKbps, 900));
+export function tuneSessionSdp(
+  sdp: string,
+  targetVideoBitrateKbps: number,
+  maxVideoBitrateKbps = targetVideoBitrateKbps,
+): string {
+  const ceilingKbps = Math.max(targetVideoBitrateKbps, maxVideoBitrateKbps);
+  const startKbps = Math.max(2000, Math.min(ceilingKbps, Math.round(targetVideoBitrateKbps * 0.6)));
+  const minKbps = Math.max(600, Math.min(startKbps, 1000));
   const lines = sdp.split("\r\n");
   const { videoPayloads, opusPayloads } = indexSdpPayloads(lines);
   const videoFmtp = {
     "x-google-min-bitrate": String(minKbps),
     "x-google-start-bitrate": String(startKbps),
-    "x-google-max-bitrate": String(maxVideoBitrateKbps),
+    "x-google-max-bitrate": String(ceilingKbps),
   };
   const opusFmtp = { stereo: "1", "sprop-stereo": "1", maxaveragebitrate: "128000" };
   return rewriteSdpLines(lines, videoPayloads, opusPayloads, videoFmtp, opusFmtp).join("\r\n");

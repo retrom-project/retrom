@@ -214,13 +214,12 @@ export class RoomGuestWebRTCManager {
       const receiver = event.receiver as LowLatencyReceiver;
       const isVideo = event.track.kind === "video";
       try {
-        // Keep ~16ms (1 frame) video jitter buffer so slight RTP pacing jitter does not
-        // drop frames on 60fps streams while still avoiding Chromium's default 50-80ms buffer.
+        // Keep ~10ms video jitter buffer (enough for steady 60fps RTP pacing without dropping frames).
         if ("playoutDelayHint" in receiver) {
-          receiver.playoutDelayHint = isVideo ? 0.016 : 0.02;
+          receiver.playoutDelayHint = isVideo ? 0.01 : 0.02;
         }
         if ("jitterBufferTarget" in receiver) {
-          receiver.jitterBufferTarget = isVideo ? 16 : 20;
+          receiver.jitterBufferTarget = isVideo ? 10 : 20;
         }
       } catch { /* Optional browser latency hints. */ }
       if (!remoteStream.getTracks().includes(event.track)) {

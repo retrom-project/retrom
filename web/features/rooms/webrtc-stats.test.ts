@@ -14,9 +14,9 @@ describe("tuneSessionSdp", () => {
       "a=fmtp:111 minptime=10;useinbandfec=1",
     ].join("\r\n");
 
-    const tuned = tuneSessionSdp(sample, 4500);
-    expect(tuned).toContain("a=fmtp:96 x-google-min-bitrate=900;x-google-start-bitrate=2475;x-google-max-bitrate=4500");
-    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-min-bitrate=900;x-google-start-bitrate=2475;x-google-max-bitrate=4500");
+    const tuned = tuneSessionSdp(sample, 10000, 25000);
+    expect(tuned).toContain("a=fmtp:96 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
     expect(tuned).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
   });
 });

@@ -28,12 +28,13 @@ const INPUT_SILENCE_RELEASE_MS = 1500;
 export type BitratePreset = "low" | "standard" | "high";
 
 const PLAYER_BITRATE_BPS: Record<BitratePreset, number> = {
-  low: 3_000_000,
-  standard: 4_500_000,
-  high: 10_000_000,
+  low: 4_000_000,
+  standard: 10_000_000,
+  high: 20_000_000,
 };
 
-const SPECTATOR_MAX_BITRATE_BPS = 3_500_000;
+const SPECTATOR_MAX_BITRATE_BPS = 8_000_000;
+const SDP_VIDEO_CEILING_KBPS = 25_000;
 
 type ExtendedRtpParameters = RTCRtpSendParameters & {
   degradationPreference?: "maintain-framerate" | "maintain-resolution" | "balanced";
@@ -275,7 +276,7 @@ export class RoomHostWebRTCManager {
       const rawOffer = await pc.createOffer();
       const targetKbps = Math.round(this.targetBitrateBps(entry) / 1000);
       const offer: RTCSessionDescriptionInit = rawOffer.sdp
-        ? { type: rawOffer.type, sdp: tuneSessionSdp(rawOffer.sdp, targetKbps) }
+        ? { type: rawOffer.type, sdp: tuneSessionSdp(rawOffer.sdp, targetKbps, SDP_VIDEO_CEILING_KBPS) }
         : rawOffer;
       await pc.setLocalDescription(offer);
       if (this.peers.get(userId) !== entry) {
@@ -445,7 +446,7 @@ export class RoomHostWebRTCManager {
         encoding.scaleResolutionDownBy = 1;
         encoding.priority = "high";
         encoding.networkPriority = "high";
-        params.degradationPreference = "maintain-resolution";
+        params.degradationPreference = "maintain-framerate";
         await sender.setParameters(params);
       } catch { /* Browser may restrict setParameters before negotiation completes. */ }
     }
