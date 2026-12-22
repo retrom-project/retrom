@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { collectPeerStreamStats, tuneSessionSdp } from "./webrtc-stats";
+import { describe, expect, it, vi } from "vitest";
+import { collectPeerStreamStats, preferSharpVideoCodecs, tuneSessionSdp } from "./webrtc-stats";
 
 describe("tuneSessionSdp", () => {
   it("injects high start/min/max bitrate for video codecs and stereo high-bitrate for Opus", () => {
@@ -18,6 +18,39 @@ describe("tuneSessionSdp", () => {
     expect(tuned).toContain("a=fmtp:96 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
     expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
     expect(tuned).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
+  });
+});
+
+describe("preferSharpVideoCodecs", () => {
+  it("prioritizes VP9 first under auto with Constrained Baseline H.264 fallback", () => {
+    const origSender = globalThis.RTCRtpSender;
+    const setCodecPreferences = vi.fn();
+    globalThis.RTCRtpSender = {
+      getCapabilities: () => ({
+        codecs: [
+          { mimeType: "video/VP8", clockRate: 90000 },
+          { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f" },
+          { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f" },
+          { mimeType: "video/VP9", clockRate: 90000, sdpFmtpLine: "profile-id=0" },
+        ],
+        headerExtensions: [],
+      }),
+    } as unknown as typeof RTCRtpSender;
+    try {
+      const fakePc = {
+        getTransceivers: () => [{ sender: { track: { kind: "video" } }, setCodecPreferences }],
+      } as unknown as RTCPeerConnection;
+      preferSharpVideoCodecs(fakePc, "auto");
+      const ordered = setCodecPreferences.mock.calls[0][0] as Array<{ mimeType: string; sdpFmtpLine?: string }>;
+      expect(ordered.map((c) => `${c.mimeType}:${c.sdpFmtpLine ?? ""}`)).toEqual([
+        "video/VP9:profile-id=0",
+        "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+        "video/VP8:",
+        "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f",
+      ]);
+    } finally {
+      globalThis.RTCRtpSender = origSender;
+    }
   });
 });
 

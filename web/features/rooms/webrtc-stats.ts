@@ -77,7 +77,7 @@ export function preferSharpVideoCodecs(pc: RTCPeerConnection, preference: VideoC
 }
 
 const CODEC_ORDER_BY_PREF: Record<VideoCodecPreference, readonly string[]> = {
-  auto: ["H264_CB", "VP9", "VP8", "H264_BASE", "H264", "AV1"],
+  auto: ["VP9", "H264_CB", "VP8", "H264_BASE", "H264", "AV1"],
   h264: ["H264_CB", "H264_BASE", "H264", "VP9", "VP8", "AV1"],
   vp9: ["VP9", "VP8", "H264_CB", "H264_BASE", "H264", "AV1"],
   vp8: ["VP8", "VP9", "H264_CB", "H264_BASE", "H264", "AV1"],

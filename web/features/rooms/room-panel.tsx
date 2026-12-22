@@ -266,9 +266,9 @@ function RoomHostControls({
             value={codecPreference}
             onChange={(e) => onCodecChange(e.target.value as VideoCodecPreference)}
           >
-            <option value="auto">自动（低延迟 H.264 / VP9）</option>
-            <option value="h264">H.264（硬编低延迟）</option>
+            <option value="auto">自动（优先 VP9 / H.264）</option>
             <option value="vp9">VP9（像素锐利）</option>
+            <option value="h264">H.264（硬编低延迟）</option>
             <option value="vp8">VP8（极速兼容）</option>
           </select>
         </label>
