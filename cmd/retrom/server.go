@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"retrom/internal/service/home"
 	"retrom/internal/service/library"
 	"retrom/internal/service/recent"
+	"retrom/internal/service/rooms"
 	"retrom/internal/service/runs"
 	"retrom/internal/service/saves"
 	"retrom/internal/service/scans"
@@ -110,6 +112,16 @@ func run(ctx context.Context) error {
 			"http://{runId}.rpg.localhost:4000"),
 	}
 	saveService := &saves.Service{Repository: repository, Runs: runService, Storage: managed, Now: time.Now}
+	roomService := &rooms.Service{
+		Repository:       repository,
+		Runs:             runService,
+		Redis:            redisClient,
+		Hub:              rooms.NewHub(time.Now),
+		Ice:              iceConfigFromEnv(),
+		Now:              time.Now,
+		DisableRateLimit: disableRateLimitForMode(mode),
+	}
+	go roomService.RunCleanup(ctx)
 	if err = repository.InterruptScans(ctx, time.Now().UnixMilli()); err != nil {
 		return fmt.Errorf("interrupt old scans: %w", err)
 	}
@@ -147,7 +159,7 @@ func run(ctx context.Context) error {
 			Now:        time.Now,
 		},
 
-		Recent: &recent.Service{Repository: repository}, Runs: runService, Saves: saveService,
+		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
 		Bios:  &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
 		Scans: scanService,
 		Home:  &home.Service{Repository: repository, Saves: saveService},
@@ -198,6 +210,21 @@ func environment(key, fallback string) string {
 func disableRateLimitForMode(mode string) bool {
 	normalized := strings.TrimSpace(mode)
 	return normalized != "" && normalized != "release"
+}
+
+func iceConfigFromEnv() rooms.IceConfigProvider {
+	ttlSeconds := 600
+	if raw := strings.TrimSpace(os.Getenv("RETROM_WEBRTC_TURN_TTL_SECONDS")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed >= 60 && parsed <= 86400 {
+			ttlSeconds = parsed
+		}
+	}
+	return rooms.IceConfigProvider{
+		StunURLs:   rooms.ParseCSVURLs(environment("RETROM_WEBRTC_STUN_URLS", "stun:stun.l.google.com:19302")),
+		TurnURLs:   rooms.ParseCSVURLs(os.Getenv("RETROM_WEBRTC_TURN_URLS")),
+		TurnSecret: strings.TrimSpace(os.Getenv("RETROM_WEBRTC_TURN_SECRET")),
+		TurnTTL:    time.Duration(ttlSeconds) * time.Second,
+	}
 }
 
 func openRepository(ctx context.Context) (*persistence.Repository, error) {

@@ -95,6 +95,20 @@ function DetailLaunchContent({
       从存档继续
     </LaunchButton>
   ) : null;
+  const hostMultiplayer = !review ? (
+    <LaunchButton
+      gameId={detail.game.id}
+      coreId={selectedCore}
+      disabled={!selectedCore}
+      purpose="play"
+      hostRoom
+      variant="secondary"
+      contentLoading={contentLoading}
+    >
+      <AppIcon name="gamepad-2" />
+      创建联机房间
+    </LaunchButton>
+  ) : null;
   if (phone) {
     return (
       <PhoneDetailLaunch
@@ -102,6 +116,7 @@ function DetailLaunchContent({
         loadingField={loadingField}
         primary={resume ?? start}
         secondaryStart={latest ? start : null}
+        hostMultiplayer={hostMultiplayer}
       />
     );
   }
@@ -114,6 +129,7 @@ function DetailLaunchContent({
       loadingField={loadingField}
       resume={resume}
       start={start}
+      hostMultiplayer={hostMultiplayer}
       hint={detailLaunchHint(latest, hasSaves, review)}
       hintTone={detailLaunchTone(latest, hasSaves, review)}
     />
@@ -121,12 +137,13 @@ function DetailLaunchContent({
 }
 
 function PhoneDetailLaunch({
-  coreField, loadingField, primary, secondaryStart,
+  coreField, loadingField, primary, secondaryStart, hostMultiplayer,
 }: {
   coreField: ReactNode;
   loadingField: ReactNode;
   primary: ReactNode;
   secondaryStart: ReactNode;
+  hostMultiplayer: ReactNode;
 }) {
   const [options, setOptions] = useState(false);
   return (
@@ -143,6 +160,7 @@ function PhoneDetailLaunch({
           {coreField}
           {loadingField}
           {secondaryStart}
+          {hostMultiplayer}
         </div>
       </ResponsiveSheet>
     </>
@@ -174,7 +192,7 @@ function detailLaunchTone(
 }
 
 function DesktopDetailLaunch({
-  coreLabel, loadingLabel, coreField, loadingField, resume, start, hint, hintTone,
+  coreLabel, loadingLabel, coreField, loadingField, resume, start, hostMultiplayer, hint, hintTone,
 }: {
   coreLabel: string;
   loadingLabel: string;
@@ -182,6 +200,7 @@ function DesktopDetailLaunch({
   loadingField: ReactNode;
   resume: ReactNode;
   start: ReactNode;
+  hostMultiplayer: ReactNode;
   hint: string;
   hintTone?: "warn" | "bad";
 }) {
@@ -191,6 +210,7 @@ function DesktopDetailLaunch({
       <div className="launch-actions">
         {resume}
         {start}
+        {hostMultiplayer}
       </div>
       <p className="launch-hint" data-tone={hintTone}>
         {hint}

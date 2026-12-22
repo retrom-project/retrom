@@ -43,13 +43,16 @@ import {usePlayerTouchGamepad} from "./use-player-touch-gamepad";
 import {usePlayerMenu} from "./use-player-menu";
 import {PlayerStickRestartDialog, usePlayerStickRestart} from "./player-stick-restart";
 import { usePlayerGameFocus } from "./player-focus";
+import { HostRoomBridge, usePlayerHostRoom } from "@/features/rooms/host-room-bridge";
 export function PlayerShell({
   runId,
   returnTo,
+  roomId,
   contentLoading,
 }: {
   runId: string;
   returnTo: string;
+  roomId?: string;
   contentLoading: ContentLoading;
 }) {
   const { context } = useAuth();
@@ -77,6 +80,7 @@ export function PlayerShell({
           run={data}
           ownerId={ownerId}
           returnTo={returnTo}
+          initialRoomId={roomId}
           contentLoading={contentLoading}
           orientation={gate}
           presentation={presentation}
@@ -90,6 +94,7 @@ function PlayerContent({
   run,
   ownerId,
   returnTo,
+  initialRoomId,
   contentLoading,
   orientation,
   presentation,
@@ -100,6 +105,7 @@ function PlayerContent({
   presentation: ReturnType<typeof usePlayerPresentation>;
   ownerId: string;
   returnTo: string;
+  initialRoomId?: string;
   contentLoading: ContentLoading;
   hostNetwork: RefObject<PlayerHostNetworkTracker | null>;
 }) {
@@ -120,6 +126,7 @@ function PlayerContent({
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);
   // A game that ends itself can be started again from the final data it wrote.
   const [exitSnapshot, setExitSnapshot] = useState<RuntimeFinalSnapshotV1 | null>(null);
+  const hostRoom = usePlayerHostRoom(run, envelope, initialRoomId, reportError);
   const { commit } = saves;
   const requestExit = useCallback(
     (snapshot?: RuntimeFinalSnapshotV1) => {
@@ -179,11 +186,7 @@ function PlayerContent({
     }
   }
   function command(action: Promise<void> | undefined) {
-    void action?.catch((failure: unknown) =>
-      reportError(
-        failure instanceof Error ? failure.message : "运行操作失败。",
-      ),
-    );
+    void action?.catch((failure: unknown) => reportError(failure instanceof Error ? failure.message : "运行操作失败。"));
   }
   async function leave() {
     presentation.stop();
@@ -232,11 +235,7 @@ function PlayerContent({
     onCancel: () => { if (editor.open) { editor.close(); } else if (exit.open) { void exit.cancel(); } else { setSaveChoice(false); } },
     onFailure: reportError,
   });
-  useEffect(() => {
-    if (menu) {
-      focusPlayerMenu();
-    }
-  }, [menu]);
+  useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);
   useBeforeUnloadGuard(hasPendingSaveWork(saves));
   return (
     <div className={`player-shell${immersive ? " is-immersive" : ""}`}>
@@ -279,6 +278,8 @@ function PlayerContent({
         onGameEditor={editor.editor ? () => { setMenu(false); command(surface.pause().then(editor.show)); } : undefined}
         debugOpen={debugOpen}
         onDebug={() => setDebugOpen(!debugOpen)}
+        roomActive={hostRoom.active}
+        onRoom={hostRoom.onRoom}
         onUseCover={
           run.purpose === "review"
             ? () => void reviewCover.save(readyRuntime(runtime.current))
@@ -331,6 +332,7 @@ function PlayerContent({
       <PlayerStickRestartDialog {...stick.dialog} onContinue={() => {stick.dialog.onContinue(); resumeFromSurface();}} />
       {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={restartFrom(exitSnapshot, state)} /> : null}
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
+      <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} open={hostRoom.open} onClosePanel={hostRoom.closePanel} onRoomClosed={hostRoom.onRoomClosed} />
     </div>
   );
 }

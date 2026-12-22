@@ -75,6 +75,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"GET /api/v1/runs/{runId}", s.getRun, false},
 		{"DELETE /api/v1/runs/{runId}", s.closeRun, false},
 		{"POST /api/v1/runs/{runId}/events", s.runEvent, false},
+		{"GET /api/v1/rooms", s.listRooms, false},
+		{"POST /api/v1/rooms", s.createRoom, false},
+		{"POST /api/v1/rooms/join-by-code", s.joinRoomByCode, false},
+		{"GET /api/v1/rooms/{roomId}", s.getRoom, false},
+		{"PATCH /api/v1/rooms/{roomId}", s.updateRoom, false},
+		{"DELETE /api/v1/rooms/{roomId}", s.closeRoom, false},
+		{"POST /api/v1/rooms/{roomId}/ice-config", s.roomIceConfig, false},
 		{"GET /api/v1/saves", s.saves, false},
 		{"POST /api/v1/saves", s.writeSave, false},
 		{"PUT /api/v1/saves/{saveId}", s.writeSave, false},
@@ -109,5 +116,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	for _, route := range staticRoutes {
 		mux.HandleFunc(route.pattern, s.authorizedWithoutRenew(route.handle))
 	}
+	mux.HandleFunc("GET /api/v1/rooms/{roomId}/ws", s.roomWebSocket)
 	mux.HandleFunc("GET /__retrom/runtime-isolation/{runId}/{asset}", s.public(s.isolationAsset))
 }

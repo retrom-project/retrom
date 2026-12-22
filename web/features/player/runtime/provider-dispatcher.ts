@@ -4,6 +4,7 @@ import type {
   LaunchEnvelopeV1,
   PlayerRuntimeV1,
   ProviderModuleV1,
+  RuntimeCapabilitiesV1,
   RuntimeHostV1,
 } from "./contract";
 import { validateLaunchEnvelopeBoundary, validateProviderModuleReference, type ProviderModuleReference } from "./envelope";
@@ -304,6 +305,7 @@ function validSessionCapabilities(
       "frameCounter",
       "frameMode",
       "inputFilter",
+      ...(Object.hasOwn(actual, "multiplayer") ? ["multiplayer"] : []),
       "nativeSettings",
       "pause",
       ...(Object.hasOwn(actual, "renderResolutions") ? ["renderResolutions"] : []),
@@ -331,8 +333,24 @@ function validSessionCapabilities(
   return (
     actual.contentLoading === expected.contentLoading &&
     scalarKeys.every((key) => actual[key] === expected[key]) &&
+    optionalMultiplayerEqual(actual.multiplayer, expected.multiplayer) &&
     optionalStringArraysEqual(actual.renderResolutions, expected.renderResolutions) &&
     stringArraysEqual(actual.videoModes, expected.videoModes)
+  );
+}
+
+function optionalMultiplayerEqual(
+  actual: RuntimeCapabilitiesV1["multiplayer"],
+  expected: RuntimeCapabilitiesV1["multiplayer"],
+) {
+  if (actual === undefined || expected === undefined) {
+    return actual === expected;
+  }
+  return (
+    actual.maxPorts === expected.maxPorts &&
+    actual.mediaStream === expected.mediaStream &&
+    actual.remoteInput === expected.remoteInput &&
+    actual.rollback === expected.rollback
   );
 }
 

@@ -1,7 +1,7 @@
 export type ProviderApiVersionV1 = 1;
 
 export type RuntimePurposeV1 = "PRODUCT" | "REVIEW_PREVIEW";
-export type RuntimeModeV1 = "SINGLE";
+export type RuntimeModeV1 = "SINGLE" | "MULTIPLAYER_HOST";
 export type RuntimeStateV1 = "CREATED" | "MOUNTING" | "RUNNING" | "PAUSED" |
   "CHECKPOINTING" | "EXITING" | "EXITED" | "FAILED";
 export type RuntimeFrameModeV1 =
@@ -18,10 +18,18 @@ export type RuntimeVideoModeV1 =
 
 export type RuntimeContentLoadingV1 = "ON_DEMAND_AND_PRELOAD" | "PRELOAD_ONLY";
 export type RuntimeRenderResolutionV1 = "auto" | "720p" | "1080p" | "1440p" | "native";
+export type RuntimeMultiplayerCapabilitiesV1 = {
+  maxPorts: 1 | 2 | 3 | 4;
+  mediaStream: boolean;
+  remoteInput: boolean;
+  rollback: boolean;
+};
 
 export type RuntimeCapabilitiesV1 = {
   /** Omitted when game content is not managed by the persistent cache. */
   contentLoading?: RuntimeContentLoadingV1;
+  /** Omitted when remote multiplayer is unavailable for this Target. */
+  multiplayer?: RuntimeMultiplayerCapabilitiesV1;
   /** Omitted when the core does not expose selectable render resolution limits. */
   renderResolutions?: RuntimeRenderResolutionV1[];
   pause: boolean;
@@ -328,8 +336,35 @@ export interface PlayerRuntimeV1 {
   startNetworkDiagnostics?(): RuntimeNetworkDiagnosticsV1;
   /** Absent when the current runtime does not expose editable game values. */
   getGameEditor?(): RuntimeGameEditorV1 | null;
+  /** Captures a live MediaStream (canvas video + passively tapped Web Audio) for remote play/spectating. */
+  captureMediaStream?(options?: { fps?: number }): Promise<RuntimeMediaStreamHandleV1 | null>;
+  /** Returns the multi-port remote gamepad injector when capabilities.multiplayer?.remoteInput is true. */
+  getMultiplayerInput?(): RuntimeMultiplayerInputV1 | null;
   subscribe(listener: RuntimeEventListenerV1): () => void;
   exit(): Promise<void>;
+}
+
+/** Normalized W3C standard gamepad snapshot for remote port injection. */
+export type RuntimeStandardGamepadStateV1 = {
+  /** 17-bit W3C standard gamepad button bitmask (buttons[0..16]). */
+  buttonsMask: number;
+  /** 4 normalized axes in [-1, 1]: [leftX, leftY, rightX, rightY]. */
+  axes: readonly [number, number, number, number];
+};
+
+export interface RuntimeMultiplayerInputV1 {
+  /** Applies a full standard gamepad snapshot to 0-based port (0..maxPorts-1). */
+  setPortGamepadState(port: number, state: RuntimeStandardGamepadStateV1): void;
+  /** Releases all held buttons and axes for the given port immediately. */
+  releasePort(port: number): void;
+  /** Releases all remote ports immediately. */
+  releaseAll(): void;
+}
+
+export interface RuntimeMediaStreamHandleV1 {
+  stream: MediaStream;
+  /** Stops capture and detaches any audio tap without interrupting local gameplay. */
+  stop(): void;
 }
 
 export interface RuntimeFrameV1 {

@@ -110,7 +110,8 @@
         },
         "mode": {
           "enum": [
-            "SINGLE"
+            "SINGLE",
+            "MULTIPLAYER_HOST"
           ]
         },
         "title": {

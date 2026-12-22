@@ -1,0 +1,235 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/features/auth/auth-provider";
+import { AppIcon } from "@/components/app-icon";
+import { RoomPanel } from "./room-panel";
+import { useRoomSocket } from "./use-room-socket";
+import { RoomGuestWebRTCManager, type GuestMediaState } from "./webrtc-guest";
+import { RemoteInputSampler } from "./remote-input-sampler";
+import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
+
+export function RemotePlayerShell({ roomId }: { roomId: string }) {
+  const { context } = useAuth();
+  const userId = context?.user?.id ?? "";
+  const router = useRouter();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const managerRef = useRef<RoomGuestWebRTCManager | null>(null);
+  const samplerRef = useRef<RemoteInputSampler | null>(null);
+
+  const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
+  const [rttMs, setRttMs] = useState<number | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+
+  const handleSignal = useCallback((message: RoomWSMessage) => {
+    void managerRef.current?.handleSignal(message);
+  }, []);
+
+  const socket = useRoomSocket(roomId, handleSignal);
+  const effectivePort = socket.room && userId ? resolveEffectivePort(socket.room, userId) : null;
+
+  useEffect(() => {
+    const manager = new RoomGuestWebRTCManager(socket.sendSignal, socket.refreshIceConfig, {
+      onStream: (stream) => {
+        const video = videoRef.current;
+        if (!video) { return; }
+        video.srcObject = stream;
+        if (stream) {
+          void video.play().then(
+            () => setAutoplayBlocked(false),
+            () => setAutoplayBlocked(true),
+          );
+        }
+      },
+      onState: setMediaState,
+      onRtt: setRttMs,
+    });
+    managerRef.current = manager;
+    return () => {
+      manager.dispose();
+      managerRef.current = null;
+    };
+  }, [socket.sendSignal, socket.refreshIceConfig]);
+
+  useEffect(() => {
+    if (socket.iceConfig) {
+      managerRef.current?.setIceConfig(socket.iceConfig);
+    }
+  }, [socket.iceConfig]);
+
+  useEffect(() => {
+    if (socket.connected && socket.room && !socket.closedReason) {
+      managerRef.current?.ensureConnected();
+    }
+  }, [socket.connected, socket.room, socket.closedReason]);
+
+  useEffect(() => {
+    if (effectivePort === null || mediaState !== "connected") {
+      samplerRef.current?.stop();
+      samplerRef.current = null;
+      return;
+    }
+    const sampler = new RemoteInputSampler((bytes) => {
+      managerRef.current?.sendInputPacket(bytes);
+    });
+    sampler.setSuppressed(panelOpen);
+    sampler.start();
+    samplerRef.current = sampler;
+    return () => {
+      sampler.stop();
+      samplerRef.current = null;
+    };
+  }, [effectivePort, mediaState, panelOpen]);
+
+  useEffect(() => {
+    samplerRef.current?.setSuppressed(panelOpen);
+  }, [panelOpen]);
+
+  const toggleMute = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) { return; }
+    video.muted = !video.muted;
+    setMuted(video.muted);
+    if (!video.muted) {
+      void video.play().then(() => setAutoplayBlocked(false), () => undefined);
+    }
+  }, []);
+
+  const unlockPlayback = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) { return; }
+    video.muted = false;
+    setMuted(false);
+    void video.play().then(() => setAutoplayBlocked(false), () => undefined);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void document.documentElement.requestFullscreen?.();
+    }
+  }, []);
+
+  const roleBadge = formatGuestRole(effectivePort);
+  const statusLine = formatGuestStatus(roleBadge, rttMs, socket.reconnecting);
+
+  return (
+    <main className="remote-player-page">
+      <header className="remote-player-bar">
+        <div className="remote-player-left">
+          <button className="button ghost icon-only" aria-label="返回联机大厅" onClick={() => router.push("/rooms")}>
+            <AppIcon name="arrow-left" />
+          </button>
+          <div className="remote-player-title">
+            <strong>{socket.room?.gameTitle ?? "正在加入联机房间…"}</strong>
+            <small>{statusLine}</small>
+          </div>
+        </div>
+        <div className="remote-player-actions">
+          <button className="button secondary" onClick={toggleMute} aria-label={muted ? "取消静音" : "静音"}>
+            <AppIcon name={muted ? "volume-x" : "volume-2"} />
+            {muted ? "已静音" : "声音"}
+          </button>
+          <button className="button secondary" onClick={toggleFullscreen} aria-label="全屏">
+            <AppIcon name="maximize" />
+          </button>
+          <button className="button" onClick={() => setPanelOpen((prev) => !prev)}>
+            <AppIcon name="gamepad-2" />
+            房间与座位
+          </button>
+        </div>
+      </header>
+
+      <div className="remote-player-stage">
+        <video
+          ref={videoRef}
+          className="remote-player-video"
+          autoPlay
+          playsInline
+          muted={muted}
+        />
+
+        <RemotePlayerOverlay
+          closedReason={socket.closedReason}
+          mediaState={mediaState}
+          autoplayBlocked={autoplayBlocked}
+          onBack={() => router.push("/rooms")}
+          onReconnect={() => void managerRef.current?.reconnectFresh()}
+          onUnlock={unlockPlayback}
+        />
+      </div>
+
+      {panelOpen && socket.room ? (
+        <div className="room-panel-overlay">
+          <button className="room-panel-backdrop" aria-label="关闭联机面板" onClick={() => setPanelOpen(false)} />
+          <RoomPanel
+            room={socket.room}
+            currentUserId={userId}
+            isHost={socket.room.hostUserId === userId}
+            onRoomUpdated={socket.setRoom}
+            onClosePanel={() => setPanelOpen(false)}
+          />
+        </div>
+      ) : null}
+    </main>
+  );
+}
+
+function formatGuestRole(port: number | null) {
+  if (port === 0) { return "1P 接力操控"; }
+  return port !== null ? `${port + 1}P 操控中` : "观战中";
+}
+
+function formatGuestStatus(role: string, rttMs: number | null, reconnecting: boolean) {
+  const parts = [role];
+  if (rttMs !== null) { parts.push(`${rttMs} ms`); }
+  if (reconnecting) { parts.push("信令重连中"); }
+  return parts.join(" · ");
+}
+
+function RemotePlayerOverlay({
+  closedReason,
+  mediaState,
+  autoplayBlocked,
+  onBack,
+  onReconnect,
+  onUnlock,
+}: {
+  closedReason: string | null;
+  mediaState: GuestMediaState;
+  autoplayBlocked: boolean;
+  onBack: () => void;
+  onReconnect: () => void;
+  onUnlock: () => void;
+}) {
+  if (closedReason) {
+    return (
+      <div className="remote-player-overlay" role="alert">
+        <h2>联机房间已关闭</h2>
+        <p>房主已结束本局联机，或房间因超时关闭。</p>
+        <button className="button" onClick={onBack}>返回联机大厅</button>
+      </div>
+    );
+  }
+  if (mediaState !== "connected") {
+    return (
+      <div className="remote-player-overlay" role="status">
+        <h2>{mediaState === "reconnecting" ? "画面重连中…" : "正在连接房主画面…"}</h2>
+        <p>WebRTC 通道建立后将立即显示画面；如长时间未出画可点击手动重连。</p>
+        <button className="button secondary" onClick={onReconnect}>重新连接画面</button>
+      </div>
+    );
+  }
+  if (autoplayBlocked) {
+    return (
+      <div className="remote-player-overlay">
+        <h2>点击恢复画面与声音</h2>
+        <button className="button" onClick={onUnlock}>开始观看</button>
+      </div>
+    );
+  }
+  return null;
+}

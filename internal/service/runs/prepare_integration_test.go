@@ -58,7 +58,7 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
 		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
 	}
-	if err = s.envelope(t.Context(), &run, detail, prepared, projection); err != nil {
+	if err = s.envelope(t.Context(), &run, detail, prepared, projection, "SINGLE"); err != nil {
 		t.Fatal(err)
 	}
 	assertFrozenRestore(t, run.Run, save)

@@ -67,6 +67,16 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 	} else if input.Purpose != "play" {
 		return model.Run{}, model.ErrInvalid
 	}
+	mode := input.Mode
+	if mode == "" {
+		mode = "SINGLE"
+	}
+	if mode != "SINGLE" && mode != "MULTIPLAYER_HOST" {
+		return model.Run{}, model.ErrInvalid
+	}
+	if mode == "MULTIPLAYER_HOST" && input.Purpose != "play" {
+		return model.Run{}, model.ErrInvalid
+	}
 	detail, err := s.Repository.GameRuntimeDetail(ctx, p.User.ID, input.GameID, status)
 	if err != nil {
 		return model.Run{}, wrap(err)
@@ -101,7 +111,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 		ROMHash:         prepared.ROMHash,
 		ExpiresAtMs:     s.Now().Add(lifetime).UnixMilli(),
 	}
-	if err = s.envelope(ctx, &context, detail, prepared, save); err != nil {
+	if err = s.envelope(ctx, &context, detail, prepared, save, mode); err != nil {
 		s.releaseTemporary(context.TemporaryKeys)
 		return model.Run{}, err
 	}
@@ -230,6 +240,7 @@ func (s *Service) envelope(ctx context.Context,
 	detail model.GameDetail,
 	prepared runtimeclient.Prepared,
 	save *model.Save,
+	mode string,
 ) error {
 	provider, exists := s.Runtime.Providers[prepared.ProviderID]
 	if !exists {
@@ -277,7 +288,7 @@ func (s *Service) envelope(ctx context.Context,
 		"session": map[string]any{
 			"id":           run.Run.ID,
 			"purpose":      purpose,
-			"mode":         "SINGLE",
+			"mode":         mode,
 			"title":        detail.Game.Title,
 			"platformName": detail.Game.DirectoryName,
 			"coreName":     prepared.CoreID,

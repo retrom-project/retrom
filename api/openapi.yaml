@@ -145,6 +145,18 @@
     "/api/v1/recent-games": {
       "$ref": "./domains/recent.yaml#/paths/~1api~1v1~1recent-games"
     },
+    "/api/v1/rooms": {
+      "$ref": "./domains/rooms.yaml#/paths/~1api~1v1~1rooms"
+    },
+    "/api/v1/rooms/join-by-code": {
+      "$ref": "./domains/rooms.yaml#/paths/~1api~1v1~1rooms~1join-by-code"
+    },
+    "/api/v1/rooms/{roomId}": {
+      "$ref": "./domains/rooms.yaml#/paths/~1api~1v1~1rooms~1{roomId}"
+    },
+    "/api/v1/rooms/{roomId}/ice-config": {
+      "$ref": "./domains/rooms.yaml#/paths/~1api~1v1~1rooms~1{roomId}~1ice-config"
+    },
     "/api/v1/admin/reviews": {
       "$ref": "./domains/review.yaml#/paths/~1api~1v1~1admin~1reviews"
     },
@@ -580,6 +592,39 @@
       },
       "RuntimeProviderModuleList": {
         "$ref": "./components/common.yaml#/components/schemas/RuntimeProviderModuleList"
+      },
+      "RoomSeat": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomSeat"
+      },
+      "RoomSeats": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomSeats"
+      },
+      "RoomMember": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomMember"
+      },
+      "RoomFrozenContext": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomFrozenContext"
+      },
+      "Room": {
+        "$ref": "./components/common.yaml#/components/schemas/Room"
+      },
+      "RoomList": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomList"
+      },
+      "CreateRoomRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/CreateRoomRequest"
+      },
+      "JoinRoomByCodeRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/JoinRoomByCodeRequest"
+      },
+      "UpdateRoomRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/UpdateRoomRequest"
+      },
+      "IceServer": {
+        "$ref": "./components/common.yaml#/components/schemas/IceServer"
+      },
+      "RoomIceConfig": {
+        "$ref": "./components/common.yaml#/components/schemas/RoomIceConfig"
       }
     }
   }

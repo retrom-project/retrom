@@ -4,7 +4,7 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ runId: string }>;
-  searchParams: Promise<{ returnTo?: string; contentLoading?: string }>;
+  searchParams: Promise<{ returnTo?: string; contentLoading?: string; roomId?: string }>;
 }) {
   const { runId } = await params;
   const query = await searchParams;
@@ -12,6 +12,7 @@ export default async function Page({
     <PlayerShell
       runId={runId}
       returnTo={query.returnTo ?? "/library"}
+      roomId={query.roomId}
       contentLoading={
         query.contentLoading === "PRELOAD" ? "PRELOAD" : "ON_DEMAND"
       }

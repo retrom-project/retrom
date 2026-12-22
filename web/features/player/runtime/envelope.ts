@@ -144,7 +144,7 @@ function validSession(value: unknown) {
     ]) &&
     uuid(value.id) &&
     ["PRODUCT", "REVIEW_PREVIEW"].includes(String(value.purpose)) &&
-    ["SINGLE"].includes(String(value.mode)) &&
+    ["SINGLE", "MULTIPLAYER_HOST"].includes(String(value.mode)) &&
     bounded(value.title, 1, 500) &&
     bounded(value.platformName, 1, 200) &&
     bounded(value.coreName, 1, 200) &&
@@ -164,6 +164,7 @@ function validCapabilities(value: unknown): value is RuntimeCapabilitiesV1 {
       "frameCounter",
       "frameMode",
       "inputFilter",
+      ...(Object.hasOwn(value, "multiplayer") ? ["multiplayer"] : []),
       "nativeSettings",
       "pause",
       ...(Object.hasOwn(value, "renderResolutions") ? ["renderResolutions"] : []),
@@ -224,6 +225,12 @@ function validOptionalCapabilities(value: Record<string, unknown>) {
     return false;
   }
   if (
+    Object.hasOwn(value, "multiplayer") &&
+    !validMultiplayerCapability(value.multiplayer)
+  ) {
+    return false;
+  }
+  if (
     Object.hasOwn(value, "renderResolutions") &&
     (!Array.isArray(value.renderResolutions) ||
       value.renderResolutions.length === 0 ||
@@ -233,6 +240,20 @@ function validOptionalCapabilities(value: Record<string, unknown>) {
     return false;
   }
   return true;
+}
+
+function validMultiplayerCapability(value: unknown) {
+  return (
+    record(value) &&
+    exactKeys(value, ["maxPorts", "mediaStream", "remoteInput", "rollback"]) &&
+    typeof value.maxPorts === "number" &&
+    Number.isInteger(value.maxPorts) &&
+    value.maxPorts >= 1 &&
+    value.maxPorts <= 4 &&
+    typeof value.mediaStream === "boolean" &&
+    typeof value.remoteInput === "boolean" &&
+    typeof value.rollback === "boolean"
+  );
 }
 
 function validCheckpoint(value: unknown, enabled: boolean) {

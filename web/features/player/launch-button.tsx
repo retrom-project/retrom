@@ -17,6 +17,7 @@ export function LaunchButton({
   disabled = false,
   variant = "primary",
   purpose = "play",
+  hostRoom = false,
   children = "开始游戏",
   returnTo,
   contentLoading,
@@ -28,6 +29,7 @@ export function LaunchButton({
   disabled?: boolean;
   variant?: "primary" | "secondary";
   purpose?: "play" | "review";
+  hostRoom?: boolean;
   children?: React.ReactNode;
   returnTo?: string;
   contentLoading?: ContentLoading;
@@ -50,7 +52,7 @@ export function LaunchButton({
     try {
       const run = result(
         await api.POST("/api/v1/runs", {
-          body: { gameId, coreId, saveId, purpose },
+          body: { gameId, coreId, saveId, purpose, ...(hostRoom ? { mode: "MULTIPLAYER_HOST" as const } : {}) },
         }),
       );
       await fullscreen;
@@ -67,8 +69,9 @@ export function LaunchButton({
         presentation = beginPlayerPresentation();
         await presentation.requestFullscreen();
       }
+      const roomParam = await createOptionalRoomParam(hostRoom, run.id);
       router.replace(
-        `/play/${run.id}?returnTo=${encodeURIComponent(returnTo ?? `${location.pathname}${location.search}${location.hash}`)}${contentLoading ? `&contentLoading=${contentLoading}` : ""}`,
+        `/play/${run.id}?returnTo=${encodeURIComponent(returnTo ?? `${location.pathname}${location.search}${location.hash}`)}${contentLoading ? `&contentLoading=${contentLoading}` : ""}${roomParam}`,
       );
     } catch (failure) {
       await presentation.restore();
@@ -93,4 +96,16 @@ export function LaunchButton({
         confirmLabel="尝试加载" onConfirm={() => confirmation.settle(true)} onCancel={() => confirmation.settle(false)} portalToBody />
     </div>
   );
+}
+
+async function createOptionalRoomParam(hostRoom: boolean, runId: string) {
+  if (!hostRoom) {
+    return "";
+  }
+  const room = result(
+    await api.POST("/api/v1/rooms", {
+      body: { runId, visibility: "friends" },
+    }),
+  );
+  return `&roomId=${encodeURIComponent(room.id)}`;
 }
