@@ -473,8 +473,7 @@
   left: 0;
   z-index: var(--layer-popover);
   width: min(312px, calc(100vw - 16px));
-  background: rgb(18 24 38 / 90%);
-  backdrop-filter: blur(10px);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);

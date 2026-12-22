@@ -321,7 +321,7 @@ function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleS
 
 function deltaAvgMs(curSec: number, prevSec: number | undefined, curCount: number, prevCount: number | undefined): number | null {
   if (prevSec === undefined || prevCount === undefined) {
-    return curCount > 0 && curSec > 0 ? Number(((curSec / curCount) * 1000).toFixed(1)) : null;
+    return null;
   }
   const dCount = curCount - prevCount;
   const dSec = curSec - prevSec;

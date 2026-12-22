@@ -289,7 +289,9 @@ export class RoomHostWebRTCManager {
   private attachStreamTracks(entry: HostPeerEntry) {
     const tracks = this.mediaHandle.stream.getTracks();
     for (const track of tracks) {
-      const sender = entry.pc.addTrack(track, this.mediaHandle.stream);
+      // Pass tracks without a shared MediaStream ID so Chromium does not force
+      // video playout to wait on the NetEQ audio jitter buffer (cuts 20-50ms delay).
+      const sender = entry.pc.addTrack(track);
       if (track.kind === "audio" && !entry.audioSender) {
         entry.audioSender = sender;
       }

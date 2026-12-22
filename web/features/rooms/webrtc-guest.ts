@@ -212,12 +212,13 @@ export class RoomGuestWebRTCManager {
         return;
       }
       const receiver = event.receiver as LowLatencyReceiver;
+      const isVideo = event.track.kind === "video";
       try {
         if ("playoutDelayHint" in receiver) {
-          receiver.playoutDelayHint = 0;
+          receiver.playoutDelayHint = isVideo ? 0 : 0.01;
         }
         if ("jitterBufferTarget" in receiver) {
-          receiver.jitterBufferTarget = 0;
+          receiver.jitterBufferTarget = isVideo ? 0 : 10;
         }
       } catch { /* Optional browser latency hints. */ }
       if (!remoteStream.getTracks().includes(event.track)) {

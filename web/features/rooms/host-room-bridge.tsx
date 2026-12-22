@@ -175,7 +175,7 @@ export function HostRoomBridge(props: Props) {
       });
     };
     poll();
-    const timer = window.setInterval(poll, 1000);
+    const timer = window.setInterval(poll, 1500);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
