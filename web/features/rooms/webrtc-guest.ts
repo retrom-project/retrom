@@ -12,6 +12,15 @@ const RETRY_DELAY_MS = 1_500;
 
 export type GuestMediaState = "connecting" | "connected" | "reconnecting" | "disconnected";
 
+export type GuestDiagnostics = {
+  phase: string;
+  iceState: RTCIceConnectionState | "none";
+  connState: RTCPeerConnectionState | "none";
+  localCandidates: number;
+  remoteCandidates: number;
+  mdnsCandidates: number;
+};
+
 type LowLatencyReceiver = RTCRtpReceiver & {
   playoutDelayHint?: number;
   jitterBufferTarget?: number;
@@ -26,6 +35,7 @@ export class RoomGuestWebRTCManager {
   private iceServers: RTCIceServer[] = [];
   private remoteDescriptionSet = false;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
+  private diagnostics: GuestDiagnostics = emptyGuestDiagnostics();
   private connectTimer: number | null = null;
   private rttTimer: number | null = null;
   private retryTimer: number | null = null;
@@ -38,6 +48,7 @@ export class RoomGuestWebRTCManager {
       onStream: (stream: MediaStream | null) => void;
       onState: (state: GuestMediaState) => void;
       onRtt: (rttMs: number) => void;
+      onDiagnostics?: (diag: GuestDiagnostics) => void;
     },
   ) {}
 
@@ -106,6 +117,7 @@ export class RoomGuestWebRTCManager {
         return;
       }
       const candidate = message.payload as RTCIceCandidateInit;
+      this.recordCandidate("remote", candidate);
       if (!this.pc || !this.remoteDescriptionSet) {
         this.pendingIceCandidates.push(candidate);
         return;
@@ -133,6 +145,7 @@ export class RoomGuestWebRTCManager {
     this.callbacks.onState(isReconnect ? "reconnecting" : "connecting");
 
     const sent = this.sendSignal({ type: "peer_ready", peerSessionId: sessionId });
+    this.updateDiagnostics({ phase: sent ? "等待房主发 Offer" : "信令未就绪" });
     if (!sent) {
       this.scheduleRetry();
       return;
@@ -197,6 +210,7 @@ export class RoomGuestWebRTCManager {
         return;
       }
       const payload = event.candidate.toJSON();
+      this.recordCandidate("local", payload);
       if (!answerSent) {
         outgoingIceCandidates.push(payload);
         return;
@@ -210,6 +224,7 @@ export class RoomGuestWebRTCManager {
       }
       const iceState = pc.iceConnectionState;
       const connState = pc.connectionState;
+      this.updateDiagnostics({ iceState, connState });
       if (iceState === "connected" || iceState === "completed" || connState === "connected") {
         this.clearConnectTimer();
         this.callbacks.onState("connected");
@@ -224,6 +239,7 @@ export class RoomGuestWebRTCManager {
     pc.addEventListener("connectionstatechange", handleConnectionState);
 
     try {
+      this.updateDiagnostics({ phase: "已收 Offer，正在应答", iceState: pc.iceConnectionState, connState: pc.connectionState });
       await pc.setRemoteDescription(offer);
       if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
         return;
@@ -239,12 +255,14 @@ export class RoomGuestWebRTCManager {
           peerSessionId,
           payload: answer,
         });
+        this.updateDiagnostics({ phase: "已发 Answer，等待 ICE 连通", iceState: pc.iceConnectionState, connState: pc.connectionState });
         answerSent = true;
         for (const candidate of outgoingIceCandidates.splice(0)) {
           this.sendSignal({ type: "rtc_ice", toUserId: hostUserId, peerSessionId, payload: candidate });
         }
       }
     } catch {
+      this.updateDiagnostics({ phase: "Offer/Answer 协商失败" });
       this.scheduleRetry();
     }
   }
@@ -305,6 +323,7 @@ export class RoomGuestWebRTCManager {
     this.hostUserId = null;
     this.remoteDescriptionSet = false;
     this.pendingIceCandidates = [];
+    this.diagnostics = emptyGuestDiagnostics();
     try { this.inputChannel?.close(); } catch { /* ignore */ }
     try { this.controlChannel?.close(); } catch { /* ignore */ }
     try { this.pc?.close(); } catch { /* ignore */ }
@@ -326,4 +345,29 @@ export class RoomGuestWebRTCManager {
       this.rttTimer = null;
     }
   }
+
+  private recordCandidate(side: "local" | "remote", candidate: RTCIceCandidateInit) {
+    const isMdns = typeof candidate.candidate === "string" && candidate.candidate.includes(".local");
+    this.updateDiagnostics({
+      localCandidates: this.diagnostics.localCandidates + (side === "local" ? 1 : 0),
+      remoteCandidates: this.diagnostics.remoteCandidates + (side === "remote" ? 1 : 0),
+      mdnsCandidates: this.diagnostics.mdnsCandidates + (isMdns ? 1 : 0),
+    });
+  }
+
+  private updateDiagnostics(patch: Partial<GuestDiagnostics>) {
+    this.diagnostics = { ...this.diagnostics, ...patch };
+    this.callbacks.onDiagnostics?.(this.diagnostics);
+  }
+}
+
+function emptyGuestDiagnostics(): GuestDiagnostics {
+  return {
+    phase: "初始化",
+    iceState: "none",
+    connState: "none",
+    localCandidates: 0,
+    remoteCandidates: 0,
+    mdnsCandidates: 0,
+  };
 }

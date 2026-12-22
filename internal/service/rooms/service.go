@@ -328,13 +328,22 @@ func (s *Service) HandleSignal(ctx context.Context, client *Client, msg WSMessag
 		if msg.ToUserID == client.UserID {
 			return
 		}
-		s.Hub.SendToUser(client.RoomID, msg.ToUserID, WSMessage{
+		delivered := s.Hub.SendToUser(client.RoomID, msg.ToUserID, WSMessage{
 			Type:          msg.Type,
 			FromUserID:    client.UserID,
 			ToUserID:      msg.ToUserID,
 			PeerSessionID: msg.PeerSessionID,
 			Payload:       msg.Payload,
 		})
+		slog.Info("room signal",
+			"type", msg.Type,
+			"roomId", client.RoomID,
+			"from", client.UserID,
+			"to", msg.ToUserID,
+			"session", msg.PeerSessionID,
+			"delivered", delivered,
+			"ice", describeIceCandidate(msg.Type, msg.Payload),
+		)
 	}
 }
 
@@ -353,12 +362,66 @@ func (s *Service) handlePeerReady(ctx context.Context, client *Client, msg WSMes
 	if room.Seats.HasUser(client.UserID) {
 		role = "player"
 	}
-	s.Hub.SendToUser(client.RoomID, room.HostUserID, WSMessage{
+	delivered := s.Hub.SendToUser(client.RoomID, room.HostUserID, WSMessage{
 		Type:          "peer_connect_request",
 		TargetUserID:  client.UserID,
 		PeerSessionID: msg.PeerSessionID,
 		Role:          role,
 	})
+	slog.Info("room signal",
+		"type", "peer_ready",
+		"roomId", client.RoomID,
+		"from", client.UserID,
+		"to", room.HostUserID,
+		"session", msg.PeerSessionID,
+		"delivered", delivered,
+	)
+}
+
+func describeIceCandidate(msgType string, payload json.RawMessage) string {
+	if msgType != "rtc_ice" || len(payload) == 0 {
+		return ""
+	}
+	var body struct {
+		Candidate string `json:"candidate"`
+	}
+	if err := json.Unmarshal(payload, &body); err != nil || body.Candidate == "" {
+		return "empty"
+	}
+	kind := "unknown"
+	fields := splitCandidateFields(body.Candidate)
+	for i := 0; i+1 < len(fields); i++ {
+		if fields[i] == "typ" {
+			kind = fields[i+1]
+			break
+		}
+	}
+	if len(fields) > 4 && len(fields[4]) > 6 && fields[4][len(fields[4])-6:] == ".local" {
+		return kind + ":mdns"
+	}
+	if len(fields) > 2 {
+		return kind + ":" + fields[2]
+	}
+	return kind
+}
+
+func splitCandidateFields(s string) []string {
+	var out []string
+	start := -1
+	for i := 0; i < len(s); i++ {
+		if s[i] == ' ' {
+			if start >= 0 {
+				out = append(out, s[start:i])
+				start = -1
+			}
+		} else if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, s[start:])
+	}
+	return out
 }
 
 func (s *Service) RunCleanup(ctx context.Context) {

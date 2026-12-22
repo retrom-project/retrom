@@ -266,6 +266,16 @@
   color: var(--muted);
 }
 
+.remote-player-diag {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--cyan);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-3);
+}
+
 .remote-player-overlay-actions {
   display: flex;
   flex-wrap: wrap;

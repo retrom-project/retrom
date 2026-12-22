@@ -6,7 +6,7 @@ import { api } from "@/lib/api/client";
 import { AppIcon } from "@/components/app-icon";
 import { RoomPanel } from "./room-panel";
 import { useRoomSocket } from "./use-room-socket";
-import { RoomGuestWebRTCManager, type GuestMediaState } from "./webrtc-guest";
+import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } from "./webrtc-guest";
 import { RemoteInputSampler } from "./remote-input-sampler";
 import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
 
@@ -19,6 +19,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const samplerRef = useRef<RemoteInputSampler | null>(null);
 
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
+  const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
@@ -36,6 +37,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       onStream: videoControls.attachStream,
       onState: setMediaState,
       onRtt: setRttMs,
+      onDiagnostics: setDiagnostics,
     });
     managerRef.current = manager;
     return () => {
@@ -130,6 +132,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
           hostRunId={socket.room?.hostRunId ?? null}
           roomId={roomId}
           mediaState={mediaState}
+          diagnostics={diagnostics}
           autoplayBlocked={videoControls.autoplayBlocked}
           onBack={() => router.push("/rooms")}
           onReturnHost={(runId) => router.push(`/play/${runId}?returnTo=%2Frooms&roomId=${roomId}`)}
@@ -230,6 +233,7 @@ function RemotePlayerOverlay({
   hostRunId,
   roomId,
   mediaState,
+  diagnostics,
   autoplayBlocked,
   onBack,
   onReturnHost,
@@ -242,6 +246,7 @@ function RemotePlayerOverlay({
   hostRunId: string | null;
   roomId: string;
   mediaState: GuestMediaState;
+  diagnostics: GuestDiagnostics | null;
   autoplayBlocked: boolean;
   onBack: () => void;
   onReturnHost: (runId: string) => void;
@@ -277,6 +282,11 @@ function RemotePlayerOverlay({
       <div className="remote-player-overlay" role="status">
         <h2>{mediaState === "reconnecting" ? "画面重连中…" : "正在连接房主画面…"}</h2>
         <p>WebRTC 通道建立后将立即显示画面；如长时间未出画可点击手动重连。</p>
+        {diagnostics ? (
+          <code className="remote-player-diag">
+            {`${diagnostics.phase} · ICE:${diagnostics.iceState} · Conn:${diagnostics.connState} · 候选(本地 ${diagnostics.localCandidates} / 远端 ${diagnostics.remoteCandidates}${diagnostics.mdnsCandidates > 0 ? ` / mDNS ${diagnostics.mdnsCandidates}` : ""})`}
+          </code>
+        ) : null}
         <button className="button secondary" onClick={onReconnect}>重新连接画面</button>
       </div>
     );
