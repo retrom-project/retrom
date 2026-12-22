@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlayerDebugPanel } from "./player-debug-panel";
+import * as playerEnvDebug from "./player-env-debug";
 import type {
   LaunchEnvelopeV1,
   PlayerRuntimeV1,
@@ -15,6 +16,8 @@ import { EMPTY_SAVE_SYNC_METRICS } from "./use-save-session";
 
 afterEach(() => {
   cleanup();
+  playerEnvDebug.resetWebGlRendererCache();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -283,5 +286,56 @@ describe("PlayerDebugPanel", () => {
     });
     expect(left).toHaveTextContent("累计 3.1 MB · 缓存 2.0 MB · 请求 42");
     expect(left).toHaveTextContent("0 B/s");
+  });
+
+  it("defers WebGL renderer probing until after boot completes and skips probing while closed", async () => {
+    vi.useFakeTimers();
+    const probeSpy = vi.spyOn(playerEnvDebug, "probeWebGlRendererAsync").mockResolvedValue({
+      api: "WebGL2",
+      label: "NVIDIA GeForce RTX 4070",
+      raw: "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)",
+      software: false,
+      tone: "muted",
+    });
+    const runtime = {
+      current: {
+        getFrameCount: () => 10,
+        getCanvas: () => null,
+      } as unknown as PlayerRuntimeV1,
+    };
+    const envelope = fixtureEnvelope();
+
+    // Closed panel never probes even when RUNNING.
+    const view = render(
+      <PlayerDebugPanel open={false} runtime={runtime} envelope={envelope} state="RUNNING" volume={1} />,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(probeSpy).not.toHaveBeenCalled();
+
+    // Open panel during MOUNTING (boot) defers probing so it never blocks boot/toolbar.
+    view.rerender(
+      <PlayerDebugPanel open runtime={runtime} envelope={envelope} state="MOUNTING" volume={1} />,
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(probeSpy).not.toHaveBeenCalled();
+    expect(view.container.querySelector(".player-debug-panel.is-left")).toHaveTextContent("检测中…");
+
+    // Once RUNNING, the probe runs off the commit microtask via deferred idle/timeout.
+    view.rerender(
+      <PlayerDebugPanel open runtime={runtime} envelope={envelope} state="RUNNING" volume={1} />,
+    );
+    expect(probeSpy).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      await Promise.resolve();
+    });
+    expect(probeSpy).toHaveBeenCalledOnce();
+    expect(view.container.querySelector(".player-debug-panel.is-left")).toHaveTextContent(
+      "NVIDIA GeForce RTX 4070",
+    );
   });
 });
