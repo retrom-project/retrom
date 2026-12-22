@@ -24,8 +24,8 @@ export function useMobilePlayerLayout() {
     () => false);
 }
 
-export function usePlayerDebugState() {
+export function usePlayerDebugState(defaultOpen = false, immersive = false) {
   const mobile = useMobilePlayerLayout();
-  const [requested, setRequested] = useState(false);
-  return [!mobile && requested, setRequested] as const;
+  const [requested, setRequested] = useState(defaultOpen);
+  return [!immersive && !mobile && requested, setRequested] as const;
 }

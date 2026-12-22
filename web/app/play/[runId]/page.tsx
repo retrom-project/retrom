@@ -1,4 +1,6 @@
 import { PlayerShell } from "@/features/player/player-shell";
+import { isReleaseMode } from "@/lib/retrom-mode";
+
 export default async function Page({
   params,
   searchParams,
@@ -15,6 +17,7 @@ export default async function Page({
       contentLoading={
         query.contentLoading === "PRELOAD" ? "PRELOAD" : "ON_DEMAND"
       }
+      defaultDebugOpen={!isReleaseMode()}
     />
   );
 }
