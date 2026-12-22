@@ -12,6 +12,8 @@ type Props = {
   isHost: boolean;
   peers?: HostPeerDiagnostics[];
   bitratePreset?: BitratePreset;
+  statsOpen?: boolean;
+  onToggleStats?: () => void;
   onBitrateChange?: (preset: BitratePreset) => void;
   onRoomUpdated: (room: Schema<"Room">) => void;
   onCloseRoom?: () => Promise<void>;
@@ -82,40 +84,15 @@ export function RoomPanel(props: Props) {
           </div>
         </div>
         {isHost ? (
-          <div className="room-host-controls">
-            <label className="field">
-              房间可见性
-              <select
-                aria-label="房间可见性"
-                disabled={busy}
-                value={room.visibility}
-                onChange={(e) =>
-                  void mutate({
-                    version: room.version,
-                    action: "set_visibility",
-                    visibility: e.target.value as Schema<"Room">["visibility"],
-                  })
-                }
-              >
-                <option value="friends">站内可见（大厅可进）</option>
-                <option value="invite_only">仅邀请码可进</option>
-              </select>
-            </label>
-            {props.bitratePreset && props.onBitrateChange ? (
-              <label className="field">
-                推流画质
-                <select
-                  aria-label="推流画质"
-                  value={props.bitratePreset}
-                  onChange={(e) => props.onBitrateChange?.(e.target.value as BitratePreset)}
-                >
-                  <option value="low">省流（1.5 Mbps）</option>
-                  <option value="standard">标准（3.5 Mbps）</option>
-                  <option value="high">高清（6.0 Mbps）</option>
-                </select>
-              </label>
-            ) : null}
-          </div>
+          <RoomHostControls
+            room={room}
+            busy={busy}
+            bitratePreset={props.bitratePreset}
+            statsOpen={props.statsOpen}
+            onBitrateChange={props.onBitrateChange}
+            onToggleStats={props.onToggleStats}
+            onMutate={mutate}
+          />
         ) : null}
       </section>
 
@@ -218,6 +195,67 @@ export function RoomPanel(props: Props) {
         </footer>
       ) : null}
     </aside>
+  );
+}
+
+function RoomHostControls({
+  room,
+  busy,
+  bitratePreset,
+  statsOpen,
+  onBitrateChange,
+  onToggleStats,
+  onMutate,
+}: {
+  room: Schema<"Room">;
+  busy: boolean;
+  bitratePreset?: BitratePreset;
+  statsOpen?: boolean;
+  onBitrateChange?: (preset: BitratePreset) => void;
+  onToggleStats?: () => void;
+  onMutate: (body: Schema<"UpdateRoomRequest">) => Promise<void>;
+}) {
+  return (
+    <div className="room-host-controls">
+      <label className="field">
+        房间可见性
+        <select
+          aria-label="房间可见性"
+          disabled={busy}
+          value={room.visibility}
+          onChange={(e) =>
+            void onMutate({
+              version: room.version,
+              action: "set_visibility",
+              visibility: e.target.value as Schema<"Room">["visibility"],
+            })
+          }
+        >
+          <option value="friends">站内可见（大厅可进）</option>
+          <option value="invite_only">仅邀请码可进</option>
+        </select>
+      </label>
+      {bitratePreset && onBitrateChange ? (
+        <label className="field">
+          推流画质
+          <select
+            aria-label="推流画质"
+            value={bitratePreset}
+            onChange={(e) => onBitrateChange(e.target.value as BitratePreset)}
+          >
+            <option value="low">省流（2.5 Mbps）</option>
+            <option value="standard">标准（6.0 Mbps）</option>
+            <option value="high">超清（12.0 Mbps）</option>
+          </select>
+        </label>
+      ) : null}
+      {onToggleStats ? (
+        <button className="button secondary" onClick={onToggleStats}>
+          <AppIcon name="chip" />
+          {statsOpen ? "隐藏串流监测浮窗" : "打开串流监测浮窗"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

@@ -466,3 +466,141 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.room-stats-hud {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--layer-popover);
+  width: min(312px, calc(100vw - 16px));
+  background: rgb(18 24 38 / 90%);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  user-select: none;
+}
+
+.room-stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  cursor: grab;
+  touch-action: none;
+}
+
+.room-stats-head:active {
+  cursor: grabbing;
+}
+
+.room-stats-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.room-stats-title svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+.room-stats-tabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  overflow-x: auto;
+}
+
+.room-stats-tab {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.room-stats-tab.is-active {
+  background: var(--purple-soft);
+  border-color: var(--purple-dark);
+  color: var(--ink);
+}
+
+.room-stats-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.room-stats-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.room-stats-section-label {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  color: var(--cyan);
+}
+
+.room-stats-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-caption);
+}
+
+.room-stats-grid dt {
+  color: var(--muted);
+}
+
+.room-stats-grid dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  color: var(--ink);
+}
+
+.room-stats-meter-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.room-stats-meter {
+  position: relative;
+  width: 72px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.room-stats-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cyan);
+  transition: width 0.15s linear;
+}
+
+.room-stats-empty {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}

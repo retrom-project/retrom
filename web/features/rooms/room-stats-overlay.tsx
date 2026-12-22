@@ -1,0 +1,220 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { AppIcon } from "@/components/app-icon";
+import type { RoomStreamStats } from "./webrtc-stats";
+
+type Props = {
+  open: boolean;
+  title: string;
+  items: RoomStreamStats[];
+  emptyMessage: string;
+  onClose: () => void;
+};
+
+type Position = { x: number; y: number };
+
+const DEFAULT_POSITION: Position = { x: 16, y: 68 };
+const PANEL_WIDTH_ESTIMATE = 304;
+const PANEL_HEIGHT_ESTIMATE = 280;
+
+export function RoomStatsOverlay({ open, title, items, emptyMessage, onClose }: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [position, setPosition] = useState<Position>(DEFAULT_POSITION);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setPosition((prev) => clampPosition(prev, panelRef.current));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  if (!open) {
+    return null;
+  }
+
+  const active = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
+
+  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement && event.target.closest("button")) {
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: position.x,
+      originY: position.y,
+    };
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const next = clampPosition(
+      { x: drag.originX + (event.clientX - drag.startX), y: drag.originY + (event.clientY - drag.startY) },
+      panelRef.current,
+    );
+    setPosition(next);
+  };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLElement>) => {
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+    }
+  };
+
+  return (
+    <aside
+      ref={panelRef}
+      className="room-stats-hud"
+      style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
+      aria-label="联机串流实时监测面板"
+    >
+      <header
+        className="room-stats-head"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <div className="room-stats-title">
+          <AppIcon name="grip" />
+          <strong>{title}</strong>
+        </div>
+        <button className="button ghost icon-only" aria-label="关闭串流监测" onClick={onClose}>
+          <AppIcon name="x" />
+        </button>
+      </header>
+
+      {items.length > 1 ? (
+        <div className="room-stats-tabs" role="tablist" aria-label="切换监测对象">
+          {items.map((item) => (
+            <button
+              key={item.id}
+              role="tab"
+              aria-selected={active?.id === item.id}
+              className={`room-stats-tab${active?.id === item.id ? " is-active" : ""}`}
+              onClick={() => setSelectedId(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {active ? <StatsMetricsBody stats={active} /> : <p className="room-stats-empty">{emptyMessage}</p>}
+    </aside>
+  );
+}
+
+function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
+  const resolution = stats.videoWidth && stats.videoHeight ? `${stats.videoWidth}×${stats.videoHeight}` : "—";
+  const fps = stats.fps !== null ? `${stats.fps.toFixed(1)} fps` : "—";
+  const videoRate = formatBitrate(stats.videoBitrateKbps);
+  const audioRate = stats.audioBitrateKbps !== null ? `${stats.audioBitrateKbps} kbps` : "—";
+  const audioSpec = formatAudioSpec(stats);
+  const levelPercent = stats.audioLevel !== null ? Math.min(100, Math.round(stats.audioLevel * 100)) : 0;
+
+  return (
+    <div className="room-stats-body">
+      <div className="room-stats-group">
+        <span className="room-stats-section-label">画面（{stats.direction === "inbound" ? "接收" : "推流"}）</span>
+        <dl className="room-stats-grid">
+          <dt>分辨率</dt>
+          <dd>{resolution}</dd>
+          <dt>帧率</dt>
+          <dd>{fps}</dd>
+          <dt>视频码率</dt>
+          <dd>{videoRate}</dd>
+          <dt>视频编码</dt>
+          <dd>{stats.videoCodec ?? "—"}</dd>
+          {stats.direction === "outbound" ? (
+            <>
+              <dt>质量受限</dt>
+              <dd>{formatLimitation(stats.qualityLimitation)}</dd>
+            </>
+          ) : (
+            <>
+              <dt>丢帧 / 丢包</dt>
+              <dd>{`${stats.framesDropped ?? 0} / ${stats.videoPacketsLost ?? 0}`}</dd>
+            </>
+          )}
+        </dl>
+      </div>
+
+      <div className="room-stats-group">
+        <span className="room-stats-section-label">声音</span>
+        <dl className="room-stats-grid">
+          <dt>音轨状态</dt>
+          <dd>{formatAudioHealth(stats.audioState)}</dd>
+          <dt>音频码率</dt>
+          <dd>{audioRate}</dd>
+          <dt>音频规格</dt>
+          <dd>{audioSpec}</dd>
+          <dt>实时电平</dt>
+          <dd className="room-stats-meter-cell">
+            <span className="room-stats-meter" aria-hidden="true">
+              <span className="room-stats-meter-fill" style={{ width: `${levelPercent}%` }} />
+            </span>
+            <span>{stats.audioLevel !== null ? `${levelPercent}%` : "—"}</span>
+          </dd>
+        </dl>
+      </div>
+
+      <div className="room-stats-group">
+        <span className="room-stats-section-label">网络</span>
+        <dl className="room-stats-grid">
+          <dt>往返延迟</dt>
+          <dd>{stats.rttMs !== null ? `${stats.rttMs} ms` : "—"}</dd>
+          <dt>抖动</dt>
+          <dd>{stats.jitterMs !== null ? `${stats.jitterMs} ms` : "—"}</dd>
+          <dt>传输路径</dt>
+          <dd>{stats.candidatePair ?? "—"}</dd>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function clampPosition(pos: Position, element: HTMLElement | null): Position {
+  if (typeof window === "undefined") { return pos; }
+  const width = element?.offsetWidth || PANEL_WIDTH_ESTIMATE;
+  const height = element?.offsetHeight || PANEL_HEIGHT_ESTIMATE;
+  const maxX = Math.max(8, window.innerWidth - width - 8);
+  const maxY = Math.max(8, window.innerHeight - height - 8);
+  return {
+    x: Math.max(8, Math.min(maxX, Math.round(pos.x))),
+    y: Math.max(8, Math.min(maxY, Math.round(pos.y))),
+  };
+}
+
+function formatBitrate(kbps: number | null): string {
+  if (kbps === null) { return "—"; }
+  return kbps >= 1000 ? `${(kbps / 1000).toFixed(2)} Mbps` : `${kbps} kbps`;
+}
+
+function formatAudioSpec(stats: RoomStreamStats): string {
+  const parts: string[] = [];
+  if (stats.audioCodec) { parts.push(stats.audioCodec); }
+  if (stats.audioSampleRate) { parts.push(`${Math.round(stats.audioSampleRate / 1000)}kHz`); }
+  if (stats.audioChannels) { parts.push(`${stats.audioChannels}ch`); }
+  return parts.length > 0 ? parts.join(" · ") : "—";
+}
+
+function formatAudioHealth(state: RoomStreamStats["audioState"]): string {
+  if (state === "active") { return "正常"; }
+  if (state === "muted") { return "已静音"; }
+  if (state === "blocked") { return "等待交互解锁"; }
+  return "无音轨";
+}
+
+function formatLimitation(reason: string | null): string {
+  if (!reason || reason === "none") { return "无（满血）"; }
+  if (reason === "bandwidth") { return "带宽受限"; }
+  if (reason === "cpu") { return "CPU 受限"; }
+  return reason;
+}

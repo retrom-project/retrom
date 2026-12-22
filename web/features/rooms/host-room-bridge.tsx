@@ -5,12 +5,14 @@ import type { LaunchEnvelopeV1, PlayerRuntimeV1, RuntimeStateV1 } from "@/featur
 import type { Schema } from "@/lib/api/types";
 import { useToast } from "@/components/toast-provider";
 import { RoomPanel } from "./room-panel";
+import { RoomStatsOverlay } from "./room-stats-overlay";
 import { useRoomSocket } from "./use-room-socket";
 import {
   RoomHostWebRTCManager,
   type BitratePreset,
   type HostPeerDiagnostics,
 } from "./webrtc-host";
+import type { RoomStreamStats } from "./webrtc-stats";
 import type { RoomWSMessage } from "./protocol";
 
 type Props = {
@@ -65,6 +67,8 @@ export function HostRoomBridge(props: Props) {
   const { roomId, currentUserId, runtime, runtimeState, open, onClosePanel, onRoomClosed } = props;
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
   const pendingConnectRequestsRef = useRef<Map<string, RoomWSMessage>>(new Map());
   const latestRoomRef = useRef<Schema<"Room"> | null>(null);
@@ -157,6 +161,24 @@ export function HostRoomBridge(props: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!roomId || !statsOpen) {
+      return;
+    }
+    let cancelled = false;
+    const poll = () => {
+      void managerRef.current?.collectStats().then((next) => {
+        if (!cancelled) { setStreamStats(next); }
+      });
+    };
+    poll();
+    const timer = window.setInterval(poll, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [roomId, statsOpen]);
+
   const handleBitrateChange = useCallback((preset: BitratePreset) => {
     setBitratePreset(preset);
     managerRef.current?.setBitratePreset(preset);
@@ -173,24 +195,37 @@ export function HostRoomBridge(props: Props) {
     onRoomClosed();
   }, [roomId, onRoomClosed]);
 
-  if (!roomId || !open || !socket.room) {
+  if (!roomId || !socket.room) {
     return null;
   }
 
   return (
-    <div className="room-panel-overlay">
-      <button className="room-panel-backdrop" aria-label="关闭联机面板" onClick={onClosePanel} />
-      <RoomPanel
-        room={socket.room}
-        currentUserId={currentUserId}
-        isHost
-        peers={peers}
-        bitratePreset={bitratePreset}
-        onBitrateChange={handleBitrateChange}
-        onRoomUpdated={socket.setRoom}
-        onCloseRoom={handleCloseRoom}
-        onClosePanel={onClosePanel}
+    <>
+      <RoomStatsOverlay
+        open={statsOpen}
+        title="房主推流监测"
+        items={streamStats}
+        emptyMessage="暂无已连接的客机，客机入房后将实时显示推流码率、帧率与声音指标。"
+        onClose={() => setStatsOpen(false)}
       />
-    </div>
+      {open ? (
+        <div className="room-panel-overlay">
+          <button className="room-panel-backdrop" aria-label="关闭联机面板" onClick={onClosePanel} />
+          <RoomPanel
+            room={socket.room}
+            currentUserId={currentUserId}
+            isHost
+            peers={peers}
+            bitratePreset={bitratePreset}
+            statsOpen={statsOpen}
+            onToggleStats={() => setStatsOpen((prev) => !prev)}
+            onBitrateChange={handleBitrateChange}
+            onRoomUpdated={socket.setRoom}
+            onCloseRoom={handleCloseRoom}
+            onClosePanel={onClosePanel}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

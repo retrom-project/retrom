@@ -1,0 +1,387 @@
+export type AudioTrackHealth = "active" | "muted" | "no_track" | "blocked";
+
+export type RoomStreamStats = {
+  id: string;
+  direction: "inbound" | "outbound";
+  label: string;
+  videoWidth: number | null;
+  videoHeight: number | null;
+  fps: number | null;
+  videoBitrateKbps: number | null;
+  videoCodec: string | null;
+  framesDropped: number | null;
+  videoPacketsLost: number | null;
+  qualityLimitation: string | null;
+  audioState: AudioTrackHealth;
+  audioBitrateKbps: number | null;
+  audioCodec: string | null;
+  audioChannels: number | null;
+  audioSampleRate: number | null;
+  audioLevel: number | null;
+  audioPacketsLost: number | null;
+  rttMs: number | null;
+  jitterMs: number | null;
+  candidatePair: string | null;
+};
+
+export type StatsSampleSnapshot = {
+  timestampMs: number;
+  videoBytes: number;
+  audioBytes: number;
+};
+
+type RawStatsReport = Record<string, unknown> & {
+  id?: string;
+  type?: string;
+  kind?: string;
+  mediaType?: string;
+  timestamp?: number;
+};
+
+/**
+ * Tunes WebRTC SDP so Chromium starts streaming at high bitrate immediately
+ * instead of ramping up slowly from ~300 kbps (which downscales retro pixel art),
+ * and configures Opus audio for crisp stereo game sound.
+ */
+export function tuneSessionSdp(sdp: string, maxVideoBitrateKbps: number): string {
+  const startKbps = Math.max(1500, Math.min(maxVideoBitrateKbps, Math.round(maxVideoBitrateKbps * 0.65)));
+  const minKbps = Math.max(800, Math.min(startKbps, Math.round(maxVideoBitrateKbps * 0.35)));
+  const lines = sdp.split("\r\n");
+  const { videoPayloads, opusPayloads } = indexSdpPayloads(lines);
+  const videoFmtp = {
+    "x-google-min-bitrate": String(minKbps),
+    "x-google-start-bitrate": String(startKbps),
+    "x-google-max-bitrate": String(maxVideoBitrateKbps),
+  };
+  const opusFmtp = { stereo: "1", "sprop-stereo": "1", maxaveragebitrate: "128000" };
+  return rewriteSdpLines(lines, videoPayloads, opusPayloads, videoFmtp, opusFmtp).join("\r\n");
+}
+
+function nextSdpSection(line: string, current: "none" | "video" | "audio" | "other") {
+  if (!line.startsWith("m=")) { return current; }
+  if (line.startsWith("m=video")) { return "video"; }
+  if (line.startsWith("m=audio")) { return "audio"; }
+  return "other";
+}
+
+function indexSdpPayloads(lines: string[]) {
+  const videoPayloads = new Set<string>();
+  const opusPayloads = new Set<string>();
+  const videoCodecs = new Set(["VP8", "VP9", "H264", "AV1"]);
+  let section: "none" | "video" | "audio" | "other" = "none";
+
+  for (const line of lines) {
+    section = nextSdpSection(line, section);
+    const match = /^a=rtpmap:(\d+)\s+([^/\s]+)/i.exec(line);
+    if (!match) { continue; }
+    const upper = match[2].toUpperCase();
+    if (section === "video" && videoCodecs.has(upper)) {
+      videoPayloads.add(match[1]);
+    } else if (section === "audio" && upper === "OPUS") {
+      opusPayloads.add(match[1]);
+    }
+  }
+  return { videoPayloads, opusPayloads };
+}
+
+function rewriteSdpLines(
+  lines: string[],
+  videoPayloads: Set<string>,
+  opusPayloads: Set<string>,
+  videoFmtp: Record<string, string>,
+  opusFmtp: Record<string, string>,
+): string[] {
+  const out: string[] = [];
+  const seenFmtp = new Set<string>();
+  let section: "none" | "video" | "audio" | "other" = "none";
+
+  for (const line of lines) {
+    section = nextSdpSection(line, section);
+    const rewritten = rewriteFmtpLine(line, section, videoPayloads, opusPayloads, videoFmtp, opusFmtp, seenFmtp);
+    if (rewritten !== null) {
+      out.push(rewritten);
+      continue;
+    }
+    out.push(line);
+    const appended = maybeAppendVideoFmtp(line, lines, section, videoPayloads, videoFmtp, seenFmtp);
+    if (appended !== null) {
+      out.push(appended);
+    }
+  }
+  return out;
+}
+
+function rewriteFmtpLine(
+  line: string,
+  section: "none" | "video" | "audio" | "other",
+  videoPayloads: Set<string>,
+  opusPayloads: Set<string>,
+  videoFmtp: Record<string, string>,
+  opusFmtp: Record<string, string>,
+  seenFmtp: Set<string>,
+): string | null {
+  const fmtp = /^a=fmtp:(\d+)\s+(.*)$/.exec(line);
+  if (!fmtp) { return null; }
+  const [, pt, params] = fmtp;
+  seenFmtp.add(pt);
+  if (section === "video" && videoPayloads.has(pt)) {
+    return `a=fmtp:${pt} ${mergeFmtpParams(params, videoFmtp)}`;
+  }
+  if (section === "audio" && opusPayloads.has(pt)) {
+    return `a=fmtp:${pt} ${mergeFmtpParams(params, opusFmtp)}`;
+  }
+  return null;
+}
+
+function maybeAppendVideoFmtp(
+  line: string,
+  allLines: string[],
+  section: "none" | "video" | "audio" | "other",
+  videoPayloads: Set<string>,
+  videoFmtp: Record<string, string>,
+  seenFmtp: Set<string>,
+): string | null {
+  if (section !== "video") { return null; }
+  const rtpmap = /^a=rtpmap:(\d+)\s+/.exec(line);
+  if (!rtpmap || !videoPayloads.has(rtpmap[1])) { return null; }
+  const pt = rtpmap[1];
+  if (hasFmtpLine(allLines, pt) || seenFmtp.has(pt)) { return null; }
+  seenFmtp.add(pt);
+  return `a=fmtp:${pt} ${mergeFmtpParams("", videoFmtp)}`;
+}
+
+function hasFmtpLine(lines: string[], pt: string): boolean {
+  const prefix = `a=fmtp:${pt} `;
+  return lines.some((line) => line.startsWith(prefix));
+}
+
+function mergeFmtpParams(existing: string, overrides: Record<string, string>): string {
+  const entries = existing
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const map = new Map<string, string>();
+  for (const item of entries) {
+    const eq = item.indexOf("=");
+    if (eq > 0) {
+      map.set(item.slice(0, eq).trim(), item.slice(eq + 1).trim());
+    } else {
+      map.set(item, "");
+    }
+  }
+  for (const [k, v] of Object.entries(overrides)) {
+    map.set(k, v);
+  }
+  return Array.from(map.entries())
+    .map(([k, v]) => (v === "" ? k : `${k}=${v}`))
+    .join(";");
+}
+
+export async function collectPeerStreamStats(
+  pc: RTCPeerConnection,
+  options: {
+    id: string;
+    direction: "inbound" | "outbound";
+    label: string;
+    previous: StatsSampleSnapshot | null;
+    audioFallbackState: AudioTrackHealth;
+    measuredRttMs: number | null;
+  },
+): Promise<{ stats: RoomStreamStats; snapshot: StatsSampleSnapshot }> {
+  const byId = await indexStatsReport(pc);
+  const rtpType = options.direction === "inbound" ? "inbound-rtp" : "outbound-rtp";
+  const videoRtp = findRtpReport(byId, rtpType, "video");
+  const audioRtp = findRtpReport(byId, rtpType, "audio");
+  const pair = findActiveCandidatePair(byId);
+  const snapshot = buildSampleSnapshot(videoRtp, audioRtp, options.direction);
+  const rates = computeSampleRates(snapshot, options.previous);
+  const video = extractVideoStats(byId, videoRtp, rates.videoKbps);
+  const audio = extractAudioStats(byId, audioRtp, rates.audioKbps, options.audioFallbackState);
+  const network = extractNetworkStats(byId, pair, videoRtp, audioRtp, options.measuredRttMs);
+
+  return {
+    stats: {
+      id: options.id,
+      direction: options.direction,
+      label: options.label,
+      ...video,
+      ...audio,
+      ...network,
+    },
+    snapshot,
+  };
+}
+
+async function indexStatsReport(pc: RTCPeerConnection) {
+  const report = await pc.getStats();
+  const byId = new Map<string, RawStatsReport>();
+  report.forEach((value, key) => {
+    byId.set(key, value as RawStatsReport);
+  });
+  return byId;
+}
+
+function buildSampleSnapshot(
+  videoRtp: RawStatsReport | null,
+  audioRtp: RawStatsReport | null,
+  direction: "inbound" | "outbound",
+): StatsSampleSnapshot {
+  const bytesKey = direction === "inbound" ? "bytesReceived" : "bytesSent";
+  return {
+    timestampMs: numberField(videoRtp?.timestamp) ?? numberField(audioRtp?.timestamp) ?? performance.now(),
+    videoBytes: numberField(videoRtp?.[bytesKey]) ?? 0,
+    audioBytes: numberField(audioRtp?.[bytesKey]) ?? 0,
+  };
+}
+
+function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleSnapshot | null) {
+  const deltaSec = previous ? (current.timestampMs - previous.timestampMs) / 1000 : 0;
+  return {
+    videoKbps: computeKbps(current.videoBytes, previous?.videoBytes ?? null, deltaSec),
+    audioKbps: computeKbps(current.audioBytes, previous?.audioBytes ?? null, deltaSec),
+  };
+}
+
+function extractVideoStats(
+  byId: Map<string, RawStatsReport>,
+  videoRtp: RawStatsReport | null,
+  videoBitrateKbps: number | null,
+) {
+  const codec = resolveCodec(byId, videoRtp);
+  return {
+    videoWidth: numberField(videoRtp?.frameWidth),
+    videoHeight: numberField(videoRtp?.frameHeight),
+    fps: numberField(videoRtp?.framesPerSecond),
+    videoBitrateKbps,
+    videoCodec: codec?.name ?? null,
+    framesDropped: numberField(videoRtp?.framesDropped),
+    videoPacketsLost: numberField(videoRtp?.packetsLost),
+    qualityLimitation: typeof videoRtp?.qualityLimitationReason === "string"
+      ? videoRtp.qualityLimitationReason
+      : null,
+  };
+}
+
+function extractAudioStats(
+  byId: Map<string, RawStatsReport>,
+  audioRtp: RawStatsReport | null,
+  audioBitrateKbps: number | null,
+  fallback: AudioTrackHealth,
+) {
+  const codec = resolveCodec(byId, audioRtp);
+  const mediaSourceAudio = findReportByType(byId, "media-source", "audio");
+  const audioLevel = numberField(audioRtp?.audioLevel) ?? numberField(mediaSourceAudio?.audioLevel) ?? null;
+  return {
+    audioState: resolveAudioState(fallback, audioRtp, audioBitrateKbps),
+    audioBitrateKbps,
+    audioCodec: codec?.name ?? null,
+    audioChannels: codec?.channels ?? null,
+    audioSampleRate: codec?.clockRate ?? null,
+    audioLevel,
+    audioPacketsLost: numberField(audioRtp?.packetsLost),
+  };
+}
+
+function extractNetworkStats(
+  byId: Map<string, RawStatsReport>,
+  pair: RawStatsReport | null,
+  videoRtp: RawStatsReport | null,
+  audioRtp: RawStatsReport | null,
+  measuredRttMs: number | null,
+) {
+  const iceRttMs = pair && typeof pair.currentRoundTripTime === "number"
+    ? Math.round(pair.currentRoundTripTime * 1000)
+    : null;
+  const jitterSec = numberField(videoRtp?.jitter) ?? numberField(audioRtp?.jitter);
+  return {
+    rttMs: measuredRttMs ?? iceRttMs,
+    jitterMs: jitterSec !== null ? Math.round(jitterSec * 1000) : null,
+    candidatePair: formatCandidatePair(byId, pair),
+  };
+}
+
+function findRtpReport(byId: Map<string, RawStatsReport>, type: string, kind: "video" | "audio") {
+  for (const item of byId.values()) {
+    if (item.type === type && (item.kind === kind || item.mediaType === kind)) {
+      return item;
+    }
+  }
+  return null;
+}
+
+function findReportByType(byId: Map<string, RawStatsReport>, type: string, kind: string) {
+  for (const item of byId.values()) {
+    if (item.type === type && (item.kind === kind || item.mediaType === kind)) {
+      return item;
+    }
+  }
+  return null;
+}
+
+function findActiveCandidatePair(byId: Map<string, RawStatsReport>): RawStatsReport | null {
+  for (const item of byId.values()) {
+    if (item.type === "transport" && typeof item.selectedCandidatePairId === "string") {
+      const selected = byId.get(item.selectedCandidatePairId);
+      if (selected) { return selected; }
+    }
+  }
+  for (const item of byId.values()) {
+    if (item.type === "candidate-pair" && (item.nominated === true || item.state === "succeeded")) {
+      return item;
+    }
+  }
+  return null;
+}
+
+function resolveCodec(byId: Map<string, RawStatsReport>, rtp: RawStatsReport | null) {
+  if (!rtp || typeof rtp.codecId !== "string") { return null; }
+  const codec = byId.get(rtp.codecId);
+  if (!codec || typeof codec.mimeType !== "string") { return null; }
+  const slash = codec.mimeType.indexOf("/");
+  const name = slash >= 0 ? codec.mimeType.slice(slash + 1) : codec.mimeType;
+  return {
+    name,
+    channels: numberField(codec.channels),
+    clockRate: numberField(codec.clockRate),
+  };
+}
+
+function formatCandidatePair(byId: Map<string, RawStatsReport>, pair: RawStatsReport | null): string | null {
+  if (!pair) { return null; }
+  const local = typeof pair.localCandidateId === "string" ? byId.get(pair.localCandidateId) : null;
+  const remote = typeof pair.remoteCandidateId === "string" ? byId.get(pair.remoteCandidateId) : null;
+  const localType = typeof local?.candidateType === "string" ? local.candidateType : null;
+  const remoteType = typeof remote?.candidateType === "string" ? remote.candidateType : null;
+  const protocol = typeof local?.protocol === "string" ? local.protocol.toUpperCase() : null;
+  if (!localType && !remoteType) { return null; }
+  const base = `${localType ?? "?"} ↔ ${remoteType ?? "?"}`;
+  return protocol ? `${base} (${protocol})` : base;
+}
+
+function resolveAudioState(
+  fallback: AudioTrackHealth,
+  audioRtp: RawStatsReport | null,
+  audioBitrateKbps: number | null,
+): AudioTrackHealth {
+  if (fallback === "muted" || fallback === "blocked") {
+    return fallback;
+  }
+  if (!audioRtp && fallback === "no_track") {
+    return "no_track";
+  }
+  if (audioRtp || (audioBitrateKbps !== null && audioBitrateKbps > 0)) {
+    return "active";
+  }
+  return fallback;
+}
+
+function computeKbps(current: number, previous: number | null, deltaSec: number): number | null {
+  if (previous === null || deltaSec <= 0.1 || current < previous) {
+    return null;
+  }
+  return Math.round(((current - previous) * 8) / deltaSec / 1000);
+}
+
+function numberField(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}

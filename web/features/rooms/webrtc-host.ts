@@ -13,6 +13,12 @@ import {
   type RoomControlMessage,
   type RoomWSMessage,
 } from "./protocol";
+import {
+  collectPeerStreamStats,
+  tuneSessionSdp,
+  type RoomStreamStats,
+  type StatsSampleSnapshot,
+} from "./webrtc-stats";
 
 const WATCHDOG_INTERVAL_MS = 500;
 const INPUT_SILENCE_RELEASE_MS = 1500;
@@ -20,12 +26,20 @@ const INPUT_SILENCE_RELEASE_MS = 1500;
 export type BitratePreset = "low" | "standard" | "high";
 
 const PLAYER_BITRATE_BPS: Record<BitratePreset, number> = {
-  low: 1_500_000,
-  standard: 3_500_000,
-  high: 6_000_000,
+  low: 2_500_000,
+  standard: 6_000_000,
+  high: 12_000_000,
 };
 
-const SPECTATOR_BITRATE_BPS = 1_800_000;
+const SPECTATOR_MAX_BITRATE_BPS = 4_000_000;
+
+type ExtendedRtpParameters = RTCRtpSendParameters & {
+  degradationPreference?: "maintain-framerate" | "maintain-resolution" | "balanced";
+};
+
+type ExtendedRtpEncoding = RTCRtpEncodingParameters & {
+  networkPriority?: "very-low" | "low" | "medium" | "high";
+};
 
 export type HostPeerDiagnostics = {
   userId: string;
@@ -39,12 +53,14 @@ type HostPeerEntry = {
   peerSessionId: string;
   role: "player" | "spectator";
   pc: RTCPeerConnection;
+  audioSender: RTCRtpSender | null;
   inputChannel: RTCDataChannel | null;
   controlChannel: RTCDataChannel | null;
   offerSent: boolean;
   remoteDescriptionSet: boolean;
   outgoingIceCandidates: RTCIceCandidateInit[];
   pendingIceCandidates: RTCIceCandidateInit[];
+  lastStatsSnapshot: StatsSampleSnapshot | null;
   lastSeq: number | null;
   lastInputAtMs: number;
   hasActiveInput: boolean;
@@ -67,6 +83,34 @@ export class RoomHostWebRTCManager {
     private readonly onPeersChanged?: (peers: HostPeerDiagnostics[]) => void,
   ) {
     this.watchdogTimer = window.setInterval(this.runWatchdog, WATCHDOG_INTERVAL_MS);
+    if (typeof this.mediaHandle.stream.addEventListener === "function") {
+      this.mediaHandle.stream.addEventListener("addtrack", this.onLateStreamTrack);
+    }
+  }
+
+  async collectStats(): Promise<RoomStreamStats[]> {
+    if (this.disposed) {
+      return [];
+    }
+    const audioTracks = this.mediaHandle.stream.getTracks().filter((t) => t.kind === "audio");
+    const hasAudio = audioTracks.length > 0;
+    const out: RoomStreamStats[] = [];
+    for (const entry of this.peers.values()) {
+      const label = this.describePeerLabel(entry);
+      try {
+        const result = await collectPeerStreamStats(entry.pc, {
+          id: entry.userId,
+          direction: "outbound",
+          label,
+          previous: entry.lastStatsSnapshot,
+          audioFallbackState: hasAudio ? "active" : "no_track",
+          measuredRttMs: entry.rttMs,
+        });
+        entry.lastStatsSnapshot = result.snapshot;
+        out.push(result.stats);
+      } catch { /* Ignore peer closed mid-poll. */ }
+    }
+    return out;
   }
 
   setIceConfig(config: Schema<"RoomIceConfig"> | null) {
@@ -170,6 +214,9 @@ export class RoomHostWebRTCManager {
       window.clearInterval(this.watchdogTimer);
       this.watchdogTimer = null;
     }
+    if (typeof this.mediaHandle.stream.removeEventListener === "function") {
+      this.mediaHandle.stream.removeEventListener("addtrack", this.onLateStreamTrack);
+    }
     for (const userId of [...this.peers.keys()]) {
       this.closePeer(userId);
     }
@@ -186,12 +233,14 @@ export class RoomHostWebRTCManager {
       peerSessionId,
       role: assignedPort !== null ? "player" : role,
       pc,
+      audioSender: null,
       inputChannel: null,
       controlChannel: null,
       offerSent: false,
       remoteDescriptionSet: false,
       outgoingIceCandidates: [],
       pendingIceCandidates: [],
+      lastStatsSnapshot: null,
       lastSeq: null,
       lastInputAtMs: performance.now(),
       hasActiveInput: false,
@@ -199,12 +248,57 @@ export class RoomHostWebRTCManager {
       rttMs: null,
     };
     this.peers.set(userId, entry);
+    this.attachStreamTracks(entry);
+    this.attachDataChannels(entry);
+    this.bindPeerEvents(entry);
 
-    for (const track of this.mediaHandle.stream.getTracks()) {
-      pc.addTrack(track, this.mediaHandle.stream);
+    try {
+      const rawOffer = await pc.createOffer();
+      const targetKbps = Math.round(this.targetBitrateBps(entry) / 1000);
+      const offer: RTCSessionDescriptionInit = rawOffer.sdp
+        ? { type: rawOffer.type, sdp: tuneSessionSdp(rawOffer.sdp, targetKbps) }
+        : rawOffer;
+      await pc.setLocalDescription(offer);
+      if (this.peers.get(userId) !== entry) {
+        return;
+      }
+      this.sendSignal({
+        type: "rtc_offer",
+        toUserId: userId,
+        peerSessionId,
+        payload: offer,
+      });
+      entry.offerSent = true;
+      for (const candidate of entry.outgoingIceCandidates.splice(0)) {
+        this.sendSignal({ type: "rtc_ice", toUserId: userId, peerSessionId, payload: candidate });
+      }
+      void this.applyBitrate(entry);
+    } catch {
+      this.closePeer(userId);
     }
+    this.emitPeers();
+  }
 
-    const inputChannel = pc.createDataChannel("input", { ordered: false, maxRetransmits: 0 });
+  private attachStreamTracks(entry: HostPeerEntry) {
+    const tracks = this.mediaHandle.stream.getTracks();
+    for (const track of tracks) {
+      if (track.kind === "video" && "contentHint" in track) {
+        try { track.contentHint = "detail"; } catch { /* Optional browser hint. */ }
+      }
+      const sender = entry.pc.addTrack(track, this.mediaHandle.stream);
+      if (track.kind === "audio" && !entry.audioSender) {
+        entry.audioSender = sender;
+      }
+    }
+    if (!entry.audioSender && typeof entry.pc.addTransceiver === "function") {
+      try {
+        entry.audioSender = entry.pc.addTransceiver("audio", { direction: "sendonly" }).sender;
+      } catch { /* Fallback if browser rejects empty transceiver. */ }
+    }
+  }
+
+  private attachDataChannels(entry: HostPeerEntry) {
+    const inputChannel = entry.pc.createDataChannel("input", { ordered: false, maxRetransmits: 0 });
     inputChannel.binaryType = "arraybuffer";
     entry.inputChannel = inputChannel;
     inputChannel.addEventListener("message", (event) => {
@@ -214,14 +308,17 @@ export class RoomHostWebRTCManager {
     });
     inputChannel.addEventListener("close", () => this.releaseEntryPort(entry));
 
-    const controlChannel = pc.createDataChannel("control", { ordered: true });
+    const controlChannel = entry.pc.createDataChannel("control", { ordered: true });
     entry.controlChannel = controlChannel;
     controlChannel.addEventListener("message", (event) => {
       if (typeof event.data === "string") {
         this.handleControlMessage(entry, event.data);
       }
     });
+  }
 
+  private bindPeerEvents(entry: HostPeerEntry) {
+    const { userId, peerSessionId, pc } = entry;
     pc.addEventListener("icecandidate", (event) => {
       if (!event.candidate || this.peers.get(userId) !== entry) {
         return;
@@ -245,28 +342,6 @@ export class RoomHostWebRTCManager {
       }
       this.emitPeers();
     });
-
-    try {
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      if (this.peers.get(userId) !== entry) {
-        return;
-      }
-      this.sendSignal({
-        type: "rtc_offer",
-        toUserId: userId,
-        peerSessionId,
-        payload: offer,
-      });
-      entry.offerSent = true;
-      for (const candidate of entry.outgoingIceCandidates.splice(0)) {
-        this.sendSignal({ type: "rtc_ice", toUserId: userId, peerSessionId, payload: candidate });
-      }
-      void this.applyBitrate(entry);
-    } catch {
-      this.closePeer(userId);
-    }
-    this.emitPeers();
   }
 
   private handleInputPacket(entry: HostPeerEntry, buffer: ArrayBuffer) {
@@ -300,23 +375,50 @@ export class RoomHostWebRTCManager {
     } catch { /* Ignore malformed control messages. */ }
   }
 
+  private targetBitrateBps(entry: HostPeerEntry): number {
+    const base = PLAYER_BITRATE_BPS[this.bitratePreset];
+    return entry.role === "player" ? base : Math.min(base, SPECTATOR_MAX_BITRATE_BPS);
+  }
+
   private async applyBitrate(entry: HostPeerEntry) {
-    const maxBitrate = entry.role === "player" ? PLAYER_BITRATE_BPS[this.bitratePreset] : SPECTATOR_BITRATE_BPS;
+    const maxBitrate = this.targetBitrateBps(entry);
     const maxFramerate = entry.role === "player" ? 60 : 30;
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;
       }
       try {
-        const params = sender.getParameters();
+        const params = sender.getParameters() as ExtendedRtpParameters;
         if (!params.encodings || params.encodings.length === 0) {
           params.encodings = [{}];
         }
-        params.encodings[0].maxBitrate = maxBitrate;
-        params.encodings[0].maxFramerate = maxFramerate;
+        const encoding = params.encodings[0] as ExtendedRtpEncoding;
+        encoding.maxBitrate = maxBitrate;
+        encoding.maxFramerate = maxFramerate;
+        encoding.scaleResolutionDownBy = 1;
+        encoding.priority = "high";
+        encoding.networkPriority = "high";
+        params.degradationPreference = "maintain-resolution";
         await sender.setParameters(params);
       } catch { /* Browser may restrict setParameters before negotiation completes. */ }
     }
+  }
+
+  private readonly onLateStreamTrack = (event: MediaStreamTrackEvent) => {
+    if (this.disposed || event.track.kind !== "audio") {
+      return;
+    }
+    for (const entry of this.peers.values()) {
+      if (entry.audioSender && !entry.audioSender.track) {
+        void entry.audioSender.replaceTrack(event.track).catch(() => undefined);
+      }
+    }
+  };
+
+  private describePeerLabel(entry: HostPeerEntry): string {
+    const member = this.room?.members.find((m) => m.userId === entry.userId);
+    const name = member?.displayName || "客机";
+    return entry.assignedPort !== null ? `${entry.assignedPort + 1}P · ${name}` : `观战 · ${name}`;
   }
 
   private readonly runWatchdog = () => {

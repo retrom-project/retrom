@@ -6,8 +6,10 @@ import { api, result } from "@/lib/api/client";
 import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
 import { RoomPanel } from "./room-panel";
+import { RoomStatsOverlay } from "./room-stats-overlay";
 import { useRoomSocket } from "./use-room-socket";
 import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } from "./webrtc-guest";
+import type { AudioTrackHealth, RoomStreamStats } from "./webrtc-stats";
 import { RemoteInputSampler } from "./remote-input-sampler";
 import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
 
@@ -23,6 +25,8 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const [joiningSeat, setJoiningSeat] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
@@ -84,6 +88,27 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     samplerRef.current?.setSuppressed(panelOpen);
   }, [panelOpen]);
 
+  useEffect(() => {
+    if (!statsOpen || isHost) {
+      return;
+    }
+    let cancelled = false;
+    const poll = () => {
+      const audioHint: AudioTrackHealth = videoControls.muted
+        ? "muted"
+        : videoControls.autoplayBlocked ? "blocked" : "active";
+      void managerRef.current?.collectStats(audioHint).then((next) => {
+        if (!cancelled) { setStreamStats(next ? [next] : []); }
+      });
+    };
+    poll();
+    const timer = window.setInterval(poll, 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [statsOpen, isHost, videoControls.muted, videoControls.autoplayBlocked]);
+
   const handleCloseAsHost = useCallback(async () => {
     try {
       await api.DELETE("/api/v1/rooms/{roomId}", { params: { path: { roomId } } });
@@ -122,11 +147,21 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         nextFreePort={nextFreePort}
         joiningSeat={joiningSeat}
         muted={videoControls.muted}
+        statsOpen={statsOpen}
         onBack={() => router.push("/rooms")}
         onQuickJoin={() => void handleQuickJoinSeat()}
+        onToggleStats={() => { setStatsOpen((prev) => !prev); blurActiveButton(); }}
         onToggleMute={() => { videoControls.toggleMute(); blurActiveButton(); }}
         onToggleFullscreen={() => { videoControls.toggleFullscreen(); blurActiveButton(); }}
         onTogglePanel={() => { setPanelOpen((prev) => !prev); blurActiveButton(); }}
+      />
+
+      <RoomStatsOverlay
+        open={statsOpen && !isHost}
+        title="联机串流监测"
+        items={streamStats}
+        emptyMessage="等待 WebRTC 串流建立后显示实时分辨率、帧率、码率与声音信息。"
+        onClose={() => setStatsOpen(false)}
       />
 
       <div className="remote-player-stage" onClick={blurActiveButton}>
@@ -247,8 +282,10 @@ function RemotePlayerBar({
   nextFreePort,
   joiningSeat,
   muted,
+  statsOpen,
   onBack,
   onQuickJoin,
+  onToggleStats,
   onToggleMute,
   onToggleFullscreen,
   onTogglePanel,
@@ -258,8 +295,10 @@ function RemotePlayerBar({
   nextFreePort: number | null;
   joiningSeat: boolean;
   muted: boolean;
+  statsOpen: boolean;
   onBack: () => void;
   onQuickJoin: () => void;
+  onToggleStats: () => void;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
   onTogglePanel: () => void;
@@ -290,6 +329,15 @@ function RemotePlayerBar({
             <span className="remote-btn-label">{joiningSeat ? "入座中…" : `加入 ${nextFreePort + 1}P`}</span>
           </button>
         ) : null}
+        <button
+          className="button secondary"
+          aria-pressed={statsOpen}
+          onClick={onToggleStats}
+          aria-label="串流监测"
+        >
+          <AppIcon name="chip" />
+          <span className="remote-btn-label">监测</span>
+        </button>
         <button className="button secondary" onClick={onToggleMute} aria-label={muted ? "取消静音" : "静音"}>
           <AppIcon name={muted ? "volume-x" : "volume-2"} />
           <span className="remote-btn-label">{muted ? "已静音" : "声音"}</span>

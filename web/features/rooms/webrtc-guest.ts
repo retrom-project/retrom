@@ -5,6 +5,12 @@ import {
   type RoomControlMessage,
   type RoomWSMessage,
 } from "./protocol";
+import {
+  collectPeerStreamStats,
+  type AudioTrackHealth,
+  type RoomStreamStats,
+  type StatsSampleSnapshot,
+} from "./webrtc-stats";
 
 const CONNECT_TIMEOUT_MS = 12_000;
 const RTT_PING_INTERVAL_MS = 3_000;
@@ -36,6 +42,9 @@ export class RoomGuestWebRTCManager {
   private remoteDescriptionSet = false;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   private diagnostics: GuestDiagnostics = emptyGuestDiagnostics();
+  private lastStatsSnapshot: StatsSampleSnapshot | null = null;
+  private lastRttMs: number | null = null;
+  private hasRemoteAudioTrack = false;
   private connectTimer: number | null = null;
   private rttTimer: number | null = null;
   private retryTimer: number | null = null;
@@ -85,6 +94,30 @@ export class RoomGuestWebRTCManager {
       this.setIceConfig(fresh);
     }
     this.initiate(true);
+  }
+
+  async collectStats(audioHint: AudioTrackHealth): Promise<RoomStreamStats | null> {
+    if (this.disposed || !this.pc) {
+      return null;
+    }
+    const fallback: AudioTrackHealth =
+      audioHint === "muted" || audioHint === "blocked"
+        ? audioHint
+        : this.hasRemoteAudioTrack ? "active" : "no_track";
+    try {
+      const result = await collectPeerStreamStats(this.pc, {
+        id: "guest-inbound",
+        direction: "inbound",
+        label: "接收画面",
+        previous: this.lastStatsSnapshot,
+        audioFallbackState: fallback,
+        measuredRttMs: this.lastRttMs,
+      });
+      this.lastStatsSnapshot = result.snapshot;
+      return result.stats;
+    } catch {
+      return null;
+    }
   }
 
   sendInputPacket(bytes: ArrayBuffer): boolean {
@@ -187,6 +220,9 @@ export class RoomGuestWebRTCManager {
       } catch { /* Optional browser latency hints. */ }
       if (!remoteStream.getTracks().includes(event.track)) {
         remoteStream.addTrack(event.track);
+      }
+      if (event.track.kind === "audio") {
+        this.hasRemoteAudioTrack = true;
       }
       this.callbacks.onStream(remoteStream);
     });
@@ -295,7 +331,9 @@ export class RoomGuestWebRTCManager {
       try {
         const msg = JSON.parse(event.data) as RoomControlMessage;
         if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
-          this.callbacks.onRtt(Math.max(0, Math.round(performance.now() - msg.t)));
+          const measured = Math.max(0, Math.round(performance.now() - msg.t));
+          this.lastRttMs = measured;
+          this.callbacks.onRtt(measured);
         }
       } catch { /* ignore */ }
     });
@@ -323,6 +361,9 @@ export class RoomGuestWebRTCManager {
     this.hostUserId = null;
     this.remoteDescriptionSet = false;
     this.pendingIceCandidates = [];
+    this.lastStatsSnapshot = null;
+    this.lastRttMs = null;
+    this.hasRemoteAudioTrack = false;
     this.diagnostics = emptyGuestDiagnostics();
     try { this.inputChannel?.close(); } catch { /* ignore */ }
     try { this.controlChannel?.close(); } catch { /* ignore */ }
