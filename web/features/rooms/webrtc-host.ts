@@ -122,7 +122,17 @@ export class RoomHostWebRTCManager {
         if (result.stats.avgEncodeMs !== null) {
           entry.lastEncodeMs = result.stats.avgEncodeMs;
         }
-        out.push(result.stats);
+        const codecNote = describeCodecFallback(
+          this.codecPreference,
+          entry.offerVideoCodecs,
+          entry.answerVideoCodecs,
+          result.stats.videoCodec,
+        );
+        if (entry.codecNotice !== codecNote) {
+          entry.codecNotice = codecNote;
+          this.emitPeers();
+        }
+        out.push({ ...result.stats, codecNote });
       } catch { /* Ignore peer closed mid-poll. */ }
     }
     return out;

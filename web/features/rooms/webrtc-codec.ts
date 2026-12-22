@@ -106,19 +106,27 @@ export function describeCodecFallback(
   preference: VideoCodecPreference,
   offerCodecs: string[],
   answerCodecs: string[],
+  activeCodec: string | null = null,
 ): string | null {
-  if (preference === "auto" || answerCodecs.length === 0) {
+  if (preference === "auto") {
     return null;
   }
   const wanted = PREF_TO_SDP_CODEC[preference];
-  const actual = answerCodecs[0];
-  if (actual === wanted.sdp) {
-    return null;
+  const offerSummary = offerCodecs.slice(0, 4).join("/") || "无";
+  const answerSummary = answerCodecs.slice(0, 4).join("/") || "无";
+  if (answerCodecs.length > 0 && answerCodecs[0] !== wanted.sdp) {
+    if (offerCodecs[0] !== wanted.sdp) {
+      return `房主 Offer 未排到 ${wanted.label}（Offer:${offerSummary} → Answer:${answerSummary}）`;
+    }
+    return `客机未支持 ${wanted.label} 解码（Offer:${offerSummary} → Answer:${answerSummary}）`;
   }
-  if (offerCodecs[0] !== wanted.sdp) {
-    return `房主端未协商出 ${wanted.label}，已自动回落至 ${actual}。`;
+  if (activeCodec) {
+    const normalized = activeCodec.toUpperCase() === "HEVC" ? "H265" : activeCodec.toUpperCase();
+    if (normalized !== wanted.sdp) {
+      return `SDP 已协商 ${wanted.label}，但编码器运行时回落至 ${normalized}`;
+    }
   }
-  return `已优先请求 ${wanted.label}，但客机端未支持该编码解码，已自动回落至 ${actual}。`;
+  return null;
 }
 
 const CODEC_ORDER_BY_PREF: Record<VideoCodecPreference, readonly string[]> = {

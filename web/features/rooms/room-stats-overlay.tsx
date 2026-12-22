@@ -206,6 +206,12 @@ function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
         <dd>{formatBitrate(stats.videoBitrateKbps)}</dd>
         <dt>视频编码</dt>
         <dd>{formatCodecLabel(stats.videoCodec, stats.encoderImpl)}</dd>
+        {stats.codecNote ? (
+          <>
+            <dt>编码回落</dt>
+            <dd>{stats.codecNote}</dd>
+          </>
+        ) : null}
         {isOutbound ? (
           <>
             <dt>编码耗时</dt>

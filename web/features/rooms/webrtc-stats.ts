@@ -9,6 +9,7 @@ export type RoomStreamStats = {
   fps: number | null;
   videoBitrateKbps: number | null;
   videoCodec: string | null;
+  codecNote?: string | null;
   encoderImpl: string | null;
   avgEncodeMs: number | null;
   nativeEmuFps: number | null;
