@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
-import { api } from "@/lib/api/client";
+import { api, result } from "@/lib/api/client";
 import { AppIcon } from "@/components/app-icon";
+import { useToast } from "@/components/toast-provider";
 import { RoomPanel } from "./room-panel";
 import { useRoomSocket } from "./use-room-socket";
 import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } from "./webrtc-guest";
@@ -22,7 +23,9 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [joiningSeat, setJoiningSeat] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
+  const { notify } = useToast();
 
   const handleSignal = useCallback((message: RoomWSMessage) => {
     void managerRef.current?.handleSignal(message);
@@ -31,6 +34,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const socket = useRoomSocket(roomId, handleSignal);
   const isHost = isRoomHost(socket.room, userId);
   const effectivePort = resolveUserPort(socket.room, userId);
+  const nextFreePort = findNextFreePort(socket.room, isHost, effectivePort);
 
   useEffect(() => {
     const manager = new RoomGuestWebRTCManager(socket.sendSignal, socket.refreshIceConfig, {
@@ -87,37 +91,45 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     router.push("/rooms");
   }, [roomId, router]);
 
+  const handleQuickJoinSeat = useCallback(async () => {
+    if (!socket.room || nextFreePort === null || joiningSeat) { return; }
+    setJoiningSeat(true);
+    try {
+      const updated = result(
+        await api.PATCH("/api/v1/rooms/{roomId}", {
+          params: { path: { roomId: socket.room.id } },
+          body: { version: socket.room.version, action: "claim_seat", port: nextFreePort },
+        }),
+      );
+      socket.setRoom(updated);
+      notify({ tone: "good", message: `已入座 ${nextFreePort + 1}P（WASD/方向键 · J/K/L/I · 5 投币 · 1/Enter 开始）` });
+    } catch (error) {
+      notify({ tone: "bad", message: error instanceof Error ? error.message : "入座失败。" });
+    } finally {
+      setJoiningSeat(false);
+      blurActiveButton();
+    }
+  }, [socket, nextFreePort, joiningSeat, notify]);
+
   const roleBadge = isHost ? "房主" : formatGuestRole(effectivePort);
   const statusLine = formatGuestStatus(roleBadge, rttMs, socket.reconnecting);
 
   return (
-    <main className="remote-player-page">
-      <header className="remote-player-bar">
-        <div className="remote-player-left">
-          <button className="button ghost icon-only" aria-label="返回联机大厅" onClick={() => router.push("/rooms")}>
-            <AppIcon name="arrow-left" />
-          </button>
-          <div className="remote-player-title">
-            <strong>{socket.room?.gameTitle ?? "正在加入联机房间…"}</strong>
-            <small>{statusLine}</small>
-          </div>
-        </div>
-        <div className="remote-player-actions">
-          <button className="button secondary" onClick={videoControls.toggleMute} aria-label={videoControls.muted ? "取消静音" : "静音"}>
-            <AppIcon name={videoControls.muted ? "volume-x" : "volume-2"} />
-            <span className="remote-btn-label">{videoControls.muted ? "已静音" : "声音"}</span>
-          </button>
-          <button className="button secondary" onClick={videoControls.toggleFullscreen} aria-label="全屏">
-            <AppIcon name="maximize" />
-          </button>
-          <button className="button" onClick={() => setPanelOpen((prev) => !prev)} aria-label="房间与座位">
-            <AppIcon name="gamepad-2" />
-            <span className="remote-btn-label">房间与座位</span>
-          </button>
-        </div>
-      </header>
+    <main className={`remote-player-page${videoControls.isFullscreen ? " is-fullscreen" : ""}`}>
+      <RemotePlayerBar
+        gameTitle={socket.room?.gameTitle ?? "正在加入联机房间…"}
+        statusLine={statusLine}
+        nextFreePort={nextFreePort}
+        joiningSeat={joiningSeat}
+        muted={videoControls.muted}
+        onBack={() => router.push("/rooms")}
+        onQuickJoin={() => void handleQuickJoinSeat()}
+        onToggleMute={() => { videoControls.toggleMute(); blurActiveButton(); }}
+        onToggleFullscreen={() => { videoControls.toggleFullscreen(); blurActiveButton(); }}
+        onTogglePanel={() => { setPanelOpen((prev) => !prev); blurActiveButton(); }}
+      />
 
-      <div className="remote-player-stage">
+      <div className="remote-player-stage" onClick={blurActiveButton}>
         <video
           ref={videoRef}
           className="remote-player-video"
@@ -161,6 +173,13 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
 function useRemoteVideoControls(videoRef: React.RefObject<HTMLVideoElement | null>) {
   const [muted, setMuted] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
 
   const attachStream = useCallback((stream: MediaStream | null) => {
     const video = videoRef.current;
@@ -200,7 +219,95 @@ function useRemoteVideoControls(videoRef: React.RefObject<HTMLVideoElement | nul
     }
   }, []);
 
-  return { muted, autoplayBlocked, attachStream, toggleMute, unlockPlayback, toggleFullscreen };
+  return { muted, autoplayBlocked, isFullscreen, attachStream, toggleMute, unlockPlayback, toggleFullscreen };
+}
+
+function findNextFreePort(
+  room: ReturnType<typeof useRoomSocket>["room"],
+  isHost: boolean,
+  effectivePort: number | null,
+): number | null {
+  if (!room || isHost || effectivePort !== null) { return null; }
+  const occupied = new Set(room.seats.ports.map((seat) => seat.port));
+  for (let port = 1; port < room.maxPlayers; port++) {
+    if (!occupied.has(port)) { return port; }
+  }
+  return null;
+}
+
+function blurActiveButton() {
+  if (document.activeElement instanceof HTMLButtonElement) {
+    document.activeElement.blur();
+  }
+}
+
+function RemotePlayerBar({
+  gameTitle,
+  statusLine,
+  nextFreePort,
+  joiningSeat,
+  muted,
+  onBack,
+  onQuickJoin,
+  onToggleMute,
+  onToggleFullscreen,
+  onTogglePanel,
+}: {
+  gameTitle: string;
+  statusLine: string;
+  nextFreePort: number | null;
+  joiningSeat: boolean;
+  muted: boolean;
+  onBack: () => void;
+  onQuickJoin: () => void;
+  onToggleMute: () => void;
+  onToggleFullscreen: () => void;
+  onTogglePanel: () => void;
+}) {
+  return (
+    <header className="remote-player-bar">
+      <div className="remote-player-left">
+        <button className="button ghost icon-only" aria-label="返回联机大厅" onClick={onBack}>
+          <AppIcon name="arrow-left" />
+        </button>
+        <div
+          className="remote-player-title"
+          title="默认键位与 1P 一致：WASD/方向键移动 · J/K/L/I 动作 · 5/Shift 投币(Select) · 1/Enter 开始(Start) · 支持手柄"
+        >
+          <strong>{gameTitle}</strong>
+          <small>{statusLine}</small>
+        </div>
+      </div>
+      <div className="remote-player-actions">
+        {nextFreePort !== null ? (
+          <button
+            className="button"
+            disabled={joiningSeat}
+            onClick={onQuickJoin}
+            aria-label={`加入 ${nextFreePort + 1}P 操控`}
+          >
+            <AppIcon name="gamepad-2" />
+            <span className="remote-btn-label">{joiningSeat ? "入座中…" : `加入 ${nextFreePort + 1}P`}</span>
+          </button>
+        ) : null}
+        <button className="button secondary" onClick={onToggleMute} aria-label={muted ? "取消静音" : "静音"}>
+          <AppIcon name={muted ? "volume-x" : "volume-2"} />
+          <span className="remote-btn-label">{muted ? "已静音" : "声音"}</span>
+        </button>
+        <button className="button secondary" onClick={onToggleFullscreen} aria-label="全屏">
+          <AppIcon name="maximize" />
+        </button>
+        <button
+          className={nextFreePort === null ? "button" : "button secondary"}
+          onClick={onTogglePanel}
+          aria-label="房间与座位"
+        >
+          <AppIcon name="gamepad-2" />
+          <span className="remote-btn-label">房间与座位</span>
+        </button>
+      </div>
+    </header>
+  );
 }
 
 function isRoomHost(room: ReturnType<typeof useRoomSocket>["room"], userId: string) {

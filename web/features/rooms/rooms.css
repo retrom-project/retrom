@@ -175,6 +175,20 @@
   z-index: 20;
 }
 
+.remote-player-page.is-fullscreen .remote-player-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.remote-player-page.is-fullscreen .remote-player-bar:hover,
+.remote-player-page.is-fullscreen .remote-player-bar:focus-within {
+  opacity: 1;
+}
+
 .remote-player-left,
 .remote-player-actions {
   display: flex;
@@ -427,10 +441,12 @@
 }
 
 .room-seat-meta small,
-.room-empty-hint {
+.room-empty-hint,
+.room-controls-hint {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-caption);
+  line-height: 1.5;
 }
 
 .room-handoff-notice {

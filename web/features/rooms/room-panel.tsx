@@ -201,6 +201,15 @@ export function RoomPanel(props: Props) {
         <p className="room-handoff-notice">房主已将 1P 控制权临时移交给你。</p>
       ) : null}
 
+      {!isHost ? (
+        <section className="room-panel-section">
+          <h3 className="room-panel-subtitle">客机默认操控键位</h3>
+          <p className="room-controls-hint">
+            方向：WASD / 方向键 · 动作：J / K / L / I（或 Z / X / U / C）· 投币/Select：5 / 6 / Shift · 开始/Start：1 / 2 / Enter · 支持外接手柄
+          </p>
+        </section>
+      ) : null}
+
       {isHost && onCloseRoom ? (
         <footer className="room-panel-foot">
           <button className="button danger" disabled={busy} onClick={() => void onCloseRoom()}>

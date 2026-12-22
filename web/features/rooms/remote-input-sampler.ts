@@ -9,26 +9,40 @@ const SAMPLE_INTERVAL_MS = 8; // 125Hz polling for low input latency
 const KEEPALIVE_INTERVAL_MS = 100;
 const AXIS_EPSILON = 0.02;
 
-/** Default desktop keyboard -> W3C Standard Gamepad button bit index mapping. */
+/**
+ * Default desktop keyboard -> W3C Standard Gamepad button bit index mapping.
+ * Mirrors Retrom's native P1 keyboard scheme (WASD + J/K/L/I + 5 Coin/Select + 1 Start)
+ * while also supporting Arrow keys, Z/X/U/C, 6/Shift/Backspace (Select) and 2/Enter (Start).
+ */
 const KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
-  KeyJ: 0, // A / Bottom
+  KeyJ: 0, // A / Bottom / Fire 1
   KeyZ: 0,
-  KeyK: 1, // B / Right
+  KeyK: 1, // B / Right / Fire 2
   KeyX: 1,
-  KeyU: 2, // X / Left
-  KeyA: 14, // D-Pad Left
-  KeyI: 3, // Y / Top
+  KeyL: 2, // X / Left / Fire 3
+  KeyU: 2,
+  KeyI: 3, // Y / Top / Fire 4
+  KeyC: 3,
   KeyQ: 4, // LB
   KeyE: 5, // RB
-  Digit1: 6, // LT
-  Digit3: 7, // RT
-  ShiftRight: 8, // Select
+  KeyO: 6, // LT
+  Digit7: 6,
+  KeyP: 7, // RT
+  Digit8: 7,
+  Digit5: 8, // Select / Coin
+  Digit6: 8,
+  ShiftRight: 8,
+  ShiftLeft: 8,
   Backspace: 8,
-  Enter: 9, // Start
+  Digit1: 9, // Start
+  Digit2: 9,
+  Enter: 9,
+  NumpadEnter: 9,
   KeyW: 12, // D-Pad Up
   ArrowUp: 12,
   KeyS: 13, // D-Pad Down
   ArrowDown: 13,
+  KeyA: 14, // D-Pad Left
   ArrowLeft: 14,
   KeyD: 15, // D-Pad Right
   ArrowRight: 15,
