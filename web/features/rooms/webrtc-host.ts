@@ -15,6 +15,8 @@ import {
 } from "./protocol";
 import {
   collectPeerStreamStats,
+  describeCodecFallback,
+  extractSdpVideoCodecs,
   preferSharpVideoCodecs,
   tuneSessionSdp,
   type RoomStreamStats,
@@ -49,6 +51,7 @@ export type HostPeerDiagnostics = {
   role: "player" | "spectator";
   state: RTCIceConnectionState;
   rttMs: number | null;
+  codecNotice?: string | null;
 };
 
 type HostPeerEntry = {
@@ -65,6 +68,9 @@ type HostPeerEntry = {
   pendingIceCandidates: RTCIceCandidateInit[];
   lastStatsSnapshot: StatsSampleSnapshot | null;
   lastEncodeMs: number | null;
+  offerVideoCodecs: string[];
+  answerVideoCodecs: string[];
+  codecNotice: string | null;
   lastSeq: number | null;
   lastInputAtMs: number;
   hasActiveInput: boolean;
@@ -192,8 +198,15 @@ export class RoomHostWebRTCManager {
         return;
       }
       entry.remoteDescriptionSet = true;
+      entry.answerVideoCodecs = rawAnswer.sdp ? extractSdpVideoCodecs(rawAnswer.sdp) : [];
+      entry.codecNotice = describeCodecFallback(
+        this.codecPreference,
+        entry.offerVideoCodecs,
+        entry.answerVideoCodecs,
+      );
       await this.flushPendingIce(entry);
       void this.applyBitrate(entry);
+      this.emitPeers();
     } catch { /* Ignore stale answer races. */ }
   }
 
@@ -269,6 +282,9 @@ export class RoomHostWebRTCManager {
       pendingIceCandidates: [],
       lastStatsSnapshot: null,
       lastEncodeMs: null,
+      offerVideoCodecs: [],
+      answerVideoCodecs: [],
+      codecNotice: null,
       lastSeq: null,
       lastInputAtMs: performance.now(),
       hasActiveInput: false,
@@ -282,6 +298,7 @@ export class RoomHostWebRTCManager {
 
     try {
       const rawOffer = await pc.createOffer();
+      entry.offerVideoCodecs = rawOffer.sdp ? extractSdpVideoCodecs(rawOffer.sdp) : [];
       const targetKbps = Math.round(this.targetBitrateBps(entry) / 1000);
       const offer: RTCSessionDescriptionInit = rawOffer.sdp
         ? { type: rawOffer.type, sdp: tuneSessionSdp(rawOffer.sdp, targetKbps, SDP_VIDEO_CEILING_KBPS) }
@@ -312,7 +329,12 @@ export class RoomHostWebRTCManager {
     for (const track of tracks) {
       // Pass tracks without a shared MediaStream ID so Chromium does not force
       // video playout to wait on the NetEQ audio jitter buffer (cuts 20-50ms delay).
-      const sender = entry.pc.addTrack(track);
+      // Use sendonly transceivers so setCodecPreferences validates strictly against
+      // RTCRtpSender capabilities (essential for H.265/AV1 whose sender/receiver
+      // profiles differ) and Guest answers recvonly without needing an encoder.
+      const sender = typeof entry.pc.addTransceiver === "function"
+        ? entry.pc.addTransceiver(track, { direction: "sendonly" }).sender
+        : entry.pc.addTrack(track);
       if (track.kind === "audio" && !entry.audioSender) {
         entry.audioSender = sender;
       }
@@ -520,6 +542,7 @@ export class RoomHostWebRTCManager {
         role: entry.role,
         state: entry.pc.iceConnectionState,
         rttMs: entry.rttMs,
+        codecNotice: entry.codecNotice,
       });
     }
     this.onPeersChanged(list);

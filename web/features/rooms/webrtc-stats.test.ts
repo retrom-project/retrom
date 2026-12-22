@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   collectPeerStreamStats,
+  describeCodecFallback,
+  extractSdpVideoCodecs,
   getSupportedVideoCodecs,
   preferSharpVideoCodecs,
   tuneSessionSdp,
@@ -108,6 +110,31 @@ describe("preferSharpVideoCodecs", () => {
     } finally {
       globalThis.RTCRtpSender = origSender;
     }
+  });
+
+  it("extracts ordered video codecs from SDP and explains guest fallback", () => {
+    const offerSdp = [
+      "v=0",
+      "m=video 9 UDP/TLS/RTP/SAVPF 100 101 98 99",
+      "a=rtpmap:100 H265/90000",
+      "a=rtpmap:101 rtx/90000",
+      "a=rtpmap:98 VP9/90000",
+      "a=rtpmap:99 rtx/90000",
+    ].join("\r\n");
+    const answerSdp = [
+      "v=0",
+      "m=video 9 UDP/TLS/RTP/SAVPF 98 99",
+      "a=rtpmap:98 VP9/90000",
+      "a=rtpmap:99 rtx/90000",
+    ].join("\r\n");
+
+    const offerCodecs = extractSdpVideoCodecs(offerSdp);
+    const answerCodecs = extractSdpVideoCodecs(answerSdp);
+    expect(offerCodecs).toEqual(["H265", "VP9"]);
+    expect(answerCodecs).toEqual(["VP9"]);
+    expect(describeCodecFallback("h265", offerCodecs, answerCodecs)).toContain("客机端未支持");
+    expect(describeCodecFallback("h265", ["H265", "VP9"], ["H265"])).toBeNull();
+    expect(describeCodecFallback("auto", offerCodecs, answerCodecs)).toBeNull();
   });
 });
 

@@ -94,6 +94,7 @@ export function RoomPanel(props: Props) {
           <RoomHostControls
             room={room}
             busy={busy}
+            peers={props.peers}
             bitratePreset={props.bitratePreset}
             codecPreference={props.codecPreference}
             statsOpen={props.statsOpen}
@@ -210,6 +211,7 @@ export function RoomPanel(props: Props) {
 function RoomHostControls({
   room,
   busy,
+  peers,
   bitratePreset,
   codecPreference,
   statsOpen,
@@ -220,6 +222,7 @@ function RoomHostControls({
 }: {
   room: Schema<"Room">;
   busy: boolean;
+  peers?: HostPeerDiagnostics[];
   bitratePreset?: BitratePreset;
   codecPreference?: VideoCodecPreference;
   statsOpen?: boolean;
@@ -229,6 +232,7 @@ function RoomHostControls({
   onMutate: (body: Schema<"UpdateRoomRequest">) => Promise<void>;
 }) {
   const supportedCodecs = useMemo(() => getSupportedVideoCodecs(), []);
+  const codecNotice = peers?.find((peer) => peer.codecNotice)?.codecNotice ?? null;
   const codecOption = (value: ExplicitVideoCodec, label: string) => {
     const unsupported = supportedCodecs !== null && !supportedCodecs.has(value);
     return (
@@ -289,6 +293,7 @@ function RoomHostControls({
           </select>
         </label>
       ) : null}
+      {codecNotice ? <p className="room-controls-hint" role="status">{codecNotice}</p> : null}
       {onToggleStats ? (
         <button className="button secondary" onClick={onToggleStats}>
           <AppIcon name="chip" />
