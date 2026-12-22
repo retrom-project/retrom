@@ -470,13 +470,8 @@ export class RoomHostWebRTCManager {
 
   private async applyBitrate(entry: HostPeerEntry) {
     const maxBitrate = this.targetBitrateBps(entry);
-    // Low preset prefers maintain-framerate so WAN links hold 60fps by scaling down,
-    // except under H.265 where Windows MediaFoundation HEVC MFTs reject mid-stream
-    // dynamic resolution changes (e.g. odd half-widths like 758/2=379) and fall back to VP9.
     const degradationPreference: ExtendedRtpParameters["degradationPreference"] =
-      this.bitratePreset === "low" && this.codecPreference !== "h265"
-        ? "maintain-framerate"
-        : "maintain-resolution";
+      this.bitratePreset === "low" ? "maintain-framerate" : "maintain-resolution";
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;
