@@ -252,7 +252,7 @@ function RoomHostControls({
             value={bitratePreset}
             onChange={(e) => onBitrateChange(e.target.value as BitratePreset)}
           >
-            <option value="low">省流（4.0 Mbps）</option>
+            <option value="low">省流（4.0 Mbps · 保 60 帧）</option>
             <option value="standard">标准（10.0 Mbps）</option>
             <option value="high">超清（20.0 Mbps）</option>
           </select>

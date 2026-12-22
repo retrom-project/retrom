@@ -438,6 +438,8 @@ export class RoomHostWebRTCManager {
 
   private async applyBitrate(entry: HostPeerEntry) {
     const maxBitrate = this.targetBitrateBps(entry);
+    const degradationPreference: ExtendedRtpParameters["degradationPreference"] =
+      this.bitratePreset === "low" ? "maintain-framerate" : "maintain-resolution";
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;
@@ -455,7 +457,7 @@ export class RoomHostWebRTCManager {
         encoding.scaleResolutionDownBy = 1;
         encoding.priority = "high";
         encoding.networkPriority = "high";
-        params.degradationPreference = "maintain-resolution";
+        params.degradationPreference = degradationPreference;
         await sender.setParameters(params);
       } catch { /* Browser may restrict setParameters before negotiation completes. */ }
     }

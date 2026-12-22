@@ -12,13 +12,28 @@ class FakePeerConnection extends EventTarget {
   emitCandidateOnLocalDesc = true;
   delayRemoteDesc = false;
   resolveRemoteDesc: (() => void) | null = null;
+  senders: Array<{
+    track: MediaStreamTrack | null;
+    params: RTCRtpSendParameters & { degradationPreference?: string };
+    getParameters: () => RTCRtpSendParameters;
+    setParameters: (p: RTCRtpSendParameters) => Promise<void>;
+  }> = [];
 
-  addTrack() {
-    return {} as RTCRtpSender;
+  addTrack(track?: MediaStreamTrack) {
+    const sender = {
+      track: track ?? null,
+      params: { encodings: [{}] } as RTCRtpSendParameters & { degradationPreference?: string },
+      getParameters() { return this.params; },
+      async setParameters(next: RTCRtpSendParameters) {
+        this.params = { ...next, encodings: next.encodings.map((e) => ({ ...e })) };
+      },
+    };
+    this.senders.push(sender);
+    return sender as unknown as RTCRtpSender;
   }
 
   getSenders(): RTCRtpSender[] {
-    return [];
+    return this.senders as unknown as RTCRtpSender[];
   }
 
   createDataChannel(label: string) {
@@ -243,5 +258,40 @@ describe("WebRTC room signaling race guards", () => {
 
     host.dispose();
     guest.dispose();
+  });
+
+  it("uses maintain-framerate for low preset and maintain-resolution for standard/high without maxFramerate cap", async () => {
+    const videoTrack = { kind: "video" } as MediaStreamTrack;
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
+      null,
+      () => true,
+    );
+
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: "sess-preset",
+      role: "player",
+    });
+    await Promise.resolve();
+
+    const sender = createdPCs[0].senders[0];
+    expect(sender.params.degradationPreference).toBe("maintain-resolution");
+    expect(sender.params.encodings[0].maxBitrate).toBe(10_000_000);
+    expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
+
+    host.setBitratePreset("low");
+    await Promise.resolve();
+    expect(sender.params.degradationPreference).toBe("maintain-framerate");
+    expect(sender.params.encodings[0].maxBitrate).toBe(4_000_000);
+    expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
+
+    host.setBitratePreset("high");
+    await Promise.resolve();
+    expect(sender.params.degradationPreference).toBe("maintain-resolution");
+    expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
+
+    host.dispose();
   });
 });
