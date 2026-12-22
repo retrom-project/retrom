@@ -170,7 +170,9 @@ export function tuneSessionSdp(
   maxVideoBitrateKbps = targetVideoBitrateKbps,
 ): string {
   const ceilingKbps = Math.max(targetVideoBitrateKbps, maxVideoBitrateKbps);
-  const startKbps = Math.max(2000, Math.min(ceilingKbps, Math.round(targetVideoBitrateKbps * 0.6)));
+  // Keep initial start bitrate <= 8 Mbps so hardware HEVC Level 3.1 (10 Mbps max)
+  // never rejects initial MediaFoundation encoder configuration on High preset.
+  const startKbps = Math.max(2000, Math.min(8000, ceilingKbps, Math.round(targetVideoBitrateKbps * 0.6)));
   const minKbps = Math.max(600, Math.min(startKbps, 1000));
   const lines = sdp.split("\r\n");
   const { videoPayloads, opusPayloads } = indexSdpPayloads(lines);
