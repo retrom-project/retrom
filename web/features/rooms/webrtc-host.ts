@@ -18,6 +18,7 @@ import {
   describeCodecFallback,
   extractSdpVideoCodecs,
   preferSharpVideoCodecs,
+  resolveEvenScaleDown,
   tuneSessionSdp,
   type RoomStreamStats,
   type StatsSampleSnapshot,
@@ -470,13 +471,18 @@ export class RoomHostWebRTCManager {
 
   private async applyBitrate(entry: HostPeerEntry) {
     const maxBitrate = this.targetBitrateBps(entry);
+    const isLow = this.bitratePreset === "low";
     const degradationPreference: ExtendedRtpParameters["degradationPreference"] =
-      this.bitratePreset === "low" ? "maintain-framerate" : "maintain-resolution";
+      isLow ? "maintain-framerate" : "maintain-resolution";
     for (const sender of entry.pc.getSenders()) {
       if (sender.track?.kind !== "video") {
         continue;
       }
       try {
+        const settings = typeof sender.track.getSettings === "function" ? sender.track.getSettings() : undefined;
+        const scaleResolutionDownBy = isLow
+          ? resolveEvenScaleDown(settings?.width, settings?.height, 1.5)
+          : 1;
         const params = sender.getParameters() as ExtendedRtpParameters;
         if (!params.encodings || params.encodings.length === 0) {
           params.encodings = [{}];
@@ -486,7 +492,7 @@ export class RoomHostWebRTCManager {
         // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
         // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
         delete encoding.maxFramerate;
-        encoding.scaleResolutionDownBy = 1;
+        encoding.scaleResolutionDownBy = scaleResolutionDownBy;
         encoding.priority = "high";
         encoding.networkPriority = "high";
         params.degradationPreference = degradationPreference;

@@ -7,6 +7,27 @@ export type VideoCodecPreference = "auto" | "vp9" | "h265" | "av1" | "h264" | "v
 export type ExplicitVideoCodec = Exclude<VideoCodecPreference, "auto">;
 
 /**
+ * Picks a `scaleResolutionDownBy` factor close to `targetScale` so both scaled
+ * dimensions round to even integers (required by NV12/HEVC hardware encoders).
+ */
+export function resolveEvenScaleDown(width: number | undefined, height: number | undefined, targetScale = 1.5): number {
+  if (!width || !height || width < 4 || height < 4 || targetScale <= 1) {
+    return targetScale;
+  }
+  const idealW = Math.max(2, Math.round(width / targetScale / 2) * 2);
+  for (let delta = 0; delta <= 64; delta += 2) {
+    for (const candidateW of delta === 0 ? [idealW] : [idealW + delta, idealW - delta]) {
+      if (candidateW < 2 || candidateW >= width) { continue; }
+      const candidateH = Math.round((height * candidateW) / width);
+      if (candidateH >= 2 && candidateH % 2 === 0) {
+        return width / candidateW;
+      }
+    }
+  }
+  return targetScale;
+}
+
+/**
  * Returns the set of video codecs advertised by the local browser's WebRTC
  * sender, or `null` when the browser does not expose codec capabilities.
  */

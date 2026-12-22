@@ -5,6 +5,7 @@ import {
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
   preferSharpVideoCodecs,
+  resolveEvenScaleDown,
   tuneSessionSdp,
 } from "./webrtc-stats";
 
@@ -136,6 +137,19 @@ describe("preferSharpVideoCodecs", () => {
     expect(describeCodecFallback("h265", ["H265", "VP9"], ["H265"], "H265")).toBeNull();
     expect(describeCodecFallback("h265", ["H265", "VP9"], ["H265"], "VP9")).toContain("运行时回落至 VP9");
     expect(describeCodecFallback("auto", offerCodecs, answerCodecs)).toBeNull();
+  });
+
+  it("computes an even-dimension scaleResolutionDownBy near 1.5 for arbitrary aspect ratios", () => {
+    for (const [w, h] of [[758, 720], [1280, 720], [1920, 1080], [1152, 720]]) {
+      const scale = resolveEvenScaleDown(w, h, 1.5);
+      const outW = Math.round(w / scale);
+      const outH = Math.round(h / scale);
+      expect(outW % 2, `${w}x${h} -> ${outW}x${outH}`).toBe(0);
+      expect(outH % 2, `${w}x${h} -> ${outW}x${outH}`).toBe(0);
+      expect(scale).toBeGreaterThan(1.35);
+      expect(scale).toBeLessThan(1.65);
+    }
+    expect(resolveEvenScaleDown(undefined, undefined, 1.5)).toBe(1.5);
   });
 });
 

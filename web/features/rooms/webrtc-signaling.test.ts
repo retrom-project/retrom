@@ -279,18 +279,21 @@ describe("WebRTC room signaling race guards", () => {
     const sender = createdPCs[0].senders[0];
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].maxBitrate).toBe(10_000_000);
+    expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
     expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
 
     host.setBitratePreset("low");
     await Promise.resolve();
     expect(sender.params.degradationPreference).toBe("maintain-framerate");
     expect(sender.params.encodings[0].maxBitrate).toBe(4_000_000);
+    expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1.5);
     expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
 
     host.setBitratePreset("high");
     await Promise.resolve();
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
+    expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
 
     host.dispose();
   });

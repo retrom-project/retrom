@@ -58,6 +58,7 @@ export {
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
   preferSharpVideoCodecs,
+  resolveEvenScaleDown,
   tuneSessionSdp,
   type ExplicitVideoCodec,
   type VideoCodecPreference,
