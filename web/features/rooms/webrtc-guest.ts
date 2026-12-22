@@ -24,6 +24,8 @@ export class RoomGuestWebRTCManager {
   private peerSessionId: string | null = null;
   private hostUserId: string | null = null;
   private iceServers: RTCIceServer[] = [];
+  private remoteDescriptionSet = false;
+  private pendingIceCandidates: RTCIceCandidateInit[] = [];
   private connectTimer: number | null = null;
   private rttTimer: number | null = null;
   private retryTimer: number | null = null;
@@ -44,17 +46,20 @@ export class RoomGuestWebRTCManager {
   }
 
   /**
-   * Starts negotiation only when no healthy WebRTC connection exists.
-   * Deliberately preserves an already-connected peer across WS reconnects.
+   * Starts negotiation only when no healthy or in-flight WebRTC session exists.
+   * Deliberately preserves an active handshake or connected peer across room/WS updates.
    */
   ensureConnected() {
     if (this.disposed) {
       return;
     }
-    if (this.pc && (this.pc.iceConnectionState === "connected" || this.pc.iceConnectionState === "completed")) {
-      return;
+    if (this.pc) {
+      const state = this.pc.iceConnectionState;
+      if (state === "new" || state === "checking" || state === "connected" || state === "completed") {
+        return;
+      }
     }
-    if (this.peerSessionId && this.pc && this.pc.iceConnectionState === "checking") {
+    if (this.peerSessionId && this.connectTimer !== null) {
       return;
     }
     this.initiate(false);
@@ -97,11 +102,16 @@ export class RoomGuestWebRTCManager {
       return;
     }
     if (message.type === "rtc_ice" && message.peerSessionId && message.payload) {
-      if (message.peerSessionId !== this.peerSessionId || !this.pc) {
+      if (message.peerSessionId !== this.peerSessionId) {
+        return;
+      }
+      const candidate = message.payload as RTCIceCandidateInit;
+      if (!this.pc || !this.remoteDescriptionSet) {
+        this.pendingIceCandidates.push(candidate);
         return;
       }
       try {
-        await this.pc.addIceCandidate(message.payload as RTCIceCandidateInit);
+        await this.pc.addIceCandidate(candidate);
       } catch { /* Ignore stale candidates. */ }
     }
   }
@@ -144,7 +154,10 @@ export class RoomGuestWebRTCManager {
     }
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
+    this.remoteDescriptionSet = false;
     const remoteStream = new MediaStream();
+    let answerSent = false;
+    const outgoingIceCandidates: RTCIceCandidateInit[] = [];
 
     pc.addEventListener("track", (event) => {
       if (this.peerSessionId !== peerSessionId) {
@@ -180,46 +193,71 @@ export class RoomGuestWebRTCManager {
     });
 
     pc.addEventListener("icecandidate", (event) => {
-      if (event.candidate && this.peerSessionId === peerSessionId) {
-        this.sendSignal({
-          type: "rtc_ice",
-          toUserId: hostUserId,
-          peerSessionId,
-          payload: event.candidate.toJSON(),
-        });
+      if (!event.candidate || this.peerSessionId !== peerSessionId) {
+        return;
       }
+      const payload = event.candidate.toJSON();
+      if (!answerSent) {
+        outgoingIceCandidates.push(payload);
+        return;
+      }
+      this.sendSignal({ type: "rtc_ice", toUserId: hostUserId, peerSessionId, payload });
     });
 
-    pc.addEventListener("iceconnectionstatechange", () => {
+    const handleConnectionState = () => {
       if (this.peerSessionId !== peerSessionId) {
         return;
       }
-      const state = pc.iceConnectionState;
-      if (state === "connected" || state === "completed") {
+      const iceState = pc.iceConnectionState;
+      const connState = pc.connectionState;
+      if (iceState === "connected" || iceState === "completed" || connState === "connected") {
         this.clearConnectTimer();
         this.callbacks.onState("connected");
-      } else if (state === "disconnected") {
+      } else if (iceState === "disconnected" || connState === "disconnected") {
         this.callbacks.onState("reconnecting");
-      } else if (state === "failed" || state === "closed") {
+      } else if (iceState === "failed" || iceState === "closed" || connState === "failed") {
         this.callbacks.onState("reconnecting");
         this.scheduleRetry();
       }
-    });
+    };
+    pc.addEventListener("iceconnectionstatechange", handleConnectionState);
+    pc.addEventListener("connectionstatechange", handleConnectionState);
 
     try {
       await pc.setRemoteDescription(offer);
+      if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
+        return;
+      }
+      this.remoteDescriptionSet = true;
+      await this.flushPendingIce(pc, peerSessionId);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      if (this.peerSessionId === peerSessionId) {
+      if (this.peerSessionId === peerSessionId && this.pc === pc) {
         this.sendSignal({
           type: "rtc_answer",
           toUserId: hostUserId,
           peerSessionId,
           payload: answer,
         });
+        answerSent = true;
+        for (const candidate of outgoingIceCandidates.splice(0)) {
+          this.sendSignal({ type: "rtc_ice", toUserId: hostUserId, peerSessionId, payload: candidate });
+        }
       }
     } catch {
       this.scheduleRetry();
+    }
+  }
+
+  private async flushPendingIce(pc: RTCPeerConnection, peerSessionId: string) {
+    const queued = this.pendingIceCandidates.splice(0);
+    for (const candidate of queued) {
+      if (this.peerSessionId !== peerSessionId || this.pc !== pc) {
+        return;
+      }
+      try {
+        await pc.addIceCandidate(candidate);
+      } catch { /* Ignore stale candidates. */ }
     }
   }
 
@@ -265,6 +303,8 @@ export class RoomGuestWebRTCManager {
     }
     this.peerSessionId = null;
     this.hostUserId = null;
+    this.remoteDescriptionSet = false;
+    this.pendingIceCandidates = [];
     try { this.inputChannel?.close(); } catch { /* ignore */ }
     try { this.controlChannel?.close(); } catch { /* ignore */ }
     try { this.pc?.close(); } catch { /* ignore */ }

@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RoomGuestWebRTCManager } from "./webrtc-guest";
+import { RoomHostWebRTCManager } from "./webrtc-host";
+import type { RoomWSMessage } from "./protocol";
+
+class FakePeerConnection extends EventTarget {
+  iceConnectionState: RTCIceConnectionState = "new";
+  connectionState: RTCPeerConnectionState = "new";
+  addedCandidates: RTCIceCandidateInit[] = [];
+  remoteDescription: RTCSessionDescriptionInit | null = null;
+  localDescription: RTCSessionDescriptionInit | null = null;
+  emitCandidateOnLocalDesc = true;
+  delayRemoteDesc = false;
+  resolveRemoteDesc: (() => void) | null = null;
+
+  addTrack() {
+    return {} as RTCRtpSender;
+  }
+
+  getSenders(): RTCRtpSender[] {
+    return [];
+  }
+
+  createDataChannel(label: string) {
+    const ch = new EventTarget() as RTCDataChannel & {
+      label: string;
+      binaryType: BinaryType;
+      readyState: RTCDataChannelState;
+      close: () => void;
+    };
+    ch.label = label;
+    ch.binaryType = "arraybuffer";
+    ch.readyState = "open";
+    ch.close = () => { ch.readyState = "closed"; };
+    return ch;
+  }
+
+  async createOffer(): Promise<RTCSessionDescriptionInit> {
+    return { type: "offer", sdp: "v=0-offer" };
+  }
+
+  async createAnswer(): Promise<RTCSessionDescriptionInit> {
+    return { type: "answer", sdp: "v=0-answer" };
+  }
+
+  async setLocalDescription(desc: RTCSessionDescriptionInit) {
+    this.localDescription = desc;
+    if (this.emitCandidateOnLocalDesc) {
+      const event = new Event("icecandidate") as RTCPeerConnectionIceEvent;
+      Object.defineProperty(event, "candidate", {
+        value: { toJSON: () => ({ candidate: "candidate:1 1 UDP 1234 127.0.0.1 50000 typ host" }) },
+      });
+      this.dispatchEvent(event);
+    }
+  }
+
+  async setRemoteDescription(desc: RTCSessionDescriptionInit) {
+    if (this.delayRemoteDesc) {
+      await new Promise<void>((resolve) => {
+        this.resolveRemoteDesc = resolve;
+      });
+    }
+    this.remoteDescription = desc;
+  }
+
+  async addIceCandidate(candidate: RTCIceCandidateInit) {
+    if (!this.remoteDescription) {
+      throw new Error("InvalidStateError: remoteDescription not set");
+    }
+    this.addedCandidates.push(candidate);
+  }
+
+  close() {
+    this.iceConnectionState = "closed";
+    this.connectionState = "closed";
+  }
+}
+
+class FakeMediaStream {
+  private readonly tracks: MediaStreamTrack[];
+  constructor(tracks: MediaStreamTrack[] = []) {
+    this.tracks = tracks;
+  }
+  getTracks() { return this.tracks; }
+  addTrack(track: MediaStreamTrack) { this.tracks.push(track); }
+}
+
+describe("WebRTC room signaling race guards", () => {
+  const createdPCs: FakePeerConnection[] = [];
+  const origRTCPeerConnection = globalThis.RTCPeerConnection;
+  const origMediaStream = globalThis.MediaStream;
+
+  beforeEach(() => {
+    createdPCs.length = 0;
+    globalThis.RTCPeerConnection = class extends FakePeerConnection {
+      constructor() {
+        super();
+        createdPCs.push(this);
+      }
+    } as unknown as typeof RTCPeerConnection;
+    globalThis.MediaStream = FakeMediaStream as unknown as typeof MediaStream;
+  });
+
+  afterEach(() => {
+    globalThis.RTCPeerConnection = origRTCPeerConnection;
+    globalThis.MediaStream = origMediaStream;
+    vi.restoreAllMocks();
+  });
+
+  it("buffers early guest ICE candidates arriving before rtc_offer and keeps session across ensureConnected", async () => {
+    const sent: RoomWSMessage[] = [];
+    const guest = new RoomGuestWebRTCManager(
+      (msg) => { sent.push(msg); return true; },
+      async () => null,
+      { onStream: () => undefined, onState: () => undefined, onRtt: () => undefined },
+    );
+
+    guest.ensureConnected();
+    // Repeated room_updated calls while waiting for offer must NOT restart negotiation
+    guest.ensureConnected();
+    guest.ensureConnected();
+    expect(sent.filter((m) => m.type === "peer_ready")).toHaveLength(1);
+    const sessionId = sent[0].peerSessionId!;
+
+    // Host ICE arrives BEFORE rtc_offer (this.pc is still null!)
+    await guest.handleSignal({
+      type: "rtc_ice",
+      fromUserId: "host-1",
+      peerSessionId: sessionId,
+      payload: { candidate: "candidate:early-host" },
+    });
+
+    // Now rtc_offer arrives
+    await guest.handleSignal({
+      type: "rtc_offer",
+      fromUserId: "host-1",
+      peerSessionId: sessionId,
+      payload: { type: "offer", sdp: "v=0-offer" },
+    });
+
+    expect(createdPCs).toHaveLength(1);
+    expect(createdPCs[0].addedCandidates).toEqual([{ candidate: "candidate:early-host" }]);
+
+    // Outgoing rtc_answer must be sent before Guest's own rtc_ice
+    const answerIdx = sent.findIndex((m) => m.type === "rtc_answer");
+    const iceIdx = sent.findIndex((m) => m.type === "rtc_ice");
+    expect(answerIdx).toBeGreaterThan(-1);
+    expect(iceIdx).toBeGreaterThan(answerIdx);
+
+    guest.dispose();
+  });
+
+  it("sends rtc_offer before host rtc_ice and buffers early guest rtc_ice before rtc_answer", async () => {
+    const sent: RoomWSMessage[] = [];
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream() as unknown as MediaStream, stop: () => undefined },
+      null,
+      (msg) => { sent.push(msg); return true; },
+    );
+
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: "sess-1",
+      role: "player",
+    });
+
+    // Offer must precede outgoing ICE even though setLocalDescription fired icecandidate synchronously
+    expect(sent.map((m) => m.type)).toEqual(["rtc_offer", "rtc_ice"]);
+
+    // Early Guest ICE arrives before rtc_answer
+    await host.handleSignal({
+      type: "rtc_ice",
+      fromUserId: "guest-1",
+      peerSessionId: "sess-1",
+      payload: { candidate: "candidate:early-guest" },
+    });
+    expect(createdPCs[0].addedCandidates).toHaveLength(0);
+
+    // Answer arrives -> queued ICE must flush cleanly
+    await host.handleSignal({
+      type: "rtc_answer",
+      fromUserId: "guest-1",
+      peerSessionId: "sess-1",
+      payload: { type: "answer", sdp: "v=0-answer" },
+    });
+    expect(createdPCs[0].addedCandidates).toEqual([{ candidate: "candidate:early-guest" }]);
+
+    host.dispose();
+  });
+});

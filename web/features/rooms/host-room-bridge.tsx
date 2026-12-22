@@ -66,21 +66,32 @@ export function HostRoomBridge(props: Props) {
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
+  const pendingConnectRequestsRef = useRef<Map<string, RoomWSMessage>>(new Map());
+  const latestRoomRef = useRef<Schema<"Room"> | null>(null);
+  const latestIceConfigRef = useRef<Schema<"RoomIceConfig"> | null>(null);
   const { notify } = useToast();
 
   const handleSignal = useCallback((message: RoomWSMessage) => {
-    void managerRef.current?.handleSignal(message);
+    if (managerRef.current) {
+      void managerRef.current.handleSignal(message);
+      return;
+    }
+    if (message.type === "peer_connect_request" && message.targetUserId && message.peerSessionId) {
+      pendingConnectRequestsRef.current.set(message.targetUserId, message);
+    }
   }, []);
 
   const socket = useRoomSocket(roomId, handleSignal);
 
   useEffect(() => {
+    latestIceConfigRef.current = socket.iceConfig;
     if (socket.iceConfig) {
       managerRef.current?.setIceConfig(socket.iceConfig);
     }
   }, [socket.iceConfig]);
 
   useEffect(() => {
+    latestRoomRef.current = socket.room;
     if (socket.room) {
       managerRef.current?.updateRoom(socket.room);
     }
@@ -94,8 +105,14 @@ export function HostRoomBridge(props: Props) {
   }, [socket.closedReason, notify, onRoomClosed]);
 
   useEffect(() => {
+    if (!roomId) {
+      pendingConnectRequestsRef.current.clear();
+      managerRef.current?.dispose();
+      managerRef.current = null;
+      return;
+    }
     const ready = runtimeState === "RUNNING" || runtimeState === "PAUSED";
-    if (!roomId || !runtime || !ready || managerRef.current) {
+    if (!runtime || !ready || managerRef.current) {
       return;
     }
     let cancelled = false;
@@ -112,11 +129,16 @@ export function HostRoomBridge(props: Props) {
         }
         const input = runtime.getMultiplayerInput?.() ?? null;
         const manager = new RoomHostWebRTCManager(handle, input, socket.sendSignal, setPeers);
-        manager.setIceConfig(socket.iceConfig);
-        if (socket.room) {
-          manager.updateRoom(socket.room);
+        manager.setIceConfig(latestIceConfigRef.current);
+        if (latestRoomRef.current) {
+          manager.updateRoom(latestRoomRef.current);
         }
         managerRef.current = manager;
+        const queued = [...pendingConnectRequestsRef.current.values()];
+        pendingConnectRequestsRef.current.clear();
+        for (const req of queued) {
+          void manager.handleSignal(req);
+        }
       } catch {
         notify({ tone: "bad", message: "初始化联机推流失败。" });
       }
@@ -124,10 +146,12 @@ export function HostRoomBridge(props: Props) {
     return () => {
       cancelled = true;
     };
-  }, [roomId, runtime, runtimeState, socket.sendSignal, socket.iceConfig, socket.room, notify]);
+  }, [roomId, runtime, runtimeState, socket.sendSignal, notify]);
 
   useEffect(() => {
+    const pending = pendingConnectRequestsRef.current;
     return () => {
+      pending.clear();
       managerRef.current?.dispose();
       managerRef.current = null;
     };

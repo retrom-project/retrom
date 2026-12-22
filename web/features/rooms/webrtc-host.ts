@@ -41,6 +41,10 @@ type HostPeerEntry = {
   pc: RTCPeerConnection;
   inputChannel: RTCDataChannel | null;
   controlChannel: RTCDataChannel | null;
+  offerSent: boolean;
+  remoteDescriptionSet: boolean;
+  outgoingIceCandidates: RTCIceCandidateInit[];
+  pendingIceCandidates: RTCIceCandidateInit[];
   lastSeq: number | null;
   lastInputAtMs: number;
   hasActiveInput: boolean;
@@ -114,6 +118,11 @@ export class RoomHostWebRTCManager {
     }
     try {
       await entry.pc.setRemoteDescription(message.payload as RTCSessionDescriptionInit);
+      if (this.peers.get(entry.userId) !== entry) {
+        return;
+      }
+      entry.remoteDescriptionSet = true;
+      await this.flushPendingIce(entry);
     } catch { /* Ignore stale answer races. */ }
   }
 
@@ -122,9 +131,26 @@ export class RoomHostWebRTCManager {
     if (!entry || !message.payload) {
       return;
     }
+    const candidate = message.payload as RTCIceCandidateInit;
+    if (!entry.remoteDescriptionSet) {
+      entry.pendingIceCandidates.push(candidate);
+      return;
+    }
     try {
-      await entry.pc.addIceCandidate(message.payload as RTCIceCandidateInit);
+      await entry.pc.addIceCandidate(candidate);
     } catch { /* Ignore invalid/late ICE candidates. */ }
+  }
+
+  private async flushPendingIce(entry: HostPeerEntry) {
+    const queued = entry.pendingIceCandidates.splice(0);
+    for (const candidate of queued) {
+      if (this.peers.get(entry.userId) !== entry) {
+        return;
+      }
+      try {
+        await entry.pc.addIceCandidate(candidate);
+      } catch { /* Ignore invalid/late ICE candidates. */ }
+    }
   }
 
   private matchingPeer(message: RoomWSMessage) {
@@ -162,6 +188,10 @@ export class RoomHostWebRTCManager {
       pc,
       inputChannel: null,
       controlChannel: null,
+      offerSent: false,
+      remoteDescriptionSet: false,
+      outgoingIceCandidates: [],
+      pendingIceCandidates: [],
       lastSeq: null,
       lastInputAtMs: performance.now(),
       hasActiveInput: false,
@@ -193,21 +223,24 @@ export class RoomHostWebRTCManager {
     });
 
     pc.addEventListener("icecandidate", (event) => {
-      if (event.candidate && this.peers.get(userId) === entry) {
-        this.sendSignal({
-          type: "rtc_ice",
-          toUserId: userId,
-          peerSessionId,
-          payload: event.candidate.toJSON(),
-        });
+      if (!event.candidate || this.peers.get(userId) !== entry) {
+        return;
       }
+      const payload = event.candidate.toJSON();
+      if (!entry.offerSent) {
+        entry.outgoingIceCandidates.push(payload);
+        return;
+      }
+      this.sendSignal({ type: "rtc_ice", toUserId: userId, peerSessionId, payload });
     });
 
     pc.addEventListener("iceconnectionstatechange", () => {
       if (this.peers.get(userId) !== entry) {
         return;
       }
-      if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed" || pc.iceConnectionState === "closed") {
+      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+        void this.applyBitrate(entry);
+      } else if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed" || pc.iceConnectionState === "closed") {
         this.releaseEntryPort(entry);
       }
       this.emitPeers();
@@ -216,15 +249,20 @@ export class RoomHostWebRTCManager {
     try {
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await this.applyBitrate(entry);
-      if (this.peers.get(userId) === entry) {
-        this.sendSignal({
-          type: "rtc_offer",
-          toUserId: userId,
-          peerSessionId,
-          payload: offer,
-        });
+      if (this.peers.get(userId) !== entry) {
+        return;
       }
+      this.sendSignal({
+        type: "rtc_offer",
+        toUserId: userId,
+        peerSessionId,
+        payload: offer,
+      });
+      entry.offerSent = true;
+      for (const candidate of entry.outgoingIceCandidates.splice(0)) {
+        this.sendSignal({ type: "rtc_ice", toUserId: userId, peerSessionId, payload: candidate });
+      }
+      void this.applyBitrate(entry);
     } catch {
       this.closePeer(userId);
     }
