@@ -49,6 +49,21 @@
   border-radius: var(--radius-panel);
 }
 
+.rooms-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-panel);
+  background: var(--purple-soft);
+  color: var(--purple-dark);
+}
+
+.rooms-empty-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
 .rooms-empty-state h2 {
   margin: 0;
   font-size: var(--text-title);
@@ -58,7 +73,7 @@
 .rooms-empty-state p {
   margin: 0;
   color: var(--muted);
-  max-width: 480px;
+  max-width: 560px;
 }
 
 .rooms-grid {
@@ -99,6 +114,11 @@
   display: grid;
   place-items: center;
   color: var(--muted);
+}
+
+.room-card-placeholder svg {
+  width: 32px;
+  height: 32px;
 }
 
 .room-card-body {
@@ -188,6 +208,11 @@
 }
 
 @media (max-width: 640px) {
+  .rooms-join-bar .button {
+    width: 100%;
+    justify-content: center;
+  }
+
   .remote-player-bar {
     padding: var(--space-2);
     gap: var(--space-2);

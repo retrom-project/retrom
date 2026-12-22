@@ -57,7 +57,7 @@ export function RoomsLobby() {
           className="rooms-code-input"
           value={inviteCode}
           onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-          placeholder="输入 8 位房间邀请码（如 K7M3P9X2）"
+          placeholder="输入 8 位房间邀请码"
           maxLength={16}
           aria-label="房间邀请码"
         />
@@ -71,7 +71,9 @@ export function RoomsLobby() {
         {(data) =>
           data.items.length === 0 ? (
             <div className="rooms-empty-state">
-              <AppIcon name="gamepad-2" />
+              <div className="rooms-empty-icon" aria-hidden="true">
+                <AppIcon name="gamepad-2" />
+              </div>
               <h2>当前暂无进行中的联机房间</h2>
               <p>打开任意游戏详情页点击“创建联机房间”，即可邀请好友一起同屏游玩或观战。</p>
               <Link className="button" href="/library">前往游戏库</Link>
