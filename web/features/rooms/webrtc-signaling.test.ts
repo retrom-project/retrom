@@ -287,10 +287,18 @@ describe("WebRTC room signaling race guards", () => {
     expect(sender.params.encodings[0].maxBitrate).toBe(4_000_000);
     expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
 
+    // H.265 under low preset keeps maintain-resolution to avoid mid-stream MFVEA HEVC resize fallbacks
+    host.setCodecPreference("h265");
+    await Promise.resolve();
+    await Promise.resolve();
+    const h265Sender = createdPCs[1].senders[0];
+    expect(h265Sender.params.degradationPreference).toBe("maintain-resolution");
+    expect(h265Sender.params.encodings[0].maxBitrate).toBe(4_000_000);
+
     host.setBitratePreset("high");
     await Promise.resolve();
-    expect(sender.params.degradationPreference).toBe("maintain-resolution");
-    expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
+    expect(h265Sender.params.degradationPreference).toBe("maintain-resolution");
+    expect(h265Sender.params.encodings[0].maxBitrate).toBe(20_000_000);
 
     host.dispose();
   });
