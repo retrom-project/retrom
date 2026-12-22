@@ -43,6 +43,30 @@ type RawStatsReport = Record<string, unknown> & {
  * instead of ramping up slowly from ~300 kbps (which downscales retro pixel art),
  * and configures Opus audio for crisp stereo game sound.
  */
+export function preferSharpVideoCodecs(pc: RTCPeerConnection): void {
+  if (typeof RTCRtpSender === "undefined" || typeof RTCRtpSender.getCapabilities !== "function") {
+    return;
+  }
+  const caps = RTCRtpSender.getCapabilities("video");
+  if (!caps?.codecs?.length) {
+    return;
+  }
+  const rank = (mime: string) => {
+    const upper = mime.toUpperCase();
+    if (upper === "VIDEO/VP9") { return 0; }
+    if (upper === "VIDEO/H264") { return 1; }
+    if (upper === "VIDEO/AV1") { return 2; }
+    if (upper === "VIDEO/VP8") { return 3; }
+    return 4;
+  };
+  const sorted = [...caps.codecs].sort((a, b) => rank(a.mimeType) - rank(b.mimeType));
+  for (const transceiver of pc.getTransceivers()) {
+    if (transceiver.sender.track?.kind === "video" && typeof transceiver.setCodecPreferences === "function") {
+      try { transceiver.setCodecPreferences(sorted); } catch { /* Optional browser codec preference. */ }
+    }
+  }
+}
+
 export function tuneSessionSdp(sdp: string, maxVideoBitrateKbps: number): string {
   const startKbps = Math.max(1500, Math.min(maxVideoBitrateKbps, Math.round(maxVideoBitrateKbps * 0.65)));
   const minKbps = Math.max(800, Math.min(startKbps, Math.round(maxVideoBitrateKbps * 0.35)));

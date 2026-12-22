@@ -15,6 +15,7 @@ import {
 } from "./protocol";
 import {
   collectPeerStreamStats,
+  preferSharpVideoCodecs,
   tuneSessionSdp,
   type RoomStreamStats,
   type StatsSampleSnapshot,
@@ -294,6 +295,9 @@ export class RoomHostWebRTCManager {
       try {
         entry.audioSender = entry.pc.addTransceiver("audio", { direction: "sendonly" }).sender;
       } catch { /* Fallback if browser rejects empty transceiver. */ }
+    }
+    if (typeof entry.pc.getTransceivers === "function") {
+      preferSharpVideoCodecs(entry.pc);
     }
   }
 
