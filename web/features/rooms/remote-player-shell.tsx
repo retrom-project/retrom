@@ -136,14 +136,13 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     }
   }, [socket, nextFreePort, joiningSeat, notify]);
 
-  const roleBadge = isHost ? "房主" : formatGuestRole(effectivePort);
-  const statusLine = formatGuestStatus(roleBadge, rttMs, socket.reconnecting);
+  const barLabels = resolveBarLabels(socket, isHost, effectivePort, rttMs);
 
   return (
     <main className={`remote-player-page${videoControls.isFullscreen ? " is-fullscreen" : ""}`}>
       <RemotePlayerBar
-        gameTitle={socket.room?.gameTitle ?? "正在加入联机房间…"}
-        statusLine={statusLine}
+        gameTitle={barLabels.title}
+        statusLine={barLabels.status}
         nextFreePort={nextFreePort}
         joiningSeat={joiningSeat}
         muted={videoControls.muted}
@@ -368,6 +367,22 @@ function resolveUserPort(room: ReturnType<typeof useRoomSocket>["room"], userId:
 
 function shouldConnectGuest(socket: ReturnType<typeof useRoomSocket>, isHost: boolean) {
   return Boolean(socket.connected && socket.room && !socket.closedReason && !isHost);
+}
+
+function resolveBarLabels(
+  socket: ReturnType<typeof useRoomSocket>,
+  isHost: boolean,
+  effectivePort: number | null,
+  rttMs: number | null,
+) {
+  if (socket.closedReason) {
+    return { title: socket.room?.gameTitle ?? "联机房间已结束", status: "房间已关闭" };
+  }
+  const roleBadge = isHost ? "房主" : formatGuestRole(effectivePort);
+  return {
+    title: socket.room?.gameTitle ?? "正在加入联机房间…",
+    status: formatGuestStatus(roleBadge, rttMs, socket.reconnecting),
+  };
 }
 
 function formatGuestRole(port: number | null) {
