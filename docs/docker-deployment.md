@@ -113,6 +113,7 @@ ssl_certificate_key /etc/nginx/certs/privkey.pem;
 
 | 域名与路径 | 转发目标 |
 | --- | --- |
+| 应用域名的 `/api/v1/rooms/{roomId}/ws` | `retrom:8080`（需透传 `Upgrade` / `Connection: upgrade` 支持联机 WebSocket 信令） |
 | 应用域名的 `/api/v1`、`/runtime` 及其子路径 | `retrom:8080` |
 | 应用域名的其他页面 | `retrom-web:3000` |
 | 游戏隔离域名的 `/__retrom/runtime-isolation/` 前缀 | `retrom:8080` |
@@ -158,6 +159,95 @@ docker compose --env-file .env exec -T retrom node -e \
 4. 在“运行依赖”上传所需 BIOS；批量 BIOS 扫描同样从“来源扫描”进入。
 
 导入会将内容复制到受管目录，来源保持只读。游戏可通过服务器目录扫描或桌面浏览器上传入库，BIOS、媒体和街机父包可在相应管理页面上传。浏览器上传按64 MiB分块发送，反向代理单请求上限需不小于此值（示例为270m）并关闭请求缓冲；上传暂存在数据目录的 `work/uploads/`，单次最多20 GiB，开始前要求可用空间不少于两倍上传量再加10 GiB。
+
+## 8. 联机与独立 TURN 中继部署（可选）
+
+Retrom 内置远程同乐与观战能力：房间状态与 WebSocket 信令（`wss://你的域名/api/v1/rooms/{roomId}/ws`）直接由 `retrom` 主服务承载，不需要额外部署房间微服务。
+
+- **局域网或双方能 P2P 直连时**：无需部署 TURN，开箱可用。
+- **跨公网 NAT 穿透或主站走高延迟代理（如 Cloudflare Tunnel）时**：可在任意低延迟公网 Linux 节点（例如境内 VPS）独立部署标准 **`coturn`** 作为 STUN/TURN 中继。主站只负责控制面信令，并用共享密钥离线签发短期 HMAC-SHA1 凭据（主站与 `coturn` 之间无需互通）；真正的音视频流和手柄数据由玩家浏览器直接经 `coturn` 低延迟转发。
+
+### 协议与端口要求
+
+TURN 中继使用**纯传输层 STUN/TURN 协议（UDP / TCP / TLS）**，不走 HTTP 或 WebSocket，**不能**套在 Cloudflare Tunnel 或普通七层 HTTP 反向代理后面，需直接暴露公网 IP 端口：
+
+| 端口与协议 | 作用 | 说明 |
+| --- | --- | --- |
+| `3478/udp` | STUN / TURN 控制面 | **强烈推荐**，游戏串流优先走 UDP 避免队头阻塞 |
+| `49152-65535/udp` | TURN 媒体中继端口段 | 必须与 `turnserver.conf` 中的 `min-port` / `max-port` 一致 |
+| `3478/tcp` | TURN over TCP 兜底 | 供限制 UDP 的网络环境自动回落 |
+| `5349/tcp`（或 `443/tcp`） | TURNS（TLS over TCP） | 可选；配合 TLS 证书穿透仅放行 443 的严格防火墙 |
+
+### 独立部署 `coturn` 示例
+
+在中继服务器上创建目录（例如 `~/retrom-turn`），生成共享密钥：
+
+```bash
+mkdir -p "$HOME/retrom-turn"
+cd "$HOME/retrom-turn"
+openssl rand -hex 32
+```
+
+创建 `turnserver.conf`（将 `<公网IP>`、`<TURN域名>`、`<共享密钥>` 替换为实际值；若只需 UDP/TCP 明文 TURN，可省略 `tls-listening-port`、`cert`、`pkey` 三行）：
+
+```ini
+listening-port=3478
+tls-listening-port=5349
+min-port=49152
+max-port=65535
+external-ip=<公网IP>
+realm=<TURN域名>
+fingerprint
+lt-cred-mech
+use-auth-secret
+static-auth-secret=<共享密钥>
+
+# 可选：启用 turns: 时挂载对应域名的 TLS 证书
+# cert=/etc/coturn/certs/fullchain.pem
+# pkey=/etc/coturn/certs/privkey.pem
+
+# 安全加固：禁止中继流量转发到中继机本地回环与内网私网段
+no-loopback-peers
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+```
+
+使用官方镜像 `coturn/coturn` 启动（推荐 `network_mode: host`，避免 Docker 对大段 UDP 端口逐个做 NAT 映射）：
+
+```yaml
+services:
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+      # 启用 turns: 时取消下一行注释
+      # - ./certs:/etc/coturn/certs:ro
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+```
+
+```bash
+docker compose up -d
+docker compose logs --tail=50 coturn
+```
+
+### 在 Retrom 主站配置 ICE / TURN 参数
+
+在主站 `compose.yaml` 的 `retrom.environment`（或 `.env`）中添加对应变量后重启 `retrom`：
+
+| 环境变量 | 说明 | 示例 |
+| --- | --- | --- |
+| `RETROM_WEBRTC_STUN_URLS` | STUN 地址列表（逗号分隔，默认 Google STUN） | `stun:turn-cn.example.com:3478` |
+| `RETROM_WEBRTC_TURN_URLS` | TURN/TURNS 地址列表（逗号分隔，建议 UDP 优先、TCP/TLS 兜底） | `turn:turn-cn.example.com:3478?transport=udp,turn:turn-cn.example.com:3478?transport=tcp,turns:turn-cn.example.com:5349?transport=tcp` |
+| `RETROM_WEBRTC_TURN_SECRET` | 与 `coturn` 的 `static-auth-secret` 一致的共享密钥 | `<共享密钥>` |
+| `RETROM_WEBRTC_TURN_TTL_SECONDS` | 临时凭据有效期（秒，默认 `600`） | `600` |
+
+浏览器建连时会自动优先直连或走 `UDP` 中继，连接完成后可在联机监测浮窗的「传输路径」中查看当前走的是直连（`host` / `srflx`）还是中继（`relay (UDP)` / `relay (TCP)`）。
 
 ## 数据备份与版本升级
 
@@ -266,6 +356,7 @@ v0.0.146 把此前的 001–005 数据库迁移合并为单一的 `001_schema` �
 | 登录正常但游戏隔离页面失败 | 核对泛域名 DNS、证书、隔离 origin 模板及 Nginx 路由 |
 | 来源目录不可见 | 核对后端只读挂载，并在页面中使用容器内路径 |
 | Nginx 无法启动或返回 502 | 检查证书路径、`nginx.conf` 挂载及两个应用服务的状态 |
+| 联机一直停在画面连接中 / 候选数为 0 | 核对反向代理是否放行 `/api/v1/rooms/*/ws` 的 WebSocket Upgrade；检查浏览器隐私扩展是否禁用非代理 UDP；跨公网需配置 `RETROM_WEBRTC_TURN_*` 并放行 `3478` 与 `49152-65535/udp` |
 | Docker 提示网段冲突 | 将 Compose 示例中的私有子网改为服务器上未占用的网段 |
 
 更多服务参数和存储规则见[账号、配置与部署](backend-api-and-operations.md)及[存储与数据库](storage-and-database.md)。
