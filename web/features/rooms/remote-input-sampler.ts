@@ -129,9 +129,16 @@ export class RemoteInputSampler {
 
   constructor(
     private readonly sendPacket: (bytes: ArrayBuffer) => void,
-    options?: { providerId?: string; coreId?: string },
+    options?: { providerId?: string; coreId?: string; initialSeq?: number },
   ) {
     this.keyMap = resolveKeyboardButtonMap(options?.providerId, options?.coreId);
+    if (typeof options?.initialSeq === "number" && Number.isFinite(options.initialSeq)) {
+      this.seq = options.initialSeq & 0xffff;
+    }
+  }
+
+  getSequence(): number {
+    return this.seq;
   }
 
   start() {

@@ -19,15 +19,12 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const managerRef = useRef<RoomGuestWebRTCManager | null>(null);
-  const samplerRef = useRef<RemoteInputSampler | null>(null);
 
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(true);
-  const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
-  const [joiningSeat, setJoiningSeat] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
 
@@ -39,6 +36,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const isHost = isRoomHost(socket.room, userId);
   const effectivePort = resolveUserPort(socket.room, userId);
   const nextFreePort = findNextFreePort(socket.room, isHost, effectivePort);
+  const target = resolveSamplerTarget(socket.room);
 
   useEffect(() => {
     const manager = new RoomGuestWebRTCManager(socket.sendSignal, socket.refreshIceConfig, {
@@ -66,81 +64,22 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     }
   }, [socket, isHost]);
 
-  const providerId = socket.room?.frozenContext.providerId;
-  const targetCoreId = socket.room?.frozenContext.targetId ?? socket.room?.coreId;
+  useRemoteInputSampler(managerRef, {
+    enabled: effectivePort !== null && mediaState === "connected" && !isHost,
+    suppressed: panelOpen,
+    providerId: target.providerId,
+    coreId: target.coreId,
+  });
 
-  useEffect(() => {
-    if (effectivePort === null || mediaState !== "connected" || isHost) {
-      samplerRef.current?.stop();
-      samplerRef.current = null;
-      return;
-    }
-    const sampler = new RemoteInputSampler(
-      (bytes) => {
-        managerRef.current?.sendInputPacket(bytes);
-      },
-      { providerId, coreId: targetCoreId },
-    );
-    sampler.setSuppressed(panelOpen);
-    sampler.start();
-    samplerRef.current = sampler;
-    return () => {
-      sampler.stop();
-      samplerRef.current = null;
-    };
-  }, [effectivePort, mediaState, panelOpen, isHost, providerId, targetCoreId]);
+  const streamStats = useGuestStreamStats(managerRef, statsOpen && !isHost, videoControls);
+  const { joiningSeat, joinSeat } = useQuickJoinSeat(socket, nextFreePort, notify);
 
-  useEffect(() => {
-    samplerRef.current?.setSuppressed(panelOpen);
-  }, [panelOpen]);
-
-  useEffect(() => {
-    if (!statsOpen || isHost) {
-      return;
-    }
-    let cancelled = false;
-    const poll = () => {
-      const audioHint: AudioTrackHealth = videoControls.muted
-        ? "muted"
-        : videoControls.autoplayBlocked ? "blocked" : "active";
-      void managerRef.current?.collectStats(audioHint).then((next) => {
-        if (!cancelled) { setStreamStats(next ? [next] : []); }
-      });
-    };
-    poll();
-    const timer = window.setInterval(poll, 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [statsOpen, isHost, videoControls.muted, videoControls.autoplayBlocked]);
-
-  const handleCloseAsHost = useCallback(async () => {
+  async function handleCloseAsHost() {
     try {
       await api.DELETE("/api/v1/rooms/{roomId}", { params: { path: { roomId } } });
     } catch { /* Best-effort close. */ }
     router.push("/rooms");
-  }, [roomId, router]);
-
-  const handleQuickJoinSeat = useCallback(async () => {
-    if (!socket.room || nextFreePort === null || joiningSeat) { return; }
-    setJoiningSeat(true);
-    try {
-      const updated = result(
-        await api.PATCH("/api/v1/rooms/{roomId}", {
-          params: { path: { roomId: socket.room.id } },
-          body: { version: socket.room.version, action: "claim_seat", port: nextFreePort },
-        }),
-      );
-      socket.setRoom(updated);
-      notify({ tone: "good", message: `已入座 ${nextFreePort + 1}P（WASD/方向键 · J/K/L/I · 5 投币 · 1/Enter 开始）` });
-    } catch (error) {
-      notify({ tone: "bad", message: error instanceof Error ? error.message : "入座失败。" });
-    } finally {
-      setJoiningSeat(false);
-      blurActiveButton();
-    }
-  }, [socket, nextFreePort, joiningSeat, notify]);
+  }
 
   const barLabels = resolveBarLabels(socket, isHost, effectivePort, rttMs);
 
@@ -154,7 +93,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         muted={videoControls.muted}
         statsOpen={statsOpen}
         onBack={() => router.push("/rooms")}
-        onQuickJoin={() => void handleQuickJoinSeat()}
+        onQuickJoin={() => void joinSeat()}
         onToggleStats={() => { setStatsOpen((prev) => !prev); blurActiveButton(); }}
         onToggleMute={() => { videoControls.toggleMute(); blurActiveButton(); }}
         onToggleFullscreen={() => { videoControls.toggleFullscreen(); blurActiveButton(); }}
@@ -208,6 +147,106 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       ) : null}
     </main>
   );
+}
+
+function resolveSamplerTarget(room: ReturnType<typeof useRoomSocket>["room"]) {
+  return {
+    providerId: room?.frozenContext.providerId,
+    coreId: room?.frozenContext.targetId ?? room?.coreId,
+  };
+}
+
+function useGuestStreamStats(
+  managerRef: React.RefObject<RoomGuestWebRTCManager | null>,
+  active: boolean,
+  videoControls: { muted: boolean; autoplayBlocked: boolean },
+) {
+  const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
+  useEffect(() => {
+    if (!active) { return; }
+    let cancelled = false;
+    const poll = () => {
+      const audioHint: AudioTrackHealth = videoControls.muted
+        ? "muted"
+        : videoControls.autoplayBlocked ? "blocked" : "active";
+      void managerRef.current?.collectStats(audioHint).then((next) => {
+        if (!cancelled) { setStreamStats(next ? [next] : []); }
+      });
+    };
+    poll();
+    const timer = window.setInterval(poll, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [active, managerRef, videoControls.muted, videoControls.autoplayBlocked]);
+  return streamStats;
+}
+
+function useQuickJoinSeat(
+  socket: ReturnType<typeof useRoomSocket>,
+  nextFreePort: number | null,
+  notify: ReturnType<typeof useToast>["notify"],
+) {
+  const [joiningSeat, setJoiningSeat] = useState(false);
+  async function joinSeat() {
+    if (!socket.room || nextFreePort === null || joiningSeat) { return; }
+    setJoiningSeat(true);
+    try {
+      const updated = result(
+        await api.PATCH("/api/v1/rooms/{roomId}", {
+          params: { path: { roomId: socket.room.id } },
+          body: { version: socket.room.version, action: "claim_seat", port: nextFreePort },
+        }),
+      );
+      socket.setRoom(updated);
+      notify({ tone: "good", message: `已入座 ${nextFreePort + 1}P（WASD/方向键 · J/K/L/I · 5 投币 · 1/Enter 开始）` });
+    } catch (error) {
+      notify({ tone: "bad", message: error instanceof Error ? error.message : "入座失败。" });
+    } finally {
+      setJoiningSeat(false);
+      blurActiveButton();
+    }
+  }
+  return { joiningSeat, joinSeat };
+}
+
+function useRemoteInputSampler(
+  managerRef: React.RefObject<RoomGuestWebRTCManager | null>,
+  options: { enabled: boolean; suppressed: boolean; providerId?: string; coreId?: string },
+) {
+  const { enabled, suppressed, providerId, coreId } = options;
+  const samplerRef = useRef<RemoteInputSampler | null>(null);
+  const seqRef = useRef(0);
+  const suppressedRef = useRef(suppressed);
+
+  useEffect(() => {
+    if (!enabled) {
+      if (samplerRef.current) {
+        samplerRef.current.stop();
+        seqRef.current = samplerRef.current.getSequence();
+        samplerRef.current = null;
+      }
+      return;
+    }
+    const sampler = new RemoteInputSampler(
+      (bytes) => { managerRef.current?.sendInputPacket(bytes); },
+      { providerId, coreId, initialSeq: seqRef.current },
+    );
+    sampler.setSuppressed(suppressedRef.current);
+    sampler.start();
+    samplerRef.current = sampler;
+    return () => {
+      sampler.stop();
+      seqRef.current = sampler.getSequence();
+      samplerRef.current = null;
+    };
+  }, [enabled, providerId, coreId, managerRef]);
+
+  useEffect(() => {
+    suppressedRef.current = suppressed;
+    samplerRef.current?.setSuppressed(suppressed);
+  }, [suppressed]);
 }
 
 function useRemoteVideoControls(videoRef: React.RefObject<HTMLVideoElement | null>) {

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schema } from "@/lib/api/types";
 import { RoomGuestWebRTCManager } from "./webrtc-guest";
 import { RoomHostWebRTCManager } from "./webrtc-host";
-import type { RoomWSMessage } from "./protocol";
+import { encodeRemoteInputPacket, INPUT_MSG_GAMEPAD, type RoomWSMessage } from "./protocol";
 
 class FakePeerConnection extends EventTarget {
   iceConnectionState: RTCIceConnectionState = "new";
@@ -36,6 +37,7 @@ class FakePeerConnection extends EventTarget {
     return this.senders as unknown as RTCRtpSender[];
   }
 
+  dataChannels: Record<string, EventTarget & { label: string; binaryType: BinaryType; readyState: RTCDataChannelState; close: () => void }> = {};
   createDataChannel(label: string) {
     const ch = new EventTarget() as RTCDataChannel & {
       label: string;
@@ -47,6 +49,7 @@ class FakePeerConnection extends EventTarget {
     ch.binaryType = "arraybuffer";
     ch.readyState = "open";
     ch.close = () => { ch.readyState = "closed"; };
+    this.dataChannels[label] = ch;
     return ch;
   }
 
@@ -294,6 +297,59 @@ describe("WebRTC room signaling race guards", () => {
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
+
+    host.dispose();
+  });
+
+  it("resets sequence tracking and releases old port when a 2P guest receives 1P handoff", async () => {
+    const setPortGamepadState = vi.fn();
+    const releasePort = vi.fn();
+    const releaseAll = vi.fn();
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream() as unknown as MediaStream, stop: () => undefined },
+      { setPortGamepadState, releasePort, releaseAll },
+      () => true,
+    );
+
+    const makeRoom = (p1HandoffUserId: string | null) => ({
+      id: "room-1",
+      hostUserId: "host-1",
+      seats: {
+        ports: [
+          { port: 0, userId: "host-1", displayName: "Host", assignedAtMs: 1, online: true, reconnecting: false },
+          { port: 1, userId: "guest-1", displayName: "Guest", assignedAtMs: 2, online: true, reconnecting: false },
+        ],
+        p1HandoffUserId,
+      },
+      members: [],
+    }) as unknown as Schema<"Room">;
+
+    host.updateRoom(makeRoom(null));
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: "sess-handoff",
+      role: "player",
+    });
+
+    const inputChannel = createdPCs[0].dataChannels.input;
+    const sendPacket = (seq: number, buttonsMask: number) => {
+      const data = encodeRemoteInputPacket(INPUT_MSG_GAMEPAD, seq, { buttonsMask, axes: [0, 0, 0, 0] }, 1000);
+      inputChannel.dispatchEvent(new MessageEvent("message", { data }));
+    };
+
+    // Guest plays on 2P for a while -> seq climbs to 500
+    sendPacket(500, 1);
+    expect(setPortGamepadState).toHaveBeenLastCalledWith(1, { buttonsMask: 1, axes: [0, 0, 0, 0] });
+
+    // Host hands off 1P to guest-1 -> port 1 released, lastSeq reset, immediate low/high seq reaches port 0
+    host.updateRoom(makeRoom("guest-1"));
+    expect(releasePort).toHaveBeenCalledWith(1);
+
+    sendPacket(1, 2);
+    expect(setPortGamepadState).toHaveBeenLastCalledWith(0, { buttonsMask: 2, axes: [0, 0, 0, 0] });
+    sendPacket(501, 4);
+    expect(setPortGamepadState).toHaveBeenLastCalledWith(0, { buttonsMask: 4, axes: [0, 0, 0, 0] });
 
     host.dispose();
   });

@@ -332,7 +332,7 @@ function PlayerContent({
       <PlayerStickRestartDialog {...stick.dialog} onContinue={() => {stick.dialog.onContinue(); resumeFromSurface();}} />
       {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={restartFrom(exitSnapshot, state)} /> : null}
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
-      <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} open={hostRoom.open} onClosePanel={hostRoom.closePanel} onRoomClosed={hostRoom.onRoomClosed} />
+      <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} open={hostRoom.open} onClosePanel={() => { hostRoom.closePanel(); restoreGameFocus(); }} onRoomClosed={hostRoom.onRoomClosed} />
     </div>
   );
 }

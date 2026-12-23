@@ -64,8 +64,8 @@ export function RoomPanel(props: Props) {
     port,
     seat: room.seats.ports.find((item) => item.port === port) ?? null,
   }));
-  const mySeat = room.seats.ports.find((item) => item.userId === currentUserId) ?? null;
   const spectators = room.members.filter((m) => m.role === "spectator");
+  const p1HandoffName = resolveP1HandoffName(room);
 
   return (
     <aside className="room-panel" aria-label="联机房间面板">
@@ -119,6 +119,7 @@ export function RoomPanel(props: Props) {
               isHost={isHost}
               busy={busy}
               peer={seat ? props.peers?.find((p) => p.userId === seat.userId) : undefined}
+              p1HandoffName={port === 0 ? p1HandoffName : null}
               onMutate={mutate}
             />
           ))}
@@ -184,7 +185,7 @@ export function RoomPanel(props: Props) {
         )}
       </section>
 
-      {!isHost && mySeat === null && room.seats.p1HandoffUserId === currentUserId ? (
+      {!isHost && room.seats.p1HandoffUserId === currentUserId ? (
         <p className="room-handoff-notice">房主已将 1P 控制权临时移交给你。</p>
       ) : null}
 
@@ -304,7 +305,23 @@ function RoomHostControls({
   );
 }
 
-function seatStatusLabel(seat: Schema<"RoomSeat"> | null, peer?: HostPeerDiagnostics) {
+function resolveP1HandoffName(room: Schema<"Room">): string | null {
+  const userId = room.seats.p1HandoffUserId;
+  if (!userId) { return null; }
+  return (
+    room.members.find((m) => m.userId === userId)?.displayName ??
+    room.seats.ports.find((s) => s.userId === userId)?.displayName ??
+    "玩家"
+  );
+}
+
+function seatStatusLabel(
+  port: number,
+  seat: Schema<"RoomSeat"> | null,
+  peer?: HostPeerDiagnostics,
+  p1HandoffName?: string | null,
+) {
+  if (port === 0 && p1HandoffName) { return `已临时移交 1P 给 ${p1HandoffName}`; }
   if (!seat) { return "可入座操控"; }
   if (seat.reconnecting) { return "断线重连中（保留座位）"; }
   if (!seat.online) { return "等待连接"; }
@@ -319,6 +336,7 @@ function RoomSeatRow({
   isHost,
   busy,
   peer,
+  p1HandoffName,
   onMutate,
 }: {
   port: number;
@@ -328,6 +346,7 @@ function RoomSeatRow({
   isHost: boolean;
   busy: boolean;
   peer?: HostPeerDiagnostics;
+  p1HandoffName?: string | null;
   onMutate: (body: Schema<"UpdateRoomRequest">) => Promise<void>;
 }) {
   const isMe = seat?.userId === currentUserId;
@@ -337,7 +356,7 @@ function RoomSeatRow({
         <span className="room-port-badge">{port + 1}P</span>
         <div className="room-seat-meta">
           <strong>{seat ? (seat.displayName || "玩家") : "空位"}</strong>
-          <small>{seatStatusLabel(seat, peer)}</small>
+          <small>{seatStatusLabel(port, seat, peer, p1HandoffName)}</small>
         </div>
       </div>
       <div className="room-seat-actions">

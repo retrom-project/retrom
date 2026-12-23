@@ -47,11 +47,17 @@ export function PlayerToolbar(props: Props) {
   return <>
     <PlayerHudHandle visible={visible} toolbarRef={toolbarRef} onReveal={onReveal} desktopPointer={!!props.desktopPointer} onHover={onHover} onInteract={props.onInteract} />
     <header ref={toolbarRef} inert={!visible} className={`player-toolbar${visible ? " is-visible" : ""}`} onPointerEnter={() => {if (props.desktopPointer) {onHover(true);}}} onPointerLeave={() => {if (props.desktopPointer) {onHover(false);}}} onFocusCapture={(event) => onFocus(!props.desktopPointer || event.target.matches(":focus-visible"))} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { onFocus(false); } }}
-      onClickCapture={(event) => { if (props.desktopPointer) { if (event.detail > 0) { onFocus(false); } void props.onInteract(); } }}>
+      onClickCapture={(event) => {
+        if (props.desktopPointer) {
+          if (event.detail > 0) { onFocus(false); }
+          const target = event.target as HTMLElement | null;
+          if (!target?.closest("[data-player-no-pause]")) { void props.onInteract(); }
+        }
+      }}>
       <button className="player-back button ghost icon-only" aria-label="返回并退出游戏" onClick={onExit}><AppIcon name="arrow-left" /></button>
       <PlayerSyncStatus {...props} />
       <div className="player-actions">
-        {props.onRoom ? <button className="player-control" aria-pressed={props.roomActive} onClick={props.onRoom}><AppIcon name="gamepad-2" />{props.roomActive ? "联机房间" : "开启联机"}</button> : null}
+        {props.onRoom ? <button className="player-control" data-player-no-pause="" aria-pressed={props.roomActive} onClick={props.onRoom}><AppIcon name="gamepad-2" />{props.roomActive ? "联机房间" : "开启联机"}</button> : null}
         {!mobile ? <button className="player-control player-debug-control" aria-pressed={props.debugOpen} onClick={props.onDebug}><AppIcon name="chip" />调试信息</button> : null}
         <button className="player-control player-save-button player-context-action is-primary" disabled={controls.saveDisabled} onClick={onSave}><AppIcon name="save" />{envelope.runtime.checkpoint?.semantics === "GAME_SAVE" ? "同步存档" : mobile ? "保存" : "创建存档"}</button>
         <ToolbarPauseControl state={state} disabled={controls.pauseDisabled} desktopPointer={!!props.desktopPointer} onPause={onPause} />

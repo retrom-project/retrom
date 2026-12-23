@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolveKeyboardButtonMap } from "./remote-input-sampler";
+import { decodeRemoteInputPacket, INPUT_MSG_RELEASE } from "./protocol";
+import { RemoteInputSampler, resolveKeyboardButtonMap } from "./remote-input-sampler";
 
 describe("resolveKeyboardButtonMap", () => {
   it("aligns P2 keyboard J/K/L/I with P1 RetroPad slots 0/8/1/9 on Nintendo EmulatorJS cores (NES/SNES/GBA)", () => {
@@ -45,5 +46,25 @@ describe("resolveKeyboardButtonMap", () => {
 
     const pc88 = resolveKeyboardButtonMap("emulatorjs", "quasi88");
     expect([pc88.KeyJ, pc88.KeyK, pc88.KeyL, pc88.KeyI, pc88.Digit1]).toEqual([1, 9, 3, 2, 0]);
+  });
+});
+
+describe("RemoteInputSampler sequence monotonicity", () => {
+  it("preserves monotonic sequence numbers across stop and recreation via initialSeq", () => {
+    const packets: ArrayBuffer[] = [];
+    const first = new RemoteInputSampler((bytes) => packets.push(bytes), { initialSeq: 120 });
+    first.setVirtualButton(0, true);
+    first.stop();
+    const afterFirst = first.getSequence();
+    expect(afterFirst).toBe(122);
+
+    const second = new RemoteInputSampler((bytes) => packets.push(bytes), { initialSeq: afterFirst });
+    second.setVirtualButton(1, true);
+    second.stop();
+
+    const decoded = packets.map((buf) => decodeRemoteInputPacket(buf)!);
+    expect(decoded.map((p) => p.seq)).toEqual([121, 122, 123, 124]);
+    expect(decoded[1].type).toBe(INPUT_MSG_RELEASE);
+    expect(decoded[2].state.buttonsMask).toBe(2);
   });
 });

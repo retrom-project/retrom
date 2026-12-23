@@ -691,6 +691,9 @@ func applyHostAction(
 			return "", seats, "", invalidField("targetUserId")
 		}
 		removeUserFromSeats(&seats, *input.TargetUserID)
+		if seats.P1HandoffUserID != nil && *seats.P1HandoffUserID == *input.TargetUserID {
+			seats.P1HandoffUserID = nil
+		}
 		return room.Visibility, seats, *input.TargetUserID, nil
 	default:
 		return "", seats, "", invalidField("action")
@@ -756,11 +759,7 @@ func clearSeat(seats *model.RoomSeats, maxPlayers int64, portPtr *int64) error {
 	if idx < 0 {
 		return nil
 	}
-	removedUser := seats.Ports[idx].UserID
 	seats.Ports = append(seats.Ports[:idx], seats.Ports[idx+1:]...)
-	if seats.P1HandoffUserID != nil && *seats.P1HandoffUserID == removedUser {
-		seats.P1HandoffUserID = nil
-	}
 	return nil
 }
 
@@ -785,9 +784,6 @@ func removeUserFromSeats(seats *model.RoomSeats, userID string) {
 		}
 	}
 	seats.Ports = kept
-	if seats.P1HandoffUserID != nil && *seats.P1HandoffUserID == userID {
-		seats.P1HandoffUserID = nil
-	}
 }
 
 func sortSeats(seats *model.RoomSeats) {

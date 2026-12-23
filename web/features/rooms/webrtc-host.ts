@@ -165,9 +165,12 @@ export class RoomHostWebRTCManager {
     for (const entry of this.peers.values()) {
       const nextPort = resolveEffectivePort(room, entry.userId);
       const nextRole: "player" | "spectator" = nextPort !== null ? "player" : "spectator";
-      if (entry.assignedPort !== null && entry.assignedPort !== nextPort) {
-        this.multiplayerInput?.releasePort(entry.assignedPort);
+      if (entry.assignedPort !== nextPort) {
+        if (entry.assignedPort !== null) {
+          this.multiplayerInput?.releasePort(entry.assignedPort);
+        }
         entry.hasActiveInput = false;
+        entry.lastSeq = null;
       }
       entry.assignedPort = nextPort;
       if (entry.role !== nextRole) {

@@ -132,7 +132,7 @@ func TestApplyRoomActionsAndSeatCAS(t *testing.T) {
 		t.Fatalf("expected ErrForbidden for guest handoff, got %v", err)
 	}
 
-	// Host hands off P1 to guest1, then kicks guest1 -> handoff cleared too
+	// Host hands off P1 to guest1; guest1 leaving 2P preserves P1 handoff, kicking clears both
 	_, seats, _, err = applyRoomAction(room, hostID, model.UpdateRoomInput{
 		Version: 2, Action: model.RoomActionSetP1Handoff, TargetUserID: &guest1,
 	}, 3000)
@@ -141,8 +141,16 @@ func TestApplyRoomActionsAndSeatCAS(t *testing.T) {
 	}
 	room.Seats = seats
 
+	_, seats, _, err = applyRoomAction(room, guest1, model.UpdateRoomInput{
+		Version: 3, Action: model.RoomActionLeaveSeat,
+	}, 3500)
+	if err != nil || seats.HasUser(guest1) || seats.P1HandoffUserID == nil || *seats.P1HandoffUserID != guest1 {
+		t.Fatalf("leave_seat should preserve P1 handoff: seats=%+v err=%v", seats, err)
+	}
+	room.Seats = seats
+
 	_, seats, kicked, err := applyRoomAction(room, hostID, model.UpdateRoomInput{
-		Version: 3, Action: model.RoomActionKickUser, TargetUserID: &guest1,
+		Version: 4, Action: model.RoomActionKickUser, TargetUserID: &guest1,
 	}, 4000)
 	if err != nil || kicked != guest1 || seats.HasUser(guest1) || seats.P1HandoffUserID != nil {
 		t.Fatalf("kick failed: seats=%+v kicked=%q err=%v", seats, kicked, err)
