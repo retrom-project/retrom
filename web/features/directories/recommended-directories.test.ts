@@ -126,3 +126,23 @@ it("classifies mrp under runtime engines and recommends the Mythroad (MRP) direc
     slug: "mrp-vmrp",
   }]);
 });
+
+it("classifies symbian under runtime engines and recommends the Symbian S60 directory when installed", () => {
+  expect(categoryForPlatform("symbian")).toBe("runtime");
+  expect(categoryLabelForPlatform("symbian")).toBe("游戏引擎与运行环境");
+  const symbianCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "symbian", name: "Symbian S60" }],
+    cores: [{ id: "eka2l1", name: "EKA2L1", fingerprint: "installed", platformIds: ["symbian"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(symbianCatalog)).toEqual([{
+    platformId: "symbian",
+    defaultCoreId: "eka2l1",
+    name: "Symbian S60",
+    description: "",
+    coreIds: ["eka2l1"],
+    enabled: true,
+    slug: "symbian-eka2l1",
+  }]);
+});

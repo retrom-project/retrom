@@ -200,8 +200,15 @@ const optionChoices: Record<string, Record<string, string>> = {
     standard: "标准（4 MB，默认）",
     legacy600k: "早期机型兼容（600 KB）",
   },
+  rotation: {
+    "0": "0°（默认方向）",
+    "90": "90°（顺时针横屏）",
+    "180": "180°（上下倒置）",
+    "270": "270°（逆时针横屏）",
+  },
 };
 const optionLabels: Record<string, string> = {
+  rotation: "屏幕旋转",
   memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
