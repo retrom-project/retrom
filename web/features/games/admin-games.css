@@ -321,3 +321,36 @@
 .rom-set-selector > button { margin-top: var(--space-2); }
 
 .review-approval-risk { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+
+.admin-game-translation-panel { scroll-margin-top: 20px; }
+.translation-source-bar { padding: 14px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+.translation-source-copy, .translation-section-head, .translation-item-meta { min-width: 0; display: grid; gap: 4px; }
+.translation-source-copy h3, .translation-section-head h3, .translation-list-section h3 { margin: 0; font-size: var(--text-body); }
+.translation-source-copy p, .translation-section-head p, .translation-item-meta p, .translation-empty { margin: 0; color: var(--muted); font-size: var(--text-small); overflow-wrap: anywhere; }
+.translation-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.translation-upload-form { padding: 14px 16px; display: grid; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+.translation-upload-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1.4fr); gap: 10px; align-items: end; }
+.translation-upload-fields .field, .translation-upload-fields input { width: 100%; min-width: 0; }
+.translation-upload-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.translation-checkbox { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink); }
+.translation-notice { padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
+.translation-notice.is-warn { border-color: var(--amber-line); }
+.translation-notice.is-error { border-color: var(--danger-line); }
+.translation-notice p { margin: 0; font-size: var(--text-small); color: var(--ink); overflow-wrap: anywhere; }
+.translation-validation-report { padding: 12px 14px; display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--text-small); }
+.translation-validation-summary { display: grid; gap: 4px; }
+.translation-validation-summary span { color: var(--muted); font-size: var(--text-caption); }
+.translation-validation-report summary { cursor: pointer; font-size: var(--text-caption); color: var(--ink); }
+.translation-validation-report ul { margin: 8px 0 0; padding-left: 18px; max-height: 16rem; overflow-y: auto; display: grid; gap: 6px; }
+.translation-validation-report li span { display: block; color: var(--muted); font-size: var(--text-caption); overflow-wrap: anywhere; }
+.translation-list-section { display: grid; gap: 10px; }
+.translation-items { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.translation-items > li { padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.translation-items > li.is-active { border-color: var(--purple-line); }
+.translation-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.translation-item-title strong { overflow-wrap: anywhere; font-size: var(--text-body); }
+@media (max-width: 767px) {
+  .translation-source-bar, .translation-upload-fields, .translation-items > li { grid-template-columns: minmax(0, 1fr); }
+  .translation-inline-actions { width: 100%; }
+  .translation-inline-actions .button { flex: 1; }
+}

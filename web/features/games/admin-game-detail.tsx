@@ -9,6 +9,7 @@ import { AdminGameStatusCard, ReviewChecklistCard } from "./admin-detail-aside";
 import { GameEditor } from "./game-editor";
 import { GameManagement } from "./game-management";
 import { GameMediaEditor } from "./game-media-editor";
+import { GameTranslationPanel } from "./game-translation-panel";
 import { ReviewBiosStatus } from "./review-bios-status";
 import { ReviewSummary } from "./review-summary";
 import { formatBytes } from "@/lib/format-bytes";
@@ -56,6 +57,7 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
         </div>
       </>}
       <GameEditor key={game.version} detail={detail} coreId={coreId} onCoreChange={setSelectedCore} mode={mode} onSaved={onChange} showMedia={false} />
+      <GameTranslationPanel detail={detail} coreId={coreId} catalog={catalog.data} />
       {!review ? <GameManagement detail={detail} onChange={onChange} /> : null}
     </div>
   </div>;
