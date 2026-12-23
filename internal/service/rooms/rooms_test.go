@@ -131,9 +131,26 @@ func TestApplyRoomActionsAndSeatCAS(t *testing.T) {
 	}, 3000); !errors.Is(err, model.ErrForbidden) {
 		t.Fatalf("expected ErrForbidden for guest handoff, got %v", err)
 	}
+}
+
+func TestP1HandoffLeaveSeatAndKick(t *testing.T) {
+	hostID := uuid.NewString()
+	guest1 := uuid.NewString()
+	room := model.Room{
+		ID:         uuid.NewString(),
+		HostUserID: hostID,
+		Visibility: model.RoomVisibilityFriends,
+		MaxPlayers: 4,
+		Seats: model.RoomSeats{
+			Ports: []model.RoomSeat{
+				{Port: 0, UserID: hostID, AssignedAtMs: 1000},
+				{Port: 1, UserID: guest1, AssignedAtMs: 2000},
+			},
+		},
+	}
 
 	// Host hands off P1 to guest1; guest1 leaving 2P preserves P1 handoff, kicking clears both
-	_, seats, _, err = applyRoomAction(room, hostID, model.UpdateRoomInput{
+	_, seats, _, err := applyRoomAction(room, hostID, model.UpdateRoomInput{
 		Version: 2, Action: model.RoomActionSetP1Handoff, TargetUserID: &guest1,
 	}, 3000)
 	if err != nil || seats.P1HandoffUserID == nil || *seats.P1HandoffUserID != guest1 {
