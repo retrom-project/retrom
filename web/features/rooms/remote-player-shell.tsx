@@ -11,6 +11,7 @@ import { useRoomSocket } from "./use-room-socket";
 import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } from "./webrtc-guest";
 import type { AudioTrackHealth, RoomStreamStats } from "./webrtc-stats";
 import { RemoteInputSampler } from "./remote-input-sampler";
+import { RemoteVideoSurface } from "./remote-video-canvas";
 import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
 
 export function RemotePlayerShell({ roomId }: { roomId: string }) {
@@ -113,12 +114,10 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       />
 
       <div className="remote-player-stage" onClick={blurActiveButton}>
-        <video
-          ref={videoRef}
-          className={`remote-player-video${videoPixelated ? " is-pixelated" : ""}`}
-          autoPlay
-          playsInline
+        <RemoteVideoSurface
+          videoRef={videoRef}
           muted={videoControls.muted}
+          pixelated={videoPixelated && !isHost}
         />
 
         <RemotePlayerOverlay
