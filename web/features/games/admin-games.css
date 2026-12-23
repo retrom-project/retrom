@@ -328,9 +328,11 @@
 .translation-source-copy h3, .translation-section-head h3, .translation-list-section h3 { margin: 0; font-size: var(--text-body); }
 .translation-source-copy p, .translation-section-head p, .translation-item-meta p, .translation-empty { margin: 0; color: var(--muted); font-size: var(--text-small); overflow-wrap: anywhere; }
 .translation-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.translation-upload-form { padding: 14px 16px; display: grid; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+.translation-upload-form { padding: 14px 16px; display: grid; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
 .translation-upload-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1.4fr); gap: 10px; align-items: end; }
 .translation-upload-fields .field, .translation-upload-fields input { width: 100%; min-width: 0; }
+.translation-file-trigger { width: 100%; justify-content: flex-start; overflow: hidden; }
+.translation-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .translation-upload-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .translation-checkbox { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); color: var(--ink); }
 .translation-notice { padding: 12px 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
@@ -352,5 +354,5 @@
 @media (max-width: 767px) {
   .translation-source-bar, .translation-upload-fields, .translation-items > li { grid-template-columns: minmax(0, 1fr); }
   .translation-inline-actions { width: 100%; }
-  .translation-inline-actions .button { flex: 1; }
+  .translation-inline-actions .button, .translation-upload-footer .button { flex: 1; width: 100%; }
 }

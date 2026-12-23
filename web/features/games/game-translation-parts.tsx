@@ -112,14 +112,20 @@ export function TranslationUploadForm({
         </FormField>
         <FormField label="翻译 JSON 文件">
           {(labelId) => (
-            <input
-              key={fileInputKey}
-              aria-labelledby={labelId}
-              type="file"
-              accept=".json,.gz,.json.gz,application/json,application/gzip"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              disabled={busy}
-            />
+            <label className="button secondary translation-file-trigger">
+              <span className="translation-file-name">
+                {file ? `${file.name} (${formatBytes(file.size)})` : "选择 JSON / .json.gz 文件"}
+              </span>
+              <input
+                key={fileInputKey}
+                aria-labelledby={labelId}
+                type="file"
+                accept=".json,.gz,.json.gz,application/json,application/gzip"
+                hidden
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                disabled={busy}
+              />
+            </label>
           )}
         </FormField>
       </div>
