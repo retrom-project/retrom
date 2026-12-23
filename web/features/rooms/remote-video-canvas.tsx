@@ -16,9 +16,9 @@ type Props = {
 /**
  * Renders the remote WebRTC video stream. When `pixelated` is true, mirrors
  * decoded frames 1:1 onto a `<canvas>` with `image-rendering: pixelated` and
- * WebGL nearest-neighbor YUV 4:2:0 chroma upsampling (falling back to RGBA /
- * Canvas 2D when WebCodecs or WebGL is unavailable) so pixel-art edges and
- * 1-2px saturated sprites keep their original sharpness and vividness.
+ * a zero-copy WebGL chroma-deconvolution shader (falling back to Canvas 2D
+ * when WebGL is unavailable) so 1-2px saturated sprites keep their original
+ * vividness without GPU->CPU VideoFrame readback overhead.
  */
 export function RemoteVideoSurface({ videoRef, muted, pixelated }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -58,28 +58,12 @@ function usePixelatedVideoCanvas(
       return;
     }
     let active = true;
-    let inFlight = false;
-    let pendingRepaint = false;
     let rafId = 0;
     let vfcId = 0;
 
     const paint = () => {
       if (!active) { return; }
-      if (inFlight) {
-        pendingRepaint = true;
-        return;
-      }
-      const result = renderer.paint(video);
-      if (result && typeof result.then === "function") {
-        inFlight = true;
-        void result.finally(() => {
-          inFlight = false;
-          if (active && pendingRepaint) {
-            pendingRepaint = false;
-            paint();
-          }
-        });
-      }
+      renderer.paint(video);
     };
 
     const schedule = () => {
