@@ -36,6 +36,16 @@ type (
 		SizeBytes    int64                             `json:"sizeBytes"`
 		SHA256       string                            `json:"sha256"`
 		Report       model.TranslationValidationReport `json:"report"`
+		Issues       []model.TranslationIssue          `json:"issues"`
+	}
+	ExportTranslationResult struct {
+		SizeBytes         int64            `json:"sizeBytes"`
+		SHA256            string           `json:"sha256"`
+		Stats             ExtractTextStats `json:"stats"`
+		IssueCount        int64            `json:"issueCount"`
+		UntranslatedCount int64            `json:"untranslatedCount"`
+		Scope             string           `json:"scope"`
+		Tokenized         bool             `json:"tokenized"`
 	}
 )
 
@@ -116,6 +126,60 @@ func (c *Client) ValidateTranslation(ctx context.Context, sourcePath, uploadPath
 		"sourcePath": sourcePath,
 		"uploadPath": uploadPath,
 		"outputPath": outputPath,
+	}, &result)
+	return result, err
+}
+
+func (c *Client) PatchTranslation(ctx context.Context, sourcePath, basePath, uploadPath, outputPath string,
+	existingIssues []model.TranslationIssue,
+) (ValidateTranslationResult, error) {
+	var result ValidateTranslationResult
+	err := c.Call(ctx, "validate-translation", map[string]any{
+		"sourcePath":     sourcePath,
+		"basePath":       basePath,
+		"uploadPath":     uploadPath,
+		"outputPath":     outputPath,
+		"existingIssues": existingIssues,
+	}, &result)
+	return result, err
+}
+
+func (c *Client) ApplyTranslationInlineEdits(ctx context.Context, sourcePath, basePath, outputPath string,
+	existingIssues []model.TranslationIssue, edits []model.TranslationInlineEdit,
+) (ValidateTranslationResult, error) {
+	var result ValidateTranslationResult
+	err := c.Call(ctx, "validate-translation", map[string]any{
+		"sourcePath":     sourcePath,
+		"basePath":       basePath,
+		"outputPath":     outputPath,
+		"existingIssues": existingIssues,
+		"inlineEdits":    edits,
+	}, &result)
+	return result, err
+}
+
+func (c *Client) ExportTranslationSource(ctx context.Context, sourcePath, outputPath string, tokenized bool,
+) (ExportTranslationResult, error) {
+	var result ExportTranslationResult
+	err := c.Call(ctx, "export-translation-source", map[string]any{
+		"sourcePath": sourcePath,
+		"outputPath": outputPath,
+		"tokenized":  tokenized,
+	}, &result)
+	return result, err
+}
+
+func (c *Client) ExportTranslationDelta(ctx context.Context, sourcePath, translationPath, outputPath string,
+	existingIssues []model.TranslationIssue, scope string, tokenized bool,
+) (ExportTranslationResult, error) {
+	var result ExportTranslationResult
+	err := c.Call(ctx, "export-translation-delta", map[string]any{
+		"sourcePath":      sourcePath,
+		"translationPath": translationPath,
+		"outputPath":      outputPath,
+		"existingIssues":  existingIssues,
+		"scope":           scope,
+		"tokenized":       tokenized,
 	}, &result)
 	return result, err
 }

@@ -4088,9 +4088,12 @@
           "sha256",
           "totalEntries",
           "translatedEntries",
+          "untranslatedEntries",
+          "autoFixedEntries",
           "totalSpeakers",
           "translatedSpeakers",
           "warningCount",
+          "issueCount",
           "enabled",
           "stale",
           "version",
@@ -4139,6 +4142,16 @@
             "format": "int64",
             "minimum": 0
           },
+          "untranslatedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "autoFixedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
           "totalSpeakers": {
             "type": "integer",
             "format": "int64",
@@ -4150,6 +4163,11 @@
             "minimum": 0
           },
           "warningCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "issueCount": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -4198,6 +4216,141 @@
           },
           "message": {
             "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "rejectedTranslation": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TranslationIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "file",
+          "id",
+          "original",
+          "rejectedTranslation",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "speaker": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "rejectedTranslation": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TranslationIssuesPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "page",
+          "pageSize",
+          "items"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranslationIssue"
+            }
+          }
+        }
+      },
+      "TranslationInlineEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "id",
+          "translation"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "translation": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "dismiss": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ApplyTranslationIssuesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "edits"
+        ],
+        "properties": {
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/TranslationInlineEdit"
+            }
           }
         }
       },
@@ -4208,6 +4361,8 @@
           "inputMode",
           "totalEntries",
           "translatedEntries",
+          "untranslatedEntries",
+          "autoFixedEntries",
           "totalSpeakers",
           "translatedSpeakers",
           "unmatchedEntries",
@@ -4229,6 +4384,16 @@
             "minimum": 0
           },
           "translatedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "untranslatedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "autoFixedEntries": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -4379,6 +4544,19 @@
           "activate": {
             "type": "boolean"
           },
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      },
+      "PatchGameTranslationMultipartBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ],
+        "properties": {
           "file": {
             "type": "string",
             "format": "binary"

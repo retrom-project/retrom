@@ -35,15 +35,34 @@ func (s *Server) extractTranslationSource(w http.ResponseWriter, r *http.Request
 	return respond(w, source)
 }
 
+func parseExportTokenizedMode(raw string) (bool, error) {
+	switch strings.TrimSpace(raw) {
+	case "", "raw":
+		return false, nil
+	case "tokenized":
+		return true, nil
+	default:
+		return false, model.ErrInvalid
+	}
+}
+
 func (s *Server) downloadTranslationSource(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	tokenized, err := parseExportTokenizedMode(r.URL.Query().Get("mode"))
+	if err != nil {
+		return err
+	}
 	source, title, file, err := s.Library.OpenTranslationSource(
-		r.Context(), p, r.PathValue("gameId"), r.URL.Query().Get("coreId"),
+		r.Context(), p, r.PathValue("gameId"), r.URL.Query().Get("coreId"), tokenized,
 	)
 	if err != nil {
 		return wrap(err)
 	}
 	defer closeFile(file)
-	filename := safeDownloadStem(title, source.Engine) + "-source.json"
+	suffix := "-source.json"
+	if tokenized {
+		suffix = "-source-protected.json"
+	}
+	filename := safeDownloadStem(title, source.Engine) + suffix
 	serveDownloadJSON(w, r, file, filename, source.SizeBytes, source.SHA256)
 	return nil
 }
@@ -104,6 +123,92 @@ func (s *Server) downloadTranslation(w http.ResponseWriter, r *http.Request, p m
 	filename := safeDownloadStem(item.Name, item.Engine) + "-translation.json"
 	serveDownloadJSON(w, r, file, filename, item.SizeBytes, item.SHA256)
 	return nil
+}
+
+func (s *Server) downloadTranslationDelta(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+	if scope == "" {
+		scope = "pending"
+	}
+	tokenized, err := parseExportTokenizedMode(r.URL.Query().Get("mode"))
+	if err != nil {
+		return err
+	}
+	item, file, size, digest, err := s.Library.OpenTranslationDelta(
+		r.Context(), p, r.PathValue("gameId"), r.PathValue("translationId"), scope, tokenized,
+	)
+	if err != nil {
+		return wrap(err)
+	}
+	defer closeFile(file)
+	suffix := "-delta-" + scope + ".json"
+	if tokenized {
+		suffix = "-delta-" + scope + "-protected.json"
+	}
+	filename := safeDownloadStem(item.Name, item.Engine) + suffix
+	serveDownloadJSON(w, r, file, filename, size, digest)
+	return nil
+}
+
+func (s *Server) patchTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	r.Body = http.MaxBytesReader(w, r.Body, model.MaximumTranslationBytes+1024*1024)
+	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
+		return model.ErrInvalid
+	}
+	defer removeMultipart(r.MultipartForm)
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		return model.ErrInvalid
+	}
+	defer closeFile(file)
+	result, err := s.Library.PatchTranslation(
+		r.Context(), p, r.PathValue("gameId"), r.PathValue("translationId"), file,
+	)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, result)
+}
+
+func (s *Server) translationIssues(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var page, pageSize int64 = 1, 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("page")); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 1 {
+			return model.ErrInvalid
+		}
+		page = parsed
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("pageSize")); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 1 || parsed > 100 {
+			return model.ErrInvalid
+		}
+		pageSize = parsed
+	}
+	result, err := s.Library.TranslationIssues(
+		r.Context(), p, r.PathValue("gameId"), r.PathValue("translationId"), page, pageSize,
+	)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, result)
+}
+
+func (s *Server) applyTranslationIssues(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input struct {
+		Edits []model.TranslationInlineEdit `json:"edits"`
+	}
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	result, err := s.Library.ApplyTranslationIssues(
+		r.Context(), p, r.PathValue("gameId"), r.PathValue("translationId"), input.Edits,
+	)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, result)
 }
 
 func (s *Server) deleteTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {

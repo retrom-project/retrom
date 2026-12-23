@@ -274,6 +274,15 @@
     "/api/v1/admin/games/{gameId}/translations/{translationId}/download": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1download"
     },
+    "/api/v1/admin/games/{gameId}/translations/{translationId}/delta": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1delta"
+    },
+    "/api/v1/admin/games/{gameId}/translations/{translationId}/patch": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1patch"
+    },
+    "/api/v1/admin/games/{gameId}/translations/{translationId}/issues": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1issues"
+    },
     "/api/v1/admin/games/{gameId}/translations/{translationId}": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}"
     },
@@ -668,6 +677,18 @@
       "TranslationWarning": {
         "$ref": "./components/common.yaml#/components/schemas/TranslationWarning"
       },
+      "TranslationIssue": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationIssue"
+      },
+      "TranslationIssuesPage": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationIssuesPage"
+      },
+      "TranslationInlineEdit": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationInlineEdit"
+      },
+      "ApplyTranslationIssuesRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/ApplyTranslationIssuesRequest"
+      },
       "TranslationValidationReport": {
         "$ref": "./components/common.yaml#/components/schemas/TranslationValidationReport"
       },
@@ -685,6 +706,9 @@
       },
       "UploadGameTranslationMultipartBody": {
         "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
+      },
+      "PatchGameTranslationMultipartBody": {
+        "$ref": "./components/common.yaml#/components/schemas/PatchGameTranslationMultipartBody"
       }
     }
   }

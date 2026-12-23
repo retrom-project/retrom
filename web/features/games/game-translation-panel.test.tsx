@@ -5,10 +5,10 @@ import type * as ApiClient from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { coreSupportsTranslation, GameTranslationPanel } from "./game-translation-panel";
 
-const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), del: vi.fn(), upload: vi.fn() }));
+const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), del: vi.fn(), upload: vi.fn() }));
 vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof ApiClient>()),
-  api: { GET: calls.get, POST: calls.post, DELETE: calls.del },
+  api: { GET: calls.get, POST: calls.post, PATCH: calls.patch, DELETE: calls.del },
   upload: calls.upload,
 }));
 afterEach(() => {
@@ -132,9 +132,12 @@ const sampleItem: Schema<"GameTranslation"> = {
   sha256: "def",
   totalEntries: 42,
   translatedEntries: 40,
+  untranslatedEntries: 2,
+  autoFixedEntries: 3,
   totalSpeakers: 5,
   translatedSpeakers: 5,
   warningCount: 1,
+  issueCount: 1,
   enabled: true,
   stale: false,
   version: 1,
@@ -190,12 +193,22 @@ it("extracts dialogue, uploads translated json, shows report, toggles active, an
         inputMode: "structured",
         totalEntries: 42,
         translatedEntries: 40,
+        untranslatedEntries: 2,
+        autoFixedEntries: 3,
         totalSpeakers: 5,
         translatedSpeakers: 5,
         unmatchedEntries: 0,
         hashMismatches: 0,
         warningCount: 1,
-        warnings: [{ code: "TAG_MISMATCH", file: "data/scenario/scene1.ks", id: "1", message: "缺少占位标签 [r]" }],
+        warnings: [{
+          code: "TAG_MISMATCH",
+          file: "data/scenario/scene1.ks",
+          id: "1",
+          original: "おはよう[r]世界",
+          rejectedTranslation: "早安世界",
+          tags: ["[r]"],
+          message: "缺少占位标签 [r]",
+        }],
       },
     };
   });
@@ -213,7 +226,11 @@ it("extracts dialogue, uploads translated json, shows report, toggles active, an
   );
 
   fireEvent.click(await screen.findByRole("button", { name: "提取对话" }));
-  expect(await screen.findByRole("link", { name: "导出原文 JSON" })).toHaveAttribute(
+  expect(await screen.findByRole("link", { name: "导出 AI 保护模板（⟦T1⟧）" })).toHaveAttribute(
+    "href",
+    "/api/v1/admin/games/6dd5d52a-2702-4fa9-a56d-0573f16a68ea/translations/source?coreId=tyranoscript&mode=tokenized",
+  );
+  expect(screen.getByRole("link", { name: "导出原文 JSON" })).toHaveAttribute(
     "href",
     "/api/v1/admin/games/6dd5d52a-2702-4fa9-a56d-0573f16a68ea/translations/source?coreId=tyranoscript",
   );
@@ -224,9 +241,15 @@ it("extracts dialogue, uploads translated json, shows report, toggles active, an
   });
   fireEvent.click(screen.getByRole("button", { name: "上传并校验译文" }));
 
-  expect(await screen.findByText(/最近上传校验结果（标准结构化 JSON）/)).toBeVisible();
+  expect(await screen.findByText(/最近校验结果（标准结构化 JSON）/)).toBeVisible();
   expect(await screen.findByText("当前全站生效")).toBeVisible();
+  expect(screen.getByText("自动修复 3")).toBeVisible();
+  expect(screen.getByText("异常拦截 1")).toBeVisible();
   expect(screen.getByText("缺少占位标签 [r]")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "导出待修补包（⟦T1⟧）" })).toHaveAttribute(
+    "href",
+    "/api/v1/admin/games/6dd5d52a-2702-4fa9-a56d-0573f16a68ea/translations/22222222-2222-4222-8222-222222222222/delta?scope=pending&mode=tokenized",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "停用" }));
   expect(await screen.findByRole("button", { name: "设为全站生效" })).toBeEnabled();
@@ -235,6 +258,124 @@ it("extracts dialogue, uploads translated json, shows report, toggles active, an
   fireEvent.click(await screen.findByRole("button", { name: "确认" }));
   await waitFor(() => expect(calls.del).toHaveBeenCalledTimes(1));
   expect(await screen.findByText(/暂无已上传译本/)).toBeVisible();
+});
+
+it("merges incremental patch files and repairs rejected entries inline with tag insertion chips", async () => {
+  const issueItem: Schema<"TranslationIssue"> = {
+    code: "TAG_MISMATCH",
+    file: "data/scenario/scene1.ks",
+    id: "1",
+    speaker: "Hero",
+    original: "おはよう[r]世界",
+    rejectedTranslation: "早安世界",
+    tags: ["[r]"],
+    message: "缺少排版标签 [r]",
+  };
+  const stateRef: { current: Schema<"GameTranslationsState"> } = {
+    current: {
+      supported: true,
+      coreId: "tyranoscript",
+      engine: "tyranoscript",
+      hasStaticOverlay: false,
+      source: sampleSource,
+      activeTranslationId: sampleItem.id,
+      items: [sampleItem],
+    },
+  };
+  let issuesList: Schema<"TranslationIssue">[] = [issueItem];
+
+  calls.get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/issues")) {
+      return {
+        data: { total: issuesList.length, page: 1, pageSize: 10, items: issuesList },
+        response: new Response(),
+      };
+    }
+    return { data: stateRef.current, response: new Response() };
+  });
+  calls.upload.mockImplementation(async () => {
+    const nextItem: Schema<"GameTranslation"> = {
+      ...sampleItem,
+      translatedEntries: 41,
+      untranslatedEntries: 1,
+      version: 2,
+    };
+    stateRef.current = { ...stateRef.current, items: [nextItem] };
+    return {
+      translation: nextItem,
+      report: {
+        inputMode: "structured",
+        totalEntries: 42,
+        translatedEntries: 41,
+        untranslatedEntries: 1,
+        autoFixedEntries: 1,
+        totalSpeakers: 5,
+        translatedSpeakers: 5,
+        unmatchedEntries: 0,
+        hashMismatches: 0,
+        warningCount: 1,
+        warnings: [issueItem],
+      },
+    };
+  });
+  calls.patch.mockImplementation(async () => {
+    issuesList = [];
+    const fixedItem: Schema<"GameTranslation"> = {
+      ...sampleItem,
+      translatedEntries: 42,
+      untranslatedEntries: 0,
+      issueCount: 0,
+      warningCount: 0,
+      version: 3,
+    };
+    stateRef.current = { ...stateRef.current, items: [fixedItem] };
+    return {
+      data: {
+        translation: fixedItem,
+        report: {
+          inputMode: "structured",
+          totalEntries: 42,
+          translatedEntries: 42,
+          untranslatedEntries: 0,
+          autoFixedEntries: 0,
+          totalSpeakers: 5,
+          translatedSpeakers: 5,
+          unmatchedEntries: 0,
+          hashMismatches: 0,
+          warningCount: 0,
+          warnings: [],
+        },
+      },
+      response: new Response(),
+    };
+  });
+
+  render(
+    <GameTranslationPanel
+      detail={makeDetail("tyranoscript", "tyranoscript", "TYRANOSCRIPT_PROJECT")}
+      coreId="tyranoscript"
+      catalog={catalog}
+    />,
+  );
+
+  const patchInput = await screen.findByLabelText("为 简中 AI 译本 增量合入补丁");
+  fireEvent.change(patchInput, {
+    target: { files: [new File(['{"a":"b"}'], "delta.json", { type: "application/json" })] },
+  });
+  await waitFor(() =>
+    expect(calls.upload).toHaveBeenCalledWith(
+      "/api/v1/admin/games/6dd5d52a-2702-4fa9-a56d-0573f16a68ea/translations/22222222-2222-4222-8222-222222222222/patch",
+      expect.any(FormData),
+    ),
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "在线修复异常 (1)" }));
+  expect(await screen.findByText("おはよう[r]世界")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "+ [r]" }));
+  expect(screen.getByLabelText("修复译文 data/scenario/scene1.ks#1")).toHaveValue("早安世界[r]");
+  fireEvent.click(screen.getByRole("button", { name: "保存修复" }));
+  await waitFor(() => expect(calls.patch).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText(/对话 42 \/ 42（100%）/)).toBeVisible();
 });
 
 it("warns about static overlay precedence and disables activation for stale translations", async () => {

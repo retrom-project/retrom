@@ -32,7 +32,7 @@
 | favorite_folder_game_tab | User/Folder/Game成员关系 |
 | play_room_tab | 远程同乐与观战房间元数据、邀请码、座位与CAS版本（active_slot唯一活跃约束） |
 | game_translation_source_tab | 视觉小说按需提取的原文 JSON 缓存（game_id/core_id/active_slot 唯一活跃约束） |
-| game_translation_tab | 管理员上传的译文 JSON 记录、校验覆盖率与全站启用槽（game_id/enabled_slot 唯一生效约束） |
+| game_translation_tab | 管理员上传的译文 JSON 记录、校验覆盖率、自动修复与异常索引（issues_json）及全站启用槽（game_id/enabled_slot 唯一生效约束） |
 
 ID使用规范小写UUID字符串并以TEXT存储，HTTP UUID参数和领域写入统一校验；关系保留明确user_id。时间为Unix毫秒BIGINT。TEXT索引比原生UUID占用更大；规模验收测实际索引和计划，不以类型决定容量。目录与核心关系不由migration/启动seed生成。
 

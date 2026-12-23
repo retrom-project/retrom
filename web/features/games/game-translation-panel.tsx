@@ -11,6 +11,7 @@ import {
   TranslationUploadForm,
   TranslationValidationBox,
 } from "./game-translation-parts";
+import { TranslationIssuesEditor } from "./game-translation-issues";
 
 function targetHasTranslationInput(target: Schema<"RuntimeTarget"> | undefined): boolean {
   if (!target || !Array.isArray(target.inputs)) {
@@ -99,6 +100,7 @@ function SupportedGameTranslationPanel({
   const [busyAction, setBusyAction] = useState<"extract" | "upload" | "mutate" | null>(null);
   const [lastReport, setLastReport] = useState<Schema<"TranslationValidationReport"> | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Schema<"GameTranslation"> | null>(null);
+  const [openIssuesId, setOpenIssuesId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -199,6 +201,43 @@ function SupportedGameTranslationPanel({
     }
   }
 
+  function applyUpdatedTranslation(updated: Schema<"TranslationUploadResult">) {
+    setLastReport(updated.report);
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            items: prev.items.map((item) => (item.id === updated.translation.id ? updated.translation : item)),
+          }
+        : prev,
+    );
+    if (updated.translation.issueCount === 0 && openIssuesId === updated.translation.id) {
+      setOpenIssuesId(null);
+    }
+    reload();
+  }
+
+  async function handlePatchUpload(item: Schema<"GameTranslation">, file: File) {
+    setBusyAction("upload");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const patched = await upload<Schema<"TranslationUploadResult">>(
+        `/api/v1/admin/games/${detail.game.id}/translations/${item.id}/patch`,
+        form,
+      );
+      applyUpdatedTranslation(patched);
+      notify({
+        tone: "good",
+        message: `补丁已增量合入「${patched.translation.name}」：已译 ${patched.translation.translatedEntries} / ${patched.translation.totalEntries}，剩余异常 ${patched.translation.issueCount} 条。`,
+      });
+    } catch (failure) {
+      notify({ tone: "bad", message: failure instanceof Error ? failure.message : "增量合入补丁失败，请检查文件格式。" });
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleDeleteConfirmed() {
     if (!pendingDelete) {
       return;
@@ -210,6 +249,9 @@ function SupportedGameTranslationPanel({
       });
       if (response.error) {
         throw new ApiError(response.error.code, response.error.message, response.response.status);
+      }
+      if (openIssuesId === pendingDelete.id) {
+        setOpenIssuesId(null);
       }
       notify({ tone: "good", message: `译本「${pendingDelete.name}」已删除。` });
       setPendingDelete(null);
@@ -223,6 +265,7 @@ function SupportedGameTranslationPanel({
 
   const badge = panelStatusBadge(state);
   const busy = busyAction !== null;
+  const openIssuesTranslation = state?.items.find((item) => item.id === openIssuesId && !item.stale) ?? null;
 
   return (
     <section className="panel admin-game-translation-panel" id="game-translations" aria-label="文本翻译挂载">
@@ -262,9 +305,21 @@ function SupportedGameTranslationPanel({
             gameId={detail.game.id}
             items={state?.items ?? []}
             busy={busy}
+            openIssuesId={openIssuesId}
             onToggleActive={(id) => void handleToggleActive(id)}
             onRequestDelete={setPendingDelete}
+            onPatchUpload={(item, file) => void handlePatchUpload(item, file)}
+            onToggleIssues={(id) => setOpenIssuesId((current) => (current === id ? null : id))}
           />
+          {openIssuesTranslation ? (
+            <TranslationIssuesEditor
+              gameId={detail.game.id}
+              translation={openIssuesTranslation}
+              busy={busy}
+              onApplied={applyUpdatedTranslation}
+              onClose={() => setOpenIssuesId(null)}
+            />
+          ) : null}
         </div>
       </div>
       <ConfirmDialog
