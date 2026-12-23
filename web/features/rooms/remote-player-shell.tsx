@@ -24,7 +24,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(true);
+  const [statsOpen, setStatsOpen] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
 
@@ -101,10 +101,12 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       />
 
       <RoomStatsOverlay
-        open={statsOpen && !isHost && !socket.closedReason}
+        visible={!isHost && !socket.closedReason}
+        open={statsOpen}
         title="联机串流监测"
         items={streamStats}
         emptyMessage="等待 WebRTC 串流建立后显示实时分辨率、帧率、码率与声音信息。"
+        onOpen={() => setStatsOpen(true)}
         onClose={() => setStatsOpen(false)}
       />
 

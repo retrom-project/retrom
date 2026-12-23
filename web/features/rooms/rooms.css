@@ -467,6 +467,49 @@
   justify-content: flex-end;
 }
 
+.room-stats-fab {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--layer-popover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(25 31 46 / 84%);
+  backdrop-filter: blur(8px);
+  color: var(--cyan);
+  box-shadow: var(--shadow);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.room-stats-fab:hover {
+  border-color: var(--cyan-line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.room-stats-fab:active {
+  cursor: grabbing;
+}
+
+.room-stats-fab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring), var(--shadow);
+}
+
+.room-stats-fab svg {
+  width: 18px;
+  height: 18px;
+}
+
 .room-stats-hud {
   position: fixed;
   top: 0;

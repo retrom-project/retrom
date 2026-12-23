@@ -68,7 +68,7 @@ export function HostRoomBridge(props: Props) {
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
   const [codecPreference, setCodecPreference] = useState<VideoCodecPreference>("auto");
-  const [statsOpen, setStatsOpen] = useState(true);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
   const emuFrameSampleRef = useRef<{ frames: number; atMs: number } | null>(null);
@@ -217,6 +217,7 @@ export function HostRoomBridge(props: Props) {
         title="房主推流监测"
         items={streamStats}
         emptyMessage="暂无已连接的客机，客机入房后将实时显示推流码率、帧率与声音指标。"
+        onOpen={() => setStatsOpen(true)}
         onClose={() => setStatsOpen(false)}
       />
       {open ? (
