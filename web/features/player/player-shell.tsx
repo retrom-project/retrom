@@ -49,11 +49,13 @@ export function PlayerShell({
   returnTo,
   roomId,
   contentLoading,
+  defaultDebugOpen = false,
 }: {
   runId: string;
   returnTo: string;
   roomId?: string;
   contentLoading: ContentLoading;
+  defaultDebugOpen?: boolean;
 }) {
   const { context } = useAuth();
   const ownerId = context?.user?.id ?? "";
@@ -82,6 +84,7 @@ export function PlayerShell({
           returnTo={returnTo}
           initialRoomId={roomId}
           contentLoading={contentLoading}
+          defaultDebugOpen={defaultDebugOpen}
           orientation={gate}
           presentation={presentation}
           hostNetwork={hostNetwork}
@@ -96,6 +99,7 @@ function PlayerContent({
   returnTo,
   initialRoomId,
   contentLoading,
+  defaultDebugOpen,
   orientation,
   presentation,
   hostNetwork,
@@ -107,6 +111,7 @@ function PlayerContent({
   returnTo: string;
   initialRoomId?: string;
   contentLoading: ContentLoading;
+  defaultDebugOpen: boolean;
   hostNetwork: RefObject<PlayerHostNetworkTracker | null>;
 }) {
   const router = useRouter();
@@ -117,10 +122,10 @@ function PlayerContent({
   const reviewCover = useReviewCover(run);
   const mobile = useMobilePlayerLayout();
   const desktopPointer = useDesktopPlayerPointer();
-  const [debugOpen, setDebugOpen] = usePlayerDebugState();
+  const immersive = returnTo.startsWith("/immersive");
+  const [debugOpen, setDebugOpen] = usePlayerDebugState(defaultDebugOpen, immersive);
   const { notify } = useToast();
   const reportError = useCallback((message: string) => notify({ tone: "bad", message }), [notify]);
-  const immersive = returnTo.startsWith("/immersive");
   const exitRequest = useRef<() => void>(() => {});
   const [saveChoice, setSaveChoice] = useState(false);
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);

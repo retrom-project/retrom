@@ -304,6 +304,7 @@ process_start_ticks="$(read_start_ticks "$$")"
 setsid env RETROM_MODE="$auth_mode" go run ./cmd/retrom 9>&- &
 backend_pid=$!
 setsid env -u RETROM_DEV_STATE_DIR -u RETROM_PUBLIC_ORIGIN -u RETROM_RPG_RUNTIME_ORIGIN_TEMPLATE \
+  RETROM_MODE="$auth_mode" \
   bash -c 'cd "$1" && exec npm exec -- next dev --hostname "$2" --port "$3" --webpack' \
   retrom-dev-web "$repository_root/web" "${NEXT_DEV_HOST:-0.0.0.0}" "${NEXT_DEV_PORT:-4000}" 9>&- &
 web_pid=$!
