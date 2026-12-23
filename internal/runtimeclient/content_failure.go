@@ -32,10 +32,8 @@ var contentMessages = map[string]string{
 	"RUNTIME_LAUNCH_REQUIRED":             "发现多个启动方案，请明确选择需要使用的资源方案。",
 	"RUNTIME_CONTENT_UNAVAILABLE":         "无法读取游戏内容，请检查文件后重新检查。",
 	"RUNTIME_CONTENT_UNSUPPORTED":         "当前核心不支持此游戏内容，请检查游戏文件和核心选择。",
-	"RUNTIME_TRANSLATION_UNSUPPORTED":     "当前游戏核心暂不支持文本翻译提取与挂载。",
-	"RUNTIME_TRANSLATION_INVALID":         "翻译 JSON 格式无效，请检查文件结构后重新上传。",
-	"RUNTIME_TRANSLATION_ENGINE_MISMATCH": "翻译文件所属引擎与当前游戏不匹配，请确认导出文件来源。",
-	"RUNTIME_TRANSLATION_SOURCE_MISMATCH": "翻译文件与当前游戏内容不匹配，请重新提取原文后再导入。",
-	"RUNTIME_TRANSLATION_SOURCE_MISSING":  "未在游戏包中找到可提取的对话文本脚本。",
+	"RUNTIME_TRANSLATION_UNSUPPORTED":     "当前游戏核心暂不支持文本翻译挂载。",
+	"RUNTIME_TRANSLATION_INVALID":         "翻译 JSON 格式无效，请检查文件结构或使用 retrom-translate check 校验后重新上传。",
+	"RUNTIME_TRANSLATION_ENGINE_MISMATCH": "翻译文件所属引擎与当前游戏不匹配，请确认导出与构建目标引擎。",
 	"RUNTIME_TRANSLATION_TOO_LARGE":       "翻译文件超过 64 MiB 体积限制。",
 }

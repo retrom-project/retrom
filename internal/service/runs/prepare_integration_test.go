@@ -74,7 +74,7 @@ func TestActiveTranslationAttachesBlobWithoutChangingROMHash(t *testing.T) {
 	trID := uuid.NewString()
 	record := model.GameTranslation{
 		ID: trID, GameID: f.Game.ID, CoreID: directory.DefaultCoreID, Engine: "softpal",
-		SourceDigest: detail.Game.ContentHash, Name: "简中翻译", Language: "zh-Hans",
+		Name: "简中翻译", Language: "zh-Hans",
 		StorageKey: "games/" + f.Game.ID + "/" + trID, SizeBytes: 42, SHA256: hex.EncodeToString(make([]byte, 32)),
 		TotalEntries: 2, TranslatedEntries: 2, Enabled: true, Version: 1,
 		CreatedByUserID: f.Principal.User.ID, CreatedAtMs: 2000, UpdatedAtMs: 2000,

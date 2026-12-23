@@ -11,7 +11,6 @@ func TestNormalizationHasAnIndependentBoundedPreparationBudget(t *testing.T) {
 	t.Parallel()
 	for command, want := range map[string]time.Duration{
 		"normalize-content": time.Hour,
-		"extract-text":      5 * time.Minute,
 		"assemble-resource": 2 * time.Minute,
 		"detect-scummvm":    time.Minute,
 		"prepare":           30 * time.Second,

@@ -25,8 +25,6 @@ func (r *Repository) ActiveBackupReferences(ctx context.Context, table, after st
 		return r.activeSaveRefs(ctx, after, limit)
 	case "game_translation_tab":
 		return r.activeSimpleRefs(ctx, table, "translation", after, limit)
-	case "game_translation_source_tab":
-		return r.activeSimpleRefs(ctx, table, "translation-source", after, limit)
 	default:
 		return nil, "", model.ErrInvalid
 	}

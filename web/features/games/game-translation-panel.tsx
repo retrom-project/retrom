@@ -7,11 +7,9 @@ import { api, ApiError, result, upload } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import {
   TranslationItemsList,
-  TranslationSourceSection,
   TranslationUploadForm,
   TranslationValidationBox,
 } from "./game-translation-parts";
-import { TranslationIssuesEditor } from "./game-translation-issues";
 
 function targetHasTranslationInput(target: Schema<"RuntimeTarget"> | undefined): boolean {
   if (!target || !Array.isArray(target.inputs)) {
@@ -79,7 +77,7 @@ export function GameTranslationPanel({
   }
   return (
     <SupportedGameTranslationPanel
-      key={`${detail.game.id}:${detail.game.contentHash}:${coreId}`}
+      key={`${detail.game.id}:${coreId}`}
       detail={detail}
       coreId={coreId}
     />
@@ -97,10 +95,9 @@ function SupportedGameTranslationPanel({
   const [state, setState] = useState<Schema<"GameTranslationsState"> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [busyAction, setBusyAction] = useState<"extract" | "upload" | "mutate" | null>(null);
+  const [busyAction, setBusyAction] = useState<"upload" | "mutate" | null>(null);
   const [lastReport, setLastReport] = useState<Schema<"TranslationValidationReport"> | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Schema<"GameTranslation"> | null>(null);
-  const [openIssuesId, setOpenIssuesId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -135,26 +132,6 @@ function SupportedGameTranslationPanel({
     return null;
   }
 
-  async function handleExtract(force: boolean) {
-    setBusyAction("extract");
-    try {
-      const extracted = result(await api.POST("/api/v1/admin/games/{gameId}/translations/extract", {
-        params: { path: { gameId: detail.game.id } },
-        body: { coreId, force },
-      }));
-      setState((prev) => (prev ? { ...prev, source: extracted } : prev));
-      notify({
-        tone: "good",
-        message: `原文提取完成：共 ${extracted.entryCount} 条对话与选项、${extracted.speakerCount} 位角色。`,
-      });
-      reload();
-    } catch (failure) {
-      notify({ tone: "bad", message: failure instanceof Error ? failure.message : "提取对话失败，请重试。" });
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
   async function handleUpload(input: { name: string; language: string; activate: boolean; file: File }) {
     setBusyAction("upload");
     try {
@@ -172,7 +149,7 @@ function SupportedGameTranslationPanel({
       notify({
         tone: "good",
         message: uploaded.translation.enabled
-          ? `译本「${uploaded.translation.name}」已上传并全站生效。`
+          ? `译本「${uploaded.translation.name}」已挂载并全站生效。`
           : `译本「${uploaded.translation.name}」已上传。`,
       });
       reload();
@@ -201,43 +178,6 @@ function SupportedGameTranslationPanel({
     }
   }
 
-  function applyUpdatedTranslation(updated: Schema<"TranslationUploadResult">) {
-    setLastReport(updated.report);
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            items: prev.items.map((item) => (item.id === updated.translation.id ? updated.translation : item)),
-          }
-        : prev,
-    );
-    if (updated.translation.issueCount === 0 && openIssuesId === updated.translation.id) {
-      setOpenIssuesId(null);
-    }
-    reload();
-  }
-
-  async function handlePatchUpload(item: Schema<"GameTranslation">, file: File) {
-    setBusyAction("upload");
-    try {
-      const form = new FormData();
-      form.set("file", file);
-      const patched = await upload<Schema<"TranslationUploadResult">>(
-        `/api/v1/admin/games/${detail.game.id}/translations/${item.id}/patch`,
-        form,
-      );
-      applyUpdatedTranslation(patched);
-      notify({
-        tone: "good",
-        message: `补丁已增量合入「${patched.translation.name}」：已译 ${patched.translation.translatedEntries} / ${patched.translation.totalEntries}，剩余异常 ${patched.translation.issueCount} 条。`,
-      });
-    } catch (failure) {
-      notify({ tone: "bad", message: failure instanceof Error ? failure.message : "增量合入补丁失败，请检查文件格式。" });
-    } finally {
-      setBusyAction(null);
-    }
-  }
-
   async function handleDeleteConfirmed() {
     if (!pendingDelete) {
       return;
@@ -249,9 +189,6 @@ function SupportedGameTranslationPanel({
       });
       if (response.error) {
         throw new ApiError(response.error.code, response.error.message, response.response.status);
-      }
-      if (openIssuesId === pendingDelete.id) {
-        setOpenIssuesId(null);
       }
       notify({ tone: "good", message: `译本「${pendingDelete.name}」已删除。` });
       setPendingDelete(null);
@@ -265,14 +202,13 @@ function SupportedGameTranslationPanel({
 
   const badge = panelStatusBadge(state);
   const busy = busyAction !== null;
-  const openIssuesTranslation = state?.items.find((item) => item.id === openIssuesId && !item.stale) ?? null;
 
   return (
     <section className="panel admin-game-translation-panel" id="game-translations" aria-label="文本翻译挂载">
       <div className="panel-head">
         <div>
           <h2>文本翻译挂载</h2>
-          <p>按需提取原文对话为开放 JSON 模板供外部或 AI 翻译；上传启用后全站自动挂载，不改动原包与存档身份。</p>
+          <p>上传经离线工具（retrom-translate）构建的译文 JSON 或 MTool 词典，启用后全站自动挂载，不改动原包与存档身份。</p>
         </div>
         <span className={`status ${badge.tone}`}>{badge.label}</span>
       </div>
@@ -290,36 +226,17 @@ function SupportedGameTranslationPanel({
             <p>当前运行配置已启用静态资源补丁覆盖（overlayRoot）。为避免补丁冲突，运行期会优先使用静态补丁并暂停文本翻译挂载。</p>
           </div>
         ) : null}
-        <TranslationSourceSection
-          gameId={detail.game.id}
-          coreId={coreId}
-          source={state?.source ?? null}
-          busy={busy}
-          onExtract={(force) => void handleExtract(force)}
-        />
         <TranslationUploadForm busy={busy} onUpload={handleUpload} />
         {lastReport ? <TranslationValidationBox report={lastReport} /> : null}
         <div className="translation-list-section">
-          <h3>已上传译本</h3>
+          <h3>已挂载译本</h3>
           <TranslationItemsList
             gameId={detail.game.id}
             items={state?.items ?? []}
             busy={busy}
-            openIssuesId={openIssuesId}
             onToggleActive={(id) => void handleToggleActive(id)}
             onRequestDelete={setPendingDelete}
-            onPatchUpload={(item, file) => void handlePatchUpload(item, file)}
-            onToggleIssues={(id) => setOpenIssuesId((current) => (current === id ? null : id))}
           />
-          {openIssuesTranslation ? (
-            <TranslationIssuesEditor
-              gameId={detail.game.id}
-              translation={openIssuesTranslation}
-              busy={busy}
-              onApplied={applyUpdatedTranslation}
-              onClose={() => setOpenIssuesId(null)}
-            />
-          ) : null}
         </div>
       </div>
       <ConfirmDialog

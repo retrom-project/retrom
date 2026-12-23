@@ -33,7 +33,6 @@ type translationTestEnv struct {
 	fixture     testsupport.Fixture
 	store       *storage.Store
 	runtime     *runtimeclient.Client
-	runtimeRoot string
 	server      *Server
 	handler     http.Handler
 	admin       model.User
@@ -112,9 +111,9 @@ func setupTranslationEnv(t *testing.T) *translationTestEnv {
 		t.Fatal(err)
 	}
 
-	client, runtimeRoot := translationRuntimeFixture(t)
+	client := translationRuntimeFixture(t)
 	env := &translationTestEnv{
-		fixture: f, store: store, runtime: client, runtimeRoot: runtimeRoot,
+		fixture: f, store: store, runtime: client,
 		admin: f.Principal.User, member: member,
 		softpalGame: softpalGame, softpalDir: softpalDir, nowMs: 2000,
 	}
@@ -185,41 +184,17 @@ func (e *translationTestEnv) uploadMultipart(
 		buf.String(), writer.FormDataContentType(), userID, validCSRF)
 }
 
-func (e *translationTestEnv) patchMultipart(
-	t *testing.T, gameID, translationID, payload, userID string, validCSRF bool,
-) *httptest.ResponseRecorder {
-	t.Helper()
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	part, err := writer.CreateFormFile("file", "patch.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = part.Write([]byte(payload)); err != nil {
-		t.Fatal(err)
-	}
-	if err = writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return e.send(t, http.MethodPost, "/api/v1/admin/games/"+gameID+"/translations/"+translationID+"/patch",
-		buf.String(), writer.FormDataContentType(), userID, validCSRF)
-}
-
 func TestTranslationsFullLifecycleRunDeliveryAndCleanup(t *testing.T) {
 	t.Parallel()
 	env := setupTranslationEnv(t)
 	base := "/api/v1/admin/games/" + env.softpalGame.ID + "/translations"
 
 	assertTranslationAuthAndUnsupported(t, env, base)
-
-	source := assertExtractAndSourceDownload(t, env, base)
 	uploaded := assertUploadAndDownload(t, env, base)
-	updated := assertDeltaPatchAndInlineIssues(t, env, base, uploaded.Translation.ID)
-	assertRunReceivesTranslationBlob(t, env, updated)
-	assertToggleActiveTranslation(t, env, base, updated.ID)
-	assertBackupAndOwnershipProtection(t, env, source.StorageKey, updated.StorageKey)
-	assertContentReplacementStales(t, env, base, updated.ID)
-	assertDeleteRetiresFiles(t, env, base, updated.ID)
+	assertRunReceivesTranslationBlob(t, env, uploaded.Translation)
+	assertToggleActiveTranslation(t, env, base, uploaded.Translation.ID)
+	assertBackupAndOwnershipProtection(t, env, uploaded.Translation.StorageKey)
+	assertDeleteRetiresFiles(t, env, base, uploaded.Translation.ID)
 }
 
 func assertTranslationAuthAndUnsupported(t *testing.T, env *translationTestEnv, base string) {
@@ -230,7 +205,8 @@ func assertTranslationAuthAndUnsupported(t *testing.T, env *translationTestEnv, 
 	if got := env.send(t, http.MethodGet, base, "", "", env.member.ID, false).Code; got != http.StatusForbidden {
 		t.Fatalf("member status=%d want=403", got)
 	}
-	if got := env.send(t, http.MethodPost, base+"/extract", `{}`, "application/json", env.admin.ID, false).Code; got != http.StatusForbidden {
+	if got := env.send(t, http.MethodPost, base+"/active", `{"translationId":null}`,
+		"application/json", env.admin.ID, false).Code; got != http.StatusForbidden {
 		t.Fatalf("missing csrf status=%d want=403", got)
 	}
 	nesBase := "/api/v1/admin/games/" + env.fixture.Game.ID + "/translations"
@@ -239,140 +215,34 @@ func assertTranslationAuthAndUnsupported(t *testing.T, env *translationTestEnv, 
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &nesState) != nil || nesState.Supported {
 		t.Fatalf("unsupported game state=%+v status=%d body=%s", nesState, w.Code, w.Body)
 	}
-	w = env.send(t, http.MethodPost, nesBase+"/extract", `{}`, "application/json", env.admin.ID, true)
+	w = env.uploadMultipart(t, env.fixture.Game.ID, "NES", "zh-Hans", "true", `{"a":"b"}`, env.admin.ID, true)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "RUNTIME_TRANSLATION_UNSUPPORTED") {
-		t.Fatalf("unsupported extract status=%d body=%s", w.Code, w.Body)
-	}
-}
-
-func assertExtractAndSourceDownload(t *testing.T, env *translationTestEnv, base string) model.TranslationSource {
-	t.Helper()
-	w := env.send(t, http.MethodGet, base, "", "", env.admin.ID, false)
-	var state model.GameTranslationsState
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil {
-		t.Fatalf("initial state status=%d body=%s", w.Code, w.Body)
-	}
-	if !state.Supported || state.Source != nil {
-		t.Fatalf("unexpected initial state=%+v", state)
-	}
-	assertExtractionCaching(t, env, base)
-	dl := env.send(t, http.MethodGet, base+"/source", "", "", env.admin.ID, false)
-	if dl.Code != http.StatusOK || !strings.Contains(dl.Header().Get("Content-Disposition"), "attachment;") {
-		t.Fatalf("source download status=%d headers=%v", dl.Code, dl.Header())
-	}
-	if !strings.Contains(dl.Body.String(), `"retrom-vn-translation-v1"`) {
-		t.Fatalf("source download body=%s", dl.Body)
-	}
-	tokDL := env.send(t, http.MethodGet, base+"/source?mode=tokenized", "", "", env.admin.ID, false)
-	if tokDL.Code != http.StatusOK || !strings.Contains(tokDL.Body.String(), `"tokenized": true`) {
-		t.Fatalf("tokenized source download status=%d body=%s", tokDL.Code, tokDL.Body)
-	}
-	stored, err := env.fixture.Repository.GameTranslationSource(t.Context(), env.softpalGame.ID, "softpal")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stored
-}
-
-func assertExtractionCaching(t *testing.T, env *translationTestEnv, base string) {
-	t.Helper()
-	counterPath := filepath.Join(env.runtimeRoot, "extract-count.txt")
-	w := env.send(t, http.MethodPost, base+"/extract", `{}`, "application/json", env.admin.ID, true)
-	var extracted model.TranslationSource
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &extracted) != nil {
-		t.Fatalf("extract status=%d body=%s", w.Code, w.Body)
-	}
-	if extracted.EntryCount != 2 || extracted.SpeakerCount != 1 || readCounter(t, counterPath) != 1 {
-		t.Fatalf("extract=%+v calls=%d", extracted, readCounter(t, counterPath))
-	}
-	w = env.send(t, http.MethodPost, base+"/extract", `{}`, "application/json", env.admin.ID, true)
-	if w.Code != http.StatusOK || readCounter(t, counterPath) != 1 {
-		t.Fatalf("cached extract status=%d calls=%d", w.Code, readCounter(t, counterPath))
-	}
-	w = env.send(t, http.MethodPost, base+"/extract", `{"force":true}`, "application/json", env.admin.ID, true)
-	if w.Code != http.StatusOK || readCounter(t, counterPath) != 2 {
-		t.Fatalf("forced extract status=%d calls=%d", w.Code, readCounter(t, counterPath))
+		t.Fatalf("unsupported upload status=%d body=%s", w.Code, w.Body)
 	}
 }
 
 func assertUploadAndDownload(t *testing.T, env *translationTestEnv, base string) model.TranslationUploadResult {
 	t.Helper()
-	payload := `{"schema":"retrom-vn-translation-v1","engine":"softpal","entries":{"TEXT.DAT":{"1":"你好世界"}},"speakers":{"Hero":"主角"}}`
+	payload := `{"schemaVersion":1,"format":"retrom-vn-translation-v1","engine":"softpal","files":[{"path":"TEXT.DAT","entries":[{"id":"1","kind":"ui","original":"Hello","translation":"你好世界","origHash":"01234567"}]}],"speakers":{"Hero":"主角"}}`
 	w := env.uploadMultipart(t, env.softpalGame.ID, "简中 AI 翻译", "zh-Hans", "true", payload, env.admin.ID, true)
 	var result model.TranslationUploadResult
 	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &result) != nil {
 		t.Fatalf("upload status=%d body=%s", w.Code, w.Body)
 	}
 	if !result.Translation.Enabled || result.Translation.Name != "简中 AI 翻译" ||
-		result.Report.TranslatedEntries != 1 || result.Report.WarningCount != 1 ||
-		result.Translation.AutoFixedEntries != 1 || result.Translation.IssueCount != 1 ||
-		result.Translation.UntranslatedEntries != 1 {
+		result.Report.TranslatedEntries != 1 || result.Report.AutoFixedEntries != 1 {
 		t.Fatalf("unexpected upload result=%+v", result)
 	}
 	dl := env.send(t, http.MethodGet, base+"/"+result.Translation.ID+"/download", "", "", env.admin.ID, false)
 	if dl.Code != http.StatusOK || !strings.Contains(dl.Body.String(), "你好世界") {
 		t.Fatalf("download translation status=%d body=%s", dl.Code, dl.Body)
 	}
-	stored, err := env.fixture.Repository.GameTranslation(t.Context(), env.softpalGame.ID, result.Translation.ID, env.softpalGame.ContentHash)
+	stored, err := env.fixture.Repository.GameTranslation(t.Context(), env.softpalGame.ID, result.Translation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result.Translation.StorageKey = stored.StorageKey
 	return result
-}
-
-func assertDeltaPatchAndInlineIssues(
-	t *testing.T, env *translationTestEnv, base, translationID string,
-) model.GameTranslation {
-	t.Helper()
-	assertDeltaExportAndPatch(t, env, base, translationID)
-	return assertInlineIssueFixes(t, env, base, translationID)
-}
-
-func assertDeltaExportAndPatch(t *testing.T, env *translationTestEnv, base, translationID string) {
-	t.Helper()
-	delta := env.send(t, http.MethodGet, base+"/"+translationID+"/delta?scope=pending&mode=tokenized", "", "", env.admin.ID, false)
-	if delta.Code != http.StatusOK ||
-		!strings.Contains(delta.Body.String(), `"deltaScope": "pending"`) ||
-		!strings.Contains(delta.Body.String(), `"tokenized": true`) {
-		t.Fatalf("delta export status=%d body=%s", delta.Code, delta.Body)
-	}
-	issuesRes := env.send(t, http.MethodGet, base+"/"+translationID+"/issues?page=1&pageSize=10", "", "", env.admin.ID, false)
-	var page model.TranslationIssuesPage
-	if issuesRes.Code != http.StatusOK || json.Unmarshal(issuesRes.Body.Bytes(), &page) != nil ||
-		page.Total != 1 || len(page.Items) != 1 || page.Items[0].ID != "2" {
-		t.Fatalf("issues list status=%d page=%+v body=%s", issuesRes.Code, page, issuesRes.Body)
-	}
-	patchRes := env.patchMultipart(t, env.softpalGame.ID, translationID, `{"World[r]":"世界"}`, env.admin.ID, true)
-	var patched model.TranslationUploadResult
-	if patchRes.Code != http.StatusOK || json.Unmarshal(patchRes.Body.Bytes(), &patched) != nil ||
-		patched.Translation.Version != 2 || patched.Translation.IssueCount != 1 {
-		t.Fatalf("patch status=%d result=%+v body=%s", patchRes.Code, patched, patchRes.Body)
-	}
-}
-
-func assertInlineIssueFixes(
-	t *testing.T, env *translationTestEnv, base, translationID string,
-) model.GameTranslation {
-	t.Helper()
-	inlineBody := `{"edits":[{"file":"TEXT.DAT","id":"2","translation":"世界[r]"}]}`
-	inlineRes := env.send(t, http.MethodPatch, base+"/"+translationID+"/issues", inlineBody, "application/json", env.admin.ID, true)
-	var fixed model.TranslationUploadResult
-	if inlineRes.Code != http.StatusOK || json.Unmarshal(inlineRes.Body.Bytes(), &fixed) != nil ||
-		fixed.Translation.Version != 3 || fixed.Translation.IssueCount != 0 || fixed.Translation.TranslatedEntries != 2 {
-		t.Fatalf("inline fix status=%d result=%+v body=%s", inlineRes.Code, fixed, inlineRes.Body)
-	}
-	afterIssues := env.send(t, http.MethodGet, base+"/"+translationID+"/issues", "", "", env.admin.ID, false)
-	var emptyPage model.TranslationIssuesPage
-	if afterIssues.Code != http.StatusOK || json.Unmarshal(afterIssues.Body.Bytes(), &emptyPage) != nil ||
-		emptyPage.Total != 0 || len(emptyPage.Items) != 0 {
-		t.Fatalf("post-fix issues status=%d page=%+v body=%s", afterIssues.Code, emptyPage, afterIssues.Body)
-	}
-	stored, err := env.fixture.Repository.GameTranslation(t.Context(), env.softpalGame.ID, translationID, env.softpalGame.ContentHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return stored
 }
 
 func assertRunReceivesTranslationBlob(t *testing.T, env *translationTestEnv, active model.GameTranslation) {
@@ -413,9 +283,6 @@ func assertToggleActiveTranslation(t *testing.T, env *translationTestEnv, base, 
 	if hasTranslationResource(withoutTranslation.Resources, "") {
 		t.Fatalf("disabled translation still attached: %+v", withoutTranslation.Resources)
 	}
-	if withoutTranslation.ROMHash != env.softpalGame.ContentHash {
-		t.Fatalf("romHash drifted without translation: %s", withoutTranslation.ROMHash)
-	}
 	w = env.send(t, http.MethodPost, base+"/active", `{"translationId":"`+translationID+`"}`, "application/json", env.admin.ID, true)
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil ||
 		state.ActiveTranslationID == nil || *state.ActiveTranslationID != translationID {
@@ -423,56 +290,16 @@ func assertToggleActiveTranslation(t *testing.T, env *translationTestEnv, base, 
 	}
 }
 
-func assertBackupAndOwnershipProtection(t *testing.T, env *translationTestEnv, sourceKey, translationKey string) {
+func assertBackupAndOwnershipProtection(t *testing.T, env *translationTestEnv, translationKey string) {
 	t.Helper()
-	for _, key := range []string{sourceKey, translationKey} {
-		owned, err := env.fixture.Repository.OwnsFile(t.Context(), key)
-		if err != nil || !owned {
-			t.Fatalf("OwnsFile(%q) owned=%t err=%v", key, owned, err)
-		}
+	owned, err := env.fixture.Repository.OwnsFile(t.Context(), translationKey)
+	if err != nil || !owned {
+		t.Fatalf("OwnsFile(%q) owned=%t err=%v", translationKey, owned, err)
 	}
 	svc := &backup.Service{Repository: env.fixture.Repository, Storage: env.store}
 	report, err := svc.Verify(t.Context(), "", true)
-	if err != nil || !report.OK || report.CheckedFiles < 4 {
+	if err != nil || !report.OK || report.CheckedFiles < 3 {
 		t.Fatalf("backup verify ok=%t checked=%d err=%v issues=%+v", report.OK, report.CheckedFiles, err, report.Issues)
-	}
-}
-
-func assertContentReplacementStales(t *testing.T, env *translationTestEnv, base, translationID string) {
-	t.Helper()
-	newPkg, err := env.store.Write(t.Context(), "games", env.softpalGame.ID, strings.NewReader("SOFTPAL-ZIP-V2"), 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	replaced := model.PreparedGame{
-		ID:          env.softpalGame.ID,
-		ContentHash: newPkg.SHA256,
-		Input: model.GameInput{
-			Version:       2,
-			RuntimeConfig: json.RawMessage(`{"content":{"kind":"FILE_TREE","rootPath":""},"cores":{"softpal":{"options":{}}}}`),
-		},
-		Files: []model.GameFile{{
-			ID: uuid.NewString(), LogicalKey: "archive.zip", Role: "PACKAGE",
-			StorageKey: newPkg.Key, SizeBytes: newPkg.Size, SHA256: newPkg.SHA256,
-		}},
-	}
-	err = env.fixture.Repository.Transaction(t.Context(), func(tx *persistence.Repository) error {
-		return tx.ReplaceFiles(t.Context(), env.softpalGame.ID, replaced, 3000)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := env.send(t, http.MethodGet, base, "", "", env.admin.ID, false)
-	var state model.GameTranslationsState
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &state) != nil {
-		t.Fatalf("post-replace state status=%d body=%s", w.Code, w.Body)
-	}
-	if state.Source != nil || state.ActiveTranslationID != nil || len(state.Items) != 1 || !state.Items[0].Stale {
-		t.Fatalf("expected stale deactivated translation and cleared source: %+v", state)
-	}
-	w = env.send(t, http.MethodPost, base+"/active", `{"translationId":"`+translationID+`"}`, "application/json", env.admin.ID, true)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "RUNTIME_TRANSLATION_SOURCE_MISMATCH") {
-		t.Fatalf("stale activation status=%d body=%s", w.Code, w.Body)
 	}
 }
 
@@ -486,17 +313,14 @@ func assertDeleteRetiresFiles(t *testing.T, env *translationTestEnv, base, trans
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundTranslation, foundSource := false, false
+	foundTranslation := false
 	for _, item := range retired {
 		if item.Table == "game_translation_tab" && item.ID == translationID {
 			foundTranslation = true
 		}
-		if item.Table == "game_translation_source_tab" {
-			foundSource = true
-		}
 	}
-	if !foundTranslation || !foundSource {
-		t.Fatalf("retired files missing translation=%t source=%t retired=%+v", foundTranslation, foundSource, retired)
+	if !foundTranslation {
+		t.Fatalf("retired files missing translation retired=%+v", retired)
 	}
 }
 
@@ -517,7 +341,7 @@ func prepareRunEnvelope(
 	var translationInput *runtimeclient.TranslationInput
 	var activeTranslation *model.GameTranslation
 	active, err := env.fixture.Repository.ActiveGameTranslation(t.Context(), detail.Game.ID)
-	if err == nil && active.SourceDigest == detail.Game.ContentHash && active.CoreID == directory.DefaultCoreID {
+	if err == nil && active.CoreID == directory.DefaultCoreID {
 		activeTranslation = &active
 		translationInput = &runtimeclient.TranslationInput{
 			LogicalKey: "translations/" + active.ID + ".json",
@@ -562,20 +386,7 @@ func hasTranslationResource(resources []struct {
 	return false
 }
 
-func readCounter(t *testing.T, path string) int {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return 0
-	}
-	var n int
-	if err = json.Unmarshal(raw, &n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
-
-func translationRuntimeFixture(t *testing.T) (*runtimeclient.Client, string) {
+func translationRuntimeFixture(t *testing.T) *runtimeclient.Client {
 	t.Helper()
 	root := t.TempDir()
 	writeTrFile(t, root, "dist/runtime/index.js", []byte("test runtime tool entry"))
@@ -603,7 +414,7 @@ func translationRuntimeFixture(t *testing.T) (*runtimeclient.Client, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	return client, root
+	return client
 }
 
 func writeTrJSON(t *testing.T, root, name string, value any) {
@@ -627,8 +438,6 @@ func writeTrFile(t *testing.T, root, name string, raw []byte) {
 }
 
 const translationRuntimeWorker = `import hashlib, json, pathlib, sys
-root = pathlib.Path(__file__).resolve().parent.parent
-count_file = root / 'extract-count.txt'
 for line in sys.stdin:
     req = json.loads(line)
     cmd, val = req['command'], req['input']
@@ -657,67 +466,22 @@ for line in sys.stdin:
             }],
             'biosRequirements': [],
         }
-    elif cmd == 'extract-text':
-        n = json.loads(count_file.read_text()) if count_file.exists() else 0
-        count_file.write_text(json.dumps(n + 1))
-        doc = {
-            'schema': 'retrom-vn-translation-v1', 'engine': 'softpal', 'extractorVersion': 1,
-            'sourceDigest': 'src-digest', 'stats': {'files': 1, 'entries': 2, 'speakers': 1},
-            'speakers': {'Hero': ''}, 'files': {'TEXT.DAT': [
-                {'id': '1', 'kind': 'dialogue', 'speaker': 'Hero', 'original': 'Hello', 'translation': ''},
-                {'id': '2', 'kind': 'dialogue', 'original': 'World[r]', 'translation': ''},
-            ]},
-        }
-        pathlib.Path(val['outputPath']).write_text(json.dumps(doc), encoding='utf-8')
-        result = {'engine': 'softpal', 'extractorVersion': 1, 'sourceDigest': 'src-digest', 'stats': doc['stats']}
-    elif cmd == 'export-translation-source':
-        doc = json.loads(pathlib.Path(val['sourcePath']).read_text(encoding='utf-8'))
-        doc['tokenized'] = bool(val.get('tokenized'))
-        raw = json.dumps(doc, ensure_ascii=False).encode('utf-8')
+    elif cmd == 'validate-translation-pack':
+        uploaded = json.loads(pathlib.Path(val['uploadPath']).read_text(encoding='utf-8'))
+        raw = json.dumps(uploaded, ensure_ascii=False).encode('utf-8')
         pathlib.Path(val['outputPath']).write_bytes(raw)
-        result = {'sizeBytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
-    elif cmd == 'export-translation-delta':
-        delta = {
-            'schemaVersion': 1, 'format': 'retrom-vn-translation-v1', 'engine': 'softpal',
-            'deltaScope': val.get('scope', 'pending'), 'tokenized': bool(val.get('tokenized')),
-            'stats': {'files': 1, 'entries': 1, 'speakers': 0}, 'speakers': {},
-            'files': [{'path': 'TEXT.DAT', 'entries': [{'id': '2', 'original': 'World⟦T1⟧', 'translation': ''}]}],
+        result = {
+            'format': 'retrom-vn-translation-v1',
+            'engine': val['engine'],
+            'sizeBytes': len(raw),
+            'sha256': hashlib.sha256(raw).hexdigest(),
+            'stats': {'files': 1, 'entries': 1, 'speakers': 1},
+            'report': {
+                'inputMode': 'structured', 'totalEntries': 1, 'translatedEntries': 1,
+                'autoFixedEntries': 1, 'totalSpeakers': 1, 'translatedSpeakers': 1,
+                'warningCount': 0, 'warnings': [],
+            },
         }
-        raw = json.dumps(delta, ensure_ascii=False).encode('utf-8')
-        pathlib.Path(val['outputPath']).write_bytes(raw)
-        result = {'sizeBytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'entryCount': 1}
-    elif cmd == 'validate-translation':
-        issue = {
-            'code': 'TAG_MISMATCH', 'file': 'TEXT.DAT', 'id': '2',
-            'original': 'World[r]', 'rejectedTranslation': '世界', 'tags': ['[r]'],
-            'message': 'demo warning',
-        }
-        if val.get('inlineEdits'):
-            payload = {'schema': 'retrom-vn-translation-v1', 'engine': 'softpal', 'entries': {'TEXT.DAT': {'1': '你好世界', '2': '世界[r]'}}}
-            pathlib.Path(val['outputPath']).write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
-            result = {
-                'engine': 'softpal',
-                'issues': [],
-                'report': {
-                    'inputMode': 'structured', 'totalEntries': 2, 'translatedEntries': 2,
-                    'untranslatedEntries': 0, 'autoFixedEntries': 0,
-                    'totalSpeakers': 1, 'translatedSpeakers': 1, 'unmatchedEntries': 0, 'hashMismatches': 0,
-                    'warningCount': 0, 'warnings': [],
-                },
-            }
-        else:
-            uploaded = json.loads(pathlib.Path(val['uploadPath']).read_text(encoding='utf-8'))
-            pathlib.Path(val['outputPath']).write_text(json.dumps(uploaded, ensure_ascii=False), encoding='utf-8')
-            result = {
-                'engine': 'softpal',
-                'issues': [issue],
-                'report': {
-                    'inputMode': 'structured', 'totalEntries': 2, 'translatedEntries': 1,
-                    'untranslatedEntries': 1, 'autoFixedEntries': 1,
-                    'totalSpeakers': 1, 'translatedSpeakers': 1, 'unmatchedEntries': 0, 'hashMismatches': 0,
-                    'warningCount': 1, 'warnings': [issue],
-                },
-            }
     elif cmd == 'prepare':
         core = val.get('coreId') or val['directory']['defaultCoreId']
         resources = [{'role': 'game', 'kind': 'FILE_TREE', 'ordinal': 0, 'files': [val['files'][0]['logicalKey']]}]

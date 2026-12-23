@@ -1346,40 +1346,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/games/{gameId}/translations/extract": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Extract dialogue, speaker, choice, and UI entries from a supported visual novel game into a cached retrom-vn-translation-v1 JSON template. */
-        post: operations["ExtractGameTranslationSource"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/games/{gameId}/translations/source": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Download the extracted retrom-vn-translation-v1 JSON template for external or AI translation. */
-        get: operations["DownloadGameTranslationSource"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/games/{gameId}/translations/active": {
         parameters: {
             query?: never;
@@ -1412,58 +1378,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/delta": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Export a compact delta JSON containing only broken and/or untranslated entries for targeted repair. */
-        get: operations["DownloadGameTranslationDelta"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/patch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Incrementally merge a small delta or flat dictionary JSON patch into an existing translation pack. */
-        post: operations["PatchGameTranslation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/issues": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description List paginated rejected translation entries stored in the database for online repair. */
-        get: operations["ListGameTranslationIssues"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description Apply inline fixes or dismissals from the online issue editor directly onto an existing translation pack. */
-        patch: operations["ApplyGameTranslationIssues"];
         trace?: never;
     };
     "/api/v1/admin/games/{gameId}/translations/{translationId}": {
@@ -2505,30 +2419,6 @@ export interface components {
             /** Format: int64 */
             expiresAtMs: number;
         };
-        TranslationSource: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            gameId: string;
-            contentHash: string;
-            coreId: string;
-            engine: string;
-            /** Format: int64 */
-            extractorVersion: number;
-            /** Format: int64 */
-            sizeBytes: number;
-            sha256: string;
-            /** Format: int64 */
-            fileCount: number;
-            /** Format: int64 */
-            entryCount: number;
-            /** Format: int64 */
-            speakerCount: number;
-            /** Format: int64 */
-            createdAtMs: number;
-            /** Format: int64 */
-            updatedAtMs: number;
-        };
         GameTranslation: {
             /** Format: uuid */
             id: string;
@@ -2536,7 +2426,6 @@ export interface components {
             gameId: string;
             coreId: string;
             engine: string;
-            sourceDigest: string;
             name: string;
             language: string;
             /** Format: int64 */
@@ -2547,19 +2436,12 @@ export interface components {
             /** Format: int64 */
             translatedEntries: number;
             /** Format: int64 */
-            untranslatedEntries: number;
-            /** Format: int64 */
-            autoFixedEntries: number;
-            /** Format: int64 */
             totalSpeakers: number;
             /** Format: int64 */
             translatedSpeakers: number;
             /** Format: int64 */
             warningCount: number;
-            /** Format: int64 */
-            issueCount: number;
             enabled: boolean;
-            stale: boolean;
             /** Format: int64 */
             version: number;
             /** Format: int64 */
@@ -2572,38 +2454,6 @@ export interface components {
             file: string;
             id: string;
             message: string;
-            speaker?: string;
-            original?: string;
-            rejectedTranslation?: string;
-            tags?: string[];
-        };
-        TranslationIssue: {
-            code: string;
-            file: string;
-            id: string;
-            speaker?: string;
-            original: string;
-            rejectedTranslation: string;
-            tags?: string[];
-            message: string;
-        };
-        TranslationIssuesPage: {
-            /** Format: int64 */
-            total: number;
-            /** Format: int64 */
-            page: number;
-            /** Format: int64 */
-            pageSize: number;
-            items: components["schemas"]["TranslationIssue"][];
-        };
-        TranslationInlineEdit: {
-            file: string;
-            id: string;
-            translation: string;
-            dismiss?: boolean;
-        };
-        ApplyTranslationIssuesRequest: {
-            edits: components["schemas"]["TranslationInlineEdit"][];
         };
         TranslationValidationReport: {
             /** @enum {string} */
@@ -2613,17 +2463,11 @@ export interface components {
             /** Format: int64 */
             translatedEntries: number;
             /** Format: int64 */
-            untranslatedEntries: number;
-            /** Format: int64 */
             autoFixedEntries: number;
             /** Format: int64 */
             totalSpeakers: number;
             /** Format: int64 */
             translatedSpeakers: number;
-            /** Format: int64 */
-            unmatchedEntries: number;
-            /** Format: int64 */
-            hashMismatches: number;
             /** Format: int64 */
             warningCount: number;
             warnings: components["schemas"]["TranslationWarning"][];
@@ -2633,7 +2477,6 @@ export interface components {
             coreId: string;
             engine: string;
             hasStaticOverlay: boolean;
-            source: components["schemas"]["TranslationSource"] | null;
             /** Format: uuid */
             activeTranslationId: string | null;
             items: components["schemas"]["GameTranslation"][];
@@ -2641,10 +2484,6 @@ export interface components {
         TranslationUploadResult: {
             translation: components["schemas"]["GameTranslation"];
             report: components["schemas"]["TranslationValidationReport"];
-        };
-        ExtractTranslationSourceRequest: {
-            coreId?: string;
-            force?: boolean;
         };
         SetActiveTranslationRequest: {
             /** Format: uuid */
@@ -2655,10 +2494,6 @@ export interface components {
             name: string;
             language?: string;
             activate?: boolean;
-            /** Format: binary */
-            file: string;
-        };
-        PatchGameTranslationMultipartBody: {
             /** Format: binary */
             file: string;
         };
@@ -10747,138 +10582,6 @@ export interface operations {
             };
         };
     };
-    ExtractGameTranslationSource: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                gameId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExtractTranslationSourceRequest"];
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranslationSource"];
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    DownloadGameTranslationSource: {
-        parameters: {
-            query?: {
-                coreId?: string;
-                mode?: "raw" | "tokenized";
-            };
-            header?: never;
-            path: {
-                gameId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Extracted translation source JSON */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     SetActiveGameTranslation: {
         parameters: {
             query?: never;
@@ -10960,256 +10663,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    DownloadGameTranslationDelta: {
-        parameters: {
-            query?: {
-                scope?: "pending" | "issues" | "untranslated";
-                mode?: "raw" | "tokenized";
-            };
-            header?: never;
-            path: {
-                gameId: string;
-                translationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Compact delta JSON containing pending, broken, or untranslated entries */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    PatchGameTranslation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                gameId: string;
-                translationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["PatchGameTranslationMultipartBody"];
-            };
-        };
-        responses: {
-            /** @description Updated translation and validation report */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranslationUploadResult"];
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    ListGameTranslationIssues: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-            };
-            header?: never;
-            path: {
-                gameId: string;
-                translationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paginated translation issues */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranslationIssuesPage"];
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    ApplyGameTranslationIssues: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                gameId: string;
-                translationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ApplyTranslationIssuesRequest"];
-            };
-        };
-        responses: {
-            /** @description Updated translation and validation report */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TranslationUploadResult"];
-                };
-            };
-            /** @description Request failed */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Request failed */

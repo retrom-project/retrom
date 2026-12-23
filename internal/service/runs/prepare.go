@@ -50,7 +50,7 @@ func (s *Service) activeTranslation(ctx context.Context, detail model.GameDetail
 	if effectiveCore == "" {
 		effectiveCore = directory.DefaultCoreID
 	}
-	if active.SourceDigest != detail.Game.ContentHash || active.CoreID != effectiveCore {
+	if active.CoreID != effectiveCore {
 		return nil, nil, nil
 	}
 	return &active, &runtimeclient.TranslationInput{

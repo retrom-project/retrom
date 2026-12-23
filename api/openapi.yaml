@@ -262,26 +262,11 @@
     "/api/v1/admin/games/{gameId}/translations": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations"
     },
-    "/api/v1/admin/games/{gameId}/translations/extract": {
-      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1extract"
-    },
-    "/api/v1/admin/games/{gameId}/translations/source": {
-      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1source"
-    },
     "/api/v1/admin/games/{gameId}/translations/active": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1active"
     },
     "/api/v1/admin/games/{gameId}/translations/{translationId}/download": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1download"
-    },
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/delta": {
-      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1delta"
-    },
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/patch": {
-      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1patch"
-    },
-    "/api/v1/admin/games/{gameId}/translations/{translationId}/issues": {
-      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1issues"
     },
     "/api/v1/admin/games/{gameId}/translations/{translationId}": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}"
@@ -668,26 +653,11 @@
       "RoomIceConfig": {
         "$ref": "./components/common.yaml#/components/schemas/RoomIceConfig"
       },
-      "TranslationSource": {
-        "$ref": "./components/common.yaml#/components/schemas/TranslationSource"
-      },
       "GameTranslation": {
         "$ref": "./components/common.yaml#/components/schemas/GameTranslation"
       },
       "TranslationWarning": {
         "$ref": "./components/common.yaml#/components/schemas/TranslationWarning"
-      },
-      "TranslationIssue": {
-        "$ref": "./components/common.yaml#/components/schemas/TranslationIssue"
-      },
-      "TranslationIssuesPage": {
-        "$ref": "./components/common.yaml#/components/schemas/TranslationIssuesPage"
-      },
-      "TranslationInlineEdit": {
-        "$ref": "./components/common.yaml#/components/schemas/TranslationInlineEdit"
-      },
-      "ApplyTranslationIssuesRequest": {
-        "$ref": "./components/common.yaml#/components/schemas/ApplyTranslationIssuesRequest"
       },
       "TranslationValidationReport": {
         "$ref": "./components/common.yaml#/components/schemas/TranslationValidationReport"
@@ -698,17 +668,11 @@
       "TranslationUploadResult": {
         "$ref": "./components/common.yaml#/components/schemas/TranslationUploadResult"
       },
-      "ExtractTranslationSourceRequest": {
-        "$ref": "./components/common.yaml#/components/schemas/ExtractTranslationSourceRequest"
-      },
       "SetActiveTranslationRequest": {
         "$ref": "./components/common.yaml#/components/schemas/SetActiveTranslationRequest"
       },
       "UploadGameTranslationMultipartBody": {
         "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
-      },
-      "PatchGameTranslationMultipartBody": {
-        "$ref": "./components/common.yaml#/components/schemas/PatchGameTranslationMultipartBody"
       }
     }
   }

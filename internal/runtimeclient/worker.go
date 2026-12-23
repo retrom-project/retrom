@@ -95,7 +95,7 @@ func (p *workerPool) Call(ctx context.Context, command string, input, output any
 		return fmt.Errorf("runtime stopped: %w", model.ErrUnavailable)
 	}
 	lane := p.interactive
-	if command == "normalize-content" || command == "extract-text" {
+	if command == "normalize-content" {
 		lane = p.normalization
 	}
 	lease, err := lane.reserve()
@@ -185,8 +185,6 @@ func commandTimeout(command string) time.Duration {
 	switch command {
 	case "detect-scummvm":
 		return time.Minute
-	case "extract-text":
-		return 5 * time.Minute
 	case "normalize-content":
 		return time.Hour
 	case "assemble-resource":
