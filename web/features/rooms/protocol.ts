@@ -39,7 +39,8 @@ export type RoomWSMessage = {
 
 export type RoomControlMessage =
   | { type: "rtt_ping"; t: number }
-  | { type: "rtt_pong"; t: number; encMs?: number };
+  | { type: "rtt_pong"; t: number; encMs?: number; pixelated?: boolean }
+  | { type: "video_style"; pixelated: boolean };
 
 export function createPeerSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

@@ -37,20 +37,25 @@ class FakePeerConnection extends EventTarget {
     return this.senders as unknown as RTCRtpSender[];
   }
 
-  dataChannels: Record<string, EventTarget & { label: string; binaryType: BinaryType; readyState: RTCDataChannelState; close: () => void }> = {};
+  dataChannels: Record<string, EventTarget & { label: string; binaryType: BinaryType; readyState: RTCDataChannelState; sent: unknown[]; send: (data: unknown) => void; close: () => void }> = {};
   createDataChannel(label: string) {
-    const ch = new EventTarget() as RTCDataChannel & {
+    const sent: unknown[] = [];
+    const ch = new EventTarget() as EventTarget & {
       label: string;
       binaryType: BinaryType;
       readyState: RTCDataChannelState;
+      sent: unknown[];
+      send: (data: unknown) => void;
       close: () => void;
     };
     ch.label = label;
     ch.binaryType = "arraybuffer";
     ch.readyState = "open";
+    ch.sent = sent;
+    ch.send = (data: unknown) => { sent.push(data); };
     ch.close = () => { ch.readyState = "closed"; };
     this.dataChannels[label] = ch;
-    return ch;
+    return ch as unknown as RTCDataChannel;
   }
 
   async createOffer(): Promise<RTCSessionDescriptionInit> {
@@ -351,6 +356,69 @@ describe("WebRTC room signaling race guards", () => {
     sendPacket(501, 4);
     expect(setPortGamepadState).toHaveBeenLastCalledWith(0, { buttonsMask: 4, axes: [0, 0, 0, 0] });
 
+    host.dispose();
+  });
+
+  it("syncs pixelated video rendering over control channel and keeps <=480p streams unscaled on low preset", async () => {
+    const videoTrack = {
+      kind: "video",
+      getSettings: () => ({ width: 640, height: 480 }),
+    } as unknown as MediaStreamTrack;
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
+      null,
+      () => true,
+    );
+    host.setVideoPixelated(true);
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: "sess-pixel",
+      role: "player",
+    });
+    await Promise.resolve();
+
+    // Low preset must not shrink an already 480p stream below 480p.
+    host.setBitratePreset("low");
+    await Promise.resolve();
+    expect(createdPCs[0].senders[0].params.encodings[0].scaleResolutionDownBy).toBe(1);
+
+    const controlChannel = createdPCs[0].dataChannels.control;
+    controlChannel.dispatchEvent(new Event("open"));
+    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({ type: "video_style", pixelated: true });
+
+    host.setVideoPixelated(false);
+    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({ type: "video_style", pixelated: false });
+
+    // Guest receives video_style callback via control channel.
+    const guestStyles: boolean[] = [];
+    const guestSent: RoomWSMessage[] = [];
+    const guest = new RoomGuestWebRTCManager(
+      (msg) => { guestSent.push(msg); return true; },
+      async () => null,
+      {
+        onStream: () => undefined,
+        onState: () => undefined,
+        onRtt: () => undefined,
+        onVideoStyle: (pixelated) => guestStyles.push(pixelated),
+      },
+    );
+    guest.ensureConnected();
+    const guestSession = guestSent.find((m) => m.type === "peer_ready")?.peerSessionId ?? "";
+    await guest.handleSignal({
+      type: "rtc_offer",
+      fromUserId: "host-1",
+      peerSessionId: guestSession,
+      payload: { type: "offer", sdp: "v=0" },
+    });
+    const guestPc = createdPCs[1];
+    const guestControl = guestPc.createDataChannel("control");
+    guestPc.dispatchEvent(Object.assign(new Event("datachannel"), { channel: guestControl }));
+    guestControl.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "video_style", pixelated: true }) }));
+    guestControl.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "rtt_pong", t: 1, pixelated: false }) }));
+    expect(guestStyles).toEqual([true, false]);
+
+    guest.dispose();
     host.dispose();
   });
 });

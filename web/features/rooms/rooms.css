@@ -256,6 +256,10 @@
   display: block;
 }
 
+.remote-player-video.is-pixelated {
+  image-rendering: pixelated;
+}
+
 .remote-player-overlay {
   position: absolute;
   inset: 0;

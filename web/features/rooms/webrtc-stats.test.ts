@@ -10,7 +10,7 @@ import {
 } from "./webrtc-stats";
 
 describe("tuneSessionSdp", () => {
-  it("injects high start/min/max bitrate for video codecs and stereo high-bitrate for Opus", () => {
+  it("injects high start/max bitrate without a forced min-bitrate floor and configures stereo Opus", () => {
     const sample = [
       "v=0",
       "m=video 9 UDP/TLS/RTP/SAVPF 96 98 100 102",
@@ -26,10 +26,11 @@ describe("tuneSessionSdp", () => {
     ].join("\r\n");
 
     const tuned = tuneSessionSdp(sample, 10000, 25000);
-    expect(tuned).toContain("a=fmtp:96 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:100 profile-id=1;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:102 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:96 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:100 profile-id=1;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:102 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).not.toContain("x-google-min-bitrate");
     expect(tuned).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
   });
 });

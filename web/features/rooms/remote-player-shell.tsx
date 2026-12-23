@@ -23,6 +23,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
+  const [videoPixelated, setVideoPixelated] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
@@ -43,6 +44,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       onStream: videoControls.attachStream,
       onState: setMediaState,
       onRtt: setRttMs,
+      onVideoStyle: setVideoPixelated,
       onDiagnostics: setDiagnostics,
     });
     managerRef.current = manager;
@@ -113,7 +115,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       <div className="remote-player-stage" onClick={blurActiveButton}>
         <video
           ref={videoRef}
-          className="remote-player-video"
+          className={`remote-player-video${videoPixelated ? " is-pixelated" : ""}`}
           autoPlay
           playsInline
           muted={videoControls.muted}
