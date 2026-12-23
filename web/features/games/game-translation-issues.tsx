@@ -13,8 +13,10 @@ function issueKey(issue: Pick<Schema<"TranslationIssue">, "file" | "id">): strin
 
 function issueCodeLabel(code: string): string {
   switch (code) {
+    case "FORMAT_MISMATCH_FALLBACK":
     case "PLACEHOLDER_MISMATCH":
       return "占位符异常";
+    case "TAG_MISMATCH_FALLBACK":
     case "TAG_MISMATCH":
       return "排版标签缺失";
     case "HASH_MISMATCH":
@@ -22,6 +24,25 @@ function issueCodeLabel(code: string): string {
     default:
       return code;
   }
+}
+
+function protectedChips(issue: Schema<"TranslationIssue">): string[] {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const tag of issue.tags ?? []) {
+    if (!seen.has(tag)) {
+      seen.add(tag);
+      list.push(tag);
+    }
+  }
+  const printfMatches = issue.original.match(/%(?:[0-9]+\$)?[-+# 0']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(?:hh|h|ll|l|z|t|j|I64|I32)?[diuoxXfFeEgGaAcspn%]/g) ?? [];
+  for (const token of printfMatches) {
+    if (token !== "%%" && !seen.has(token)) {
+      seen.add(token);
+      list.push(token);
+    }
+  }
+  return list;
 }
 
 function TranslationIssueCard({
@@ -42,6 +63,7 @@ function TranslationIssueCard({
   onDismiss: () => void;
 }) {
   const key = issueKey(issue);
+  const chips = protectedChips(issue);
   return (
     <li className="translation-issue-card">
       <div className="translation-issue-meta">
@@ -54,10 +76,10 @@ function TranslationIssueCard({
         <span>原文</span>
         <code>{issue.original}</code>
       </div>
-      {issue.tags && issue.tags.length > 0 ? (
+      {chips.length > 0 ? (
         <div className="translation-issue-tags">
           <span>点击插入保护标签：</span>
-          {issue.tags.map((tag, index) => (
+          {chips.map((tag, index) => (
             <button
               key={`${key}-tag-${index}`}
               type="button"
