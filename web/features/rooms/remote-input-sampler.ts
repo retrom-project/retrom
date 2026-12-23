@@ -10,19 +10,13 @@ const KEEPALIVE_INTERVAL_MS = 100;
 const AXIS_EPSILON = 0.02;
 
 /**
- * Default desktop keyboard -> W3C Standard Gamepad button bit index mapping.
- * Mirrors Retrom's native P1 keyboard scheme (WASD + J/K/L/I + 5 Coin/Select + 1 Start)
- * while also supporting Arrow keys, Z/X/U/C, 6/Shift/Backspace (Select) and 2/Enter (Start).
+ * Base desktop keyboard -> W3C Standard Gamepad button bit index mapping
+ * (D-Pad, shoulders, Coin/Select, Start). Face buttons (J/K/L/I & Z/X/U/C) are
+ * resolved per core so P2 keyboard matches P1's `playerOneKeyboard` (Slot 0=J,
+ * Slot 8=K, Slot 1=L, Slot 9=I) 1:1 even on letter-swapped cores like NES/SNES/GBA,
+ * while P2 physical USB/BT gamepads keep raw W3C bits matching P1's gamepad.
  */
-const KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
-  KeyJ: 0, // A / Bottom / Fire 1
-  KeyZ: 0,
-  KeyK: 1, // B / Right / Fire 2
-  KeyX: 1,
-  KeyL: 2, // X / Left / Fire 3
-  KeyU: 2,
-  KeyI: 3, // Y / Top / Fire 4
-  KeyC: 3,
+const BASE_KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
   KeyQ: 4, // LB
   KeyE: 5, // RB
   KeyO: 6, // LT
@@ -48,12 +42,82 @@ const KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
   ArrowRight: 15,
 };
 
+const POSITIONAL_EJS_CORES = new Set([
+  "daphne", "dosbox_pure", "flycast", "neocd", "o2em", "puae",
+  "fbalpha", "fbneo", "fbalpha2012_cps1", "fbalpha2012_cps2", "mame2003", "mame2003_plus",
+  "supermodel", "pcsx_rearmed", "mednafen_psx_hw", "ppsspp",
+  "atari800", "a5200", "freechaf", "hatarib",
+  "vice_x128", "vice_x64", "vice_x64sc", "vice_xpet", "vice_xplus4", "vice_xvic",
+]);
+
+const PRIMARY_BUTTON_EJS_CORES = new Set([
+  "mednafen_ngp", "smsplus", "prosystem", "stella2014", "81", "theodore",
+]);
+
+function faceMap(j: number, k: number, l: number, i: number, overrides?: Record<string, number>) {
+  return {
+    ...BASE_KEY_TO_BUTTON_BIT,
+    KeyJ: j,
+    KeyZ: j,
+    KeyK: k,
+    KeyX: k,
+    KeyL: l,
+    KeyU: l,
+    KeyI: i,
+    KeyC: i,
+    ...overrides,
+  };
+}
+
+const SPECIAL_EJS_KEY_MAPS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  mupen64plus_next: faceMap(0, 2, 1, 3),
+  parallel_n64: faceMap(0, 2, 1, 3),
+  genesis_plus_gx: faceMap(1, 5, 0, 3),
+  genesis_plus_gx_wide: faceMap(1, 5, 0, 3),
+  picodrive: faceMap(1, 5, 0, 3),
+  yabause: faceMap(1, 5, 0, 2),
+  opera: faceMap(1, 2, 0, 3),
+  same_cdi: faceMap(1, 2, 0, 3),
+  quasi88: faceMap(1, 9, 3, 2, { Digit1: 0, Digit2: 0, Enter: 0, NumpadEnter: 0 }),
+};
+
+const POSITIONAL_KEY_MAP = faceMap(0, 1, 2, 3);
+const PRIMARY_BUTTON_KEY_MAP = faceMap(0, 1, 3, 2);
+const LETTER_ORIENTED_KEY_MAP = faceMap(1, 0, 3, 2);
+
+/**
+ * Resolves P2 keyboard -> W3C button bit indices for the room's runtime core.
+ * Inverse of EmulatorJS `gamepadControls(core)` so `J/K/L/I` always land on
+ * RetroPad slots `0/8/1/9` just like P1's `playerOneKeyboard`.
+ */
+export function resolveKeyboardButtonMap(
+  providerId?: string,
+  coreId?: string,
+): Readonly<Record<string, number>> {
+  if (providerId !== "emulatorjs") {
+    return POSITIONAL_KEY_MAP;
+  }
+  const normalized = (coreId ?? "").replaceAll("-", "_");
+  const core = normalized.startsWith("flycast_") ? "flycast"
+    : normalized === "genesis_plus_gx_cd" ? "genesis_plus_gx"
+    : normalized;
+
+  if (POSITIONAL_EJS_CORES.has(core)) {
+    return POSITIONAL_KEY_MAP;
+  }
+  if (PRIMARY_BUTTON_EJS_CORES.has(core)) {
+    return PRIMARY_BUTTON_KEY_MAP;
+  }
+  return SPECIAL_EJS_KEY_MAPS[core] ?? LETTER_ORIENTED_KEY_MAP;
+}
+
 const EMPTY_STATE: RuntimeStandardGamepadStateV1 = {
   buttonsMask: 0,
   axes: [0, 0, 0, 0],
 };
 
 export class RemoteInputSampler {
+  private readonly keyMap: Readonly<Record<string, number>>;
   private readonly pressedKeys = new Set<string>();
   private virtualMask = 0;
   private timer: number | null = null;
@@ -63,7 +127,12 @@ export class RemoteInputSampler {
   private lastSentAt = 0;
   private suppressed = false;
 
-  constructor(private readonly sendPacket: (bytes: ArrayBuffer) => void) {}
+  constructor(
+    private readonly sendPacket: (bytes: ArrayBuffer) => void,
+    options?: { providerId?: string; coreId?: string },
+  ) {
+    this.keyMap = resolveKeyboardButtonMap(options?.providerId, options?.coreId);
+  }
 
   start() {
     if (this.timer !== null) {
@@ -121,7 +190,7 @@ export class RemoteInputSampler {
     if (event.ctrlKey || event.metaKey || event.altKey) {
       return;
     }
-    if (event.code in KEY_TO_BUTTON_BIT) {
+    if (event.code in this.keyMap) {
       event.preventDefault();
       this.pressedKeys.add(event.code);
     }
@@ -176,7 +245,7 @@ export class RemoteInputSampler {
   private sample(): RuntimeStandardGamepadStateV1 {
     let mask = this.virtualMask;
     for (const code of this.pressedKeys) {
-      const bit = KEY_TO_BUTTON_BIT[code];
+      const bit = this.keyMap[code];
       if (bit !== undefined) {
         mask |= 1 << bit;
       }

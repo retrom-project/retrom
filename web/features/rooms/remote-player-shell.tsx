@@ -66,15 +66,21 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     }
   }, [socket, isHost]);
 
+  const providerId = socket.room?.frozenContext.providerId;
+  const targetCoreId = socket.room?.frozenContext.targetId ?? socket.room?.coreId;
+
   useEffect(() => {
     if (effectivePort === null || mediaState !== "connected" || isHost) {
       samplerRef.current?.stop();
       samplerRef.current = null;
       return;
     }
-    const sampler = new RemoteInputSampler((bytes) => {
-      managerRef.current?.sendInputPacket(bytes);
-    });
+    const sampler = new RemoteInputSampler(
+      (bytes) => {
+        managerRef.current?.sendInputPacket(bytes);
+      },
+      { providerId, coreId: targetCoreId },
+    );
     sampler.setSuppressed(panelOpen);
     sampler.start();
     samplerRef.current = sampler;
@@ -82,7 +88,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       sampler.stop();
       samplerRef.current = null;
     };
-  }, [effectivePort, mediaState, panelOpen, isHost]);
+  }, [effectivePort, mediaState, panelOpen, isHost, providerId, targetCoreId]);
 
   useEffect(() => {
     samplerRef.current?.setSuppressed(panelOpen);
