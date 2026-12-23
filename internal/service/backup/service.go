@@ -81,7 +81,10 @@ func (s *Service) Verify(ctx context.Context, durableDir string, verifySHA256 bo
 	}
 	defer closeRoot(root)
 	report := VerifyReport{DurableDir: durableDir, VerifySHA256: verifySHA256}
-	for _, table := range []string{"game_file_tab", "game_media_tab", "bios_file_tab", "save_tab"} {
+	for _, table := range []string{
+		"game_file_tab", "game_media_tab", "bios_file_tab", "save_tab",
+		"game_translation_tab", "game_translation_source_tab",
+	} {
 		if err = s.verifyTable(ctx, root, table, verifySHA256, &report); err != nil {
 			return report, err
 		}

@@ -3996,6 +3996,394 @@
             "minimum": 0
           }
         }
+      },
+      "TranslationSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "gameId",
+          "contentHash",
+          "coreId",
+          "engine",
+          "extractorVersion",
+          "sizeBytes",
+          "sha256",
+          "fileCount",
+          "entryCount",
+          "speakerCount",
+          "createdAtMs",
+          "updatedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "coreId": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "extractorVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "speakerCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "GameTranslation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "gameId",
+          "coreId",
+          "engine",
+          "sourceDigest",
+          "name",
+          "language",
+          "sizeBytes",
+          "sha256",
+          "totalEntries",
+          "translatedEntries",
+          "totalSpeakers",
+          "translatedSpeakers",
+          "warningCount",
+          "enabled",
+          "stale",
+          "version",
+          "createdAtMs",
+          "updatedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "coreId": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "sourceDigest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "totalEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "translatedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalSpeakers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "translatedSpeakers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warningCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "TranslationWarning": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "file",
+          "id",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "TranslationValidationReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "inputMode",
+          "totalEntries",
+          "translatedEntries",
+          "totalSpeakers",
+          "translatedSpeakers",
+          "unmatchedEntries",
+          "hashMismatches",
+          "warningCount",
+          "warnings"
+        ],
+        "properties": {
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "structured",
+              "flat-kv"
+            ]
+          },
+          "totalEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "translatedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalSpeakers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "translatedSpeakers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unmatchedEntries": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "hashMismatches": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warningCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranslationWarning"
+            }
+          }
+        }
+      },
+      "GameTranslationsState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "supported",
+          "coreId",
+          "engine",
+          "hasStaticOverlay",
+          "source",
+          "activeTranslationId",
+          "items"
+        ],
+        "properties": {
+          "supported": {
+            "type": "boolean"
+          },
+          "coreId": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "hasStaticOverlay": {
+            "type": "boolean"
+          },
+          "source": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TranslationSource"
+              }
+            ]
+          },
+          "activeTranslationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameTranslation"
+            }
+          }
+        }
+      },
+      "TranslationUploadResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "translation",
+          "report"
+        ],
+        "properties": {
+          "translation": {
+            "$ref": "#/components/schemas/GameTranslation"
+          },
+          "report": {
+            "$ref": "#/components/schemas/TranslationValidationReport"
+          }
+        }
+      },
+      "ExtractTranslationSourceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "coreId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "force": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetActiveTranslationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "translationId"
+        ],
+        "properties": {
+          "translationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "UploadGameTranslationMultipartBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "file"
+        ],
+        "properties": {
+          "coreId": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "activate": {
+            "type": "boolean"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
       }
     }
   }

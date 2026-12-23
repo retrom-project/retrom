@@ -88,7 +88,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 	if !directory.Enabled {
 		return model.Run{}, model.ErrNotFound
 	}
-	prepared, save, err := s.prepare(ctx, p, input, detail, directory)
+	prepared, save, translation, err := s.prepare(ctx, p, input, detail, directory)
 	if err != nil {
 		return model.Run{}, wrap(err)
 	}
@@ -111,7 +111,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 		ROMHash:         prepared.ROMHash,
 		ExpiresAtMs:     s.Now().Add(lifetime).UnixMilli(),
 	}
-	if err = s.envelope(ctx, &context, detail, prepared, save, mode); err != nil {
+	if err = s.envelope(ctx, &context, detail, prepared, save, translation, mode); err != nil {
 		s.releaseTemporary(context.TemporaryKeys)
 		return model.Run{}, err
 	}
@@ -240,6 +240,7 @@ func (s *Service) envelope(ctx context.Context,
 	detail model.GameDetail,
 	prepared runtimeclient.Prepared,
 	save *model.Save,
+	translation *model.GameTranslation,
 	mode string,
 ) error {
 	provider, exists := s.Runtime.Providers[prepared.ProviderID]
@@ -269,7 +270,7 @@ func (s *Service) envelope(ctx context.Context,
 		ROMSet:           prepared.ROMSet,
 		Content:          config.Content,
 	}
-	resources, err := s.resources(ctx, run, detail.ContentFiles, prepared)
+	resources, err := s.resources(ctx, run, detail.ContentFiles, translation, prepared)
 	if err != nil {
 		return err
 	}

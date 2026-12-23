@@ -23,7 +23,10 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 	t.Parallel()
 	f, s, detail, directory := launchPreparationFixture(t)
 	input := model.RunInput{GameID: f.Game.ID, Purpose: "play"}
-	ordinary, noSave, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	ordinary, noSave, noTranslation, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if noTranslation != nil {
+		t.Fatalf("unexpected translation=%+v", noTranslation)
+	}
 	assertOrdinaryPreparation(t, s.Runtime.Root, ordinary, noSave, err)
 	save := model.Save{
 		ID: uuid.NewString(), UserID: f.Principal.User.ID, Game: detail.Game, Kind: "checkpoint",
@@ -39,10 +42,10 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	input.SaveID, input.CoreID = save.ID, "different-requested-core"
-	prepared, projection, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
-	if err != nil || projection == nil || string(prepared.TargetOptions) != originalOptions ||
+	prepared, projection, translation, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if err != nil || projection == nil || translation != nil || string(prepared.TargetOptions) != originalOptions ||
 		prepared.CoreID != save.Extinfo.CoreID {
-		t.Fatalf("restored options=%s save=%v error=%v", prepared.TargetOptions, projection, err)
+		t.Fatalf("restored options=%s save=%v translation=%v error=%v", prepared.TargetOptions, projection, translation, err)
 	}
 	assertSavedContext(t, recordedPrepare(t, s.Runtime.Root), save.Extinfo)
 	// A concurrent overwrite between preparation and envelope assembly must not
@@ -58,11 +61,54 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
 		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
 	}
-	if err = s.envelope(t.Context(), &run, detail, prepared, projection, "SINGLE"); err != nil {
+	if err = s.envelope(t.Context(), &run, detail, prepared, projection, translation, "SINGLE"); err != nil {
 		t.Fatal(err)
 	}
 	assertFrozenRestore(t, run.Run, save)
 	assertPreparationWrites(t, f, detail, replacement)
+}
+
+func TestActiveTranslationAttachesBlobWithoutChangingROMHash(t *testing.T) {
+	t.Parallel()
+	f, s, detail, directory := launchPreparationFixture(t)
+	trID := uuid.NewString()
+	record := model.GameTranslation{
+		ID: trID, GameID: f.Game.ID, CoreID: directory.DefaultCoreID, Engine: "softpal",
+		SourceDigest: detail.Game.ContentHash, Name: "简中翻译", Language: "zh-Hans",
+		StorageKey: "games/" + f.Game.ID + "/" + trID, SizeBytes: 42, SHA256: hex.EncodeToString(make([]byte, 32)),
+		TotalEntries: 2, TranslatedEntries: 2, Enabled: true, Version: 1,
+		CreatedByUserID: f.Principal.User.ID, CreatedAtMs: 2000, UpdatedAtMs: 2000,
+	}
+	if err := f.Repository.InsertGameTranslation(t.Context(), record, true, 2000); err != nil {
+		t.Fatal(err)
+	}
+	input := model.RunInput{GameID: f.Game.ID, Purpose: "play"}
+	prepared, _, active, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if err != nil || active == nil || active.ID != trID || prepared.ROMHash != detail.Game.ContentHash {
+		t.Fatalf("prepared=%+v active=%+v err=%v", prepared, active, err)
+	}
+	run := Context{
+		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
+		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
+	}
+	if err = s.envelope(t.Context(), &run, detail, prepared, nil, active, "SINGLE"); err != nil {
+		t.Fatal(err)
+	}
+	var env struct {
+		Resources []struct {
+			Role   string `json:"role"`
+			Kind   string `json:"kind"`
+			URL    string `json:"url"`
+			SHA256 string `json:"sha256"`
+		} `json:"resources"`
+	}
+	if err = json.Unmarshal(run.Run.Envelope, &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Resources) != 1 || env.Resources[0].Role != "translation" || env.Resources[0].Kind != "ROM_BLOB" ||
+		env.Resources[0].SHA256 != record.SHA256 || len(run.Files) != 1 || run.Files[0].Key != record.StorageKey {
+		t.Fatalf("envelope resources=%+v runFiles=%+v", env.Resources, run.Files)
+	}
 }
 
 func launchPreparationFixture(t *testing.T) (testsupport.Fixture, *Service, model.GameDetail, model.Directory) {
@@ -229,10 +275,13 @@ for line in sys.stdin:
         config = value['config']
         options = saved['runtimeOptions'] if saved else config['cores'][core]['options']
         content = saved['content'] if saved else config['content']
+        resources = []
+        if value.get('translation'):
+            resources.append({'role': 'translation', 'kind': 'ROM_BLOB', 'ordinal': 0, 'files': [value['translation']['logicalKey']]})
         result = {'coreId': core, 'providerId': 'emulatorjs', 'targetId': core,
             'coreFingerprint': value['fingerprints']['emulatorjs/' + core],
             'romHash': value['files'][0]['sha256'], 'config': {'content': content},
-            'targetOptions': options, 'capabilities': {}, 'resources': [], 'biosRequirements': [],
+            'targetOptions': options, 'capabilities': {}, 'resources': resources, 'biosRequirements': [],
             'checkpoint': {'writeFormat': 'state', 'readFormats': ['state'], 'maxBytes': 1024, 'semantics': 'INSTANT'}}
     elif command == 'restorable':
         result = {'restorable': value['current']['runtimeOptions'] == value['context']['runtimeOptions'], 'reason': None, 'warning': 'CORE_CHANGED' if value['current']['coreFingerprint'] != value['context']['coreFingerprint'] else None}

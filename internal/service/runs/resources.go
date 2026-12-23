@@ -11,11 +11,22 @@ import (
 )
 
 func (s *Service) resources(ctx context.Context, run *Context, files []model.ContentFile,
-	prepared runtimeclient.Prepared,
+	translation *model.GameTranslation, prepared runtimeclient.Prepared,
 ) ([]map[string]any, error) {
-	byKey := make(map[string]model.ContentFile, len(files))
+	byKey := make(map[string]model.ContentFile, len(files)+1)
 	for _, file := range files {
 		byKey[file.LogicalKey] = file
+	}
+	if translation != nil {
+		key := translationLogicalKey(translation.ID)
+		byKey[key] = model.ContentFile{
+			ID:         translation.ID,
+			LogicalKey: key,
+			StorageKey: translation.StorageKey,
+			SizeBytes:  translation.SizeBytes,
+			SHA256:     translation.SHA256,
+			MediaType:  "application/json",
+		}
 	}
 	result := make([]map[string]any, 0, len(prepared.Resources))
 	for _, plan := range prepared.Resources {

@@ -120,6 +120,14 @@ func (r *Repository) ReplaceFiles(ctx context.Context, id string, game model.Pre
  WHERE game_id=$1 AND status='active'`, id, now); err != nil {
 		return err
 	}
+	if err = r.Execute(ctx, `UPDATE game_translation_tab SET enabled_slot=NULL,version=version+1,updated_at_ms=$2
+ WHERE game_id=$1 AND enabled_slot=1`, id, now); err != nil {
+		return err
+	}
+	if err = r.Execute(ctx, `UPDATE game_translation_source_tab SET status='deleted',active_slot=NULL,updated_at_ms=$2
+ WHERE game_id=$1 AND status='active'`, id, now); err != nil {
+		return err
+	}
 	return r.InsertFiles(ctx, id, game.Files, now)
 }
 
