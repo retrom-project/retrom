@@ -162,7 +162,7 @@ def _validate_launch_session(value: object) -> Mapping[str, object]:
     if not isinstance(session["id"], str) or not re.fullmatch(
         r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", session["id"]
     ) or session["purpose"] not in {"PRODUCT", "REVIEW_PREVIEW"} or \
-            session["mode"] not in {"SINGLE"}:
+            session["mode"] not in {"SINGLE", "MULTIPLAYER_HOST"}:
         _fail("session identity, purpose, or mode is invalid")
     _launch_text(session["title"], 1, 500, "session.title")
     _launch_text(session["platformName"], 1, 200, "session.platformName")
@@ -213,9 +213,10 @@ def _validate_launch_capabilities(value: object) -> Mapping[str, object]:
         "pause", "requiresThreads", "screenshot", "standardGamepad", "videoModes", "volume",
     }
     keys |= _content_loading_keys(capabilities, "runtime.capabilities")
+    keys |= _multiplayer_keys(capabilities, "runtime.capabilities")
     keys |= _render_resolution_keys(capabilities, "runtime.capabilities")
     _launch_keys(capabilities, keys, "runtime.capabilities")
-    for key in keys - {"frameMode", "videoModes", "contentLoading", "renderResolutions"}:
+    for key in keys - {"frameMode", "videoModes", "contentLoading", "multiplayer", "renderResolutions"}:
         if not isinstance(capabilities[key], bool):
             _fail(f"runtime.capabilities.{key} must be boolean")
     if capabilities["frameMode"] not in {
@@ -677,6 +678,20 @@ def _content_loading_keys(capabilities: Mapping[str, object], label: str) -> set
     return {"contentLoading"}
 
 
+def _multiplayer_keys(capabilities: Mapping[str, object], label: str) -> set[str]:
+    if "multiplayer" not in capabilities:
+        return set()
+    mp = _record(capabilities["multiplayer"], f"{label}.multiplayer")
+    _exact_keys(mp, {"maxPorts", "mediaStream", "remoteInput", "rollback"}, f"{label}.multiplayer")
+    max_ports = mp["maxPorts"]
+    if isinstance(max_ports, bool) or not isinstance(max_ports, int) or not 1 <= max_ports <= 4:
+        _fail(f"{label}.multiplayer.maxPorts must be an integer in 1..4")
+    for key in ("mediaStream", "remoteInput", "rollback"):
+        if not isinstance(mp[key], bool):
+            _fail(f"{label}.multiplayer.{key} must be a boolean")
+    return {"multiplayer"}
+
+
 def _render_resolution_keys(capabilities: Mapping[str, object], label: str) -> set[str]:
     if "renderResolutions" not in capabilities:
         return set()
@@ -691,7 +706,10 @@ def _validate_capabilities(capabilities: Mapping[str, object], target_label: str
     label = f"{target_label}.capabilities"
     _exact_keys(
         capabilities,
-        _CAPABILITY_KEYS | _content_loading_keys(capabilities, label) | _render_resolution_keys(capabilities, label),
+        _CAPABILITY_KEYS
+        | _content_loading_keys(capabilities, label)
+        | _multiplayer_keys(capabilities, label)
+        | _render_resolution_keys(capabilities, label),
         label,
     )
     for key in _CAPABILITY_KEYS - {"frameMode", "videoModes"}:

@@ -81,7 +81,7 @@ func (r *Redis) HashValue(ctx context.Context, key, field string, ttl time.Durat
 	const script = `if redis.call('EXISTS',KEYS[1])==0 then return {0,''} end;
  local v=redis.call('HGET',KEYS[1],ARGV[1]);
  if not v then return {1,''} end;
- redis.call('PEXPIRE',KEYS[1],ARGV[2]); return {1,v}`
+ if tonumber(ARGV[2])>0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end; return {1,v}`
 	result, err := r.client.Eval(ctx, script, []string{r.prefix + key}, field, ttl.Milliseconds()).Slice()
 	if err != nil {
 		return "", temporaryError(err)
@@ -100,6 +100,14 @@ func (r *Redis) HashValue(ctx context.Context, key, field string, ttl time.Durat
 		return "", model.ErrNotFound
 	}
 	return value, nil
+}
+
+func (r *Redis) Exists(ctx context.Context, key string) (bool, error) {
+	n, err := r.client.Exists(ctx, r.prefix+key).Result()
+	if err != nil {
+		return false, temporaryError(err)
+	}
+	return n > 0, nil
 }
 func (r *Redis) Ping(ctx context.Context) error { return temporaryError(r.client.Ping(ctx).Err()) }
 func (r *Redis) Limit(ctx context.Context, subject string, maximum int) error {

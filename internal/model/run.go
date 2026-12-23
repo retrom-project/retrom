@@ -22,4 +22,5 @@ type RunInput struct {
 	Purpose string `json:"purpose"`
 	CoreID  string `json:"coreId"`
 	SaveID  string `json:"saveId"`
+	Mode    string `json:"mode,omitempty"`
 }

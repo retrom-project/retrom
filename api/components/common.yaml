@@ -1671,6 +1671,13 @@
           "saveId": {
             "type": "string",
             "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "SINGLE",
+              "MULTIPLAYER_HOST"
+            ]
           }
         }
       },
@@ -3443,6 +3450,402 @@
             "items": {
               "$ref": "#/components/schemas/RuntimeProviderModule"
             }
+          }
+        }
+      },
+      "RoomSeat": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "port",
+          "userId",
+          "assignedAtMs",
+          "online",
+          "reconnecting"
+        ],
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "assignedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "reconnecting": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoomSeats": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ports",
+          "p1HandoffUserId"
+        ],
+        "properties": {
+          "ports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSeat"
+            }
+          },
+          "p1HandoffUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "RoomMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "userId",
+          "displayName",
+          "role",
+          "port",
+          "online"
+        ],
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "host",
+              "player",
+              "spectator"
+            ]
+          },
+          "port": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "maximum": 3,
+            "nullable": true
+          },
+          "online": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoomFrozenContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "providerId",
+          "targetId",
+          "coreFingerprint",
+          "romHash",
+          "targetOptions"
+        ],
+        "properties": {
+          "providerId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "coreFingerprint": {
+            "type": "string"
+          },
+          "romHash": {
+            "type": "string"
+          },
+          "targetOptions": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Room": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "inviteCode",
+          "hostUserId",
+          "hostDisplayName",
+          "hostRunId",
+          "gameId",
+          "gameTitle",
+          "gameCoverUrl",
+          "directoryName",
+          "coreId",
+          "mode",
+          "visibility",
+          "maxPlayers",
+          "seats",
+          "spectatorCount",
+          "members",
+          "frozenContext",
+          "status",
+          "version",
+          "createdAtMs",
+          "updatedAtMs",
+          "closedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inviteCode": {
+            "type": "string"
+          },
+          "hostUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hostDisplayName": {
+            "type": "string"
+          },
+          "hostRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameTitle": {
+            "type": "string"
+          },
+          "gameCoverUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "directoryName": {
+            "type": "string"
+          },
+          "coreId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "remote_play"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "friends",
+              "invite_only"
+            ]
+          },
+          "maxPlayers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "seats": {
+            "$ref": "#/components/schemas/RoomSeats"
+          },
+          "spectatorCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMember"
+            }
+          },
+          "frozenContext": {
+            "$ref": "#/components/schemas/RoomFrozenContext"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "closedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "nullable": true
+          }
+        }
+      },
+      "RoomList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          }
+        }
+      },
+      "CreateRoomRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "friends",
+              "invite_only"
+            ]
+          },
+          "maxPlayers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 4
+          }
+        }
+      },
+      "JoinRoomByCodeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "inviteCode"
+        ],
+        "properties": {
+          "inviteCode": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 16
+          }
+        }
+      },
+      "UpdateRoomRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "action"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "set_visibility",
+              "claim_seat",
+              "leave_seat",
+              "assign_seat",
+              "clear_seat",
+              "set_p1_handoff",
+              "kick_user"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "friends",
+              "invite_only"
+            ]
+          },
+          "port": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "targetUserId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "IceServer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "urls"
+        ],
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "username": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "string"
+          }
+        }
+      },
+      "RoomIceConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "iceServers",
+          "expiresAtMs"
+        ],
+        "properties": {
+          "iceServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IceServer"
+            }
+          },
+          "expiresAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       }

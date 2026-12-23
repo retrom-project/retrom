@@ -44,7 +44,14 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request, p model.Principa
 }
 
 func (s *Server) closeRun(w http.ResponseWriter, r *http.Request, p model.Principal) error {
-	return noContent(w, s.Runs.Close(r.Context(), p, r.PathValue("runId")))
+	runID := r.PathValue("runId")
+	if err := s.Runs.Close(r.Context(), p, runID); err != nil {
+		return wrap(err)
+	}
+	if s.Rooms != nil {
+		s.Rooms.CloseByHostRun(r.Context(), runID)
+	}
+	return noContent(w, nil)
 }
 
 func (s *Server) runEvent(w http.ResponseWriter, r *http.Request, p model.Principal) error {

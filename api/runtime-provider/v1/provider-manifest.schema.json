@@ -204,6 +204,33 @@
               "native"
             ]
           }
+        },
+        "multiplayer": {
+          "description": "Supported remote multiplayer capabilities. Omitted when remote multiplayer is unavailable.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maxPorts",
+            "mediaStream",
+            "remoteInput",
+            "rollback"
+          ],
+          "properties": {
+            "maxPorts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "mediaStream": {
+              "type": "boolean"
+            },
+            "remoteInput": {
+              "type": "boolean"
+            },
+            "rollback": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },

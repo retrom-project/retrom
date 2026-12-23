@@ -25,6 +25,7 @@ import (
 	"retrom/internal/service/home"
 	"retrom/internal/service/library"
 	"retrom/internal/service/recent"
+	"retrom/internal/service/rooms"
 	"retrom/internal/service/runs"
 	"retrom/internal/service/saves"
 	"retrom/internal/service/scans"
@@ -41,6 +42,7 @@ type (
 		Favorites          *favorites.Service
 		Recent             *recent.Service
 		Runs               *runs.Service
+		Rooms              *rooms.Service
 		Saves              *saves.Service
 		Home               *home.Service
 		Bios               *bios.Service

@@ -214,6 +214,12 @@ it("reveals the whole desktop top edge on hover and pauses clicks in toolbar whi
   expect(props.onInteract).toHaveBeenCalledTimes(4);
   expect(props.onPause).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", {name: "继续"})).not.toBeInTheDocument();
+
+  const onRoom = vi.fn();
+  view.rerender(<PlayerToolbar {...props} menu={false} desktopPointer state="RUNNING" onRoom={onRoom} />);
+  fireEvent.click(screen.getByRole("button", {name: "开启联机"}));
+  expect(onRoom).toHaveBeenCalledOnce();
+  expect(props.onInteract).toHaveBeenCalledTimes(4);
 });
 
 it("keeps only the back control at top left and exposes an available game editor through more", () => {

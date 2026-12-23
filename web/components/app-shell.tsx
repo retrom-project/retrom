@@ -18,6 +18,7 @@ import { usePwa } from "@/features/pwa/pwa-provider";
 const userNav: Array<[string, string, AppIconName]> = [
   ["/", "首页", "home"],
   ["/library", "游戏库", "library"],
+  ["/rooms", "联机大厅", "gamepad-2"],
   ["/saves", "我的存档", "save"],
   ["/favorites", "我的收藏", "heart"],
   ["/recent", "最近游玩", "history"],
@@ -46,6 +47,10 @@ function shellContentKey(pathname: string, allowNsfw: boolean | undefined) {
     return "stable";
   }
   return String(Boolean(allowNsfw));
+}
+
+function isChromelessRoute(pathname: string) {
+  return pathname.startsWith("/play/") || pathname.startsWith("/immersive") || pathname.startsWith("/rooms/");
 }
 
 function AppShellContent({ children }: { children: ReactNode }) {
@@ -114,7 +119,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (pathname.startsWith("/play/") || pathname.startsWith("/immersive")) {
+  if (isChromelessRoute(pathname)) {
     return <>{children}</>;
   }
   const content = (
