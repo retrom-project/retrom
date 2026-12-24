@@ -2,6 +2,42 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RoomStatsOverlay } from "./room-stats-overlay";
+import type { RoomStreamStats } from "./webrtc-stats";
+
+function makeStats(overrides: Partial<RoomStreamStats> = {}): RoomStreamStats {
+  return {
+    id: "guest-1",
+    direction: "inbound",
+    label: "接收画面",
+    videoWidth: 640,
+    videoHeight: 480,
+    fps: 60,
+    videoBitrateKbps: 800,
+    videoCodec: "VP9",
+    encoderImpl: null,
+    avgEncodeMs: null,
+    nativeEmuFps: null,
+    framesDropped: 0,
+    videoPacketsLost: 0,
+    qualityLimitation: null,
+    audioState: "active",
+    audioBitrateKbps: 128,
+    audioCodec: "opus",
+    audioChannels: 2,
+    audioSampleRate: 48000,
+    audioLevel: 0.2,
+    audioPacketsLost: 0,
+    rttMs: 12,
+    jitterMs: 3,
+    jitterBufferMs: 8,
+    decodeMs: 1,
+    hostEncodeMs: 2,
+    streamLatencyMs: 17,
+    connectionRoute: "p2p_direct",
+    candidatePair: "srflx ↔ prflx (UDP)",
+    ...overrides,
+  };
+}
 
 function setViewport(width: number, height: number) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
@@ -141,4 +177,47 @@ it("clamps expanded panel inside viewport and restores parked orb corner on coll
 
   const restoredFab = screen.getByRole("button", { name: "展开联机串流监测" });
   expect(parseTransform(restoredFab)).toEqual(parked);
+});
+
+it("displays direct, P2P hole-punching, and TURN relay connection routes clearly", () => {
+  const { rerender } = render(
+    <RoomStatsOverlay
+      open
+      title="联机串流监测"
+      items={[makeStats({ connectionRoute: "lan_direct", candidatePair: "host ↔ host (UDP)" })]}
+      emptyMessage="等待串流"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const lanValue = screen.getByText("局域网直连");
+  expect(lanValue.className).toContain("room-stats-highlight");
+  expect(screen.getByText("host ↔ host (UDP)")).toBeTruthy();
+
+  rerender(
+    <RoomStatsOverlay
+      open
+      title="联机串流监测"
+      items={[makeStats({ connectionRoute: "p2p_direct", candidatePair: "srflx ↔ prflx (UDP)" })]}
+      emptyMessage="等待串流"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const p2pValue = screen.getByText("P2P 打洞直连");
+  expect(p2pValue.className).toContain("room-stats-highlight");
+
+  rerender(
+    <RoomStatsOverlay
+      open
+      title="联机串流监测"
+      items={[makeStats({ connectionRoute: "relay", candidatePair: "relay/UDP ↔ srflx (UDP)" })]}
+      emptyMessage="等待串流"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const relayValue = screen.getByText("TURN 中转");
+  expect(relayValue.className).toContain("room-stats-warn");
+  expect(screen.getByText("relay/UDP ↔ srflx (UDP)")).toBeTruthy();
 });

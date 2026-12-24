@@ -635,6 +635,11 @@
   font-weight: var(--weight-semibold);
 }
 
+.room-stats-grid dd.room-stats-warn {
+  color: var(--amber);
+  font-weight: var(--weight-semibold);
+}
+
 .room-stats-meter-cell {
   display: flex;
   align-items: center;

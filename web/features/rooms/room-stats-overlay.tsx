@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
-import type { RoomStreamStats } from "./webrtc-stats";
+import type { ConnectionRouteKind, RoomStreamStats } from "./webrtc-stats";
 
 type Props = {
   visible?: boolean;
@@ -164,6 +164,7 @@ function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
 function StatsNetworkGroup({ stats }: { stats: RoomStreamStats }) {
   const isInbound = stats.direction === "inbound";
   const decodeLabel = formatPairMs(stats.jitterBufferMs, stats.decodeMs);
+  const route = formatConnectionRoute(stats.connectionRoute);
   return (
     <div className="room-stats-group">
       <span className="room-stats-section-label">网络与延迟</span>
@@ -188,11 +189,26 @@ function StatsNetworkGroup({ stats }: { stats: RoomStreamStats }) {
         <dd>{stats.rttMs !== null ? `${stats.rttMs} ms` : "—"}</dd>
         <dt>网络抖动</dt>
         <dd>{stats.jitterMs !== null ? `${stats.jitterMs} ms` : "—"}</dd>
+        <dt>连接方式</dt>
+        <dd className={route.className}>{route.label}</dd>
         <dt>传输路径</dt>
         <dd>{stats.candidatePair ?? "—"}</dd>
       </dl>
     </div>
   );
+}
+
+function formatConnectionRoute(route: ConnectionRouteKind | null): { label: string; className?: string } {
+  if (route === "lan_direct") {
+    return { label: "局域网直连", className: "room-stats-highlight" };
+  }
+  if (route === "p2p_direct") {
+    return { label: "P2P 打洞直连", className: "room-stats-highlight" };
+  }
+  if (route === "relay") {
+    return { label: "TURN 中转", className: "room-stats-warn" };
+  }
+  return { label: "—" };
 }
 
 function formatPairMs(a: number | null, b: number | null): string {

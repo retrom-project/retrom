@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  classifyConnectionRoute,
   collectPeerStreamStats,
   describeCodecFallback,
   extractSdpVideoCodecs,
@@ -216,6 +217,34 @@ describe("collectPeerStreamStats", () => {
     expect(stats.decodeMs).toBe(2);
     expect(stats.hostEncodeMs).toBe(2.5);
     expect(stats.streamLatencyMs).toBe(14.5);
+    expect(stats.connectionRoute).toBe("lan_direct");
     expect(stats.candidatePair).toBe("host ↔ host (UDP)");
+  });
+
+  it("classifies LAN direct, P2P hole-punching, and TURN relay routes accurately", async () => {
+    expect(classifyConnectionRoute("host", "host")).toBe("lan_direct");
+    expect(classifyConnectionRoute("host", "prflx")).toBe("p2p_direct");
+    expect(classifyConnectionRoute("srflx", "srflx")).toBe("p2p_direct");
+    expect(classifyConnectionRoute("relay", "srflx")).toBe("relay");
+    expect(classifyConnectionRoute("host", "relay")).toBe("relay");
+    expect(classifyConnectionRoute(null, null)).toBeNull();
+
+    const relayEntries: Array<[string, Record<string, unknown>]> = [
+      ["t1", { type: "transport", selectedCandidatePairId: "cp1" }],
+      ["cp1", { type: "candidate-pair", localCandidateId: "lc1", remoteCandidateId: "rc1", currentRoundTripTime: 0.024 }],
+      ["lc1", { type: "local-candidate", candidateType: "relay", protocol: "udp", relayProtocol: "tls" }],
+      ["rc1", { type: "remote-candidate", candidateType: "srflx", protocol: "udp" }],
+    ];
+    const fakePc = { getStats: async () => new Map(relayEntries) } as unknown as RTCPeerConnection;
+    const { stats } = await collectPeerStreamStats(fakePc, {
+      id: "guest",
+      direction: "inbound",
+      label: "接收画面",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: null,
+    });
+    expect(stats.connectionRoute).toBe("relay");
+    expect(stats.candidatePair).toBe("relay/TLS ↔ srflx (UDP)");
   });
 });
