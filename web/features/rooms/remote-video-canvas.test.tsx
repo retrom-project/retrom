@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { RemoteVideoSurface } from "./remote-video-canvas";
+import { fitCanvasBounds, RemoteVideoSurface } from "./remote-video-canvas";
 
 afterEach(() => {
   cleanup();
@@ -78,4 +78,22 @@ it("mirrors decoded video frames onto a pixelated canvas via requestVideoFrameCa
   } finally {
     HTMLCanvasElement.prototype.getContext = origGetContext;
   }
+});
+
+it("computes integer aspect-fitted canvas bounds without object-fit", () => {
+  // 4:3 game inside 1280x668 stage -> height-limited: 891x668 centered horizontally
+  expect(fitCanvasBounds(1280, 668, 640, 480)).toEqual({
+    width: 891,
+    height: 668,
+    left: 194,
+    top: 0,
+  });
+  // 4:3 game inside portrait 600x900 stage -> width-limited: 600x450 centered vertically
+  expect(fitCanvasBounds(600, 900, 640, 480)).toEqual({
+    width: 600,
+    height: 450,
+    left: 0,
+    top: 225,
+  });
+  expect(fitCanvasBounds(0, 668, 640, 480)).toBeNull();
 });

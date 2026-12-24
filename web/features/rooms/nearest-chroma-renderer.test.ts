@@ -124,13 +124,18 @@ describe("WebGL zero-copy chroma-deconvolution renderer", () => {
   it("uploads video directly to a GL_LINEAR texture and renders synchronously with zero readback", () => {
     const { gl, calls } = createMockWebGl();
     const canvas = document.createElement("canvas");
-    canvas.getContext = vi.fn((kind: string) => (kind === "webgl2" ? gl : null)) as unknown as typeof canvas.getContext;
+    const getContext = vi.fn((kind: string) => (kind === "webgl2" ? gl : null));
+    canvas.getContext = getContext as unknown as typeof canvas.getContext;
     const video = document.createElement("video");
     Object.defineProperty(video, "videoWidth", { value: 640, configurable: true });
     Object.defineProperty(video, "videoHeight", { value: 480, configurable: true });
 
     const renderer = createPixelatedVideoRenderer(canvas)!;
     expect(renderer.mode).toBe("webgl");
+    expect(getContext).toHaveBeenCalledWith(
+      "webgl2",
+      expect.not.objectContaining({ desynchronized: true }),
+    );
     expect(calls.texParameteri).toHaveBeenCalledWith(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     expect(calls.texParameteri).toHaveBeenCalledWith(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 

@@ -249,8 +249,7 @@
   background: #000;
 }
 
-.remote-player-video,
-.remote-player-canvas {
+.remote-player-video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -267,6 +266,10 @@
 }
 
 .remote-player-canvas {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
   image-rendering: pixelated;
   pointer-events: none;
 }

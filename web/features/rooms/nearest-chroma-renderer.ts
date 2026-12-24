@@ -134,7 +134,10 @@ export function createPixelatedVideoRenderer(canvas: HTMLCanvasElement): Pixelat
   if (webgl) {
     return webgl;
   }
-  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  // Do NOT pass desynchronized: true — on Windows D3D11 Chromium/Brave it
+  // promotes the canvas to a DirectComposition hardware overlay that ignores
+  // CSS image-rendering: pixelated and blurs pixel art with bilinear stretch.
+  const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx || typeof ctx.drawImage !== "function") {
     return null;
   }
@@ -154,13 +157,15 @@ export function createPixelatedVideoRenderer(canvas: HTMLCanvasElement): Pixelat
 }
 
 function tryCreateWebGlRenderer(canvas: HTMLCanvasElement): PixelatedVideoRenderer | null {
+  // Omit desynchronized: true so Windows D3D11 Chrome/Brave composites through
+  // Viz instead of a DirectComposition hardware overlay (which ignores CSS
+  // image-rendering: pixelated and applies bilinear blur to sharp pixel text).
   const opts: WebGLContextAttributes = {
     alpha: false,
     antialias: false,
     depth: false,
     stencil: false,
     preserveDrawingBuffer: false,
-    desynchronized: true,
     powerPreference: "high-performance",
   };
   const gl = canvas.getContext("webgl2", opts) ?? canvas.getContext("webgl", opts);
