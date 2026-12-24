@@ -57,6 +57,7 @@ type RawStatsReport = Record<string, unknown> & {
 
 export {
   applyVideoSenderEncoding,
+  createPeerBitrateController,
   describeCodecFallback,
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
@@ -69,6 +70,7 @@ export {
   tuneSessionSdp,
   type BitratePreset,
   type ExplicitVideoCodec,
+  type PeerBitrateController,
   type VideoCodecPreference,
   type VideoEncodingTarget,
 } from "./webrtc-codec";

@@ -534,4 +534,93 @@ describe("WebRTC host bitrate scaling and resolution tracking", () => {
       vi.useRealTimers();
     }
   });
+
+  it("serializes overlapping bitrate updates so concurrent setParameters calls never race or strip L1T1", async () => {
+    const videoTrack = {
+      kind: "video",
+      getSettings: () => ({ width: 640, height: 480 }),
+    } as unknown as MediaStreamTrack;
+    const host = new RoomHostWebRTCManager(
+      { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
+      null,
+      () => true,
+    );
+
+    await host.handleSignal({
+      type: "peer_connect_request",
+      targetUserId: "guest-1",
+      peerSessionId: "sess-race",
+      role: "player",
+    });
+    await Promise.resolve();
+
+    // Simulate real Chromium RTCRtpSender single-transaction semantics:
+    // overlapping getParameters()/setParameters() invalidates the transaction and throws InvalidStateError.
+    const sender = createdPCs[0].senders[0];
+    let pendingTx: (() => void) | null = null;
+    let txActive = false;
+    let maxConcurrent = 0;
+    let currentConcurrent = 0;
+    let nextTxId = 1;
+    let validTxId = 0;
+    const appliedLog: Array<{ maxBitrate?: number; scalabilityMode?: string }> = [];
+
+    sender.getParameters = () => {
+      validTxId = nextTxId++;
+      return {
+        ...sender.params,
+        transactionId: String(validTxId),
+        encodings: sender.params.encodings.map((e) => ({ ...e })),
+      } as RTCRtpSendParameters;
+    };
+    sender.setParameters = async (next: RTCRtpSendParameters) => {
+      const txId = Number((next as RTCRtpSendParameters & { transactionId?: string }).transactionId ?? 0);
+      if (txActive || txId !== validTxId) {
+        throw new DOMException("getParameters() was never called on this sender", "InvalidStateError");
+      }
+      txActive = true;
+      currentConcurrent += 1;
+      maxConcurrent = Math.max(maxConcurrent, currentConcurrent);
+      try {
+        await new Promise<void>((resolve) => {
+          pendingTx = resolve;
+        });
+        sender.params = { ...next, encodings: next.encodings.map((e) => ({ ...e })) };
+        const enc = sender.params.encodings[0] as RTCRtpEncodingParameters & { scalabilityMode?: string };
+        appliedLog.push({ maxBitrate: enc.maxBitrate, scalabilityMode: enc.scalabilityMode });
+      } finally {
+        currentConcurrent -= 1;
+        txActive = false;
+      }
+    };
+
+    // Trigger rapid overlapping preset changes while the first setParameters() is still awaiting.
+    host.setBitratePreset("low");
+    host.setBitratePreset("high");
+    expect(maxConcurrent).toBe(1);
+
+    // Complete first transaction -> queued second pass should run cleanly with the latest "high" preset and L1T1 intact.
+    const resolveFirst = pendingTx as (() => void) | null;
+    pendingTx = null;
+    resolveFirst?.();
+    await vi.waitFor(() => {
+      expect(pendingTx).not.toBeNull();
+    });
+    const resolveSecond = pendingTx as (() => void) | null;
+    pendingTx = null;
+    resolveSecond?.();
+    await vi.waitFor(() => {
+      expect(appliedLog).toHaveLength(2);
+    });
+
+    expect(maxConcurrent).toBe(1);
+    expect(appliedLog).toEqual([
+      { maxBitrate: 1_500_000, scalabilityMode: "L1T1" },
+      { maxBitrate: 6_000_000, scalabilityMode: "L1T1" },
+    ]);
+    expect((sender.params.encodings[0] as { scalabilityMode?: string }).scalabilityMode).toBe("L1T1");
+    expect(sender.params.encodings[0].maxBitrate).toBe(6_000_000);
+
+    host.dispose();
+  });
 });

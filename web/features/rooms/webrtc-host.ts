@@ -14,16 +14,16 @@ import {
   type RoomWSMessage,
 } from "./protocol";
 import {
-  applyVideoSenderEncoding,
   collectPeerStreamStats,
+  createPeerBitrateController,
   describeCodecFallback,
   extractSdpVideoCodecs,
-  isSameVideoEncodingTarget,
   preferSharpVideoCodecs,
   readVideoTrackDimensions,
   resolveVideoEncodingTarget,
   tuneSessionSdp,
   type BitratePreset,
+  type PeerBitrateController,
   type RoomStreamStats,
   type StatsSampleSnapshot,
   type VideoCodecPreference,
@@ -68,8 +68,7 @@ type HostPeerEntry = {
   hasActiveInput: boolean;
   assignedPort: number | null;
   rttMs: number | null;
-  appliedEncoding: VideoEncodingTarget | null;
-  bitrateApplyInFlight: boolean;
+  bitrate: PeerBitrateController;
 };
 
 export class RoomHostWebRTCManager {
@@ -311,8 +310,7 @@ export class RoomHostWebRTCManager {
       hasActiveInput: false,
       assignedPort,
       rttMs: null,
-      appliedEncoding: null,
-      bitrateApplyInFlight: false,
+      bitrate: createPeerBitrateController(),
     };
     this.peers.set(userId, entry);
     this.attachStreamTracks(entry);
@@ -494,22 +492,12 @@ export class RoomHostWebRTCManager {
     return this.resolvePeerEncoding(entry).maxBitrate;
   }
 
-  private async applyBitrate(entry: HostPeerEntry) {
-    entry.bitrateApplyInFlight = true;
-    try {
-      for (const sender of entry.pc.getSenders()) {
-        if (sender.track?.kind !== "video") {
-          continue;
-        }
-        const target = this.resolvePeerEncoding(entry, sender.track);
-        const applied = await applyVideoSenderEncoding(sender, target);
-        if (applied) {
-          entry.appliedEncoding = target;
-        }
-      }
-    } finally {
-      entry.bitrateApplyInFlight = false;
-    }
+  private applyBitrate(entry: HostPeerEntry) {
+    return entry.bitrate.apply(
+      entry.pc,
+      (track) => this.resolvePeerEncoding(entry, track),
+      () => !this.disposed && this.peers.get(entry.userId) === entry,
+    );
   }
 
   private readonly onLateStreamTrack = (event: MediaStreamTrackEvent) => {
@@ -535,19 +523,12 @@ export class RoomHostWebRTCManager {
       if (entry.hasActiveInput && now - entry.lastInputAtMs > INPUT_SILENCE_RELEASE_MS) {
         this.releaseEntryPort(entry);
       }
-      if (
-        entry.bitrateApplyInFlight ||
-        entry.pc.iceConnectionState === "closed" ||
-        entry.pc.iceConnectionState === "failed" ||
-        (!entry.appliedEncoding && !entry.remoteDescriptionSet)
-      ) {
-        continue;
-      }
-      const videoTrack = entry.pc.getSenders().find((s) => s.track?.kind === "video")?.track ?? null;
-      const next = this.resolvePeerEncoding(entry, videoTrack);
-      if (!entry.appliedEncoding || !isSameVideoEncodingTarget(entry.appliedEncoding, next)) {
-        void this.applyBitrate(entry);
-      }
+      entry.bitrate.syncIfChanged(
+        entry.pc,
+        entry.remoteDescriptionSet,
+        (track) => this.resolvePeerEncoding(entry, track),
+        () => !this.disposed && this.peers.get(entry.userId) === entry,
+      );
     }
   };
 

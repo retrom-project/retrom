@@ -14,6 +14,20 @@ export type VideoEncodingTarget = {
   degradationPreference: "maintain-framerate" | "maintain-resolution";
 };
 
+export type PeerBitrateController = {
+  apply: (
+    pc: RTCPeerConnection,
+    resolveTarget: (track: MediaStreamTrack) => VideoEncodingTarget,
+    isActive: () => boolean,
+  ) => Promise<void>;
+  syncIfChanged: (
+    pc: RTCPeerConnection,
+    remoteDescriptionSet: boolean,
+    resolveTarget: (track: MediaStreamTrack) => VideoEncodingTarget,
+    isActive: () => boolean,
+  ) => void;
+};
+
 const LOW_RES_MAX_PIXELS = 640 * 480;
 const MID_RES_MAX_PIXELS = 960 * 720;
 
@@ -32,6 +46,10 @@ type ExtendedRtpEncoding = RTCRtpEncodingParameters & {
   scalabilityMode?: string;
 };
 
+function isPositiveFinite(value: number | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
 /**
  * Scales the video bitrate ceiling to the actual encoded stream pixel area so
  * low-resolution retro streams (e.g. 640x480 after 2x chroma-aligned upscale)
@@ -42,14 +60,7 @@ export function resolveResolutionScaledBitrateBps(
   width?: number,
   height?: number,
 ): number {
-  if (
-    typeof width !== "number" ||
-    typeof height !== "number" ||
-    !Number.isFinite(width) ||
-    !Number.isFinite(height) ||
-    width <= 0 ||
-    height <= 0
-  ) {
+  if (!isPositiveFinite(width) || !isPositiveFinite(height)) {
     return RESOLUTION_BITRATE_TIERS_BPS.high_res[preset];
   }
   const pixels = width * height;
@@ -69,13 +80,10 @@ export function readVideoTrackDimensions(
     return {};
   }
   const settings = track.getSettings();
-  const width = typeof settings?.width === "number" && Number.isFinite(settings.width) && settings.width > 0
-    ? settings.width
-    : undefined;
-  const height = typeof settings?.height === "number" && Number.isFinite(settings.height) && settings.height > 0
-    ? settings.height
-    : undefined;
-  return { width, height };
+  return {
+    width: isPositiveFinite(settings?.width) ? settings.width : undefined,
+    height: isPositiveFinite(settings?.height) ? settings.height : undefined,
+  };
 }
 
 export function resolveVideoEncodingTarget(
@@ -88,7 +96,10 @@ export function resolveVideoEncodingTarget(
   const base = resolveResolutionScaledBitrateBps(preset, width, height);
   const maxBitrate = role === "player" ? base : Math.min(base, spectatorCapBps);
   const isLow = preset === "low";
-  const alreadyLowRes = typeof height === "number" && Number.isFinite(height) && height > 0 && height <= 480;
+  const hasValidDims = isPositiveFinite(width) && isPositiveFinite(height);
+  const alreadyLowRes =
+    (hasValidDims && width * height <= LOW_RES_MAX_PIXELS) ||
+    (isPositiveFinite(height) && height <= 480);
   const scaleResolutionDownBy = isLow && !alreadyLowRes
     ? resolveEvenScaleDown(width, height, 1.5)
     : 1;
@@ -107,6 +118,32 @@ export function isSameVideoEncodingTarget(a: VideoEncodingTarget, b: VideoEncodi
   );
 }
 
+function buildVideoSenderParameters(
+  sender: RTCRtpSender,
+  target: VideoEncodingTarget,
+  includeScalabilityMode: boolean,
+): ExtendedRtpParameters {
+  const params = sender.getParameters() as ExtendedRtpParameters;
+  if (!params.encodings || params.encodings.length === 0) {
+    params.encodings = [{}];
+  }
+  const encoding = params.encodings[0] as ExtendedRtpEncoding;
+  encoding.maxBitrate = target.maxBitrate;
+  // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
+  // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
+  delete encoding.maxFramerate;
+  encoding.scaleResolutionDownBy = target.scaleResolutionDownBy;
+  if (includeScalabilityMode) {
+    encoding.scalabilityMode = "L1T1";
+  } else {
+    delete encoding.scalabilityMode;
+  }
+  encoding.priority = "high";
+  encoding.networkPriority = "high";
+  params.degradationPreference = target.degradationPreference;
+  return params;
+}
+
 /**
  * Applies resolution-scaled video sender parameters with single-layer L1T1 SVC
  * mode and falls back gracefully without scalabilityMode if the browser/codec
@@ -116,39 +153,92 @@ export async function applyVideoSenderEncoding(
   sender: RTCRtpSender,
   target: VideoEncodingTarget,
 ): Promise<boolean> {
-  const apply = async (includeScalabilityMode: boolean) => {
-    const params = sender.getParameters() as ExtendedRtpParameters;
-    if (!params.encodings || params.encodings.length === 0) {
-      params.encodings = [{}];
-    }
-    const encoding = params.encodings[0] as ExtendedRtpEncoding;
-    encoding.maxBitrate = target.maxBitrate;
-    // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
-    // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
-    delete encoding.maxFramerate;
-    encoding.scaleResolutionDownBy = target.scaleResolutionDownBy;
-    if (includeScalabilityMode) {
-      encoding.scalabilityMode = "L1T1";
-    } else {
-      delete encoding.scalabilityMode;
-    }
-    encoding.priority = "high";
-    encoding.networkPriority = "high";
-    params.degradationPreference = target.degradationPreference;
-    await sender.setParameters(params);
-  };
-
   try {
-    await apply(true);
+    await sender.setParameters(buildVideoSenderParameters(sender, target, true));
     return true;
   } catch {
     try {
-      await apply(false);
+      await sender.setParameters(buildVideoSenderParameters(sender, target, false));
       return true;
     } catch {
       return false;
     }
   }
+}
+
+/**
+ * Serializes per-peer `RTCRtpSender.setParameters()` calls so overlapping
+ * preset/role/handshake/watchdog updates never invalidate each other's
+ * `getParameters()` transaction or falsely trigger the non-L1T1 fallback.
+ */
+export function createPeerBitrateController(): PeerBitrateController {
+  let applied: VideoEncodingTarget | null = null;
+  let inFlight = false;
+  let pending = false;
+  let latestResolve: ((track: MediaStreamTrack) => VideoEncodingTarget) | null = null;
+  let latestActive: (() => boolean) | null = null;
+
+  const apply = async (
+    pc: RTCPeerConnection,
+    resolveTarget: (track: MediaStreamTrack) => VideoEncodingTarget,
+    isActive: () => boolean,
+  ): Promise<void> => {
+    latestResolve = resolveTarget;
+    latestActive = isActive;
+    if (inFlight) {
+      pending = true;
+      return;
+    }
+    inFlight = true;
+    try {
+      do {
+        pending = false;
+        const activeCheck = latestActive;
+        const targetResolver = latestResolve;
+        if (!activeCheck?.() || !targetResolver) {
+          return;
+        }
+        for (const sender of pc.getSenders()) {
+          if (sender.track?.kind !== "video") {
+            continue;
+          }
+          const target = targetResolver(sender.track);
+          const ok = await applyVideoSenderEncoding(sender, target);
+          if (ok && activeCheck()) {
+            applied = target;
+          }
+        }
+      } while (pending);
+    } finally {
+      inFlight = false;
+    }
+  };
+
+  const syncIfChanged = (
+    pc: RTCPeerConnection,
+    remoteDescriptionSet: boolean,
+    resolveTarget: (track: MediaStreamTrack) => VideoEncodingTarget,
+    isActive: () => boolean,
+  ) => {
+    if (
+      inFlight ||
+      pc.iceConnectionState === "closed" ||
+      pc.iceConnectionState === "failed" ||
+      (!applied && !remoteDescriptionSet)
+    ) {
+      return;
+    }
+    const videoTrack = pc.getSenders().find((s) => s.track?.kind === "video")?.track ?? null;
+    if (!videoTrack) {
+      return;
+    }
+    const next = resolveTarget(videoTrack);
+    if (!applied || !isSameVideoEncodingTarget(applied, next)) {
+      void apply(pc, resolveTarget, isActive);
+    }
+  };
+
+  return { apply, syncIfChanged };
 }
 
 /**
@@ -309,7 +399,7 @@ function classifyVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }): 
   if (upper === "VIDEO/H264") {
     const fmtp = (codec.sdpFmtpLine ?? "").toLowerCase();
     // Constrained High (640cXX): CABAC + 8x8 transform with zero B-frames.
-    if (/profile-level-id=640c[0-9a-f]{2}/.test(fmtp)) { return "H264_CH"; }
+    if (/profile-level-id=640c[0-9a-f]{2}(?![0-9a-f])/.test(fmtp)) { return "H264_CH"; }
     if (fmtp.includes("42e01f")) { return "H264_CB"; }
     if (fmtp.includes("42001f") || fmtp.includes("42e0")) { return "H264_BASE"; }
     return "H264";

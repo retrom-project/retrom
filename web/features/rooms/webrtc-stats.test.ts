@@ -82,6 +82,20 @@ describe("resolution-aware bitrate tiers and sender encoding", () => {
     // Spectator stays capped by min(resolution-scaled tier, 8 Mbps).
     expect(resolveVideoEncodingTarget("standard", "spectator", 640, 480).maxBitrate).toBe(3_000_000);
     expect(resolveVideoEncodingTarget("high", "spectator", 1280, 720).maxBitrate).toBe(8_000_000);
+
+    // Vertical/tate low-res streams (<= 640x480 pixel area even with height > 480) stay unscaled on low preset.
+    expect(resolveVideoEncodingTarget("low", "player", 480, 640)).toEqual({
+      maxBitrate: 1_500_000,
+      scaleResolutionDownBy: 1,
+      degradationPreference: "maintain-framerate",
+    });
+    expect(resolveVideoEncodingTarget("low", "player", 448, 512)).toEqual({
+      maxBitrate: 1_500_000,
+      scaleResolutionDownBy: 1,
+      degradationPreference: "maintain-framerate",
+    });
+    // Mid-res vertical/landscape (> 640x480 pixel area and height > 480) still downscales on low preset.
+    expect(resolveVideoEncodingTarget("low", "player", 960, 720).scaleResolutionDownBy).toBeCloseTo(1.5, 2);
   });
 
   it("sets scalabilityMode L1T1 and retries without it when setParameters rejects scalabilityMode", async () => {
@@ -124,6 +138,7 @@ describe("preferSharpVideoCodecs", () => {
           { mimeType: "video/H265", clockRate: 90000 },
           { mimeType: "video/VP8", clockRate: 90000 },
           { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f" },
+          { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f0" },
           { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f" },
           { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f" },
           { mimeType: "video/VP9", clockRate: 90000, sdpFmtpLine: "profile-id=0" },
@@ -144,6 +159,7 @@ describe("preferSharpVideoCodecs", () => {
         "video/VP8:",
         "video/H265:",
         "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f",
+        "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f0",
         "video/AV1:",
       ]);
 
