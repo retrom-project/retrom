@@ -17,7 +17,9 @@
 .field label { color: var(--muted); font-size: var(--text-small); font-weight: var(--weight-medium); }
 .field-label { color: var(--muted); font-size: var(--text-small); font-weight: var(--weight-medium); }
 .field select { width: 100%; }
-.field input, .field textarea { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 12px; color: var(--ink); background: var(--surface); }
+.field input:not([type="checkbox"]):not([type="radio"]), .field textarea { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 12px; color: var(--ink); background: var(--surface); }
+.field > span:has(> input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); font-size: var(--text-small); cursor: pointer; }
+.field input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--purple); flex: 0 0 auto; cursor: pointer; }
 .field textarea { min-height: 104px; resize: vertical; }
 .field small { color: var(--muted); font-size: var(--text-caption); }
 .advanced-form-options { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface-subtle); }
