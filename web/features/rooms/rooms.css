@@ -274,6 +274,64 @@
   pointer-events: none;
 }
 
+.remote-seat-notice {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  max-width: min(640px, calc(100% - 128px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: rgb(25 31 46 / 90%);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: var(--text-small);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.remote-seat-notice.is-reminded {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.remote-seat-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.remote-seat-notice-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.remote-seat-notice-text {
+  line-height: 1.4;
+}
+
+.remote-seat-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .remote-seat-notice {
+    top: var(--space-2);
+    max-width: calc(100% - 24px);
+    flex-wrap: wrap;
+  }
+}
+
 .remote-player-overlay {
   position: absolute;
   inset: 0;

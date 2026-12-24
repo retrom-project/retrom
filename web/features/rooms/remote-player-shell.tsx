@@ -12,6 +12,7 @@ import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } f
 import type { AudioTrackHealth, RoomStreamStats } from "./webrtc-stats";
 import { RemoteInputSampler } from "./remote-input-sampler";
 import { RemoteVideoSurface } from "./remote-video-canvas";
+import { UnseatedSeatNotice } from "./unseated-seat-notice";
 import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
 
 export function RemotePlayerShell({ roomId }: { roomId: string }) {
@@ -118,6 +119,18 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
           videoRef={videoRef}
           muted={videoControls.muted}
           pixelated={videoPixelated && !isHost}
+        />
+
+        <RemoteUnseatedBanner
+          socket={socket}
+          isHost={isHost}
+          mediaState={mediaState}
+          effectivePort={effectivePort}
+          panelOpen={panelOpen}
+          nextFreePort={nextFreePort}
+          joiningSeat={joiningSeat}
+          onQuickJoin={() => void joinSeat()}
+          onOpenPanel={() => { setPanelOpen(true); blurActiveButton(); }}
         />
 
         <RemotePlayerOverlay
@@ -415,6 +428,42 @@ function resolveUserPort(room: ReturnType<typeof useRoomSocket>["room"], userId:
 
 function shouldConnectGuest(socket: ReturnType<typeof useRoomSocket>, isHost: boolean) {
   return Boolean(socket.connected && socket.room && !socket.closedReason && !isHost);
+}
+
+function RemoteUnseatedBanner({
+  socket,
+  isHost,
+  mediaState,
+  effectivePort,
+  panelOpen,
+  nextFreePort,
+  joiningSeat,
+  onQuickJoin,
+  onOpenPanel,
+}: {
+  socket: ReturnType<typeof useRoomSocket>;
+  isHost: boolean;
+  mediaState: GuestMediaState;
+  effectivePort: number | null;
+  panelOpen: boolean;
+  nextFreePort: number | null;
+  joiningSeat: boolean;
+  onQuickJoin: () => void;
+  onOpenPanel: () => void;
+}) {
+  if (isHost || !socket.room || socket.closedReason || mediaState !== "connected" || effectivePort !== null) {
+    return null;
+  }
+  return (
+    <UnseatedSeatNotice
+      panelOpen={panelOpen}
+      maxPlayers={socket.room.maxPlayers}
+      nextFreePort={nextFreePort}
+      joiningSeat={joiningSeat}
+      onQuickJoin={onQuickJoin}
+      onOpenPanel={onOpenPanel}
+    />
+  );
 }
 
 function resolveBarLabels(
