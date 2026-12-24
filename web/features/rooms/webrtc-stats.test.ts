@@ -3,6 +3,7 @@ import {
   applyVideoSenderEncoding,
   classifyConnectionRoute,
   collectPeerStreamStats,
+  computeEncoderDropFps,
   describeCodecFallback,
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
@@ -420,5 +421,90 @@ describe("collectPeerStreamStats", () => {
       scaleResolutionDownBy: resolveEvenScaleDown(1280, 720, 1.5),
       degradationPreference: "maintain-framerate",
     });
+  });
+
+  it("samples media-source video FPS alongside outbound-rtp framesEncoded FPS to surface silent encoder drops", async () => {
+    expect(computeEncoderDropFps(60, 60)).toBe(0);
+    expect(computeEncoderDropFps(60, 59.3)).toBe(0); // 1-frame in-flight jitter is ignored
+    expect(computeEncoderDropFps(2, 0)).toBe(0); // paused/static low-fps source is ignored
+    expect(computeEncoderDropFps(60, 28)).toBe(32);
+    expect(computeEncoderDropFps(null, 60)).toBeNull();
+
+    // Sample 1 (t=1000ms): establishes baseline counters and uses instantaneous framesPerSecond fallback.
+    const sample1: Array<[string, Record<string, unknown>]> = [
+      ["ms1", { type: "media-source", kind: "video", timestamp: 1000, frames: 120, framesPerSecond: 60 }],
+      ["out1", {
+        type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1000,
+        bytesSent: 500_000, framesEncoded: 120, totalEncodeTime: 0.36,
+        framesPerSecond: 60, frameWidth: 448, frameHeight: 768,
+        qualityLimitationReason: "none", codecId: "cv",
+      }],
+      ["cv", { type: "codec", mimeType: "video/VP9" }],
+    ];
+    const pc1 = { getStats: async () => new Map(sample1) } as unknown as RTCPeerConnection;
+    const first = await collectPeerStreamStats(pc1, {
+      id: "guest-1",
+      direction: "outbound",
+      label: "2P",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+      nativeEmuFps: 60,
+    });
+    expect(first.stats.videoSourceFps).toBe(60);
+    expect(first.stats.videoEncodedFps).toBe(60);
+    expect(first.stats.encoderDropFps).toBe(0);
+
+    // Sample 2 (t=2500ms, delta=1.5s): media-source delivered 90 frames (60 fps),
+    // but encoder only encoded 45 frames (30 fps) while qualityLimitationReason stayed "none"!
+    const sample2: Array<[string, Record<string, unknown>]> = [
+      ["ms1", { type: "media-source", kind: "video", timestamp: 2500, frames: 210, framesPerSecond: 60 }],
+      ["out1", {
+        type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 2500,
+        bytesSent: 800_000, framesEncoded: 165, totalEncodeTime: 0.54,
+        framesPerSecond: 30, frameWidth: 448, frameHeight: 768,
+        qualityLimitationReason: "none", codecId: "cv",
+      }],
+      ["cv", { type: "codec", mimeType: "video/VP9" }],
+    ];
+    const pc2 = { getStats: async () => new Map(sample2) } as unknown as RTCPeerConnection;
+    const second = await collectPeerStreamStats(pc2, {
+      id: "guest-1",
+      direction: "outbound",
+      label: "2P",
+      previous: first.snapshot,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+      nativeEmuFps: 60,
+    });
+    expect(second.stats.videoSourceFps).toBe(60);
+    expect(second.stats.videoEncodedFps).toBe(30);
+    expect(second.stats.encoderDropFps).toBe(30);
+    expect(second.stats.qualityLimitation).toBe("none");
+
+    // Sample 3 (t=4000ms, delta=1.5s): healthy 60fps steady state with 1 in-flight frame (90 source, 89 encoded -> 60 vs 59.3).
+    const sample3: Array<[string, Record<string, unknown>]> = [
+      ["ms1", { type: "media-source", kind: "video", timestamp: 4000, frames: 300, framesPerSecond: 60 }],
+      ["out1", {
+        type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 4000,
+        bytesSent: 1_250_000, framesEncoded: 254, totalEncodeTime: 0.807,
+        framesPerSecond: 60, frameWidth: 448, frameHeight: 768,
+        qualityLimitationReason: "none", codecId: "cv",
+      }],
+      ["cv", { type: "codec", mimeType: "video/VP9" }],
+    ];
+    const pc3 = { getStats: async () => new Map(sample3) } as unknown as RTCPeerConnection;
+    const third = await collectPeerStreamStats(pc3, {
+      id: "guest-1",
+      direction: "outbound",
+      label: "2P",
+      previous: second.snapshot,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+      nativeEmuFps: 60,
+    });
+    expect(third.stats.videoSourceFps).toBe(60);
+    expect(third.stats.videoEncodedFps).toBe(59.3);
+    expect(third.stats.encoderDropFps).toBe(0);
   });
 });

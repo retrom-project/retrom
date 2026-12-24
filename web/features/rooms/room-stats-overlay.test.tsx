@@ -12,6 +12,9 @@ function makeStats(overrides: Partial<RoomStreamStats> = {}): RoomStreamStats {
     videoWidth: 640,
     videoHeight: 480,
     fps: 60,
+    videoSourceFps: null,
+    videoEncodedFps: null,
+    encoderDropFps: null,
     videoBitrateKbps: 800,
     videoCodec: "VP9",
     encoderImpl: null,
@@ -220,4 +223,60 @@ it("displays direct, P2P hole-punching, and TURN relay connection routes clearly
   const relayValue = screen.getByText("TURN 中转");
   expect(relayValue.className).toContain("room-stats-warn");
   expect(screen.getByText("relay/UDP ↔ srflx (UDP)")).toBeTruthy();
+});
+
+it("surfaces outbound capture vs encoded FPS and silent encoder frame drops even when qualityLimitation is none", () => {
+  const { rerender } = render(
+    <RoomStatsOverlay
+      open
+      title="房主推流监测"
+      items={[
+        makeStats({
+          direction: "outbound",
+          label: "2P · guest1",
+          nativeEmuFps: 60,
+          videoSourceFps: 60,
+          videoEncodedFps: 31.5,
+          encoderDropFps: 28.5,
+          fps: 31.5,
+          avgEncodeMs: 4.2,
+          qualityLimitation: "none",
+        }),
+      ]}
+      emptyMessage="暂无客机"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("采集帧率")).toBeTruthy();
+  const encodedFpsEl = screen.getByText("31.5 fps");
+  expect(encodedFpsEl.className).toContain("room-stats-warn");
+  const limitEl = screen.getByText("编码器丢帧（-28.5 fps）");
+  expect(limitEl.className).toContain("room-stats-warn");
+
+  rerender(
+    <RoomStatsOverlay
+      open
+      title="房主推流监测"
+      items={[
+        makeStats({
+          direction: "outbound",
+          label: "2P · guest1",
+          nativeEmuFps: 60,
+          videoSourceFps: 60,
+          videoEncodedFps: 59.8,
+          encoderDropFps: 0,
+          fps: 60,
+          avgEncodeMs: 2.1,
+          qualityLimitation: "none",
+        }),
+      ]}
+      emptyMessage="暂无客机"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const healthyFpsEl = screen.getByText("59.8 fps");
+  expect(healthyFpsEl.className).not.toContain("room-stats-warn");
+  expect(screen.getByText("无（满血）").className).not.toContain("room-stats-warn");
 });

@@ -86,16 +86,20 @@ export function readVideoTrackDimensions(
   };
 }
 
-export function applyVideoTrackContentHint(stream: MediaStream, pixelated: boolean): void {
-  const hint = pixelated ? "detail" : "";
+/**
+ * Keeps captured game video tracks on the default real-time video encoding
+ * path (`contentHint = ""`) rather than `"detail"` (screenshare mode), which
+ * triggers libwebrtc's encoder frame-dropper under high-motion bursts.
+ */
+export function applyVideoTrackContentHint(stream: MediaStream): void {
   for (const track of stream.getTracks()) {
     if (track.kind !== "video") {
       continue;
     }
     try {
       const hintable = track as MediaStreamTrack & { contentHint?: string };
-      if ("contentHint" in hintable && hintable.contentHint !== hint) {
-        hintable.contentHint = hint;
+      if ("contentHint" in hintable && hintable.contentHint !== "") {
+        hintable.contentHint = "";
       }
     } catch { /* Browser may disallow mutating contentHint on synthetic tracks. */ }
   }
@@ -116,7 +120,7 @@ export function resolveVideoEncodingTarget(
   const alreadyLowRes =
     (hasValidDims && width * height <= LOW_RES_MAX_PIXELS) ||
     (isPositiveFinite(height) && height <= 480);
-  // Pixel-art streams pair with contentHint="detail" and chroma-aligned 2x grids:
+  // Pixel-art streams pair with chroma-aligned 2x grids:
   // never bilinearly downscale them or let QualityScaler drop below the 2x grid.
   const scaleResolutionDownBy = isLow && !pixelated && !alreadyLowRes
     ? resolveEvenScaleDown(width, height, 1.5)

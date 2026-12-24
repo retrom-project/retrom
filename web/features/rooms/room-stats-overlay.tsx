@@ -219,22 +219,18 @@ function formatPairMs(a: number | null, b: number | null): string {
 
 function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
   const resolution = stats.videoWidth && stats.videoHeight ? `${stats.videoWidth}×${stats.videoHeight}` : "—";
-  const fps = stats.fps !== null ? `${stats.fps.toFixed(1)} fps` : "—";
   const isOutbound = stats.direction === "outbound";
+  const displayFps = isOutbound ? (stats.videoEncodedFps ?? stats.fps) : stats.fps;
+  const encoderDropping = isOutbound && stats.encoderDropFps !== null && stats.encoderDropFps > 0;
   return (
     <div className="room-stats-group">
       <span className="room-stats-section-label">画面（{isOutbound ? "推流" : "接收"}）</span>
       <dl className="room-stats-grid">
         <dt>分辨率</dt>
         <dd>{resolution}</dd>
-        {isOutbound && stats.nativeEmuFps !== null ? (
-          <>
-            <dt>模拟器帧率</dt>
-            <dd>{`${stats.nativeEmuFps.toFixed(1)} fps`}</dd>
-          </>
-        ) : null}
+        {isOutbound ? <OutboundSourceRows stats={stats} /> : null}
         <dt>{isOutbound ? "推流帧率" : "接收帧率"}</dt>
-        <dd>{fps}</dd>
+        <dd className={encoderDropping ? "room-stats-warn" : undefined}>{formatFps(displayFps)}</dd>
         <dt>视频码率</dt>
         <dd>{formatBitrate(stats.videoBitrateKbps)}</dd>
         <dt>视频编码</dt>
@@ -246,12 +242,7 @@ function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
           </>
         ) : null}
         {isOutbound ? (
-          <>
-            <dt>编码耗时</dt>
-            <dd>{stats.avgEncodeMs !== null ? `${stats.avgEncodeMs.toFixed(1)} ms/帧` : "—"}</dd>
-            <dt>质量受限</dt>
-            <dd>{formatLimitation(stats.qualityLimitation)}</dd>
-          </>
+          <OutboundEncodeRows stats={stats} />
         ) : (
           <>
             <dt>丢帧 / 丢包</dt>
@@ -260,6 +251,37 @@ function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
         )}
       </dl>
     </div>
+  );
+}
+
+function OutboundSourceRows({ stats }: { stats: RoomStreamStats }) {
+  return (
+    <>
+      {stats.nativeEmuFps !== null ? (
+        <>
+          <dt>模拟器帧率</dt>
+          <dd>{formatFps(stats.nativeEmuFps)}</dd>
+        </>
+      ) : null}
+      {stats.videoSourceFps !== null ? (
+        <>
+          <dt>采集帧率</dt>
+          <dd>{formatFps(stats.videoSourceFps)}</dd>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function OutboundEncodeRows({ stats }: { stats: RoomStreamStats }) {
+  const limitation = formatOutboundLimitation(stats.qualityLimitation, stats.encoderDropFps);
+  return (
+    <>
+      <dt>编码耗时</dt>
+      <dd>{stats.avgEncodeMs !== null ? `${stats.avgEncodeMs.toFixed(1)} ms/帧` : "—"}</dd>
+      <dt>质量受限</dt>
+      <dd className={limitation.className}>{limitation.label}</dd>
+    </>
   );
 }
 
@@ -407,9 +429,26 @@ function formatCodecLabel(codec: string | null, impl: string | null): string {
   return `${codec} (${shortImpl})`;
 }
 
-function formatLimitation(reason: string | null): string {
-  if (!reason || reason === "none") { return "无（满血）"; }
-  if (reason === "bandwidth") { return "带宽受限"; }
-  if (reason === "cpu") { return "CPU 受限"; }
-  return reason;
+function formatFps(fps: number | null): string {
+  return fps !== null ? `${fps.toFixed(1)} fps` : "—";
+}
+
+function formatOutboundLimitation(
+  reason: string | null,
+  encoderDropFps: number | null,
+): { label: string; className?: string } {
+  const dropping = encoderDropFps !== null && encoderDropFps > 0;
+  const suffix = dropping ? `（-${encoderDropFps.toFixed(1)} fps）` : "";
+  if (!reason || reason === "none") {
+    return dropping
+      ? { label: `编码器丢帧${suffix}`, className: "room-stats-warn" }
+      : { label: "无（满血）" };
+  }
+  if (reason === "bandwidth") {
+    return { label: `带宽受限${suffix}`, className: "room-stats-warn" };
+  }
+  if (reason === "cpu") {
+    return { label: `CPU 受限${suffix}`, className: "room-stats-warn" };
+  }
+  return { label: `${reason}${suffix}`, className: dropping ? "room-stats-warn" : undefined };
 }

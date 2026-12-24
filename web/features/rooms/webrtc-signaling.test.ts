@@ -274,8 +274,8 @@ describe("WebRTC room signaling race guards", () => {
     guest.dispose();
   });
 
-  it("uses maintain-resolution + contentHint=detail for pixelated streams and maintain-framerate for smooth low preset", async () => {
-    const videoTrack = { kind: "video", contentHint: "" } as unknown as MediaStreamTrack;
+  it("keeps contentHint cleared while preserving maintain-resolution for pixelated streams and maintain-framerate for smooth low preset", async () => {
+    const videoTrack = { kind: "video", contentHint: "detail" } as unknown as MediaStreamTrack;
     const host = new RoomHostWebRTCManager(
       { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
       null,
@@ -291,7 +291,7 @@ describe("WebRTC room signaling race guards", () => {
     await Promise.resolve();
 
     const sender = createdPCs[0].senders[0];
-    expect((videoTrack as MediaStreamTrack & { contentHint: string }).contentHint).toBe("detail");
+    expect((videoTrack as MediaStreamTrack & { contentHint: string }).contentHint).toBe("");
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].maxBitrate).toBe(10_000_000);
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
@@ -305,7 +305,7 @@ describe("WebRTC room signaling race guards", () => {
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
 
-    // Non-pixelated (smooth/3D) low preset uses maintain-framerate + 1.5x downscale and clears contentHint.
+    // Non-pixelated (smooth/3D) low preset uses maintain-framerate + 1.5x downscale and keeps contentHint cleared.
     host.setVideoPixelated(false);
     await vi.waitFor(() => {
       expect(sender.params.degradationPreference).toBe("maintain-framerate");

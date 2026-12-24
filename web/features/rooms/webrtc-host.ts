@@ -94,7 +94,7 @@ export class RoomHostWebRTCManager {
     private readonly sendSignal: (message: RoomWSMessage) => boolean,
     private readonly onPeersChanged?: (peers: HostPeerDiagnostics[]) => void,
   ) {
-    applyVideoTrackContentHint(this.mediaHandle.stream, this.videoPixelated);
+    applyVideoTrackContentHint(this.mediaHandle.stream);
     this.watchdogTimer = window.setInterval(this.runWatchdog, WATCHDOG_INTERVAL_MS);
     if (typeof this.mediaHandle.stream.addEventListener === "function") {
       this.mediaHandle.stream.addEventListener("addtrack", this.onLateStreamTrack);
@@ -168,7 +168,6 @@ export class RoomHostWebRTCManager {
       return;
     }
     this.videoPixelated = pixelated;
-    applyVideoTrackContentHint(this.mediaHandle.stream, pixelated);
     this.broadcastVideoStyle();
     for (const entry of this.peers.values()) {
       void this.applyBitrate(entry);

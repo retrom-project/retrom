@@ -1,7 +1,13 @@
 import type { PeerRouteHint } from "./protocol";
+import { resolveCandidateRoute, type ConnectionRouteKind } from "./webrtc-route";
 
 export type AudioTrackHealth = "active" | "muted" | "no_track" | "blocked";
-export type ConnectionRouteKind = "lan_direct" | "p2p_direct" | "relay";
+export {
+  classifyConnectionRoute,
+  isPrivateOrLocalAddress,
+  reconcileConnectionRoute,
+  type ConnectionRouteKind,
+} from "./webrtc-route";
 
 export type RoomStreamStats = {
   id: string;
@@ -10,6 +16,9 @@ export type RoomStreamStats = {
   videoWidth: number | null;
   videoHeight: number | null;
   fps: number | null;
+  videoSourceFps: number | null;
+  videoEncodedFps: number | null;
+  encoderDropFps: number | null;
   videoBitrateKbps: number | null;
   videoCodec: string | null;
   codecNote?: string | null;
@@ -41,12 +50,15 @@ export type StatsSampleSnapshot = {
   videoBytes: number;
   audioBytes: number;
   framesEncoded: number;
+  encodedFrames?: number | null;
   totalEncodeTimeSec: number;
   framesDecoded: number;
   totalDecodeTimeSec: number;
   jitterBufferDelaySec: number;
   jitterBufferEmittedCount: number;
   totalProcessingDelaySec: number;
+  sourceTimestampMs?: number | null;
+  sourceFrames?: number | null;
 };
 
 type RawStatsReport = Record<string, unknown> & {
@@ -94,12 +106,13 @@ export async function collectPeerStreamStats(
 ): Promise<{ stats: RoomStreamStats; snapshot: StatsSampleSnapshot; localRouteHint: PeerRouteHint | null }> {
   const byId = await indexStatsReport(pc);
   const rtpType = options.direction === "inbound" ? "inbound-rtp" : "outbound-rtp";
-  const videoRtp = findRtpReport(byId, rtpType, "video");
-  const audioRtp = findRtpReport(byId, rtpType, "audio");
+  const videoRtp = findReportByType(byId, rtpType, "video");
+  const audioRtp = findReportByType(byId, rtpType, "audio");
+  const videoSource = resolveVideoMediaSource(byId, videoRtp, options.direction);
   const pair = findActiveCandidatePair(byId);
-  const snapshot = buildSampleSnapshot(videoRtp, audioRtp, options.direction);
-  const rates = computeSampleRates(snapshot, options.previous);
-  const video = extractVideoStats(byId, videoRtp, rates.videoKbps, rates.avgEncodeMs, options.nativeEmuFps ?? null);
+  const snapshot = buildSampleSnapshot(videoRtp, audioRtp, videoSource, options.direction);
+  const rates = computeSampleRates(snapshot, options.previous, videoRtp, videoSource, options.direction);
+  const video = extractVideoStats(byId, videoRtp, rates, options.nativeEmuFps ?? null);
   const audio = extractAudioStats(byId, audioRtp, rates.audioKbps, options.audioFallbackState);
   const network = extractNetworkStats(
     byId,
@@ -145,9 +158,50 @@ async function indexStatsReport(pc: RTCPeerConnection) {
   return byId;
 }
 
+const ENCODER_DROP_MIN_SOURCE_FPS = 5;
+const ENCODER_DROP_MIN_DELTA_FPS = 3;
+const ENCODER_DROP_MAX_RATIO = 0.92;
+
+export function computeEncoderDropFps(
+  sourceFps: number | null,
+  encodedFps: number | null,
+): number | null {
+  if (sourceFps === null || encodedFps === null) {
+    return null;
+  }
+  const drop = round1(Math.max(0, sourceFps - encodedFps));
+  if (
+    sourceFps < ENCODER_DROP_MIN_SOURCE_FPS ||
+    drop < ENCODER_DROP_MIN_DELTA_FPS ||
+    encodedFps / sourceFps > ENCODER_DROP_MAX_RATIO
+  ) {
+    return 0;
+  }
+  return drop;
+}
+
+function resolveVideoMediaSource(
+  byId: Map<string, RawStatsReport>,
+  videoRtp: RawStatsReport | null,
+  direction: "inbound" | "outbound",
+): RawStatsReport | null {
+  if (direction !== "outbound") {
+    return null;
+  }
+  const sourceId = stringField(videoRtp, "mediaSourceId");
+  if (sourceId) {
+    const linked = byId.get(sourceId);
+    if (linked && linked.type === "media-source") {
+      return linked;
+    }
+  }
+  return findReportByType(byId, "media-source", "video");
+}
+
 function buildSampleSnapshot(
   videoRtp: RawStatsReport | null,
   audioRtp: RawStatsReport | null,
+  videoSource: RawStatsReport | null,
   direction: "inbound" | "outbound",
 ): StatsSampleSnapshot {
   const bytesKey = direction === "inbound" ? "bytesReceived" : "bytesSent";
@@ -156,12 +210,15 @@ function buildSampleSnapshot(
     videoBytes: numOrZero(videoRtp, bytesKey),
     audioBytes: numOrZero(audioRtp, bytesKey),
     framesEncoded: numOrZero(videoRtp, "framesEncoded"),
+    encodedFrames: direction === "outbound" ? numberField(videoRtp?.framesEncoded) : null,
     totalEncodeTimeSec: numOrZero(videoRtp, "totalEncodeTime"),
     framesDecoded: numOrZero(videoRtp, "framesDecoded"),
     totalDecodeTimeSec: numOrZero(videoRtp, "totalDecodeTime"),
     jitterBufferDelaySec: numOrZero(videoRtp, "jitterBufferDelay"),
     jitterBufferEmittedCount: numOrZero(videoRtp, "jitterBufferEmittedCount"),
     totalProcessingDelaySec: numOrZero(videoRtp, "totalProcessingDelay"),
+    sourceTimestampMs: numberField(videoSource?.timestamp),
+    sourceFrames: numberField(videoSource?.frames),
   };
 }
 
@@ -176,10 +233,20 @@ type ComputedSampleRates = {
   decodeMs: number | null;
   jitterBufferMs: number | null;
   processingMs: number | null;
+  videoSourceFps: number | null;
+  videoEncodedFps: number | null;
+  encoderDropFps: number | null;
 };
 
-function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleSnapshot | null): ComputedSampleRates {
+function computeSampleRates(
+  current: StatsSampleSnapshot,
+  previous: StatsSampleSnapshot | null,
+  videoRtp: RawStatsReport | null,
+  videoSource: RawStatsReport | null,
+  direction: "inbound" | "outbound",
+): ComputedSampleRates {
   const deltaSec = previous ? (current.timestampMs - previous.timestampMs) / 1000 : 0;
+  const outboundFps = computeOutboundFrameRates(current, previous, videoRtp, videoSource, direction, deltaSec);
   return {
     videoKbps: computeKbps(current.videoBytes, previous?.videoBytes ?? null, deltaSec),
     audioKbps: computeKbps(current.audioBytes, previous?.audioBytes ?? null, deltaSec),
@@ -192,7 +259,63 @@ function computeSampleRates(current: StatsSampleSnapshot, previous: StatsSampleS
       previous?.jitterBufferEmittedCount,
     ),
     processingMs: deltaAvgMs(current.totalProcessingDelaySec, previous?.totalProcessingDelaySec, current.framesDecoded, previous?.framesDecoded),
+    ...outboundFps,
   };
+}
+
+function computeOutboundFrameRates(
+  current: StatsSampleSnapshot,
+  previous: StatsSampleSnapshot | null,
+  videoRtp: RawStatsReport | null,
+  videoSource: RawStatsReport | null,
+  direction: "inbound" | "outbound",
+  deltaSec: number,
+): Pick<ComputedSampleRates, "videoSourceFps" | "videoEncodedFps" | "encoderDropFps"> {
+  if (direction !== "outbound") {
+    return { videoSourceFps: null, videoEncodedFps: null, encoderDropFps: null };
+  }
+  const sourceDeltaSec =
+    typeof current.sourceTimestampMs === "number" && typeof previous?.sourceTimestampMs === "number"
+      ? (current.sourceTimestampMs - previous.sourceTimestampMs) / 1000
+      : deltaSec;
+  const videoSourceFps =
+    computeDeltaRate(current.sourceFrames, previous?.sourceFrames, sourceDeltaSec) ??
+    round1OrNull(numberField(videoSource?.framesPerSecond));
+  const prevEncoded = previous
+    ? (previous.encodedFrames !== undefined ? previous.encodedFrames : previous.framesEncoded)
+    : null;
+  const videoEncodedFps =
+    computeDeltaRate(current.encodedFrames, prevEncoded, deltaSec) ??
+    round1OrNull(numberField(videoRtp?.framesPerSecond));
+  return {
+    videoSourceFps,
+    videoEncodedFps,
+    encoderDropFps: computeEncoderDropFps(videoSourceFps, videoEncodedFps),
+  };
+}
+
+function round1(value: number): number {
+  return Number(value.toFixed(1));
+}
+
+function round1OrNull(value: number | null): number | null {
+  return value === null ? null : round1(value);
+}
+
+function computeDeltaRate(
+  currentCount: number | null | undefined,
+  previousCount: number | null | undefined,
+  deltaSec: number,
+): number | null {
+  if (
+    typeof currentCount !== "number" ||
+    typeof previousCount !== "number" ||
+    deltaSec <= 0.1 ||
+    currentCount < previousCount
+  ) {
+    return null;
+  }
+  return round1((currentCount - previousCount) / deltaSec);
 }
 
 function deltaAvgMs(curSec: number, prevSec: number | undefined, curCount: number, prevCount: number | undefined): number | null {
@@ -210,8 +333,7 @@ function deltaAvgMs(curSec: number, prevSec: number | undefined, curCount: numbe
 function extractVideoStats(
   byId: Map<string, RawStatsReport>,
   videoRtp: RawStatsReport | null,
-  videoBitrateKbps: number | null,
-  avgEncodeMs: number | null,
+  rates: ComputedSampleRates,
   nativeEmuFps: number | null,
 ) {
   const codec = resolveCodec(byId, videoRtp);
@@ -223,11 +345,14 @@ function extractVideoStats(
   return {
     videoWidth: numberField(videoRtp?.frameWidth),
     videoHeight: numberField(videoRtp?.frameHeight),
-    fps: numberField(videoRtp?.framesPerSecond),
-    videoBitrateKbps,
+    fps: numberField(videoRtp?.framesPerSecond) ?? rates.videoEncodedFps,
+    videoSourceFps: rates.videoSourceFps,
+    videoEncodedFps: rates.videoEncodedFps,
+    encoderDropFps: rates.encoderDropFps,
+    videoBitrateKbps: rates.videoKbps,
     videoCodec: codec?.name ?? null,
     encoderImpl: impl,
-    avgEncodeMs,
+    avgEncodeMs: rates.avgEncodeMs,
     nativeEmuFps,
     framesDropped: numberField(videoRtp?.framesDropped),
     videoPacketsLost: numberField(videoRtp?.packetsLost),
@@ -308,15 +433,6 @@ function sumOptional(a: number | null, b: number | null): number | null {
   return (a ?? 0) + (b ?? 0);
 }
 
-function findRtpReport(byId: Map<string, RawStatsReport>, type: string, kind: "video" | "audio") {
-  for (const item of byId.values()) {
-    if (item.type === type && (item.kind === kind || item.mediaType === kind)) {
-      return item;
-    }
-  }
-  return null;
-}
-
 function findReportByType(byId: Map<string, RawStatsReport>, type: string, kind: string) {
   for (const item of byId.values()) {
     if (item.type === type && (item.kind === kind || item.mediaType === kind)) {
@@ -352,151 +468,6 @@ function resolveCodec(byId: Map<string, RawStatsReport>, rtp: RawStatsReport | n
     channels: numberField(codec.channels),
     clockRate: numberField(codec.clockRate),
   };
-}
-
-function isPrivateIpv4(address: string): boolean {
-  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(address);
-  if (!match) {
-    return false;
-  }
-  const a = Number(match[1]);
-  const b = Number(match[2]);
-  if (a === 10 || a === 127) { return true; }
-  if (a === 192 && b === 168) { return true; }
-  if (a === 169 && b === 254) { return true; }
-  return a === 172 && b >= 16 && b <= 31;
-}
-
-export function isPrivateOrLocalAddress(address: string | null | undefined): boolean {
-  const normalized = address?.trim().toLowerCase().replace(/^\[|\]$/g, "") ?? "";
-  if (!normalized) {
-    return false;
-  }
-  if (normalized.endsWith(".local")) {
-    return true;
-  }
-  const v4 = normalized.startsWith("::ffff:") ? normalized.slice(7) : normalized;
-  if (isPrivateIpv4(v4)) {
-    return true;
-  }
-  return normalized === "::1" || /^f[cd][0-9a-f]{2}:/.test(normalized) || /^fe[89ab][0-9a-f]:/.test(normalized);
-}
-
-function isKnownPublicAddress(address: string | null | undefined): boolean {
-  return Boolean(address && address.trim().length > 0 && !isPrivateOrLocalAddress(address));
-}
-
-function isPrivatePrflxPair(
-  localType: string | null,
-  remoteType: string | null,
-  localAddress?: string | null,
-  remoteAddress?: string | null,
-): boolean {
-  if (localType === "host" && remoteType === "prflx") {
-    return isPrivateOrLocalAddress(remoteAddress);
-  }
-  if (localType === "prflx" && remoteType === "host") {
-    return isPrivateOrLocalAddress(localAddress);
-  }
-  return false;
-}
-
-export function classifyConnectionRoute(
-  localType: string | null,
-  remoteType: string | null,
-  localAddress?: string | null,
-  remoteAddress?: string | null,
-): ConnectionRouteKind | null {
-  if (!localType && !remoteType) {
-    return null;
-  }
-  if (localType === "relay" || remoteType === "relay") {
-    return "relay";
-  }
-  if (localType === "srflx" || remoteType === "srflx") {
-    return "p2p_direct";
-  }
-  if (isKnownPublicAddress(localAddress) || isKnownPublicAddress(remoteAddress)) {
-    return "p2p_direct";
-  }
-  if (localType === "host" && remoteType === "host") {
-    return "lan_direct";
-  }
-  return isPrivatePrflxPair(localType, remoteType, localAddress, remoteAddress) ? "lan_direct" : "p2p_direct";
-}
-
-function isHostOrPrflx(type: string | null): boolean {
-  return type === "host" || type === "prflx";
-}
-
-function hasSrflxType(hint: PeerRouteHint): boolean {
-  return hint.localType === "srflx" || hint.remoteType === "srflx";
-}
-
-function isLocalOnlyPair(hint: PeerRouteHint): boolean {
-  return isHostOrPrflx(hint.localType) && isHostOrPrflx(hint.remoteType);
-}
-
-function isDirectP2PForced(self: PeerRouteHint, peer: PeerRouteHint, selfHasPublicAddress: boolean): boolean {
-  return selfHasPublicAddress || hasSrflxType(self) || hasSrflxType(peer);
-}
-
-/**
- * Reconciles both peers' ICE perspectives so LAN Trickle-ICE races
- * (`host ↔ prflx` on one end, `host ↔ host` on the other) and asymmetric
- * single-sided TURN relays render identically on Host and Guest.
- */
-export function reconcileConnectionRoute(
-  self: PeerRouteHint | null,
-  peer: PeerRouteHint | null,
-  selfHasPublicAddress = false,
-): ConnectionRouteKind | null {
-  if (!self?.route) { return peer?.route ?? null; }
-  if (!peer?.route) { return self.route; }
-  if (self.route === "relay" || peer.route === "relay") { return "relay"; }
-  if (isDirectP2PForced(self, peer, selfHasPublicAddress)) { return "p2p_direct"; }
-  if (self.route === "lan_direct") { return "lan_direct"; }
-  return peer.route === "lan_direct" && isLocalOnlyPair(self) ? "lan_direct" : self.route;
-}
-
-function resolveCandidateRoute(
-  byId: Map<string, RawStatsReport>,
-  pair: RawStatsReport | null,
-  peerRouteHint: PeerRouteHint | null,
-): {
-  connectionRoute: ConnectionRouteKind | null;
-  candidatePair: string | null;
-  localRouteHint: PeerRouteHint | null;
-} {
-  if (!pair) {
-    return { connectionRoute: null, candidatePair: null, localRouteHint: null };
-  }
-  const local = lookupReport(byId, stringField(pair, "localCandidateId"));
-  const remote = lookupReport(byId, stringField(pair, "remoteCandidateId"));
-  const localType = stringField(local, "candidateType");
-  const remoteType = stringField(remote, "candidateType");
-  const localAddress = stringField(local, "address") ?? stringField(local, "ip");
-  const remoteAddress = stringField(remote, "address") ?? stringField(remote, "ip");
-  const localRoute = classifyConnectionRoute(localType, remoteType, localAddress, remoteAddress);
-  if (!localRoute) {
-    return { connectionRoute: null, candidatePair: null, localRouteHint: null };
-  }
-  const localRouteHint: PeerRouteHint = { localType, remoteType, route: localRoute };
-  const hasPublic = isKnownPublicAddress(localAddress) || isKnownPublicAddress(remoteAddress);
-  const connectionRoute = reconcileConnectionRoute(localRouteHint, peerRouteHint, hasPublic);
-  const protocol = stringField(local, "protocol")?.toUpperCase() ?? null;
-  const relayProtocol = stringField(local, "relayProtocol")?.toUpperCase() ?? null;
-  const localLabel = localType === "relay" && relayProtocol ? `relay/${relayProtocol}` : (localType ?? "?");
-  const base = `${localLabel} ↔ ${remoteType ?? "?"}`;
-  return {
-    connectionRoute,
-    candidatePair: protocol ? `${base} (${protocol})` : base,
-    localRouteHint,
-  };
-}
-
-function lookupReport(byId: Map<string, RawStatsReport>, id: string | null): RawStatsReport | null {
-  return id ? (byId.get(id) ?? null) : null;
 }
 
 function stringField(report: RawStatsReport | null, key: string): string | null {
