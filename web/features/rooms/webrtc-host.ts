@@ -14,38 +14,29 @@ import {
   type RoomWSMessage,
 } from "./protocol";
 import {
+  applyVideoSenderEncoding,
   collectPeerStreamStats,
   describeCodecFallback,
   extractSdpVideoCodecs,
+  isSameVideoEncodingTarget,
   preferSharpVideoCodecs,
-  resolveEvenScaleDown,
+  readVideoTrackDimensions,
+  resolveVideoEncodingTarget,
   tuneSessionSdp,
+  type BitratePreset,
   type RoomStreamStats,
   type StatsSampleSnapshot,
   type VideoCodecPreference,
+  type VideoEncodingTarget,
 } from "./webrtc-stats";
 
 const WATCHDOG_INTERVAL_MS = 500;
 const INPUT_SILENCE_RELEASE_MS = 1500;
 
-export type BitratePreset = "low" | "standard" | "high";
-
-const PLAYER_BITRATE_BPS: Record<BitratePreset, number> = {
-  low: 4_000_000,
-  standard: 10_000_000,
-  high: 20_000_000,
-};
+export type { BitratePreset };
 
 const SPECTATOR_MAX_BITRATE_BPS = 8_000_000;
 const SDP_VIDEO_CEILING_KBPS = 25_000;
-
-type ExtendedRtpParameters = RTCRtpSendParameters & {
-  degradationPreference?: "maintain-framerate" | "maintain-resolution" | "balanced";
-};
-
-type ExtendedRtpEncoding = RTCRtpEncodingParameters & {
-  networkPriority?: "very-low" | "low" | "medium" | "high";
-};
 
 export type HostPeerDiagnostics = {
   userId: string;
@@ -77,6 +68,8 @@ type HostPeerEntry = {
   hasActiveInput: boolean;
   assignedPort: number | null;
   rttMs: number | null;
+  appliedEncoding: VideoEncodingTarget | null;
+  bitrateApplyInFlight: boolean;
 };
 
 export class RoomHostWebRTCManager {
@@ -318,6 +311,8 @@ export class RoomHostWebRTCManager {
       hasActiveInput: false,
       assignedPort,
       rttMs: null,
+      appliedEncoding: null,
+      bitrateApplyInFlight: false,
     };
     this.peers.set(userId, entry);
     this.attachStreamTracks(entry);
@@ -489,41 +484,31 @@ export class RoomHostWebRTCManager {
     } catch { /* Ignore peer closed. */ }
   }
 
+  private resolvePeerEncoding(entry: HostPeerEntry, track?: MediaStreamTrack | null): VideoEncodingTarget {
+    const videoTrack = track ?? this.mediaHandle.stream.getTracks().find((t) => t.kind === "video") ?? null;
+    const { width, height } = readVideoTrackDimensions(videoTrack);
+    return resolveVideoEncodingTarget(this.bitratePreset, entry.role, width, height, SPECTATOR_MAX_BITRATE_BPS);
+  }
+
   private targetBitrateBps(entry: HostPeerEntry): number {
-    const base = PLAYER_BITRATE_BPS[this.bitratePreset];
-    return entry.role === "player" ? base : Math.min(base, SPECTATOR_MAX_BITRATE_BPS);
+    return this.resolvePeerEncoding(entry).maxBitrate;
   }
 
   private async applyBitrate(entry: HostPeerEntry) {
-    const maxBitrate = this.targetBitrateBps(entry);
-    const isLow = this.bitratePreset === "low";
-    const degradationPreference: ExtendedRtpParameters["degradationPreference"] =
-      isLow ? "maintain-framerate" : "maintain-resolution";
-    for (const sender of entry.pc.getSenders()) {
-      if (sender.track?.kind !== "video") {
-        continue;
-      }
-      try {
-        const settings = typeof sender.track.getSettings === "function" ? sender.track.getSettings() : undefined;
-        const alreadyLowRes = typeof settings?.height === "number" && settings.height <= 480;
-        const scaleResolutionDownBy = isLow && !alreadyLowRes
-          ? resolveEvenScaleDown(settings?.width, settings?.height, 1.5)
-          : 1;
-        const params = sender.getParameters() as ExtendedRtpParameters;
-        if (!params.encodings || params.encodings.length === 0) {
-          params.encodings = [{}];
+    entry.bitrateApplyInFlight = true;
+    try {
+      for (const sender of entry.pc.getSenders()) {
+        if (sender.track?.kind !== "video") {
+          continue;
         }
-        const encoding = params.encodings[0] as ExtendedRtpEncoding;
-        encoding.maxBitrate = maxBitrate;
-        // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
-        // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
-        delete encoding.maxFramerate;
-        encoding.scaleResolutionDownBy = scaleResolutionDownBy;
-        encoding.priority = "high";
-        encoding.networkPriority = "high";
-        params.degradationPreference = degradationPreference;
-        await sender.setParameters(params);
-      } catch { /* Browser may restrict setParameters before negotiation completes. */ }
+        const target = this.resolvePeerEncoding(entry, sender.track);
+        const applied = await applyVideoSenderEncoding(sender, target);
+        if (applied) {
+          entry.appliedEncoding = target;
+        }
+      }
+    } finally {
+      entry.bitrateApplyInFlight = false;
     }
   }
 
@@ -549,6 +534,19 @@ export class RoomHostWebRTCManager {
     for (const entry of this.peers.values()) {
       if (entry.hasActiveInput && now - entry.lastInputAtMs > INPUT_SILENCE_RELEASE_MS) {
         this.releaseEntryPort(entry);
+      }
+      if (
+        entry.bitrateApplyInFlight ||
+        entry.pc.iceConnectionState === "closed" ||
+        entry.pc.iceConnectionState === "failed" ||
+        (!entry.appliedEncoding && !entry.remoteDescriptionSet)
+      ) {
+        continue;
+      }
+      const videoTrack = entry.pc.getSenders().find((s) => s.track?.kind === "video")?.track ?? null;
+      const next = this.resolvePeerEncoding(entry, videoTrack);
+      if (!entry.appliedEncoding || !isSameVideoEncodingTarget(entry.appliedEncoding, next)) {
+        void this.applyBitrate(entry);
       }
     }
   };

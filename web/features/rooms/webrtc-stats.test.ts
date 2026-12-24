@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  applyVideoSenderEncoding,
   classifyConnectionRoute,
   collectPeerStreamStats,
   describeCodecFallback,
@@ -7,11 +8,13 @@ import {
   getSupportedVideoCodecs,
   preferSharpVideoCodecs,
   resolveEvenScaleDown,
+  resolveResolutionScaledBitrateBps,
+  resolveVideoEncodingTarget,
   tuneSessionSdp,
 } from "./webrtc-stats";
 
 describe("tuneSessionSdp", () => {
-  it("injects high start/max bitrate without a forced min-bitrate floor and configures stereo Opus", () => {
+  it("scales start bitrate from target while preserving max-bitrate ceiling and stereo Opus", () => {
     const sample = [
       "v=0",
       "m=video 9 UDP/TLS/RTP/SAVPF 96 98 100 102",
@@ -26,26 +29,103 @@ describe("tuneSessionSdp", () => {
       "a=fmtp:111 minptime=10;useinbandfec=1",
     ].join("\r\n");
 
-    const tuned = tuneSessionSdp(sample, 10000, 25000);
-    expect(tuned).toContain("a=fmtp:96 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:100 profile-id=1;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:102 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).not.toContain("x-google-min-bitrate");
-    expect(tuned).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
+    // 10 Mbps HD standard -> 5000 kbps start, 25000 kbps ceiling.
+    const tunedHd = tuneSessionSdp(sample, 10000, 25000);
+    expect(tunedHd).toContain("a=fmtp:96 x-google-start-bitrate=5000;x-google-max-bitrate=25000");
+    expect(tunedHd).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=5000;x-google-max-bitrate=25000");
+    expect(tunedHd).toContain("a=fmtp:100 profile-id=1;x-google-start-bitrate=5000;x-google-max-bitrate=25000");
+    expect(tunedHd).toContain("a=fmtp:102 x-google-start-bitrate=5000;x-google-max-bitrate=25000");
+    expect(tunedHd).not.toContain("x-google-min-bitrate");
+    expect(tunedHd).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
+
+    // 640x480 retro standard (3000 kbps) -> 1500 kbps start, ceiling remains 25000 kbps.
+    const tunedRetro = tuneSessionSdp(sample, 3000, 25000);
+    expect(tunedRetro).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=1500;x-google-max-bitrate=25000");
+
+    // 640x480 retro low (1500 kbps) -> clamped to 800 kbps start.
+    const tunedLow = tuneSessionSdp(sample, 1500, 25000);
+    expect(tunedLow).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=800;x-google-max-bitrate=25000");
+
+    // HD high (20000 kbps) -> clamped to 6000 kbps start.
+    const tunedHigh = tuneSessionSdp(sample, 20000, 25000);
+    expect(tunedHigh).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+
+    // Start bitrate never exceeds ceiling even when ceiling is below 800 kbps.
+    const tunedTight = tuneSessionSdp(sample, 500, 500);
+    expect(tunedTight).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=500;x-google-max-bitrate=500");
+  });
+});
+
+describe("resolution-aware bitrate tiers and sender encoding", () => {
+  it("selects bitrate tiers by pixel area and falls back to HD tier for invalid/missing sizes", () => {
+    // <= 640x480 (307,200 px)
+    expect(resolveResolutionScaledBitrateBps("low", 640, 480)).toBe(1_500_000);
+    expect(resolveResolutionScaledBitrateBps("standard", 640, 480)).toBe(3_000_000);
+    expect(resolveResolutionScaledBitrateBps("high", 640, 480)).toBe(6_000_000);
+    expect(resolveResolutionScaledBitrateBps("standard", 512, 480)).toBe(3_000_000);
+
+    // > 640x480 and <= 960x720 (691,200 px)
+    expect(resolveResolutionScaledBitrateBps("low", 640, 481)).toBe(2_500_000);
+    expect(resolveResolutionScaledBitrateBps("standard", 768, 448)).toBe(6_000_000);
+    expect(resolveResolutionScaledBitrateBps("low", 960, 720)).toBe(2_500_000);
+    expect(resolveResolutionScaledBitrateBps("standard", 960, 720)).toBe(6_000_000);
+    expect(resolveResolutionScaledBitrateBps("high", 960, 720)).toBe(10_000_000);
+
+    // > 960x720 or unknown/invalid
+    expect(resolveResolutionScaledBitrateBps("low", 961, 720)).toBe(4_000_000);
+    expect(resolveResolutionScaledBitrateBps("standard", 1280, 720)).toBe(10_000_000);
+    expect(resolveResolutionScaledBitrateBps("high", 1920, 1080)).toBe(20_000_000);
+    expect(resolveResolutionScaledBitrateBps("standard", undefined, undefined)).toBe(10_000_000);
+    expect(resolveResolutionScaledBitrateBps("low", 0, 480)).toBe(4_000_000);
+    expect(resolveResolutionScaledBitrateBps("high", Number.NaN, 480)).toBe(20_000_000);
+
+    // Spectator stays capped by min(resolution-scaled tier, 8 Mbps).
+    expect(resolveVideoEncodingTarget("standard", "spectator", 640, 480).maxBitrate).toBe(3_000_000);
+    expect(resolveVideoEncodingTarget("high", "spectator", 1280, 720).maxBitrate).toBe(8_000_000);
+  });
+
+  it("sets scalabilityMode L1T1 and retries without it when setParameters rejects scalabilityMode", async () => {
+    const appliedParams: Array<RTCRtpSendParameters & { degradationPreference?: string }> = [];
+    const sender = {
+      getParameters: () => ({ encodings: [{ maxFramerate: 60 }] }),
+      setParameters: vi.fn(async (next: RTCRtpSendParameters & { degradationPreference?: string }) => {
+        const enc = next.encodings[0] as RTCRtpEncodingParameters & { scalabilityMode?: string };
+        appliedParams.push({ ...next, encodings: [{ ...enc }] });
+        if (enc.scalabilityMode) {
+          throw new DOMException("scalabilityMode unsupported", "OperationError");
+        }
+      }),
+    } as unknown as RTCRtpSender;
+
+    const ok = await applyVideoSenderEncoding(sender, {
+      maxBitrate: 3_000_000,
+      scaleResolutionDownBy: 1,
+      degradationPreference: "maintain-resolution",
+    });
+
+    expect(ok).toBe(true);
+    expect(appliedParams).toHaveLength(2);
+    expect((appliedParams[0].encodings[0] as { scalabilityMode?: string }).scalabilityMode).toBe("L1T1");
+    expect((appliedParams[1].encodings[0] as { scalabilityMode?: string }).scalabilityMode).toBeUndefined();
+    expect(appliedParams[1].encodings[0].maxBitrate).toBe(3_000_000);
+    expect(appliedParams[1].encodings[0].maxFramerate).toBeUndefined();
+    expect(appliedParams[1].degradationPreference).toBe("maintain-resolution");
   });
 });
 
 describe("preferSharpVideoCodecs", () => {
-  it("prioritizes VP9 first under auto with Constrained Baseline H.264 fallback", () => {
+  it("prioritizes VP9 first under auto, ranks H.264 Constrained High (640c) ahead of CB (42e0), and keeps AV1/H265 after stable fallback", () => {
     const origSender = globalThis.RTCRtpSender;
     const setCodecPreferences = vi.fn();
     globalThis.RTCRtpSender = {
       getCapabilities: () => ({
         codecs: [
+          { mimeType: "video/AV1", clockRate: 90000 },
+          { mimeType: "video/H265", clockRate: 90000 },
           { mimeType: "video/VP8", clockRate: 90000 },
           { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f" },
           { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f" },
+          { mimeType: "video/H264", clockRate: 90000, sdpFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f" },
           { mimeType: "video/VP9", clockRate: 90000, sdpFmtpLine: "profile-id=0" },
         ],
         headerExtensions: [],
@@ -59,9 +139,20 @@ describe("preferSharpVideoCodecs", () => {
       const ordered = setCodecPreferences.mock.calls[0][0] as Array<{ mimeType: string; sdpFmtpLine?: string }>;
       expect(ordered.map((c) => `${c.mimeType}:${c.sdpFmtpLine ?? ""}`)).toEqual([
         "video/VP9:profile-id=0",
+        "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f",
         "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
         "video/VP8:",
+        "video/H265:",
         "video/H264:level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f",
+        "video/AV1:",
+      ]);
+
+      preferSharpVideoCodecs(fakePc, "h264");
+      const h264Ordered = setCodecPreferences.mock.calls[1][0] as Array<{ mimeType: string; sdpFmtpLine?: string }>;
+      expect(h264Ordered.slice(0, 3).map((c) => c.sdpFmtpLine)).toEqual([
+        "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f",
+        "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+        "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f",
       ]);
     } finally {
       globalThis.RTCRtpSender = origSender;

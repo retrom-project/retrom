@@ -56,14 +56,21 @@ type RawStatsReport = Record<string, unknown> & {
 };
 
 export {
+  applyVideoSenderEncoding,
   describeCodecFallback,
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
+  isSameVideoEncodingTarget,
   preferSharpVideoCodecs,
+  readVideoTrackDimensions,
   resolveEvenScaleDown,
+  resolveResolutionScaledBitrateBps,
+  resolveVideoEncodingTarget,
   tuneSessionSdp,
+  type BitratePreset,
   type ExplicitVideoCodec,
   type VideoCodecPreference,
+  type VideoEncodingTarget,
 } from "./webrtc-codec";
 
 export async function collectPeerStreamStats(

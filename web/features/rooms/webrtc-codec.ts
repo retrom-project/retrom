@@ -1,10 +1,155 @@
 /**
- * Video codec capability detection, preference ordering, and SDP bitrate tuning
- * for WebRTC remote play sessions.
+ * Video codec capability detection, preference ordering, resolution-aware
+ * bitrate/encoding policy, and SDP bitrate tuning for WebRTC remote play sessions.
  */
 export type VideoCodecPreference = "auto" | "vp9" | "h265" | "av1" | "h264" | "vp8";
 
 export type ExplicitVideoCodec = Exclude<VideoCodecPreference, "auto">;
+
+export type BitratePreset = "low" | "standard" | "high";
+
+export type VideoEncodingTarget = {
+  maxBitrate: number;
+  scaleResolutionDownBy: number;
+  degradationPreference: "maintain-framerate" | "maintain-resolution";
+};
+
+const LOW_RES_MAX_PIXELS = 640 * 480;
+const MID_RES_MAX_PIXELS = 960 * 720;
+
+const RESOLUTION_BITRATE_TIERS_BPS: Record<"low_res" | "mid_res" | "high_res", Record<BitratePreset, number>> = {
+  low_res: { low: 1_500_000, standard: 3_000_000, high: 6_000_000 },
+  mid_res: { low: 2_500_000, standard: 6_000_000, high: 10_000_000 },
+  high_res: { low: 4_000_000, standard: 10_000_000, high: 20_000_000 },
+};
+
+type ExtendedRtpParameters = RTCRtpSendParameters & {
+  degradationPreference?: "maintain-framerate" | "maintain-resolution" | "balanced";
+};
+
+type ExtendedRtpEncoding = RTCRtpEncodingParameters & {
+  networkPriority?: "very-low" | "low" | "medium" | "high";
+  scalabilityMode?: string;
+};
+
+/**
+ * Scales the video bitrate ceiling to the actual encoded stream pixel area so
+ * low-resolution retro streams (e.g. 640x480 after 2x chroma-aligned upscale)
+ * do not fill an HD 10-20 Mbps budget with negligible visual gain.
+ */
+export function resolveResolutionScaledBitrateBps(
+  preset: BitratePreset,
+  width?: number,
+  height?: number,
+): number {
+  if (
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return RESOLUTION_BITRATE_TIERS_BPS.high_res[preset];
+  }
+  const pixels = width * height;
+  if (pixels <= LOW_RES_MAX_PIXELS) {
+    return RESOLUTION_BITRATE_TIERS_BPS.low_res[preset];
+  }
+  if (pixels <= MID_RES_MAX_PIXELS) {
+    return RESOLUTION_BITRATE_TIERS_BPS.mid_res[preset];
+  }
+  return RESOLUTION_BITRATE_TIERS_BPS.high_res[preset];
+}
+
+export function readVideoTrackDimensions(
+  track: MediaStreamTrack | null | undefined,
+): { width?: number; height?: number } {
+  if (!track || typeof track.getSettings !== "function") {
+    return {};
+  }
+  const settings = track.getSettings();
+  const width = typeof settings?.width === "number" && Number.isFinite(settings.width) && settings.width > 0
+    ? settings.width
+    : undefined;
+  const height = typeof settings?.height === "number" && Number.isFinite(settings.height) && settings.height > 0
+    ? settings.height
+    : undefined;
+  return { width, height };
+}
+
+export function resolveVideoEncodingTarget(
+  preset: BitratePreset,
+  role: "player" | "spectator",
+  width?: number,
+  height?: number,
+  spectatorCapBps = 8_000_000,
+): VideoEncodingTarget {
+  const base = resolveResolutionScaledBitrateBps(preset, width, height);
+  const maxBitrate = role === "player" ? base : Math.min(base, spectatorCapBps);
+  const isLow = preset === "low";
+  const alreadyLowRes = typeof height === "number" && Number.isFinite(height) && height > 0 && height <= 480;
+  const scaleResolutionDownBy = isLow && !alreadyLowRes
+    ? resolveEvenScaleDown(width, height, 1.5)
+    : 1;
+  return {
+    maxBitrate,
+    scaleResolutionDownBy,
+    degradationPreference: isLow ? "maintain-framerate" : "maintain-resolution",
+  };
+}
+
+export function isSameVideoEncodingTarget(a: VideoEncodingTarget, b: VideoEncodingTarget): boolean {
+  return (
+    a.maxBitrate === b.maxBitrate &&
+    a.scaleResolutionDownBy === b.scaleResolutionDownBy &&
+    a.degradationPreference === b.degradationPreference
+  );
+}
+
+/**
+ * Applies resolution-scaled video sender parameters with single-layer L1T1 SVC
+ * mode and falls back gracefully without scalabilityMode if the browser/codec
+ * rejects it.
+ */
+export async function applyVideoSenderEncoding(
+  sender: RTCRtpSender,
+  target: VideoEncodingTarget,
+): Promise<boolean> {
+  const apply = async (includeScalabilityMode: boolean) => {
+    const params = sender.getParameters() as ExtendedRtpParameters;
+    if (!params.encodings || params.encodings.length === 0) {
+      params.encodings = [{}];
+    }
+    const encoding = params.encodings[0] as ExtendedRtpEncoding;
+    encoding.maxBitrate = target.maxBitrate;
+    // Do not set encoding.maxFramerate = 60: WebRTC's FrameRateDecimator drops
+    // jittered 60fps emulator frames whenever inter-frame delta dips below 16.67ms.
+    delete encoding.maxFramerate;
+    encoding.scaleResolutionDownBy = target.scaleResolutionDownBy;
+    if (includeScalabilityMode) {
+      encoding.scalabilityMode = "L1T1";
+    } else {
+      delete encoding.scalabilityMode;
+    }
+    encoding.priority = "high";
+    encoding.networkPriority = "high";
+    params.degradationPreference = target.degradationPreference;
+    await sender.setParameters(params);
+  };
+
+  try {
+    await apply(true);
+    return true;
+  } catch {
+    try {
+      await apply(false);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
 
 /**
  * Picks a `scaleResolutionDownBy` factor close to `targetScale` so both scaled
@@ -151,18 +296,20 @@ export function describeCodecFallback(
 }
 
 const CODEC_ORDER_BY_PREF: Record<VideoCodecPreference, readonly string[]> = {
-  auto: ["VP9", "H264_CB", "VP8", "H265", "H264_BASE", "H264", "AV1"],
-  vp9: ["VP9", "VP8", "H264_CB", "H265", "H264_BASE", "H264", "AV1"],
-  h265: ["H265", "VP9", "H264_CB", "VP8", "H264_BASE", "H264", "AV1"],
-  av1: ["AV1", "VP9", "H265", "H264_CB", "VP8", "H264_BASE", "H264"],
-  h264: ["H264_CB", "H264_BASE", "H264", "VP9", "VP8", "H265", "AV1"],
-  vp8: ["VP8", "VP9", "H264_CB", "H264_BASE", "H264", "H265", "AV1"],
+  auto: ["VP9", "H264_CH", "H264_CB", "VP8", "H265", "H264_BASE", "H264", "AV1"],
+  vp9: ["VP9", "VP8", "H264_CH", "H264_CB", "H265", "H264_BASE", "H264", "AV1"],
+  h265: ["H265", "VP9", "H264_CH", "H264_CB", "VP8", "H264_BASE", "H264", "AV1"],
+  av1: ["AV1", "VP9", "H265", "H264_CH", "H264_CB", "VP8", "H264_BASE", "H264"],
+  h264: ["H264_CH", "H264_CB", "H264_BASE", "H264", "VP9", "VP8", "H265", "AV1"],
+  vp8: ["VP8", "VP9", "H264_CH", "H264_CB", "H264_BASE", "H264", "H265", "AV1"],
 };
 
 function classifyVideoCodec(codec: { mimeType: string; sdpFmtpLine?: string }): string {
   const upper = codec.mimeType.toUpperCase();
   if (upper === "VIDEO/H264") {
     const fmtp = (codec.sdpFmtpLine ?? "").toLowerCase();
+    // Constrained High (640cXX): CABAC + 8x8 transform with zero B-frames.
+    if (/profile-level-id=640c[0-9a-f]{2}/.test(fmtp)) { return "H264_CH"; }
     if (fmtp.includes("42e01f")) { return "H264_CB"; }
     if (fmtp.includes("42001f") || fmtp.includes("42e0")) { return "H264_BASE"; }
     return "H264";
@@ -191,11 +338,16 @@ export function tuneSessionSdp(
   maxVideoBitrateKbps = targetVideoBitrateKbps,
 ): string {
   const ceilingKbps = Math.max(targetVideoBitrateKbps, maxVideoBitrateKbps);
-  // Keep initial start bitrate <= 8 Mbps so hardware HEVC Level 3.1 (10 Mbps max)
-  // never rejects initial MediaFoundation encoder configuration on High preset.
-  // Omit x-google-min-bitrate so mostly static scenes drop to real low bitrates
-  // instead of burning a forced 1 Mbps floor.
-  const startKbps = Math.max(2000, Math.min(8000, ceilingKbps, Math.round(targetVideoBitrateKbps * 0.6)));
+  // Start at 50% of the resolution-scaled target (clamped to [800, 6000] kbps and
+  // never above ceilingKbps) so GCC ramps smoothly without overshooting low-res
+  // retro streams or rejecting hardware HEVC Level 3.1 initial encoder config.
+  // Keep x-google-max-bitrate at ceilingKbps so runtime preset/resolution upgrades
+  // via setParameters() are not capped by the initial SDP; omit x-google-min-bitrate
+  // so static scenes drop to real low bitrates.
+  const startKbps = Math.min(
+    ceilingKbps,
+    Math.max(800, Math.min(6000, Math.round(targetVideoBitrateKbps * 0.5))),
+  );
   const lines = sdp.split("\r\n");
   const { videoPayloads, opusPayloads } = indexSdpPayloads(lines);
   const videoFmtp = {
