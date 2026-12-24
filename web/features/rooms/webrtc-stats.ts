@@ -1,4 +1,5 @@
 export type AudioTrackHealth = "active" | "muted" | "no_track" | "blocked";
+export type ConnectionRouteKind = "lan_direct" | "p2p_direct" | "relay";
 
 export type RoomStreamStats = {
   id: string;
@@ -29,6 +30,7 @@ export type RoomStreamStats = {
   decodeMs: number | null;
   hostEncodeMs: number | null;
   streamLatencyMs: number | null;
+  connectionRoute: ConnectionRouteKind | null;
   candidatePair: string | null;
 };
 
@@ -245,6 +247,7 @@ function extractNetworkStats(
   const rttMs = measuredRttMs ?? iceRttMs;
   const jitterSec = numberField(videoRtp?.jitter) ?? numberField(audioRtp?.jitter);
   const streamLatencyMs = estimateStreamLatencyMs(rttMs, hostEncodeMs, rates);
+  const route = resolveCandidateRoute(byId, pair);
   return {
     rttMs,
     jitterMs: jitterSec !== null ? Math.round(jitterSec * 1000) : null,
@@ -252,7 +255,8 @@ function extractNetworkStats(
     decodeMs: rates.decodeMs,
     hostEncodeMs,
     streamLatencyMs,
-    candidatePair: formatCandidatePair(byId, pair),
+    connectionRoute: route.connectionRoute,
+    candidatePair: route.candidatePair,
   };
 }
 
@@ -321,16 +325,54 @@ function resolveCodec(byId: Map<string, RawStatsReport>, rtp: RawStatsReport | n
   };
 }
 
-function formatCandidatePair(byId: Map<string, RawStatsReport>, pair: RawStatsReport | null): string | null {
-  if (!pair) { return null; }
-  const local = typeof pair.localCandidateId === "string" ? byId.get(pair.localCandidateId) : null;
-  const remote = typeof pair.remoteCandidateId === "string" ? byId.get(pair.remoteCandidateId) : null;
-  const localType = typeof local?.candidateType === "string" ? local.candidateType : null;
-  const remoteType = typeof remote?.candidateType === "string" ? remote.candidateType : null;
-  const protocol = typeof local?.protocol === "string" ? local.protocol.toUpperCase() : null;
-  if (!localType && !remoteType) { return null; }
-  const base = `${localType ?? "?"} ↔ ${remoteType ?? "?"}`;
-  return protocol ? `${base} (${protocol})` : base;
+export function classifyConnectionRoute(
+  localType: string | null,
+  remoteType: string | null,
+): ConnectionRouteKind | null {
+  if (!localType && !remoteType) {
+    return null;
+  }
+  if (localType === "relay" || remoteType === "relay") {
+    return "relay";
+  }
+  if (localType === "host" && remoteType === "host") {
+    return "lan_direct";
+  }
+  return "p2p_direct";
+}
+
+function resolveCandidateRoute(
+  byId: Map<string, RawStatsReport>,
+  pair: RawStatsReport | null,
+): { connectionRoute: ConnectionRouteKind | null; candidatePair: string | null } {
+  if (!pair) {
+    return { connectionRoute: null, candidatePair: null };
+  }
+  const local = lookupReport(byId, stringField(pair, "localCandidateId"));
+  const remote = lookupReport(byId, stringField(pair, "remoteCandidateId"));
+  const localType = stringField(local, "candidateType");
+  const remoteType = stringField(remote, "candidateType");
+  const connectionRoute = classifyConnectionRoute(localType, remoteType);
+  if (!connectionRoute) {
+    return { connectionRoute: null, candidatePair: null };
+  }
+  const protocol = stringField(local, "protocol")?.toUpperCase() ?? null;
+  const relayProtocol = stringField(local, "relayProtocol")?.toUpperCase() ?? null;
+  const localLabel = localType === "relay" && relayProtocol ? `relay/${relayProtocol}` : (localType ?? "?");
+  const base = `${localLabel} ↔ ${remoteType ?? "?"}`;
+  return {
+    connectionRoute,
+    candidatePair: protocol ? `${base} (${protocol})` : base,
+  };
+}
+
+function lookupReport(byId: Map<string, RawStatsReport>, id: string | null): RawStatsReport | null {
+  return id ? (byId.get(id) ?? null) : null;
+}
+
+function stringField(report: RawStatsReport | null, key: string): string | null {
+  const value = report?.[key];
+  return typeof value === "string" && value.length > 0 ? value : null;
 }
 
 function resolveAudioState(

@@ -58,6 +58,7 @@ export class RoomGuestWebRTCManager {
       onStream: (stream: MediaStream | null) => void;
       onState: (state: GuestMediaState) => void;
       onRtt: (rttMs: number) => void;
+      onVideoStyle?: (pixelated: boolean) => void;
       onDiagnostics?: (diag: GuestDiagnostics) => void;
     },
   ) {}
@@ -347,11 +348,16 @@ export class RoomGuestWebRTCManager {
       }
       try {
         const msg = JSON.parse(event.data) as RoomControlMessage;
-        if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
+        if (msg.type === "video_style" && typeof msg.pixelated === "boolean") {
+          this.callbacks.onVideoStyle?.(msg.pixelated);
+        } else if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
           const measured = Math.max(0, Math.round(performance.now() - msg.t));
           this.lastRttMs = measured;
           if (typeof msg.encMs === "number" && Number.isFinite(msg.encMs)) {
             this.lastHostEncodeMs = msg.encMs;
+          }
+          if (typeof msg.pixelated === "boolean") {
+            this.callbacks.onVideoStyle?.(msg.pixelated);
           }
           this.callbacks.onRtt(measured);
         }

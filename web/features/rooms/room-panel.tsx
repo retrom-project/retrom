@@ -298,7 +298,7 @@ function RoomHostControls({
       {onToggleStats ? (
         <button className="button secondary" onClick={onToggleStats}>
           <AppIcon name="chip" />
-          {statsOpen ? "隐藏串流监测浮窗" : "打开串流监测浮窗"}
+          {statsOpen ? "收起串流监测浮窗" : "展开串流监测浮窗"}
         </button>
       ) : null}
     </div>

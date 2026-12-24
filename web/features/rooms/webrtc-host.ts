@@ -85,6 +85,7 @@ export class RoomHostWebRTCManager {
   private iceServers: RTCIceServer[] = [];
   private bitratePreset: BitratePreset = "standard";
   private codecPreference: VideoCodecPreference = "auto";
+  private videoPixelated = true;
   private watchdogTimer: number | null = null;
   private disposed = false;
 
@@ -157,6 +158,19 @@ export class RoomHostWebRTCManager {
     this.codecPreference = preference;
     for (const entry of [...this.peers.values()]) {
       void this.connectPeer(entry.userId, entry.peerSessionId, entry.role);
+    }
+  }
+
+  setVideoPixelated(pixelated: boolean) {
+    if (this.videoPixelated === pixelated) {
+      return;
+    }
+    this.videoPixelated = pixelated;
+    const payload = JSON.stringify({ type: "video_style", pixelated } satisfies RoomControlMessage);
+    for (const entry of this.peers.values()) {
+      if (entry.controlChannel?.readyState === "open") {
+        entry.controlChannel.send(payload);
+      }
     }
   }
 
@@ -376,6 +390,13 @@ export class RoomHostWebRTCManager {
 
     const controlChannel = entry.pc.createDataChannel("control", { ordered: true });
     entry.controlChannel = controlChannel;
+    controlChannel.addEventListener("open", () => {
+      if (entry.controlChannel === controlChannel && controlChannel.readyState === "open") {
+        controlChannel.send(
+          JSON.stringify({ type: "video_style", pixelated: this.videoPixelated } satisfies RoomControlMessage),
+        );
+      }
+    });
     controlChannel.addEventListener("message", (event) => {
       if (typeof event.data === "string") {
         this.handleControlMessage(entry, event.data);
@@ -439,6 +460,7 @@ export class RoomHostWebRTCManager {
         const reply: RoomControlMessage = {
           type: "rtt_pong",
           t: msg.t,
+          pixelated: this.videoPixelated,
           ...(entry.lastEncodeMs !== null ? { encMs: entry.lastEncodeMs } : {}),
         };
         entry.controlChannel.send(JSON.stringify(reply));
@@ -483,7 +505,8 @@ export class RoomHostWebRTCManager {
       }
       try {
         const settings = typeof sender.track.getSettings === "function" ? sender.track.getSettings() : undefined;
-        const scaleResolutionDownBy = isLow
+        const alreadyLowRes = typeof settings?.height === "number" && settings.height <= 480;
+        const scaleResolutionDownBy = isLow && !alreadyLowRes
           ? resolveEvenScaleDown(settings?.width, settings?.height, 1.5)
           : 1;
         const params = sender.getParameters() as ExtendedRtpParameters;

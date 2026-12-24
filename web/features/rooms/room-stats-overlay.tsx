@@ -1,92 +1,109 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
-import type { RoomStreamStats } from "./webrtc-stats";
+import type { ConnectionRouteKind, RoomStreamStats } from "./webrtc-stats";
 
 type Props = {
+  visible?: boolean;
   open: boolean;
   title: string;
   items: RoomStreamStats[];
   emptyMessage: string;
+  onOpen: () => void;
   onClose: () => void;
 };
 
 type Position = { x: number; y: number };
+type Size = { width: number; height: number };
 
 const DEFAULT_POSITION: Position = { x: 16, y: 68 };
-const PANEL_WIDTH_ESTIMATE = 304;
+const FAB_SIZE = 40;
+const PANEL_WIDTH_ESTIMATE = 312;
 const PANEL_HEIGHT_ESTIMATE = 280;
+const DRAG_THRESHOLD_PX = 5;
 
-export function RoomStatsOverlay({ open, title, items, emptyMessage, onClose }: Props) {
+export function RoomStatsOverlay({
+  visible = true,
+  open,
+  title,
+  items,
+  emptyMessage,
+  onOpen,
+  onClose,
+}: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [position, setPosition] = useState<Position>(DEFAULT_POSITION);
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  const { position, startDrag, moveDrag, endDrag, consumeSuppressedClick } = useFloatingPosition(
+    visible,
+    open,
+    panelRef,
+  );
 
-  useEffect(() => {
-    const onResize = () => setPosition((prev) => clampPosition(prev, panelRef.current));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  if (!open) {
+  if (!visible) {
     return null;
   }
 
-  const active = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
-
-  const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.target instanceof HTMLElement && event.target.closest("button")) {
-      return;
-    }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: position.x,
-      originY: position.y,
-    };
-  };
-
-  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) {
-      return;
-    }
-    const next = clampPosition(
-      { x: drag.originX + (event.clientX - drag.startX), y: drag.originY + (event.clientY - drag.startY) },
-      panelRef.current,
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="room-stats-fab"
+        data-player-no-pause=""
+        style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
+        aria-label={`展开${title}`}
+        aria-expanded={false}
+        title={`${title}（点击展开，拖动可移动）`}
+        onPointerDown={(event) => startDrag(event, true)}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClick={(event) => {
+          event.currentTarget.blur();
+          if (consumeSuppressedClick()) {
+            return;
+          }
+          onOpen();
+        }}
+      >
+        <AppIcon name="chip" />
+      </button>
     );
-    setPosition(next);
-  };
+  }
 
-  const onPointerUp = (event: React.PointerEvent<HTMLElement>) => {
-    if (dragRef.current?.pointerId === event.pointerId) {
-      dragRef.current = null;
-    }
-  };
+  const active = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
 
   return (
     <aside
       ref={panelRef}
       className="room-stats-hud"
+      data-player-no-pause=""
       style={{ transform: `translate3d(${position.x}px, ${position.y}px, 0)` }}
       aria-label="联机串流实时监测面板"
     >
       <header
         className="room-stats-head"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerDown={(event) => startDrag(event, false)}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
       >
         <div className="room-stats-title">
           <AppIcon name="grip" />
           <strong>{title}</strong>
         </div>
-        <button className="button ghost icon-only" aria-label="关闭串流监测" onClick={onClose}>
-          <AppIcon name="x" />
+        <button
+          type="button"
+          className="button ghost icon-only"
+          data-player-no-pause=""
+          aria-label="收起为悬浮球"
+          title="收起为悬浮球"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.currentTarget.blur();
+            onClose();
+          }}
+        >
+          <AppIcon name="minimize" />
         </button>
       </header>
 
@@ -147,6 +164,7 @@ function StatsMetricsBody({ stats }: { stats: RoomStreamStats }) {
 function StatsNetworkGroup({ stats }: { stats: RoomStreamStats }) {
   const isInbound = stats.direction === "inbound";
   const decodeLabel = formatPairMs(stats.jitterBufferMs, stats.decodeMs);
+  const route = formatConnectionRoute(stats.connectionRoute);
   return (
     <div className="room-stats-group">
       <span className="room-stats-section-label">网络与延迟</span>
@@ -171,11 +189,26 @@ function StatsNetworkGroup({ stats }: { stats: RoomStreamStats }) {
         <dd>{stats.rttMs !== null ? `${stats.rttMs} ms` : "—"}</dd>
         <dt>网络抖动</dt>
         <dd>{stats.jitterMs !== null ? `${stats.jitterMs} ms` : "—"}</dd>
+        <dt>连接方式</dt>
+        <dd className={route.className}>{route.label}</dd>
         <dt>传输路径</dt>
         <dd>{stats.candidatePair ?? "—"}</dd>
       </dl>
     </div>
   );
+}
+
+function formatConnectionRoute(route: ConnectionRouteKind | null): { label: string; className?: string } {
+  if (route === "lan_direct") {
+    return { label: "局域网直连", className: "room-stats-highlight" };
+  }
+  if (route === "p2p_direct") {
+    return { label: "P2P 打洞直连", className: "room-stats-highlight" };
+  }
+  if (route === "relay") {
+    return { label: "TURN 中转", className: "room-stats-warn" };
+  }
+  return { label: "—" };
 }
 
 function formatPairMs(a: number | null, b: number | null): string {
@@ -230,12 +263,117 @@ function StatsVideoGroup({ stats }: { stats: RoomStreamStats }) {
   );
 }
 
-function clampPosition(pos: Position, element: HTMLElement | null): Position {
-  if (typeof window === "undefined") { return pos; }
-  const width = element?.offsetWidth || PANEL_WIDTH_ESTIMATE;
-  const height = element?.offsetHeight || PANEL_HEIGHT_ESTIMATE;
-  const maxX = Math.max(8, window.innerWidth - width - 8);
-  const maxY = Math.max(8, window.innerHeight - height - 8);
+function useFloatingPosition(
+  visible: boolean,
+  open: boolean,
+  panelRef: React.RefObject<HTMLElement | null>,
+) {
+  const [anchor, setAnchor] = useState<Position>(DEFAULT_POSITION);
+  const [viewport, setViewport] = useState<Size | null>(readViewportSize);
+  const [panelSize, setPanelSize] = useState<Size | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+    requireThreshold: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => setViewport(readViewportSize());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !open || !panelRef.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const element = panelRef.current;
+    const observer = new ResizeObserver(() => {
+      if (element.offsetWidth > 0 && element.offsetHeight > 0) {
+        setPanelSize({ width: element.offsetWidth, height: element.offsetHeight });
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible, open, panelRef]);
+
+  const currentSize: Size = open
+    ? (panelSize ?? { width: PANEL_WIDTH_ESTIMATE, height: PANEL_HEIGHT_ESTIMATE })
+    : { width: FAB_SIZE, height: FAB_SIZE };
+  const position = clampPosition(anchor, currentSize, viewport);
+
+  const startDrag = (event: React.PointerEvent<HTMLElement>, requireThreshold: boolean) => {
+    if (event.button !== 0) {
+      return;
+    }
+    if (!requireThreshold && event.target instanceof Element && event.target.closest("button")) {
+      return;
+    }
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: position.x,
+      originY: position.y,
+      moved: false,
+      requireThreshold,
+    };
+  };
+
+  const moveDrag = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (drag.requireThreshold && !drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) {
+      return;
+    }
+    drag.moved = true;
+    setAnchor(clampPosition({ x: drag.originX + dx, y: drag.originY + dy }, currentSize, viewport));
+  };
+
+  const endDrag = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    if (drag.requireThreshold && drag.moved) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    dragRef.current = null;
+  };
+
+  const consumeSuppressedClick = () => {
+    if (!suppressClickRef.current) {
+      return false;
+    }
+    suppressClickRef.current = false;
+    return true;
+  };
+
+  return { position, startDrag, moveDrag, endDrag, consumeSuppressedClick };
+}
+
+function readViewportSize(): Size | null {
+  if (typeof window === "undefined") { return null; }
+  return { width: window.innerWidth, height: window.innerHeight };
+}
+
+function clampPosition(pos: Position, size: Size, viewport: Size | null): Position {
+  if (!viewport) { return pos; }
+  const maxX = Math.max(8, viewport.width - size.width - 8);
+  const maxY = Math.max(8, viewport.height - size.height - 8);
   return {
     x: Math.max(8, Math.min(maxX, Math.round(pos.x))),
     y: Math.max(8, Math.min(maxY, Math.round(pos.y))),

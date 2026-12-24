@@ -250,10 +250,86 @@
 }
 
 .remote-player-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   object-fit: contain;
   display: block;
+}
+
+.remote-player-video.is-canvas-backed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.remote-player-canvas {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.remote-seat-notice {
+  position: absolute;
+  top: var(--space-3);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  max-width: min(640px, calc(100% - 128px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: rgb(25 31 46 / 90%);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: var(--text-small);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.remote-seat-notice.is-reminded {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.remote-seat-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.remote-seat-notice-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.remote-seat-notice-text {
+  line-height: 1.4;
+}
+
+.remote-seat-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .remote-seat-notice {
+    top: var(--space-2);
+    max-width: calc(100% - 24px);
+    flex-wrap: wrap;
+  }
 }
 
 .remote-player-overlay {
@@ -467,6 +543,49 @@
   justify-content: flex-end;
 }
 
+.room-stats-fab {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--layer-popover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(25 31 46 / 84%);
+  backdrop-filter: blur(8px);
+  color: var(--cyan);
+  box-shadow: var(--shadow);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.room-stats-fab:hover {
+  border-color: var(--cyan-line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.room-stats-fab:active {
+  cursor: grabbing;
+}
+
+.room-stats-fab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring), var(--shadow);
+}
+
+.room-stats-fab svg {
+  width: 18px;
+  height: 18px;
+}
+
 .room-stats-hud {
   position: fixed;
   top: 0;
@@ -574,6 +693,11 @@
 
 .room-stats-grid dd.room-stats-highlight {
   color: var(--cyan);
+  font-weight: var(--weight-semibold);
+}
+
+.room-stats-grid dd.room-stats-warn {
+  color: var(--amber);
   font-weight: var(--weight-semibold);
 }
 

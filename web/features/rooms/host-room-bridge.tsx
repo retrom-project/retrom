@@ -1,7 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, result } from "@/lib/api/client";
-import type { LaunchEnvelopeV1, PlayerRuntimeV1, RuntimeStateV1 } from "@/features/player/runtime/contract";
+import type {
+  LaunchEnvelopeV1,
+  PlayerRuntimeV1,
+  RuntimeStateV1,
+  RuntimeVideoModeV1,
+} from "@/features/player/runtime/contract";
 import type { Schema } from "@/lib/api/types";
 import { useToast } from "@/components/toast-provider";
 import { RoomPanel } from "./room-panel";
@@ -20,6 +25,7 @@ type Props = {
   currentUserId: string;
   runtime: PlayerRuntimeV1 | null;
   runtimeState: RuntimeStateV1;
+  videoMode: RuntimeVideoModeV1;
   open: boolean;
   onClosePanel: () => void;
   onRoomClosed: () => void;
@@ -64,17 +70,19 @@ export function usePlayerHostRoom(
 }
 
 export function HostRoomBridge(props: Props) {
-  const { roomId, currentUserId, runtime, runtimeState, open, onClosePanel, onRoomClosed } = props;
+  const { roomId, currentUserId, runtime, runtimeState, videoMode, open, onClosePanel, onRoomClosed } = props;
+  const pixelated = videoMode === "pixel" || videoMode === "sharp-bilinear";
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
   const [codecPreference, setCodecPreference] = useState<VideoCodecPreference>("auto");
-  const [statsOpen, setStatsOpen] = useState(true);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
   const emuFrameSampleRef = useRef<{ frames: number; atMs: number } | null>(null);
   const pendingConnectRequestsRef = useRef<Map<string, RoomWSMessage>>(new Map());
   const latestRoomRef = useRef<Schema<"Room"> | null>(null);
   const latestIceConfigRef = useRef<Schema<"RoomIceConfig"> | null>(null);
+  const latestPixelatedRef = useRef(pixelated);
   const { notify } = useToast();
 
   const handleSignal = useCallback((message: RoomWSMessage) => {
@@ -102,6 +110,11 @@ export function HostRoomBridge(props: Props) {
       managerRef.current?.updateRoom(socket.room);
     }
   }, [socket.room]);
+
+  useEffect(() => {
+    latestPixelatedRef.current = pixelated;
+    managerRef.current?.setVideoPixelated(pixelated);
+  }, [pixelated]);
 
   useEffect(() => {
     if (socket.closedReason) {
@@ -137,6 +150,7 @@ export function HostRoomBridge(props: Props) {
         }
         const input = runtime.getMultiplayerInput?.() ?? null;
         const manager = new RoomHostWebRTCManager(handle, input, socket.sendSignal, setPeers);
+        manager.setVideoPixelated(latestPixelatedRef.current);
         manager.setIceConfig(latestIceConfigRef.current);
         if (latestRoomRef.current) {
           manager.updateRoom(latestRoomRef.current);
@@ -217,6 +231,7 @@ export function HostRoomBridge(props: Props) {
         title="房主推流监测"
         items={streamStats}
         emptyMessage="暂无已连接的客机，客机入房后将实时显示推流码率、帧率与声音指标。"
+        onOpen={() => setStatsOpen(true)}
         onClose={() => setStatsOpen(false)}
       />
       {open ? (

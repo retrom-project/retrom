@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  classifyConnectionRoute,
   collectPeerStreamStats,
   describeCodecFallback,
   extractSdpVideoCodecs,
@@ -10,7 +11,7 @@ import {
 } from "./webrtc-stats";
 
 describe("tuneSessionSdp", () => {
-  it("injects high start/min/max bitrate for video codecs and stereo high-bitrate for Opus", () => {
+  it("injects high start/max bitrate without a forced min-bitrate floor and configures stereo Opus", () => {
     const sample = [
       "v=0",
       "m=video 9 UDP/TLS/RTP/SAVPF 96 98 100 102",
@@ -26,10 +27,11 @@ describe("tuneSessionSdp", () => {
     ].join("\r\n");
 
     const tuned = tuneSessionSdp(sample, 10000, 25000);
-    expect(tuned).toContain("a=fmtp:96 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:100 profile-id=1;x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
-    expect(tuned).toContain("a=fmtp:102 x-google-min-bitrate=1000;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:96 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:98 profile-id=0;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:100 profile-id=1;x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).toContain("a=fmtp:102 x-google-start-bitrate=6000;x-google-max-bitrate=25000");
+    expect(tuned).not.toContain("x-google-min-bitrate");
     expect(tuned).toContain("a=fmtp:111 minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=128000");
   });
 });
@@ -215,6 +217,34 @@ describe("collectPeerStreamStats", () => {
     expect(stats.decodeMs).toBe(2);
     expect(stats.hostEncodeMs).toBe(2.5);
     expect(stats.streamLatencyMs).toBe(14.5);
+    expect(stats.connectionRoute).toBe("lan_direct");
     expect(stats.candidatePair).toBe("host ↔ host (UDP)");
+  });
+
+  it("classifies LAN direct, P2P hole-punching, and TURN relay routes accurately", async () => {
+    expect(classifyConnectionRoute("host", "host")).toBe("lan_direct");
+    expect(classifyConnectionRoute("host", "prflx")).toBe("p2p_direct");
+    expect(classifyConnectionRoute("srflx", "srflx")).toBe("p2p_direct");
+    expect(classifyConnectionRoute("relay", "srflx")).toBe("relay");
+    expect(classifyConnectionRoute("host", "relay")).toBe("relay");
+    expect(classifyConnectionRoute(null, null)).toBeNull();
+
+    const relayEntries: Array<[string, Record<string, unknown>]> = [
+      ["t1", { type: "transport", selectedCandidatePairId: "cp1" }],
+      ["cp1", { type: "candidate-pair", localCandidateId: "lc1", remoteCandidateId: "rc1", currentRoundTripTime: 0.024 }],
+      ["lc1", { type: "local-candidate", candidateType: "relay", protocol: "udp", relayProtocol: "tls" }],
+      ["rc1", { type: "remote-candidate", candidateType: "srflx", protocol: "udp" }],
+    ];
+    const fakePc = { getStats: async () => new Map(relayEntries) } as unknown as RTCPeerConnection;
+    const { stats } = await collectPeerStreamStats(fakePc, {
+      id: "guest",
+      direction: "inbound",
+      label: "接收画面",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: null,
+    });
+    expect(stats.connectionRoute).toBe("relay");
+    expect(stats.candidatePair).toBe("relay/TLS ↔ srflx (UDP)");
   });
 });

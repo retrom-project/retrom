@@ -85,19 +85,64 @@ const POSITIONAL_KEY_MAP = faceMap(0, 1, 2, 3);
 const PRIMARY_BUTTON_KEY_MAP = faceMap(0, 1, 3, 2);
 const LETTER_ORIENTED_KEY_MAP = faceMap(1, 0, 3, 2);
 
+const NXENGINE_KEY_MAP = faceMap(0, 1, 2, 3, {
+  Enter: 0,
+  NumpadEnter: 0,
+  Space: 0,
+  Escape: 8,
+});
+
+const CONFIRM_ON_A_KEY_MAP = faceMap(0, 1, 2, 3, {
+  Enter: 0,
+  NumpadEnter: 0,
+  Space: 0,
+  Escape: 1,
+});
+
+const SPACE_ON_A_KEY_MAP = faceMap(0, 1, 2, 3, {
+  Space: 0,
+  Escape: 1,
+});
+
+const POKEMINI_KEY_MAP = faceMap(0, 1, 2, 3, {
+  Space: 8,
+});
+
+// retrom-runtime cores where P1 Enter/Space confirms via W3C button 0 (A) and
+// Escape cancels via button 1 (B) rather than Start (button 9).
+const CONFIRM_ON_A_RUNTIME_CORES = new Set([
+  "butterscotch_gamemaker", "butterscotch",
+  "rpgmaker_2000", "rpgmaker_2003", "rpgmaker_xp", "rpgmaker_vx", "rpgmaker_vx_ace",
+  "rpgmaker_mv", "rpgmaker_mz", "rpgmaker",
+  "wolf", "wolf_web",
+  "renpy", "renpy_web",
+  "catsystem2", "catsystem2_web",
+  "vmrp",
+  "j2me",
+  "samcoupe", "samcoupeweb",
+]);
+
+const SPACE_ON_A_RUNTIME_CORES = new Set([
+  "flash_ruffle", "ruffle",
+  "msx_webmsx", "webmsx",
+]);
+
 /**
  * Resolves P2 keyboard -> W3C button bit indices for the room's runtime core.
- * Inverse of EmulatorJS `gamepadControls(core)` so `J/K/L/I` always land on
- * RetroPad slots `0/8/1/9` just like P1's `playerOneKeyboard`.
+ * - For EmulatorJS: inverse of `gamepadControls(core)` so `J/K/L/I` land on
+ *   RetroPad slots `0/8/1/9` just like P1's `playerOneKeyboard`.
+ * - For retrom-runtime: aligns Enter/Space/Escape with each core's native P1
+ *   keyboard/gamepad mapping (e.g. NXEngine / Undertale / RPG Maker map Enter
+ *   to confirm button 0 instead of Start button 9).
  */
 export function resolveKeyboardButtonMap(
   providerId?: string,
   coreId?: string,
 ): Readonly<Record<string, number>> {
-  if (providerId !== "emulatorjs") {
-    return POSITIONAL_KEY_MAP;
-  }
   const normalized = (coreId ?? "").replaceAll("-", "_");
+  if (providerId !== "emulatorjs") {
+    return resolveRetromRuntimeKeyMap(normalized);
+  }
   const core = normalized.startsWith("flycast_") ? "flycast"
     : normalized === "genesis_plus_gx_cd" ? "genesis_plus_gx"
     : normalized;
@@ -109,6 +154,22 @@ export function resolveKeyboardButtonMap(
     return PRIMARY_BUTTON_KEY_MAP;
   }
   return SPECIAL_EJS_KEY_MAPS[core] ?? LETTER_ORIENTED_KEY_MAP;
+}
+
+function resolveRetromRuntimeKeyMap(core: string): Readonly<Record<string, number>> {
+  if (core === "nxengine") {
+    return NXENGINE_KEY_MAP;
+  }
+  if (CONFIRM_ON_A_RUNTIME_CORES.has(core)) {
+    return CONFIRM_ON_A_KEY_MAP;
+  }
+  if (SPACE_ON_A_RUNTIME_CORES.has(core)) {
+    return SPACE_ON_A_KEY_MAP;
+  }
+  if (core === "gbe_pokemini" || core === "gbe_plus") {
+    return POKEMINI_KEY_MAP;
+  }
+  return POSITIONAL_KEY_MAP;
 }
 
 const EMPTY_STATE: RuntimeStandardGamepadStateV1 = {
