@@ -274,8 +274,8 @@ describe("WebRTC room signaling race guards", () => {
     guest.dispose();
   });
 
-  it("uses maintain-framerate for low preset and maintain-resolution for standard/high without maxFramerate cap", async () => {
-    const videoTrack = { kind: "video" } as MediaStreamTrack;
+  it("uses maintain-resolution + contentHint=detail for pixelated streams and maintain-framerate for smooth low preset", async () => {
+    const videoTrack = { kind: "video", contentHint: "" } as unknown as MediaStreamTrack;
     const host = new RoomHostWebRTCManager(
       { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
       null,
@@ -291,22 +291,35 @@ describe("WebRTC room signaling race guards", () => {
     await Promise.resolve();
 
     const sender = createdPCs[0].senders[0];
+    expect((videoTrack as MediaStreamTrack & { contentHint: string }).contentHint).toBe("detail");
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
     expect(sender.params.encodings[0].maxBitrate).toBe(10_000_000);
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
     expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
 
+    // Pixelated low preset keeps maintain-resolution and scale=1 to protect sharp pixel grids.
     host.setBitratePreset("low");
-    await Promise.resolve();
-    expect(sender.params.degradationPreference).toBe("maintain-framerate");
+    await vi.waitFor(() => {
+      expect(sender.params.encodings[0].maxBitrate).toBe(4_000_000);
+    });
+    expect(sender.params.degradationPreference).toBe("maintain-resolution");
+    expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
+
+    // Non-pixelated (smooth/3D) low preset uses maintain-framerate + 1.5x downscale and clears contentHint.
+    host.setVideoPixelated(false);
+    await vi.waitFor(() => {
+      expect(sender.params.degradationPreference).toBe("maintain-framerate");
+    });
+    expect((videoTrack as MediaStreamTrack & { contentHint: string }).contentHint).toBe("");
     expect(sender.params.encodings[0].maxBitrate).toBe(4_000_000);
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1.5);
     expect(sender.params.encodings[0].maxFramerate).toBeUndefined();
 
     host.setBitratePreset("high");
-    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
+    });
     expect(sender.params.degradationPreference).toBe("maintain-resolution");
-    expect(sender.params.encodings[0].maxBitrate).toBe(20_000_000);
     expect(sender.params.encodings[0].scaleResolutionDownBy).toBe(1);
 
     host.dispose();
@@ -365,13 +378,17 @@ describe("WebRTC room signaling race guards", () => {
     host.dispose();
   });
 
-  it("syncs pixelated video rendering over control channel and keeps <=480p streams unscaled on low preset", async () => {
+  it("syncs pixelated video style (with displayAspect and chromaAligned2x) and keeps <=480p streams unscaled on low preset", async () => {
     const videoTrack = {
       kind: "video",
-      getSettings: () => ({ width: 640, height: 480 }),
+      getSettings: () => ({ width: 512, height: 448 }),
     } as unknown as MediaStreamTrack;
     const host = new RoomHostWebRTCManager(
-      { stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream, stop: () => undefined },
+      {
+        stream: new FakeMediaStream([videoTrack]) as unknown as MediaStream,
+        getVideoMetadata: () => ({ displayAspect: 4 / 3, chromaAligned2x: true }),
+        stop: () => undefined,
+      },
       null,
       () => true,
     );
@@ -391,13 +408,23 @@ describe("WebRTC room signaling race guards", () => {
 
     const controlChannel = createdPCs[0].dataChannels.control;
     controlChannel.dispatchEvent(new Event("open"));
-    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({ type: "video_style", pixelated: true });
+    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({
+      type: "video_style",
+      pixelated: true,
+      displayAspect: 4 / 3,
+      chromaAligned2x: true,
+    });
 
     host.setVideoPixelated(false);
-    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({ type: "video_style", pixelated: false });
+    expect(JSON.parse(String(controlChannel.sent[controlChannel.sent.length - 1]))).toEqual({
+      type: "video_style",
+      pixelated: false,
+      displayAspect: 4 / 3,
+      chromaAligned2x: true,
+    });
 
-    // Guest receives video_style callback via control channel.
-    const guestStyles: boolean[] = [];
+    // Guest receives full RoomVideoStyle via control channel.
+    const guestStyles: Array<{ pixelated: boolean; displayAspect?: number | null; chromaAligned2x?: boolean | null }> = [];
     const guestSent: RoomWSMessage[] = [];
     const guest = new RoomGuestWebRTCManager(
       (msg) => { guestSent.push(msg); return true; },
@@ -406,7 +433,7 @@ describe("WebRTC room signaling race guards", () => {
         onStream: () => undefined,
         onState: () => undefined,
         onRtt: () => undefined,
-        onVideoStyle: (pixelated) => guestStyles.push(pixelated),
+        onVideoStyle: (style) => guestStyles.push(style),
       },
     );
     guest.ensureConnected();
@@ -420,9 +447,16 @@ describe("WebRTC room signaling race guards", () => {
     const guestPc = createdPCs[1];
     const guestControl = guestPc.createDataChannel("control");
     guestPc.dispatchEvent(Object.assign(new Event("datachannel"), { channel: guestControl }));
-    guestControl.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "video_style", pixelated: true }) }));
-    guestControl.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type: "rtt_pong", t: 1, pixelated: false }) }));
-    expect(guestStyles).toEqual([true, false]);
+    guestControl.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify({ type: "video_style", pixelated: true, displayAspect: 4 / 3, chromaAligned2x: true }),
+    }));
+    guestControl.dispatchEvent(new MessageEvent("message", {
+      data: JSON.stringify({ type: "rtt_pong", t: 1, pixelated: false, displayAspect: null, chromaAligned2x: false }),
+    }));
+    expect(guestStyles).toEqual([
+      { pixelated: true, displayAspect: 4 / 3, chromaAligned2x: true },
+      { pixelated: false, displayAspect: null, chromaAligned2x: false },
+    ]);
 
     guest.dispose();
     host.dispose();

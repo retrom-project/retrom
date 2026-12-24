@@ -6,7 +6,9 @@ import {
   describeCodecFallback,
   extractSdpVideoCodecs,
   getSupportedVideoCodecs,
+  isPrivateOrLocalAddress,
   preferSharpVideoCodecs,
+  reconcileConnectionRoute,
   resolveEvenScaleDown,
   resolveResolutionScaledBitrateBps,
   resolveVideoEncodingTarget,
@@ -353,5 +355,70 @@ describe("collectPeerStreamStats", () => {
     });
     expect(stats.connectionRoute).toBe("relay");
     expect(stats.candidatePair).toBe("relay/TLS ↔ srflx (UDP)");
+  });
+
+  it("reconciles LAN host-prflx races and asymmetric TURN relays consistently across Host and Guest", async () => {
+    expect(isPrivateOrLocalAddress("192.168.1.25")).toBe(true);
+    expect(isPrivateOrLocalAddress("127.0.0.1")).toBe(true);
+    expect(isPrivateOrLocalAddress("::ffff:10.0.0.5")).toBe(true);
+    expect(isPrivateOrLocalAddress("abc.local")).toBe(true);
+    expect(isPrivateOrLocalAddress("203.0.113.10")).toBe(false);
+
+    // Private prflx address is classified directly as LAN; public prflx stays P2P.
+    expect(classifyConnectionRoute("host", "prflx", "", "192.168.1.25")).toBe("lan_direct");
+    expect(classifyConnectionRoute("host", "prflx", "", "203.0.113.10")).toBe("p2p_direct");
+
+    // Host sees host <-> prflx (redacted IP), Guest sees host <-> host (lan_direct) -> both reconcile to lan_direct!
+    const hostPrflx = { localType: "host", remoteType: "prflx", route: "p2p_direct" as const };
+    const guestHost = { localType: "host", remoteType: "host", route: "lan_direct" as const };
+    expect(reconcileConnectionRoute(hostPrflx, guestHost)).toBe("lan_direct");
+    expect(reconcileConnectionRoute(guestHost, hostPrflx)).toBe("lan_direct");
+
+    // Asymmetric TURN: one side uses relay, the other sees srflx <-> prflx -> both reconcile to relay!
+    const relaySide = { localType: "relay", remoteType: "srflx", route: "relay" as const };
+    const peerSide = { localType: "srflx", remoteType: "prflx", route: "p2p_direct" as const };
+    expect(reconcileConnectionRoute(peerSide, relaySide)).toBe("relay");
+    expect(reconcileConnectionRoute(relaySide, peerSide)).toBe("relay");
+
+    // True WAN hole-punching with srflx never downgrades to lan_direct.
+    expect(reconcileConnectionRoute({ localType: "srflx", remoteType: "prflx", route: "p2p_direct" }, guestHost)).toBe("p2p_direct");
+
+    // End-to-end collectPeerStreamStats with peerRouteHint reconciles redacted host <-> prflx to lan_direct.
+    const prflxEntries: Array<[string, Record<string, unknown>]> = [
+      ["t1", { type: "transport", selectedCandidatePairId: "cp1" }],
+      ["cp1", { type: "candidate-pair", localCandidateId: "lc1", remoteCandidateId: "rc1", currentRoundTripTime: 0.001 }],
+      ["lc1", { type: "local-candidate", candidateType: "host", address: "", protocol: "udp" }],
+      ["rc1", { type: "remote-candidate", candidateType: "prflx", address: "", protocol: "udp" }],
+    ];
+    const fakePc = { getStats: async () => new Map(prflxEntries) } as unknown as RTCPeerConnection;
+    const { stats } = await collectPeerStreamStats(fakePc, {
+      id: "guest",
+      direction: "outbound",
+      label: "2P",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: 1,
+      peerRouteHint: guestHost,
+    });
+    expect(stats.connectionRoute).toBe("lan_direct");
+    expect(stats.candidatePair).toBe("host ↔ prflx (UDP)");
+  });
+
+  it("keeps pixelated streams unscaled with maintain-resolution even on low preset", () => {
+    expect(resolveVideoEncodingTarget("low", "player", 1280, 720, 8_000_000, true)).toEqual({
+      maxBitrate: 4_000_000,
+      scaleResolutionDownBy: 1,
+      degradationPreference: "maintain-resolution",
+    });
+    expect(resolveVideoEncodingTarget("low", "player", 512, 448, 8_000_000, true)).toEqual({
+      maxBitrate: 1_500_000,
+      scaleResolutionDownBy: 1,
+      degradationPreference: "maintain-resolution",
+    });
+    expect(resolveVideoEncodingTarget("low", "player", 1280, 720, 8_000_000, false)).toEqual({
+      maxBitrate: 4_000_000,
+      scaleResolutionDownBy: resolveEvenScaleDown(1280, 720, 1.5),
+      degradationPreference: "maintain-framerate",
+    });
   });
 });

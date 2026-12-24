@@ -86,12 +86,28 @@ export function readVideoTrackDimensions(
   };
 }
 
+export function applyVideoTrackContentHint(stream: MediaStream, pixelated: boolean): void {
+  const hint = pixelated ? "detail" : "";
+  for (const track of stream.getTracks()) {
+    if (track.kind !== "video") {
+      continue;
+    }
+    try {
+      const hintable = track as MediaStreamTrack & { contentHint?: string };
+      if ("contentHint" in hintable && hintable.contentHint !== hint) {
+        hintable.contentHint = hint;
+      }
+    } catch { /* Browser may disallow mutating contentHint on synthetic tracks. */ }
+  }
+}
+
 export function resolveVideoEncodingTarget(
   preset: BitratePreset,
   role: "player" | "spectator",
   width?: number,
   height?: number,
   spectatorCapBps = 8_000_000,
+  pixelated = false,
 ): VideoEncodingTarget {
   const base = resolveResolutionScaledBitrateBps(preset, width, height);
   const maxBitrate = role === "player" ? base : Math.min(base, spectatorCapBps);
@@ -100,13 +116,15 @@ export function resolveVideoEncodingTarget(
   const alreadyLowRes =
     (hasValidDims && width * height <= LOW_RES_MAX_PIXELS) ||
     (isPositiveFinite(height) && height <= 480);
-  const scaleResolutionDownBy = isLow && !alreadyLowRes
+  // Pixel-art streams pair with contentHint="detail" and chroma-aligned 2x grids:
+  // never bilinearly downscale them or let QualityScaler drop below the 2x grid.
+  const scaleResolutionDownBy = isLow && !pixelated && !alreadyLowRes
     ? resolveEvenScaleDown(width, height, 1.5)
     : 1;
   return {
     maxBitrate,
     scaleResolutionDownBy,
-    degradationPreference: isLow ? "maintain-framerate" : "maintain-resolution",
+    degradationPreference: isLow && !pixelated ? "maintain-framerate" : "maintain-resolution",
   };
 }
 

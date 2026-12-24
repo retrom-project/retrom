@@ -147,13 +147,16 @@ describe("WebGL zero-copy chroma-deconvolution renderer", () => {
     expect(calls.uniform1i).toHaveBeenCalledWith({ name: "u_deconv" }, 1);
     expect(calls.drawArrays).toHaveBeenCalledWith(gl.TRIANGLE_STRIP, 0, 4);
 
-    // Native HD streams (>= 1280x720) use single-tap passthrough (u_deconv = 0).
+    // Explicit chromaAligned2x overrides resolution heuristics (supports vertical 448x768 and skips non-2x 854x480).
+    expect(shouldDeconvolveChroma(448, 768, true)).toBe(true);
+    expect(shouldDeconvolveChroma(854, 480, false)).toBe(false);
     expect(shouldDeconvolveChroma(640, 480)).toBe(true);
     expect(shouldDeconvolveChroma(960, 544)).toBe(true);
+    expect(shouldDeconvolveChroma(448, 768)).toBe(true);
     expect(shouldDeconvolveChroma(1280, 720)).toBe(false);
     Object.defineProperty(video, "videoWidth", { value: 1280, configurable: true });
     Object.defineProperty(video, "videoHeight", { value: 720, configurable: true });
-    renderer.paint(video);
+    renderer.paint(video, false);
     expect(calls.uniform1i).toHaveBeenCalledWith({ name: "u_deconv" }, 0);
 
     renderer.dispose();

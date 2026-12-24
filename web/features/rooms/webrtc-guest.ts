@@ -2,11 +2,14 @@ import type { Schema } from "@/lib/api/types";
 import {
   createPeerSessionId,
   toRTCIceServers,
+  type PeerRouteHint,
   type RoomControlMessage,
+  type RoomVideoStyle,
   type RoomWSMessage,
 } from "./protocol";
 import {
   collectPeerStreamStats,
+  readPeerRouteHint,
   type AudioTrackHealth,
   type RoomStreamStats,
   type StatsSampleSnapshot,
@@ -45,6 +48,8 @@ export class RoomGuestWebRTCManager {
   private lastStatsSnapshot: StatsSampleSnapshot | null = null;
   private lastRttMs: number | null = null;
   private lastHostEncodeMs: number | null = null;
+  private localRouteHint: PeerRouteHint | null = null;
+  private hostRouteHint: PeerRouteHint | null = null;
   private hasRemoteAudioTrack = false;
   private connectTimer: number | null = null;
   private rttTimer: number | null = null;
@@ -58,7 +63,7 @@ export class RoomGuestWebRTCManager {
       onStream: (stream: MediaStream | null) => void;
       onState: (state: GuestMediaState) => void;
       onRtt: (rttMs: number) => void;
-      onVideoStyle?: (pixelated: boolean) => void;
+      onVideoStyle?: (style: RoomVideoStyle) => void;
       onDiagnostics?: (diag: GuestDiagnostics) => void;
     },
   ) {}
@@ -115,8 +120,10 @@ export class RoomGuestWebRTCManager {
         audioFallbackState: fallback,
         measuredRttMs: this.lastRttMs,
         hostEncodeMs: this.lastHostEncodeMs,
+        peerRouteHint: this.hostRouteHint,
       });
       this.lastStatsSnapshot = result.snapshot;
+      this.localRouteHint = result.localRouteHint;
       return result.stats;
     } catch {
       return null;
@@ -330,9 +337,30 @@ export class RoomGuestWebRTCManager {
 
   private bindControlChannel(channel: RTCDataChannel) {
     const sendPing = () => {
-      if (this.controlChannel === channel && channel.readyState === "open") {
-        channel.send(JSON.stringify({ type: "rtt_ping", t: performance.now() }));
+      if (this.controlChannel !== channel || channel.readyState !== "open") {
+        return;
       }
+      const pc = this.pc;
+      const emit = (routeHint: PeerRouteHint | null) => {
+        if (this.controlChannel === channel && channel.readyState === "open") {
+          const ping: RoomControlMessage = {
+            type: "rtt_ping",
+            t: performance.now(),
+            ...(routeHint ? { routeHint } : {}),
+          };
+          channel.send(JSON.stringify(ping));
+        }
+      };
+      if (pc && !this.localRouteHint) {
+        void readPeerRouteHint(pc).then((hint) => {
+          if (this.pc === pc && hint) {
+            this.localRouteHint = hint;
+          }
+          emit(this.localRouteHint);
+        });
+        return;
+      }
+      emit(this.localRouteHint);
     };
     channel.addEventListener("open", () => {
       if (this.controlChannel !== channel) {
@@ -343,30 +371,46 @@ export class RoomGuestWebRTCManager {
       this.rttTimer = window.setInterval(sendPing, RTT_PING_INTERVAL_MS);
     });
     channel.addEventListener("message", (event) => {
-      if (this.controlChannel !== channel || typeof event.data !== "string") {
-        return;
+      if (this.controlChannel === channel && typeof event.data === "string") {
+        this.handleControlMessage(event.data);
       }
-      try {
-        const msg = JSON.parse(event.data) as RoomControlMessage;
-        if (msg.type === "video_style" && typeof msg.pixelated === "boolean") {
-          this.callbacks.onVideoStyle?.(msg.pixelated);
-        } else if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
-          const measured = Math.max(0, Math.round(performance.now() - msg.t));
-          this.lastRttMs = measured;
-          if (typeof msg.encMs === "number" && Number.isFinite(msg.encMs)) {
-            this.lastHostEncodeMs = msg.encMs;
-          }
-          if (typeof msg.pixelated === "boolean") {
-            this.callbacks.onVideoStyle?.(msg.pixelated);
-          }
-          this.callbacks.onRtt(measured);
-        }
-      } catch { /* ignore */ }
     });
     channel.addEventListener("close", () => {
       if (this.controlChannel === channel) {
         this.clearRttTimer();
       }
+    });
+  }
+
+  private handleControlMessage(raw: string) {
+    try {
+      const msg = JSON.parse(raw) as RoomControlMessage;
+      if (msg.type === "video_style" && typeof msg.pixelated === "boolean") {
+        this.emitVideoStyle(msg);
+        return;
+      }
+      if (msg.type === "rtt_pong" && Number.isFinite(msg.t)) {
+        const measured = Math.max(0, Math.round(performance.now() - msg.t));
+        this.lastRttMs = measured;
+        if (typeof msg.encMs === "number" && Number.isFinite(msg.encMs)) {
+          this.lastHostEncodeMs = msg.encMs;
+        }
+        if (msg.routeHint !== undefined) {
+          this.hostRouteHint = msg.routeHint ?? null;
+        }
+        if (typeof msg.pixelated === "boolean") {
+          this.emitVideoStyle({ pixelated: msg.pixelated, displayAspect: msg.displayAspect, chromaAligned2x: msg.chromaAligned2x });
+        }
+        this.callbacks.onRtt(measured);
+      }
+    } catch { /* ignore */ }
+  }
+
+  private emitVideoStyle(style: RoomVideoStyle) {
+    this.callbacks.onVideoStyle?.({
+      pixelated: style.pixelated,
+      displayAspect: style.displayAspect ?? null,
+      chromaAligned2x: style.chromaAligned2x ?? null,
     });
   }
 
@@ -394,6 +438,8 @@ export class RoomGuestWebRTCManager {
     this.lastStatsSnapshot = null;
     this.lastRttMs = null;
     this.lastHostEncodeMs = null;
+    this.localRouteHint = null;
+    this.hostRouteHint = null;
     this.hasRemoteAudioTrack = false;
     this.diagnostics = emptyGuestDiagnostics();
     try { this.inputChannel?.close(); } catch { /* ignore */ }

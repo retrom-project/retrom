@@ -11,24 +11,30 @@ type Props = {
   videoRef: RefObject<HTMLVideoElement | null>;
   muted: boolean;
   pixelated: boolean;
+  displayAspect?: number | null;
+  chromaAligned2x?: boolean | null;
 };
 
 /**
- * Computes exact integer CSS bounds to letterbox `contentW x contentH` inside
- * `stageW x stageH` without CSS `object-fit: contain` (matching the host
- * runtime's `fitCanvasToViewport` so Chromium honors `image-rendering: pixelated`
- * cleanly at fractional HiDPI scales such as 1.25x / 1.5x).
+ * Computes exact integer CSS bounds to letterbox `contentW x contentH` (or an
+ * explicit display aspect ratio `displayAspect` for non-square pixel streams
+ * such as 512x448 NES displayed at 4:3) inside `stageW x stageH` without CSS
+ * `object-fit: contain`.
  */
 export function fitCanvasBounds(
   stageW: number,
   stageH: number,
   contentW: number,
   contentH: number,
+  displayAspect?: number | null,
 ): { width: number; height: number; left: number; top: number } | null {
   if (![stageW, stageH, contentW, contentH].every((n) => Number.isFinite(n) && n > 0)) {
     return null;
   }
-  const contentRatio = contentW / contentH;
+  const contentRatio =
+    typeof displayAspect === "number" && Number.isFinite(displayAspect) && displayAspect > 0
+      ? displayAspect
+      : contentW / contentH;
   const stageRatio = stageW / stageH;
   const rawW = contentRatio >= stageRatio ? stageW : stageH * contentRatio;
   const rawH = contentRatio >= stageRatio ? stageW / contentRatio : stageH;
@@ -49,9 +55,9 @@ export function fitCanvasBounds(
  * when WebGL is unavailable) so 1-2px saturated sprites keep their original
  * sharpness and vividness.
  */
-export function RemoteVideoSurface({ videoRef, muted, pixelated }: Props) {
+export function RemoteVideoSurface({ videoRef, muted, pixelated, displayAspect = null, chromaAligned2x = null }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  usePixelatedVideoCanvas(videoRef, canvasRef, pixelated);
+  usePixelatedVideoCanvas(videoRef, canvasRef, pixelated, displayAspect, chromaAligned2x);
   return (
     <>
       <video
@@ -72,7 +78,19 @@ function usePixelatedVideoCanvas(
   videoRef: RefObject<HTMLVideoElement | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
   enabled: boolean,
+  displayAspect: number | null,
+  chromaAligned2x: boolean | null,
 ) {
+  const aspectRef = useRef<number | null>(displayAspect);
+  const chromaRef = useRef<boolean | null>(chromaAligned2x);
+  const repaintRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    aspectRef.current = displayAspect;
+    chromaRef.current = chromaAligned2x;
+    repaintRef.current?.();
+  }, [displayAspect, chromaAligned2x]);
+
   useEffect(() => {
     if (!enabled) {
       return;
@@ -98,7 +116,7 @@ function usePixelatedVideoCanvas(
       if (!stage || contentW <= 0 || contentH <= 0) {
         return;
       }
-      const bounds = fitCanvasBounds(stage.clientWidth, stage.clientHeight, contentW, contentH);
+      const bounds = fitCanvasBounds(stage.clientWidth, stage.clientHeight, contentW, contentH, aspectRef.current);
       if (!bounds) {
         return;
       }
@@ -115,9 +133,10 @@ function usePixelatedVideoCanvas(
 
     const paint = () => {
       if (!active) { return; }
-      renderer.paint(video);
+      renderer.paint(video, chromaRef.current);
       syncLayout();
     };
+    repaintRef.current = paint;
 
     const schedule = () => {
       if (!active) { return; }
@@ -148,6 +167,7 @@ function usePixelatedVideoCanvas(
     schedule();
     return () => {
       active = false;
+      repaintRef.current = null;
       observer?.disconnect();
       window.removeEventListener("resize", syncLayout);
       video.removeEventListener("loadeddata", paint);

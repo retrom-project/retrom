@@ -88,6 +88,20 @@ it("computes integer aspect-fitted canvas bounds without object-fit", () => {
     left: 194,
     top: 0,
   });
+  // Non-square 512x448 NES stream with explicit 940/720 DAR -> 940x720 centered in 1280x720 stage
+  expect(fitCanvasBounds(1280, 720, 512, 448, 940 / 720)).toEqual({
+    width: 940,
+    height: 720,
+    left: 170,
+    top: 0,
+  });
+  // Vertical 448x768 arcade stream with explicit 3:4 DAR -> 540x720 centered in 1280x720 stage
+  expect(fitCanvasBounds(1280, 720, 448, 768, 3 / 4)).toEqual({
+    width: 540,
+    height: 720,
+    left: 370,
+    top: 0,
+  });
   // 4:3 game inside portrait 600x900 stage -> width-limited: 600x450 centered vertically
   expect(fitCanvasBounds(600, 900, 640, 480)).toEqual({
     width: 600,
