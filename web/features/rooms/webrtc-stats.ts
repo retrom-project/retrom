@@ -47,6 +47,8 @@ export type RoomStreamStats = {
 
 export type StatsSampleSnapshot = {
   timestampMs: number;
+  videoRtpTimestampMs?: number | null;
+  audioRtpTimestampMs?: number | null;
   videoBytes: number;
   audioBytes: number;
   framesEncoded: number;
@@ -161,12 +163,17 @@ async function indexStatsReport(pc: RTCPeerConnection) {
 const ENCODER_DROP_MIN_SOURCE_FPS = 5;
 const ENCODER_DROP_MIN_DELTA_FPS = 3;
 const ENCODER_DROP_MAX_RATIO = 0.92;
+const ENCODER_DROP_WARMUP_MIN_FRAMES = 30;
+
+function isNonNegativeFinite(value: number | null): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
 
 export function computeEncoderDropFps(
   sourceFps: number | null,
   encodedFps: number | null,
 ): number | null {
-  if (sourceFps === null || encodedFps === null) {
+  if (!isNonNegativeFinite(sourceFps) || !isNonNegativeFinite(encodedFps)) {
     return null;
   }
   const drop = round1(Math.max(0, sourceFps - encodedFps));
@@ -205,8 +212,13 @@ function buildSampleSnapshot(
   direction: "inbound" | "outbound",
 ): StatsSampleSnapshot {
   const bytesKey = direction === "inbound" ? "bytesReceived" : "bytesSent";
+  const videoRtpTimestampMs = numberField(videoRtp?.timestamp);
+  const audioRtpTimestampMs = numberField(audioRtp?.timestamp);
+  const sourceTimestampMs = numberField(videoSource?.timestamp);
   return {
-    timestampMs: numberField(videoRtp?.timestamp) ?? numberField(audioRtp?.timestamp) ?? performance.now(),
+    timestampMs: videoRtpTimestampMs ?? audioRtpTimestampMs ?? sourceTimestampMs ?? performance.now(),
+    videoRtpTimestampMs,
+    audioRtpTimestampMs,
     videoBytes: numOrZero(videoRtp, bytesKey),
     audioBytes: numOrZero(audioRtp, bytesKey),
     framesEncoded: numOrZero(videoRtp, "framesEncoded"),
@@ -217,7 +229,7 @@ function buildSampleSnapshot(
     jitterBufferDelaySec: numOrZero(videoRtp, "jitterBufferDelay"),
     jitterBufferEmittedCount: numOrZero(videoRtp, "jitterBufferEmittedCount"),
     totalProcessingDelaySec: numOrZero(videoRtp, "totalProcessingDelay"),
-    sourceTimestampMs: numberField(videoSource?.timestamp),
+    sourceTimestampMs,
     sourceFrames: numberField(videoSource?.frames),
   };
 }
@@ -238,6 +250,27 @@ type ComputedSampleRates = {
   encoderDropFps: number | null;
 };
 
+function resolveMediaDeltaSec(
+  currentTs: number | null | undefined,
+  previousTs: number | null | undefined,
+  fallbackDeltaSec: number,
+): number {
+  if (previousTs === null || currentTs === null) {
+    return 0;
+  }
+  if (typeof currentTs === "number" && typeof previousTs === "number") {
+    return (currentTs - previousTs) / 1000;
+  }
+  return fallbackDeltaSec;
+}
+
+function resolvePreviousEncodedFrames(previous: StatsSampleSnapshot | null): number | null {
+  if (!previous) {
+    return null;
+  }
+  return previous.encodedFrames !== undefined ? previous.encodedFrames : previous.framesEncoded;
+}
+
 function computeSampleRates(
   current: StatsSampleSnapshot,
   previous: StatsSampleSnapshot | null,
@@ -245,21 +278,33 @@ function computeSampleRates(
   videoSource: RawStatsReport | null,
   direction: "inbound" | "outbound",
 ): ComputedSampleRates {
-  const deltaSec = previous ? (current.timestampMs - previous.timestampMs) / 1000 : 0;
-  const outboundFps = computeOutboundFrameRates(current, previous, videoRtp, videoSource, direction, deltaSec);
+  if (!previous) {
+    return {
+      videoKbps: null,
+      audioKbps: null,
+      avgEncodeMs: null,
+      decodeMs: null,
+      jitterBufferMs: null,
+      processingMs: null,
+      ...computeOutboundFrameRates(current, null, videoRtp, videoSource, direction, 0),
+    };
+  }
+  const deltaSec = (current.timestampMs - previous.timestampMs) / 1000;
+  const videoDeltaSec = resolveMediaDeltaSec(current.videoRtpTimestampMs, previous.videoRtpTimestampMs, deltaSec);
+  const audioDeltaSec = resolveMediaDeltaSec(current.audioRtpTimestampMs, previous.audioRtpTimestampMs, deltaSec);
   return {
-    videoKbps: computeKbps(current.videoBytes, previous?.videoBytes ?? null, deltaSec),
-    audioKbps: computeKbps(current.audioBytes, previous?.audioBytes ?? null, deltaSec),
-    avgEncodeMs: deltaAvgMs(current.totalEncodeTimeSec, previous?.totalEncodeTimeSec, current.framesEncoded, previous?.framesEncoded),
-    decodeMs: deltaAvgMs(current.totalDecodeTimeSec, previous?.totalDecodeTimeSec, current.framesDecoded, previous?.framesDecoded),
+    videoKbps: computeKbps(current.videoBytes, previous.videoBytes, videoDeltaSec),
+    audioKbps: computeKbps(current.audioBytes, previous.audioBytes, audioDeltaSec),
+    avgEncodeMs: deltaAvgMs(current.totalEncodeTimeSec, previous.totalEncodeTimeSec, current.framesEncoded, previous.framesEncoded),
+    decodeMs: deltaAvgMs(current.totalDecodeTimeSec, previous.totalDecodeTimeSec, current.framesDecoded, previous.framesDecoded),
     jitterBufferMs: deltaAvgMs(
       current.jitterBufferDelaySec,
-      previous?.jitterBufferDelaySec,
+      previous.jitterBufferDelaySec,
       current.jitterBufferEmittedCount,
-      previous?.jitterBufferEmittedCount,
+      previous.jitterBufferEmittedCount,
     ),
-    processingMs: deltaAvgMs(current.totalProcessingDelaySec, previous?.totalProcessingDelaySec, current.framesDecoded, previous?.framesDecoded),
-    ...outboundFps,
+    processingMs: deltaAvgMs(current.totalProcessingDelaySec, previous.totalProcessingDelaySec, current.framesDecoded, previous.framesDecoded),
+    ...computeOutboundFrameRates(current, previous, videoRtp, videoSource, direction, videoDeltaSec),
   };
 }
 
@@ -269,29 +314,59 @@ function computeOutboundFrameRates(
   videoRtp: RawStatsReport | null,
   videoSource: RawStatsReport | null,
   direction: "inbound" | "outbound",
-  deltaSec: number,
+  videoDeltaSec: number,
 ): Pick<ComputedSampleRates, "videoSourceFps" | "videoEncodedFps" | "encoderDropFps"> {
   if (direction !== "outbound") {
     return { videoSourceFps: null, videoEncodedFps: null, encoderDropFps: null };
   }
-  const sourceDeltaSec =
-    typeof current.sourceTimestampMs === "number" && typeof previous?.sourceTimestampMs === "number"
-      ? (current.sourceTimestampMs - previous.sourceTimestampMs) / 1000
-      : deltaSec;
-  const videoSourceFps =
-    computeDeltaRate(current.sourceFrames, previous?.sourceFrames, sourceDeltaSec) ??
-    round1OrNull(numberField(videoSource?.framesPerSecond));
-  const prevEncoded = previous
-    ? (previous.encodedFrames !== undefined ? previous.encodedFrames : previous.framesEncoded)
-    : null;
-  const videoEncodedFps =
-    computeDeltaRate(current.encodedFrames, prevEncoded, deltaSec) ??
-    round1OrNull(numberField(videoRtp?.framesPerSecond));
+  const sourceDeltaSec = previous
+    ? resolveMediaDeltaSec(current.sourceTimestampMs, previous.sourceTimestampMs, videoDeltaSec)
+    : 0;
+  const sourceDeltaFps = computeDeltaRate(current.sourceFrames, previous?.sourceFrames, sourceDeltaSec);
+  const prevEncoded = resolvePreviousEncodedFrames(previous);
+  const encodedFrames = current.encodedFrames ?? null;
+  const encoderStartedMidInterval = prevEncoded === 0 && encodedFrames !== null && encodedFrames > 0;
+  const encodedDeltaFps = encoderStartedMidInterval
+    ? null
+    : computeDeltaRate(encodedFrames, prevEncoded, videoDeltaSec);
+  const instantSourceFps = round1OrNull(numberField(videoSource?.framesPerSecond));
+  const instantEncodedFps = round1OrNull(numberField(videoRtp?.framesPerSecond));
+  const hasCumulativeSource =
+    typeof current.sourceFrames === "number" && typeof previous?.sourceFrames === "number";
   return {
-    videoSourceFps,
-    videoEncodedFps,
-    encoderDropFps: computeEncoderDropFps(videoSourceFps, videoEncodedFps),
+    videoSourceFps: sourceDeltaFps ?? instantSourceFps,
+    videoEncodedFps: encodedDeltaFps ?? instantEncodedFps,
+    encoderDropFps: resolveOutboundEncoderDropFps({
+      sourceDeltaFps,
+      encodedDeltaFps,
+      instantSourceFps,
+      instantEncodedFps,
+      encodedFrames,
+      encoderStartedMidInterval,
+      hasCumulativeSource,
+    }),
   };
+}
+
+function resolveOutboundEncoderDropFps(input: {
+  sourceDeltaFps: number | null;
+  encodedDeltaFps: number | null;
+  instantSourceFps: number | null;
+  instantEncodedFps: number | null;
+  encodedFrames: number | null;
+  encoderStartedMidInterval: boolean;
+  hasCumulativeSource: boolean;
+}): number | null {
+  if (input.sourceDeltaFps !== null && input.encodedDeltaFps !== null) {
+    return computeEncoderDropFps(input.sourceDeltaFps, input.encodedDeltaFps);
+  }
+  if (input.encoderStartedMidInterval || input.hasCumulativeSource) {
+    return null;
+  }
+  if (input.encodedFrames !== null && input.encodedFrames < ENCODER_DROP_WARMUP_MIN_FRAMES) {
+    return null;
+  }
+  return computeEncoderDropFps(input.instantSourceFps, input.instantEncodedFps);
 }
 
 function round1(value: number): number {

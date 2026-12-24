@@ -422,7 +422,9 @@ describe("collectPeerStreamStats", () => {
       degradationPreference: "maintain-framerate",
     });
   });
+});
 
+describe("outbound encoder drop detection", () => {
   it("samples media-source video FPS alongside outbound-rtp framesEncoded FPS to surface silent encoder drops", async () => {
     expect(computeEncoderDropFps(60, 60)).toBe(0);
     expect(computeEncoderDropFps(60, 59.3)).toBe(0); // 1-frame in-flight jitter is ignored
@@ -506,5 +508,145 @@ describe("collectPeerStreamStats", () => {
     expect(third.stats.videoSourceFps).toBe(60);
     expect(third.stats.videoEncodedFps).toBe(59.3);
     expect(third.stats.encoderDropFps).toBe(0);
+  });
+
+  it("avoids false encoder drop warnings on startup ramp-up, missing initial RTP, and non-finite inputs", async () => {
+    expect(computeEncoderDropFps(Number.NaN, 30)).toBeNull();
+    expect(computeEncoderDropFps(60, Number.NaN)).toBeNull();
+    expect(computeEncoderDropFps(Number.POSITIVE_INFINITY, 30)).toBeNull();
+    expect(computeEncoderDropFps(60, -5)).toBeNull();
+
+    // Case 1: Startup Poll 1 (t=200ms, real Chromium ramp-up): media-source already at 60fps while encoder has only 5 frames.
+    const startupPc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141487214, frames: 12, framesPerSecond: 62.2 }],
+        ["out1", {
+          type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1798141487214,
+          bytesSent: 9436, framesEncoded: 5, framesPerSecond: 42, qualityLimitationReason: "none",
+        }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const startup = await collectPeerStreamStats(startupPc, {
+      id: "guest-startup",
+      direction: "outbound",
+      label: "2P",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+    });
+    expect(startup.stats.videoSourceFps).toBe(62.2);
+    expect(startup.stats.videoEncodedFps).toBe(42);
+    expect(startup.stats.encoderDropFps).toBeNull();
+
+    // Case 2: Poll 1 had media-source only (ICE still connecting, no outbound-rtp yet),
+    // Poll 2 outbound-rtp appears with Unix epoch timestamp -> no clock-domain 0 kbps bug or mismatched-window drop!
+    const preIcePc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141487000, frames: 120, framesPerSecond: 60 }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const preIce = await collectPeerStreamStats(preIcePc, {
+      id: "guest-ice",
+      direction: "outbound",
+      label: "2P",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: null,
+    });
+    const firstRtpPc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141488500, frames: 210, framesPerSecond: 60 }],
+        ["out1", {
+          type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1798141488500,
+          bytesSent: 300_000, framesEncoded: 60, framesPerSecond: 40, qualityLimitationReason: "none",
+        }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const firstRtp = await collectPeerStreamStats(firstRtpPc, {
+      id: "guest-ice",
+      direction: "outbound",
+      label: "2P",
+      previous: preIce.snapshot,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+    });
+    expect(firstRtp.stats.videoBitrateKbps).toBeNull();
+    expect(firstRtp.stats.encoderDropFps).toBeNull();
+
+    // Case 3: Encoder starts mid-interval (framesEncoded 0 -> 75 while ICE took 250ms): must not charge ICE latency as drops.
+    const zeroEncodedPc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141487000, frames: 0, framesPerSecond: 0 }],
+        ["out1", {
+          type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1798141487000,
+          bytesSent: 0, framesEncoded: 0, qualityLimitationReason: "none",
+        }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const zeroSnap = await collectPeerStreamStats(zeroEncodedPc, {
+      id: "guest-mid",
+      direction: "outbound",
+      label: "2P",
+      previous: null,
+      audioFallbackState: "active",
+      measuredRttMs: null,
+    });
+    const midStartPc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141488500, frames: 90, framesPerSecond: 60 }],
+        ["out1", {
+          type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1798141488500,
+          bytesSent: 400_000, framesEncoded: 75, framesPerSecond: 58, qualityLimitationReason: "none",
+        }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const midStart = await collectPeerStreamStats(midStartPc, {
+      id: "guest-mid",
+      direction: "outbound",
+      label: "2P",
+      previous: zeroSnap.snapshot,
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+    });
+    expect(midStart.stats.encoderDropFps).toBeNull();
+
+    // Case 4: Browser without cumulative media-source.frames (only framesPerSecond) still detects
+    // silent drops once warmed up (>= 30 encoded frames), using matched instantaneous windows.
+    const instantOnlyPc = {
+      getStats: async () => new Map<string, Record<string, unknown>>([
+        ["ms1", { type: "media-source", kind: "video", timestamp: 1798141490000, framesPerSecond: 60 }],
+        ["out1", {
+          type: "outbound-rtp", kind: "video", mediaSourceId: "ms1", timestamp: 1798141490000,
+          bytesSent: 900_000, framesEncoded: 180, framesPerSecond: 32, qualityLimitationReason: "none",
+        }],
+      ]),
+    } as unknown as RTCPeerConnection;
+    const instantOnly = await collectPeerStreamStats(instantOnlyPc, {
+      id: "guest-inst",
+      direction: "outbound",
+      label: "2P",
+      previous: {
+        timestampMs: 1798141488500,
+        videoRtpTimestampMs: 1798141488500,
+        audioRtpTimestampMs: null,
+        videoBytes: 600_000,
+        audioBytes: 0,
+        framesEncoded: 132,
+        encodedFrames: 132,
+        totalEncodeTimeSec: 0.4,
+        framesDecoded: 0,
+        totalDecodeTimeSec: 0,
+        jitterBufferDelaySec: 0,
+        jitterBufferEmittedCount: 0,
+        totalProcessingDelaySec: 0,
+        sourceTimestampMs: 1798141488500,
+        sourceFrames: null,
+      },
+      audioFallbackState: "active",
+      measuredRttMs: 2,
+    });
+    expect(instantOnly.stats.videoSourceFps).toBe(60);
+    expect(instantOnly.stats.videoEncodedFps).toBe(32);
+    expect(instantOnly.stats.encoderDropFps).toBe(28);
   });
 });

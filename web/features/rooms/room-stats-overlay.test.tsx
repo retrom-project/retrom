@@ -279,4 +279,27 @@ it("surfaces outbound capture vs encoded FPS and silent encoder frame drops even
   const healthyFpsEl = screen.getByText("59.8 fps");
   expect(healthyFpsEl.className).not.toContain("room-stats-warn");
   expect(screen.getByText("无（满血）").className).not.toContain("room-stats-warn");
+
+  rerender(
+    <RoomStatsOverlay
+      open
+      title="房主推流监测"
+      items={[
+        makeStats({
+          direction: "outbound",
+          label: "2P · guest1",
+          videoSourceFps: 60,
+          videoEncodedFps: 45.0,
+          encoderDropFps: 15.0,
+          fps: 45.0,
+          qualityLimitation: "bandwidth",
+        }),
+      ]}
+      emptyMessage="暂无客机"
+      onOpen={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  const bwLimitEl = screen.getByText("带宽受限（-15.0 fps）");
+  expect(bwLimitEl.className).toContain("room-stats-warn");
 });
