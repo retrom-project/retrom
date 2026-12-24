@@ -208,7 +208,7 @@ function SupportedGameTranslationPanel({
       <div className="panel-head">
         <div>
           <h2>文本翻译挂载</h2>
-          <p>上传经离线工具（retrom-translate）构建的译文 JSON 或 MTool 词典，启用后全站自动挂载，不改动原包与存档身份。</p>
+          <p>上传经离线工具（retrom-translate）构建的译文 JSON、ParaTranz JSON 或 MTool 词典，启用后全站自动挂载，不改动原包与存档身份。</p>
         </div>
         <span className={`status ${badge.tone}`}>{badge.label}</span>
       </div>

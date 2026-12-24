@@ -36,7 +36,7 @@ export function TranslationUploadForm({
     <form className="translation-upload-form" onSubmit={(event) => void handleSubmit(event)}>
       <div className="translation-section-head">
         <h3>上传译文 JSON</h3>
-        <p>支持 retrom-translate 构建的成品 JSON、.json.gz 压缩包或 MTool 扁平键值 JSON（ManualTransFile.json，最大 64 MiB）。</p>
+        <p>支持 retrom-translate 构建的成品 JSON、ParaTranz JSON 数组、MTool 扁平词典（ManualTransFile.json）及 .json.gz（最大 64 MiB）。</p>
       </div>
       <div className="translation-upload-fields">
         <FormField label="译本名称">
