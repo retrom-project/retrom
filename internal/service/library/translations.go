@@ -13,6 +13,7 @@ import (
 
 	"retrom/internal/model"
 	"retrom/internal/persistence"
+	"retrom/internal/runtimeclient"
 )
 
 func (s *Service) Translations(ctx context.Context, p model.Principal, gameID, coreID string,
@@ -54,16 +55,9 @@ func (s *Service) Translations(ctx context.Context, p model.Principal, gameID, c
 func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
 	gameID, coreID, name, language string, activate bool, reader io.Reader,
 ) (model.TranslationUploadResult, error) {
-	if err := p.Admin(); err != nil {
-		return model.TranslationUploadResult{}, wrap(err)
-	}
-	cleanName, err := model.ValidTranslationName(name)
+	cleanName, cleanLang, err := validateTranslationUploadInputs(p, name, language)
 	if err != nil {
-		return model.TranslationUploadResult{}, wrap(err)
-	}
-	cleanLang, err := model.ValidTranslationLanguage(language)
-	if err != nil {
-		return model.TranslationUploadResult{}, wrap(err)
+		return model.TranslationUploadResult{}, err
 	}
 	detail, effectiveCore, engine, supported, _, err := s.translationGameContext(ctx, p, gameID, coreID)
 	if err != nil {
@@ -85,7 +79,14 @@ func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
 		return model.TranslationUploadResult{}, wrap(err)
 	}
 	defer s.removeTemporary(outKey)
-	validated, err := s.Runtime.ValidateTranslationPack(ctx, engine, uploadAbs, outAbs)
+	hookKey, hookAbs, err := s.optionalHookTempPath(engine)
+	if err != nil {
+		return model.TranslationUploadResult{}, err
+	}
+	if hookKey != "" {
+		defer s.removeTemporary(hookKey)
+	}
+	validated, err := s.Runtime.ValidateTranslationPack(ctx, engine, uploadAbs, outAbs, hookAbs)
 	if err != nil {
 		return model.TranslationUploadResult{}, wrap(err)
 	}
@@ -122,10 +123,63 @@ func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
 		s.removeManaged(stored.Key)
 		return model.TranslationUploadResult{}, wrap(err)
 	}
+	s.prewarmTranslationCache(ctx, validated.Engine, validated.Runtime, stored, hookAbs)
 	if validated.Report.Warnings == nil {
 		validated.Report.Warnings = []model.TranslationWarning{}
 	}
 	return model.TranslationUploadResult{Translation: record, Report: validated.Report}, nil
+}
+
+func validateTranslationUploadInputs(p model.Principal, name, language string) (string, string, error) {
+	if err := p.Admin(); err != nil {
+		return "", "", wrap(err)
+	}
+	cleanName, err := model.ValidTranslationName(name)
+	if err != nil {
+		return "", "", wrap(err)
+	}
+	cleanLang, err := model.ValidTranslationLanguage(language)
+	if err != nil {
+		return "", "", wrap(err)
+	}
+	return cleanName, cleanLang, nil
+}
+
+func (s *Service) optionalHookTempPath(engine string) (string, string, error) {
+	if engine == "tyranoscript" {
+		return "", "", nil
+	}
+	key, abs, err := s.Storage.TemporaryPath()
+	if err != nil {
+		return "", "", wrap(err)
+	}
+	return key, abs, nil
+}
+
+func (s *Service) prewarmTranslationCache(
+	ctx context.Context, engine string, compiled *runtimeclient.CompiledTranslationResult,
+	stored storageFile, hookAbs string,
+) {
+	if compiled != nil && compiled.SizeBytes > 0 && hookAbs != "" {
+		rthk, err := s.Storage.StoreTranslationTextHook(ctx, stored.SHA256, hookAbs)
+		if err != nil {
+			slog.Warn("store precompiled translation hook", "sha256", stored.SHA256, "error", err)
+			return
+		}
+		if _, _, err = s.Storage.EnsureTranslationCompressed(
+			ctx, rthk.Key, model.TranslationTextHookVariant, "br", stored.SHA256, rthk.Size,
+		); err != nil {
+			slog.Warn("pre-warm compressed translation hook", "sha256", stored.SHA256, "error", err)
+		}
+		return
+	}
+	if engine == "tyranoscript" {
+		if _, _, err := s.Storage.EnsureTranslationCompressed(
+			ctx, stored.Key, "json", "br", stored.SHA256, stored.Size,
+		); err != nil {
+			slog.Warn("pre-warm compressed translation json", "sha256", stored.SHA256, "error", err)
+		}
+	}
 }
 
 func (s *Service) SetActiveTranslation(ctx context.Context, p model.Principal, gameID string, translationID *string,

@@ -31,18 +31,21 @@ type (
 		Now               func() time.Time
 	}
 	Blob struct {
-		ID             string `json:"id"`
-		Filename       string `json:"filename"`
-		Key            string `json:"key"`
-		LogicalPath    string `json:"logicalPath"`
-		SHA256         string `json:"sha256"`
-		SizeBytes      int64  `json:"sizeBytes"`
-		MediaType      string `json:"mediaType"`
-		Offset         int64  `json:"offset"`
-		PackageID      string `json:"packageId,omitempty"`
-		PackageSize    int64  `json:"-"`
-		PackageMembers int    `json:"-"`
-		PackageSHA256  string `json:"-"`
+		ID                 string `json:"id"`
+		Filename           string `json:"filename"`
+		Key                string `json:"key"`
+		LogicalPath        string `json:"logicalPath"`
+		SHA256             string `json:"sha256"`
+		SizeBytes          int64  `json:"sizeBytes"`
+		MediaType          string `json:"mediaType"`
+		Offset             int64  `json:"offset"`
+		Compressible       bool   `json:"compressible,omitempty"`
+		CacheSourceSHA256  string `json:"cacheSourceSha256,omitempty"`
+		CacheVariantPrefix string `json:"cacheVariantPrefix,omitempty"`
+		PackageID          string `json:"packageId,omitempty"`
+		PackageSize        int64  `json:"-"`
+		PackageMembers     int    `json:"-"`
+		PackageSHA256      string `json:"-"`
 	}
 	Context struct {
 		Run           model.Run                 `json:"run"`
@@ -240,7 +243,7 @@ func (s *Service) envelope(ctx context.Context,
 	detail model.GameDetail,
 	prepared runtimeclient.Prepared,
 	save *model.Save,
-	translation *model.GameTranslation,
+	translation *translationDelivery,
 	mode string,
 ) error {
 	provider, exists := s.Runtime.Providers[prepared.ProviderID]

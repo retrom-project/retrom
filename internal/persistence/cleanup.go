@@ -113,6 +113,11 @@ func (r *Repository) OwnsFile(ctx context.Context, key string) (bool, error) {
  WHERE sha256=$1 AND kind='cover' AND status IN ('active','deleted'))`, digest).Scan(&owned)
 		return owned, failure("read cover thumbnail ownership", err)
 	}
+	if _, digest, ok := model.ParseTranslationCacheKey(key); ok {
+		err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM game_translation_tab
+ WHERE sha256=$1 AND status IN ('active','deleted'))`, digest).Scan(&owned)
+		return owned, failure("read translation cache ownership", err)
+	}
 	err := r.db.QueryRow(ctx, `SELECT EXISTS(
  SELECT 1 FROM game_file_tab WHERE storage_key=$1 AND status IN ('active','deleted')
  UNION ALL SELECT 1 FROM game_media_tab WHERE storage_key=$1 AND status IN ('active','deleted')

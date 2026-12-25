@@ -145,7 +145,9 @@ func (s *Service) orphans(ctx context.Context) error {
 	}
 	for _, entry := range entries {
 		grace := s.Grace
-		unreferenced := strings.HasPrefix(entry.Key, "temporary/") || strings.HasPrefix(entry.Key, "thumbnails/.tmp/")
+		unreferenced := strings.HasPrefix(entry.Key, "temporary/") ||
+			strings.HasPrefix(entry.Key, "thumbnails/.tmp/") ||
+			strings.HasPrefix(entry.Key, "translations/.tmp/")
 		if strings.HasPrefix(entry.Key, "runs/") {
 			// Run resources are renewed on each Run read and share the Run context lifetime.
 			grace, unreferenced = runResourceGrace, true

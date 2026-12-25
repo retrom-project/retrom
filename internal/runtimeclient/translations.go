@@ -19,6 +19,11 @@ type (
 		Entries  int64 `json:"entries"`
 		Speakers int64 `json:"speakers"`
 	}
+	CompiledTranslationResult struct {
+		Format    string `json:"format"`
+		SizeBytes int64  `json:"sizeBytes"`
+		SHA256    string `json:"sha256"`
+	}
 	ValidateTranslationPackResult struct {
 		Format    string                            `json:"format"`
 		Engine    string                            `json:"engine"`
@@ -26,6 +31,7 @@ type (
 		SHA256    string                            `json:"sha256"`
 		Stats     TranslationStats                  `json:"stats"`
 		Report    model.TranslationValidationReport `json:"report"`
+		Runtime   *CompiledTranslationResult        `json:"runtime,omitempty"`
 	}
 )
 
@@ -75,12 +81,27 @@ func (c *Client) targetAcceptsTranslation(providerID, targetID string) bool {
 }
 
 func (c *Client) ValidateTranslationPack(
-	ctx context.Context, engine, uploadPath, outputPath string,
+	ctx context.Context, engine, uploadPath, outputPath, runtimeOutputPath string,
 ) (ValidateTranslationPackResult, error) {
-	var out ValidateTranslationPackResult
-	err := c.Call(ctx, "validate-translation-pack", map[string]any{
+	input := map[string]any{
 		"engine":     engine,
 		"uploadPath": uploadPath,
+		"outputPath": outputPath,
+	}
+	if runtimeOutputPath != "" {
+		input["runtimeOutputPath"] = runtimeOutputPath
+	}
+	var out ValidateTranslationPackResult
+	err := c.Call(ctx, "validate-translation-pack", input, &out)
+	return out, err
+}
+
+func (c *Client) CompileTranslationHook(
+	ctx context.Context, inputPath, outputPath string,
+) (CompiledTranslationResult, error) {
+	var out CompiledTranslationResult
+	err := c.Call(ctx, "compile-translation-hook", map[string]any{
+		"inputPath":  inputPath,
 		"outputPath": outputPath,
 	}, &out)
 	return out, err

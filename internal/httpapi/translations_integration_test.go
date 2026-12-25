@@ -4,9 +4,11 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andybalholm/brotli"
 	"github.com/google/uuid"
 
 	"retrom/internal/model"
@@ -191,9 +194,10 @@ func TestTranslationsFullLifecycleRunDeliveryAndCleanup(t *testing.T) {
 
 	assertTranslationAuthAndUnsupported(t, env, base)
 	uploaded := assertUploadAndDownload(t, env, base)
+	assertPrewarmedAndLazyRebuildTextHook(t, env, uploaded.Translation)
 	assertRunReceivesTranslationBlob(t, env, uploaded.Translation)
 	assertToggleActiveTranslation(t, env, base, uploaded.Translation.ID)
-	assertBackupAndOwnershipProtection(t, env, uploaded.Translation.StorageKey)
+	assertBackupAndOwnershipProtection(t, env, uploaded.Translation)
 	assertDeleteRetiresFiles(t, env, base, uploaded.Translation.ID)
 }
 
@@ -237,12 +241,59 @@ func assertUploadAndDownload(t *testing.T, env *translationTestEnv, base string)
 	if dl.Code != http.StatusOK || !strings.Contains(dl.Body.String(), "你好世界") {
 		t.Fatalf("download translation status=%d body=%s", dl.Code, dl.Body)
 	}
+	brReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, base+"/"+result.Translation.ID+"/download", http.NoBody)
+	brReq.Header.Set("Origin", env.server.Origin)
+	brReq.Header.Set("Accept-Encoding", "br, gzip")
+	brReq.AddCookie(&http.Cookie{Name: env.server.CookieName, Value: "tr-" + env.admin.ID})
+	brRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(brRec, brReq)
+	if brRec.Code != http.StatusOK || brRec.Header().Get("Content-Encoding") != "br" ||
+		brRec.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("compressed download status=%d headers=%v", brRec.Code, brRec.Header())
+	}
+	decoded, err := io.ReadAll(brotli.NewReader(bytes.NewReader(brRec.Body.Bytes())))
+	if err != nil || !bytes.Equal(decoded, dl.Body.Bytes()) {
+		t.Fatalf("compressed download payload mismatch: err=%v", err)
+	}
 	stored, err := env.fixture.Repository.GameTranslation(t.Context(), env.softpalGame.ID, result.Translation.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	result.Translation.StorageKey = stored.StorageKey
 	return result
+}
+
+func assertPrewarmedAndLazyRebuildTextHook(t *testing.T, env *translationTestEnv, active model.GameTranslation) {
+	t.Helper()
+	rthkKey, err := model.TranslationCacheKey(model.TranslationTextHookVariant, active.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rthkBrKey, err := model.TranslationCacheKey(model.TranslationTextHookBrVariant, active.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{rthkKey, rthkBrKey} {
+		abs, absErr := env.store.Absolute(key)
+		if absErr != nil {
+			t.Fatal(absErr)
+		}
+		if _, statErr := os.Stat(abs); statErr != nil {
+			t.Fatalf("expected pre-warmed cache file %s: %v", key, statErr)
+		}
+	}
+	// Deleting cached .rthk must transparently rebuild on demand via compile-translation-hook.
+	if err = env.store.Remove(rthkKey); err != nil {
+		t.Fatal(err)
+	}
+	rebuilt, err := env.store.EnsureTranslationTextHook(t.Context(), active.StorageKey, active.SHA256,
+		func(ctx context.Context, srcAbs, dstAbs string) error {
+			_, compileErr := env.runtime.CompileTranslationHook(ctx, srcAbs, dstAbs)
+			return compileErr
+		})
+	if err != nil || rebuilt.Key != rthkKey || rebuilt.Size == 0 || rebuilt.SHA256 == "" {
+		t.Fatalf("lazy rebuild failed: file=%+v err=%v", rebuilt, err)
+	}
 }
 
 func assertRunReceivesTranslationBlob(t *testing.T, env *translationTestEnv, active model.GameTranslation) {
@@ -255,12 +306,20 @@ func assertRunReceivesTranslationBlob(t *testing.T, env *translationTestEnv, act
 	if err != nil {
 		t.Fatal(err)
 	}
+	rthk, err := env.store.EnsureTranslationTextHook(t.Context(), active.StorageKey, active.SHA256,
+		func(ctx context.Context, srcAbs, dstAbs string) error {
+			_, compileErr := env.runtime.CompileTranslationHook(ctx, srcAbs, dstAbs)
+			return compileErr
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
 	withTranslation := prepareRunEnvelope(t, env, detail, directory)
 	if withTranslation.ROMHash != env.softpalGame.ContentHash {
 		t.Fatalf("romHash changed with translation: got=%s want=%s", withTranslation.ROMHash, env.softpalGame.ContentHash)
 	}
-	if !hasTranslationResource(withTranslation.Resources, active.SHA256) {
-		t.Fatalf("envelope missing role=translation resource: %+v", withTranslation.Resources)
+	if !hasTranslationResource(withTranslation.Resources, rthk.SHA256) {
+		t.Fatalf("envelope missing role=translation .rthk resource: %+v", withTranslation.Resources)
 	}
 }
 
@@ -290,11 +349,32 @@ func assertToggleActiveTranslation(t *testing.T, env *translationTestEnv, base, 
 	}
 }
 
-func assertBackupAndOwnershipProtection(t *testing.T, env *translationTestEnv, translationKey string) {
+func assertBackupAndOwnershipProtection(t *testing.T, env *translationTestEnv, active model.GameTranslation) {
 	t.Helper()
-	owned, err := env.fixture.Repository.OwnsFile(t.Context(), translationKey)
-	if err != nil || !owned {
-		t.Fatalf("OwnsFile(%q) owned=%t err=%v", translationKey, owned, err)
+	rthkKey, err := model.TranslationCacheKey(model.TranslationTextHookVariant, active.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rthkBrKey, err := model.TranslationCacheKey(model.TranslationTextHookBrVariant, active.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonBrKey, err := model.TranslationCacheKey(model.TranslationJSONBrVariant, active.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{active.StorageKey, rthkKey, rthkBrKey, rthkBrKey + ".skip", jsonBrKey} {
+		owned, ownErr := env.fixture.Repository.OwnsFile(t.Context(), key)
+		if ownErr != nil || !owned {
+			t.Fatalf("OwnsFile(%q) owned=%t err=%v", key, owned, ownErr)
+		}
+	}
+	unknownKey, err := model.TranslationCacheKey(model.TranslationTextHookVariant, strings.Repeat("e", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owned, ownErr := env.fixture.Repository.OwnsFile(t.Context(), unknownKey); ownErr != nil || owned {
+		t.Fatalf("OwnsFile(%q) owned=%t err=%v want false", unknownKey, owned, ownErr)
 	}
 	svc := &backup.Service{Repository: env.fixture.Repository, Storage: env.store}
 	report, err := svc.Verify(t.Context(), "", true)
@@ -339,14 +419,22 @@ func prepareRunEnvelope(
 ) decodedEnvelope {
 	t.Helper()
 	var translationInput *runtimeclient.TranslationInput
-	var activeTranslation *model.GameTranslation
+	var rthkSHA string
 	active, err := env.fixture.Repository.ActiveGameTranslation(t.Context(), detail.Game.ID)
 	if err == nil && active.CoreID == directory.DefaultCoreID {
-		activeTranslation = &active
+		rthk, ensureErr := env.store.EnsureTranslationTextHook(t.Context(), active.StorageKey, active.SHA256,
+			func(ctx context.Context, srcAbs, dstAbs string) error {
+				_, compileErr := env.runtime.CompileTranslationHook(ctx, srcAbs, dstAbs)
+				return compileErr
+			})
+		if ensureErr != nil {
+			t.Fatal(ensureErr)
+		}
+		rthkSHA = rthk.SHA256
 		translationInput = &runtimeclient.TranslationInput{
-			LogicalKey: "translations/" + active.ID + ".json",
-			SizeBytes:  active.SizeBytes,
-			SHA256:     active.SHA256,
+			LogicalKey: "translations/" + active.ID + ".rthk",
+			SizeBytes:  rthk.Size,
+			SHA256:     rthk.SHA256,
 		}
 	}
 	prepared, err := env.runtime.PrepareWithTranslation(
@@ -358,8 +446,8 @@ func prepareRunEnvelope(
 	out := decodedEnvelope{ROMHash: prepared.ROMHash}
 	for _, res := range prepared.Resources {
 		sha := ""
-		if res.Role == "translation" && activeTranslation != nil {
-			sha = activeTranslation.SHA256
+		if res.Role == "translation" {
+			sha = rthkSHA
 		}
 		out.Resources = append(out.Resources, struct {
 			Role   string `json:"role"`
@@ -468,8 +556,17 @@ for line in sys.stdin:
         }
     elif cmd == 'validate-translation-pack':
         uploaded = json.loads(pathlib.Path(val['uploadPath']).read_text(encoding='utf-8'))
-        raw = json.dumps(uploaded, ensure_ascii=False).encode('utf-8')
+        raw = json.dumps(uploaded, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
         pathlib.Path(val['outputPath']).write_bytes(raw)
+        runtime_meta = None
+        if val.get('runtimeOutputPath') and val['engine'] != 'tyranoscript':
+            hook = b'RTXTTHK1' + (b'hook-entry-payload-' * 16) + raw
+            pathlib.Path(val['runtimeOutputPath']).write_bytes(hook)
+            runtime_meta = {
+                'format': 'rtxtthk1',
+                'sizeBytes': len(hook),
+                'sha256': hashlib.sha256(hook).hexdigest(),
+            }
         result = {
             'format': 'retrom-vn-translation-v1',
             'engine': val['engine'],
@@ -481,6 +578,16 @@ for line in sys.stdin:
                 'autoFixedEntries': 1, 'totalSpeakers': 1, 'translatedSpeakers': 1,
                 'warningCount': 0, 'warnings': [],
             },
+            'runtime': runtime_meta,
+        }
+    elif cmd == 'compile-translation-hook':
+        raw = pathlib.Path(val['inputPath']).read_bytes()
+        hook = b'RTXTTHK1' + (b'hook-entry-payload-' * 16) + raw
+        pathlib.Path(val['outputPath']).write_bytes(hook)
+        result = {
+            'format': 'rtxtthk1',
+            'sizeBytes': len(hook),
+            'sha256': hashlib.sha256(hook).hexdigest(),
         }
     elif cmd == 'prepare':
         core = val.get('coreId') or val['directory']['defaultCoreId']

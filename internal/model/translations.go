@@ -5,7 +5,15 @@ import (
 	"unicode/utf8"
 )
 
-const MaximumTranslationBytes int64 = 64 * 1024 * 1024
+const (
+	MaximumTranslationBytes int64 = 64 * 1024 * 1024
+
+	TranslationTextHookVariant   = "texthook"
+	TranslationTextHookBrVariant = "texthook-br"
+	TranslationTextHookGzVariant = "texthook-gz"
+	TranslationJSONBrVariant     = "json-br"
+	TranslationJSONGzVariant     = "json-gz"
+)
 
 type (
 	GameTranslation struct {
@@ -76,4 +84,53 @@ func ValidTranslationLanguage(value string) (string, error) {
 		return "", ErrInvalid
 	}
 	return trimmed, nil
+}
+
+// ValidTranslationCacheVariant reports whether variant is a managed derived translation cache variant.
+func ValidTranslationCacheVariant(variant string) bool {
+	_, ok := translationCacheExtension(variant)
+	return ok
+}
+
+// TranslationCacheKey builds the deterministic managed-cache path for a derived translation file.
+func TranslationCacheKey(variant, sourceSHA256 string) (string, error) {
+	ext, ok := translationCacheExtension(variant)
+	if !ok || !Hash(sourceSHA256) {
+		return "", ErrInvalid
+	}
+	return "translations/" + variant + "/" + sourceSHA256[:2] + "/" + sourceSHA256 + ext, nil
+}
+
+// ParseTranslationCacheKey parses and validates a derived translation cache key.
+func ParseTranslationCacheKey(key string) (string, string, bool) {
+	parts := strings.Split(key, "/")
+	if len(parts) != 4 || parts[0] != "translations" {
+		return "", "", false
+	}
+	ext, ok := translationCacheExtension(parts[1])
+	if !ok {
+		return "", "", false
+	}
+	name := parts[3]
+	if parts[1] != TranslationTextHookVariant {
+		name = strings.TrimSuffix(name, ".skip")
+	}
+	digest, ok := strings.CutSuffix(name, ext)
+	if !ok || !Hash(digest) || parts[2] != digest[:2] {
+		return "", "", false
+	}
+	return parts[1], digest, true
+}
+
+func translationCacheExtension(variant string) (string, bool) {
+	switch variant {
+	case TranslationTextHookVariant:
+		return ".rthk", true
+	case TranslationTextHookBrVariant, TranslationJSONBrVariant:
+		return ".br", true
+	case TranslationTextHookGzVariant, TranslationJSONGzVariant:
+		return ".gz", true
+	default:
+		return "", false
+	}
 }

@@ -11,21 +11,20 @@ import (
 )
 
 func (s *Service) resources(ctx context.Context, run *Context, files []model.ContentFile,
-	translation *model.GameTranslation, prepared runtimeclient.Prepared,
+	translation *translationDelivery, prepared runtimeclient.Prepared,
 ) ([]map[string]any, error) {
 	byKey := make(map[string]model.ContentFile, len(files)+1)
 	for _, file := range files {
 		byKey[file.LogicalKey] = file
 	}
 	if translation != nil {
-		key := translationLogicalKey(translation.ID)
-		byKey[key] = model.ContentFile{
+		byKey[translation.LogicalKey] = model.ContentFile{
 			ID:         translation.ID,
-			LogicalKey: key,
+			LogicalKey: translation.LogicalKey,
 			StorageKey: translation.StorageKey,
 			SizeBytes:  translation.SizeBytes,
 			SHA256:     translation.SHA256,
-			MediaType:  "application/json",
+			MediaType:  translation.MediaType,
 		}
 	}
 	result := make([]map[string]any, 0, len(prepared.Resources))
@@ -33,6 +32,9 @@ func (s *Service) resources(ctx context.Context, run *Context, files []model.Con
 		selected, err := selectPlanFiles(byKey, plan)
 		if err != nil {
 			return nil, err
+		}
+		if translation != nil && plan.Role == "translation" {
+			applyTranslationBlobMeta(selected, translation)
 		}
 		run.Files = append(run.Files, selected...)
 		resource := map[string]any{"role": plan.Role, "kind": plan.Kind, "ordinal": plan.Ordinal}
@@ -46,6 +48,17 @@ func (s *Service) resources(ctx context.Context, run *Context, files []model.Con
 		return nil, err
 	}
 	return append(result, bios...), nil
+}
+
+func applyTranslationBlobMeta(selected []Blob, translation *translationDelivery) {
+	for i := range selected {
+		if selected[i].LogicalPath == translation.LogicalKey {
+			selected[i].MediaType = translation.MediaType
+			selected[i].Compressible = true
+			selected[i].CacheSourceSHA256 = translation.SourceSHA256
+			selected[i].CacheVariantPrefix = translation.VariantPrefix
+		}
+	}
 }
 
 func selectPlanFiles(byKey map[string]model.ContentFile, plan runtimeclient.Resource) ([]Blob, error) {

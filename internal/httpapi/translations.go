@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -74,7 +76,15 @@ func (s *Server) downloadTranslation(w http.ResponseWriter, r *http.Request, p m
 	}
 	defer closeFile(file)
 	filename := safeDownloadStem(item.Name, item.Engine) + "-translation.json"
-	serveDownloadJSON(w, r, file, filename, item.SizeBytes, item.SHA256)
+	if s.Storage != nil && len(r.Header.Values("Range")) == 0 && r.Header.Get("If-Match") == "" {
+		w.Header().Set("Vary", "Accept-Encoding")
+		if encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding")); encoding != "" {
+			if s.serveCompressedDownloadJSON(w, r, item, filename, encoding) {
+				return nil
+			}
+		}
+	}
+	serveDownloadJSON(w, r, file, filename, item.SHA256)
 	return nil
 }
 
@@ -84,17 +94,49 @@ func (s *Server) deleteTranslation(w http.ResponseWriter, r *http.Request, p mod
 	))
 }
 
-func serveDownloadJSON(w http.ResponseWriter, r *http.Request, file *os.File, filename string,
-	size int64, digest string,
-) {
+func (s *Server) serveCompressedDownloadJSON(
+	w http.ResponseWriter, r *http.Request, item model.GameTranslation, filename, encoding string,
+) bool {
+	cacheKey, ok, err := s.Storage.EnsureTranslationCompressed(
+		context.WithoutCancel(r.Context()),
+		item.StorageKey, "json", encoding, item.SHA256, item.SizeBytes,
+	)
+	if err != nil {
+		slog.Warn("compress translation download", "id", item.ID, "encoding", encoding, "error", err)
+		return false
+	}
+	if !ok {
+		return false
+	}
+	compressedFile, err := s.Storage.Read(cacheKey)
+	if err != nil {
+		slog.Warn("open compressed translation download", "key", cacheKey, "encoding", encoding, "error", err)
+		return false
+	}
+	defer closeFile(compressedFile)
+	info, err := compressedFile.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	setDownloadJSONHeaders(w, filename, fmt.Sprintf(`"sha256-%s-%s"`, item.SHA256, encoding))
+	w.Header().Set("Content-Encoding", encoding)
+	writer := &compressedLengthWriter{ResponseWriter: w, size: info.Size()}
+	http.ServeContent(writer, r, filename, time.Time{}, compressedFile)
+	return true
+}
+
+func serveDownloadJSON(w http.ResponseWriter, r *http.Request, file *os.File, filename, digest string) {
+	setDownloadJSONHeaders(w, filename, fmt.Sprintf(`"sha256-%s"`, digest))
+	http.ServeContent(w, r, filename, time.Time{}, file)
+}
+
+func setDownloadJSONHeaders(w http.ResponseWriter, filename, etag string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, no-store, no-transform")
-	w.Header().Set("ETag", fmt.Sprintf(`"sha256-%s"`, digest))
-	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("ETag", etag)
 	encoded := url.PathEscape(filename)
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="translation.json"; filename*=UTF-8''%s`, encoded))
-	http.ServeContent(w, r, filename, time.Time{}, file)
 }
 
 func safeDownloadStem(value, fallback string) string {
