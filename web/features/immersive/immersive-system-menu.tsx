@@ -96,7 +96,7 @@ export function ImmersiveSystemMenu({ announcement, fullscreenActive, fullscreen
           <h2 id="immersive-system-menu-title">系统菜单</h2>
           <p id="immersive-system-menu-description">调整沉浸模式的声音与显示</p>
         </div>
-        <span className={styles.headerBadge} aria-hidden="true">RETROM</span>
+        <span className={styles.headerBadge} aria-hidden="true"><span>RETROM</span></span>
       </header>
       <div className={styles.sections} role="group" aria-label="系统菜单选项">
         {menuSections.map((section) => <div key={section.title} className={styles.section}>
