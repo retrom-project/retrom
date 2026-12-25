@@ -60,13 +60,22 @@ func (s *Service) Initialize(ctx context.Context, username, name, password, ip s
 	if err != nil {
 		return user, "", wrap(err)
 	}
+	now := s.Now().UnixMilli()
 	err = s.Repository.Transaction(ctx, func(r *persistence.Repository) error {
-		if createErr := r.Initialize(ctx, user, hash, s.Now().UnixMilli()); createErr != nil {
+		if createErr := r.Initialize(ctx, user, hash, now); createErr != nil {
 			return wrap(createErr)
 		}
-		return wrap(r.CreateSession(ctx, uuid.NewString(), user.ID, token, s.Now().UnixMilli()))
+		if createErr := r.CreateSession(ctx, uuid.NewString(), user.ID, token, now); createErr != nil {
+			return wrap(createErr)
+		}
+		return wrap(r.LoginTime(ctx, user.ID, now))
 	})
-	return user, token, wrap(err)
+	if err != nil {
+		return user, "", wrap(err)
+	}
+	user.CreatedAtMs = now
+	user.LastLoginAtMs = &now
+	return user, token, nil
 }
 
 func (s *Service) Login(ctx context.Context, username, password, ip string) (model.User, string, error) {
