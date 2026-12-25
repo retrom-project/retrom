@@ -55,7 +55,7 @@ export function UserTable({
           <thead>
             <tr>
               <th>用户</th>
-              <th>角色</th>
+              <th className="user-role-col">角色</th>
               <th>状态</th>
               <th>最近登录</th>
               <th>创建时间</th>
@@ -76,9 +76,11 @@ export function UserTable({
                     </div>
                   </div>
                 </td>
-                <td data-label="角色">
+                <td data-label="角色" className="user-role-col">
                   <span className={`user-role-badge${user.role === "admin" ? " is-admin" : ""}`}>
-                    {user.role === "admin" ? "管理员" : "普通用户"}
+                    <span className="user-role-badge-label">
+                      {user.role === "admin" ? "管理员" : "普通用户"}
+                    </span>
                   </span>
                 </td>
                 <td data-label="状态">

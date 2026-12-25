@@ -381,7 +381,9 @@
   .invitation-list tr { margin-bottom: 10px; padding: 14px; display: grid; gap: 9px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
   .invitation-list tr:last-child { margin-bottom: 0; }
   .user-table td,
-  .invitation-list td { height: auto; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; text-align: right; overflow-wrap: anywhere; }
+  .user-table td.user-role-col,
+  .invitation-list td,
+  .invitation-list td.user-role-col { height: auto; min-width: 0; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; text-align: right; overflow-wrap: anywhere; }
   .user-table td:first-child,
   .invitation-list td:first-child { position: static; padding-bottom: 8px; display: flex; align-items: center; justify-content: flex-start; text-align: left; border-bottom: 1px solid var(--line); background: transparent; }
   .user-table td:not(:first-child)::before,

@@ -479,8 +479,12 @@
 .descriptionHeading > div { min-width: 0; }
 .descriptionHeading p { margin: 0 0 6px; color: var(--immersive-cyan); font-size: var(--text-immersive-caption); font-weight: var(--weight-semibold); letter-spacing: 0.05em; }
 .descriptionPanel h2 { margin: 0; overflow: hidden; font-size: var(--text-immersive-title); line-height: 1.08; text-overflow: ellipsis; white-space: nowrap; }
-.gameMetadata { display: flex; flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; overflow: hidden; margin: 0; }
-.gameMetadata span { flex: 0 0 auto; padding: 3px 10px; color: var(--immersive-muted); font-size: var(--text-caption); font-weight: var(--weight-medium); white-space: nowrap; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 999px; }
+.gameMetadata { display: flex; flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 8px; overflow: hidden; margin: 0; }
+.gameMetadataPill { flex: 0 0 auto; min-height: 24px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--immersive-muted); font-size: var(--text-caption); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; background: rgb(255 255 255 / 0.06); border: 1px solid rgb(255 255 255 / 0.1); border-radius: 999px; }
+.gameMetadataLabel { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+@supports not (text-box: trim-both cap alphabetic) {
+  .gameMetadataLabel { transform: translateY(var(--status-text-offset)); }
+}
 .description { position: relative; flex: 1 1 0; margin: 0; min-height: 0; padding-right: 12px; overflow: hidden; color: var(--immersive-muted); font-size: var(--text-immersive-body); line-height: 1.55; }
 .gameSaveHint { flex: 0 0 auto; margin: 0; color: var(--immersive-cyan); font-size: var(--text-immersive-caption); }
 
