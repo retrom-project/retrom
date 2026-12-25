@@ -43,9 +43,11 @@ type (
 		TargetID          string           `json:"targetId"`
 		PlatformIDs       []string         `json:"platformIds"`
 		ContentKinds      []string         `json:"contentKinds"`
+		Engine            string           `json:"engine,omitempty"`
 		ArchiveExtensions []string         `json:"archiveExtensions"`
 		ROMSetSelection   *ROMSetSelection `json:"romSetSelection,omitempty"`
 		DependencyFiles   *DependencyFiles `json:"dependencyFiles,omitempty"`
+		ControlGuide      json.RawMessage  `json:"controlGuide,omitempty"`
 	}
 	DependencyFiles struct {
 		Extensions []string `json:"extensions"`

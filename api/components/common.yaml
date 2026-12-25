@@ -2360,6 +2360,154 @@
                 }
               }
             }
+          },
+          "controlGuide": {
+            "$ref": "#/components/schemas/ControlGuide"
+          }
+        }
+      },
+      "ControlBindingEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "keys"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "bindings"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "bindings": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ControlBindingEntry"
+            }
+          }
+        }
+      },
+      "ControlScheme": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "label",
+          "groups"
+        ],
+        "properties": {
+          "device": {
+            "type": "string",
+            "enum": [
+              "keyboard",
+              "gamepad",
+              "touch"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ControlGroup"
+            }
+          }
+        }
+      },
+      "ControlGuideVariant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "schemes"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "schemes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ControlScheme"
+            }
+          },
+          "hostShortcuts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlBindingEntry"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ControlGuide": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "schemes"
+        ],
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "schemes": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/ControlScheme"
+            }
+          },
+          "hostShortcuts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlBindingEntry"
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "byPlatform": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ControlGuideVariant"
+            }
           }
         }
       },

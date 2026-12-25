@@ -1,13 +1,14 @@
 "use client";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Schema } from "@/lib/api/types";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { LaunchButton } from "@/features/player/launch-button";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
+import { ControlGuideSheet } from "@/components/control-guide-sheet";
 import { AppIcon } from "@/components/app-icon";
 import { useResource } from "@/lib/use-resource";
-import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { loadRuntimeCatalog, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
+import { controlGuideDeviceLabels, resolveControlGuide } from "@/lib/control-guide";
 import { targetContentLoading } from "@/features/player/content-loading";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
@@ -57,10 +58,20 @@ function DetailLaunchContent({
   catalog: { data: Schema<"RuntimeCatalog"> | null; loading: boolean };
 }) {
   const [core, setCore] = useState(detail.defaultCoreId);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const controlsTriggerRef = useRef<HTMLButtonElement>(null);
   const phone = usePhoneLayout();
   const available = directoryCoreSelection(detail.coreIds, core, detail.defaultCoreId, catalog.data);
   const selectedCore = available.coreId;
   const loadingCapability = targetContentLoading(catalog.data, selectedCore, detail.runtimeConfig);
+  const controlGuide = resolveControlGuide(catalog.data, {
+    coreId: selectedCore,
+    platformId: detail.game.platformId,
+    runtimeConfig: detail.runtimeConfig,
+  });
+  const deviceSummary = controlGuideDeviceLabels(controlGuide).join(" · ");
+  const coreLabel = formatCoreLabel(catalog, selectedCore);
+  const platformName = resolvePlatformDisplayName(catalog.data, detail.game.platformId);
   const latest = review ? undefined : detail.saves.find((save) => save.restorable);
   const coreField = (
     <CoreSelector selection={available} catalog={catalog.data} loading={catalog.loading}
@@ -109,38 +120,68 @@ function DetailLaunchContent({
       创建联机房间
     </LaunchButton>
   ) : null;
+  const controlSheet = (
+    <ControlGuideSheet
+      open={controlsOpen}
+      onClose={() => setControlsOpen(false)}
+      guide={controlGuide}
+      coreName={coreLabel}
+      platformName={platformName}
+      placement={phone ? "bottom" : "right"}
+      defaultDevice={phone ? "touch" : "keyboard"}
+      returnFocusRef={controlsTriggerRef}
+    />
+  );
   if (phone) {
     return (
-      <PhoneDetailLaunch
-        coreField={coreField}
-        loadingField={loadingField}
-        primary={resume ?? start}
-        secondaryStart={latest ? start : null}
-        hostMultiplayer={hostMultiplayer}
-      />
+      <>
+        <PhoneDetailLaunch
+          coreField={coreField}
+          loadingField={loadingField}
+          deviceSummary={deviceSummary}
+          hasControls={Boolean(controlGuide)}
+          onOpenControls={() => setControlsOpen(true)}
+          controlsTriggerRef={controlsTriggerRef}
+          primary={resume ?? start}
+          secondaryStart={latest ? start : null}
+          hostMultiplayer={hostMultiplayer}
+        />
+        {controlSheet}
+      </>
     );
   }
   const hasSaves = detail.saves.length > 0;
   return (
-    <DesktopDetailLaunch
-      coreLabel={formatCoreLabel(catalog, selectedCore)}
-      loadingLabel={formatLoadingLabel(loadingCapability, contentLoading)}
-      coreField={coreField}
-      loadingField={loadingField}
-      resume={resume}
-      start={start}
-      hostMultiplayer={hostMultiplayer}
-      hint={detailLaunchHint(latest, hasSaves, review)}
-      hintTone={detailLaunchTone(latest, hasSaves, review)}
-    />
+    <>
+      <DesktopDetailLaunch
+        coreLabel={coreLabel}
+        loadingLabel={formatLoadingLabel(loadingCapability, contentLoading)}
+        deviceSummary={deviceSummary}
+        hasControls={Boolean(controlGuide)}
+        onOpenControls={() => setControlsOpen(true)}
+        controlsTriggerRef={controlsTriggerRef}
+        coreField={coreField}
+        loadingField={loadingField}
+        resume={resume}
+        start={start}
+        hostMultiplayer={hostMultiplayer}
+        hint={detailLaunchHint(latest, hasSaves, review)}
+        hintTone={detailLaunchTone(latest, hasSaves, review)}
+      />
+      {controlSheet}
+    </>
   );
 }
 
 function PhoneDetailLaunch({
-  coreField, loadingField, primary, secondaryStart, hostMultiplayer,
+  coreField, loadingField, deviceSummary, hasControls, onOpenControls, controlsTriggerRef, primary, secondaryStart, hostMultiplayer,
 }: {
   coreField: ReactNode;
   loadingField: ReactNode;
+  deviceSummary: string;
+  hasControls: boolean;
+  onOpenControls: () => void;
+  controlsTriggerRef: RefObject<HTMLButtonElement | null>;
   primary: ReactNode;
   secondaryStart: ReactNode;
   hostMultiplayer: ReactNode;
@@ -149,7 +190,7 @@ function PhoneDetailLaunch({
   return (
     <>
       <div className="phone-detail-launch">
-        <button className="phone-launch-options" onClick={() => setOptions(true)}>
+        <button ref={controlsTriggerRef} className="phone-launch-options" onClick={() => setOptions(true)}>
           <AppIcon name="settings" />
           <span>启动选项</span>
         </button>
@@ -159,6 +200,22 @@ function PhoneDetailLaunch({
         <div className="phone-launch-fields">
           {coreField}
           {loadingField}
+          {hasControls ? (
+            <div className="phone-launch-controls">
+              {deviceSummary ? <p>支持操作：{deviceSummary}</p> : null}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => {
+                  setOptions(false);
+                  onOpenControls();
+                }}
+              >
+                <AppIcon name="keyboard" />
+                按键说明
+              </button>
+            </div>
+          ) : null}
           {secondaryStart}
           {hostMultiplayer}
         </div>
@@ -192,10 +249,14 @@ function detailLaunchTone(
 }
 
 function DesktopDetailLaunch({
-  coreLabel, loadingLabel, coreField, loadingField, resume, start, hostMultiplayer, hint, hintTone,
+  coreLabel, loadingLabel, deviceSummary, hasControls, onOpenControls, controlsTriggerRef, coreField, loadingField, resume, start, hostMultiplayer, hint, hintTone,
 }: {
   coreLabel: string;
   loadingLabel: string;
+  deviceSummary: string;
+  hasControls: boolean;
+  onOpenControls: () => void;
+  controlsTriggerRef: RefObject<HTMLButtonElement | null>;
   coreField: ReactNode;
   loadingField: ReactNode;
   resume: ReactNode;
@@ -228,11 +289,30 @@ function DesktopDetailLaunch({
                 <strong>{loadingLabel}</strong>
               </span>
             ) : null}
+            {deviceSummary ? (
+              <span className="launch-runtime-item">
+                <small>支持操作</small>
+                <strong>{deviceSummary}</strong>
+              </span>
+            ) : null}
           </div>
-          <button className="button secondary" onClick={() => setOptions(true)}>
-            <AppIcon name="settings" />
-            启动选项
-          </button>
+          <div className="launch-runtime-actions">
+            {hasControls ? (
+              <button
+                ref={controlsTriggerRef}
+                type="button"
+                className="button secondary"
+                onClick={onOpenControls}
+              >
+                <AppIcon name="keyboard" />
+                按键说明
+              </button>
+            ) : null}
+            <button type="button" className="button secondary" onClick={() => setOptions(true)}>
+              <AppIcon name="settings" />
+              启动选项
+            </button>
+          </div>
         </div>
       </div>
       <ResponsiveSheet open={options} title="启动选项" onClose={() => setOptions(false)}>

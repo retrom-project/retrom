@@ -2019,6 +2019,38 @@ export interface components {
             dependencyFiles?: {
                 extensions: string[];
             };
+            controlGuide?: components["schemas"]["ControlGuide"];
+        };
+        ControlBindingEntry: {
+            action: string;
+            keys: string[];
+            note?: string;
+        };
+        ControlGroup: {
+            title: string;
+            bindings: components["schemas"]["ControlBindingEntry"][];
+        };
+        ControlScheme: {
+            /** @enum {string} */
+            device: "keyboard" | "gamepad" | "touch";
+            label: string;
+            summary?: string;
+            groups: components["schemas"]["ControlGroup"][];
+        };
+        ControlGuideVariant: {
+            summary: string;
+            schemes: components["schemas"]["ControlScheme"][];
+            hostShortcuts?: components["schemas"]["ControlBindingEntry"][];
+            notes?: string[];
+        };
+        ControlGuide: {
+            summary: string;
+            schemes: components["schemas"]["ControlScheme"][];
+            hostShortcuts?: components["schemas"]["ControlBindingEntry"][];
+            notes?: string[];
+            byPlatform?: {
+                [key: string]: components["schemas"]["ControlGuideVariant"];
+            };
         };
         ScummvmCandidate: {
             id: string;

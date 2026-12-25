@@ -83,12 +83,14 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
 .launch-panel > .launch-hint[data-tone="bad"] { color: var(--danger); }
 .launch-panel > .launch-hint[data-tone="bad"]::before { background: var(--danger); opacity: 1; }
 .launch-runtime-row { border-top: 1px solid var(--line); margin-top: var(--space-4); padding-top: var(--space-3); }
-.launch-runtime-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+.launch-runtime-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 0; }
 .launch-runtime-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); min-width: 0; }
 .launch-runtime-item { display: inline-flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .launch-runtime-item small { color: var(--muted); font-size: var(--text-caption); white-space: nowrap; }
 .launch-runtime-item strong { color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
-.launch-runtime-choice > .button { flex-shrink: 0; }
+.launch-runtime-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+.launch-runtime-actions > .button { flex-shrink: 0; }
+.phone-launch-controls { display: grid; gap: var(--space-2); }
 .game-detail-preview-placeholder { position: absolute; inset: 0; padding: var(--space-4); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); text-align: center; background: radial-gradient(ellipse at 50% 35%, var(--purple-soft), var(--canvas) 75%); }
 .game-detail-preview-placeholder svg { width: 32px; height: 32px; color: var(--purple-dark); opacity: .78; }
 .game-detail-preview-placeholder strong { color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-medium); }
