@@ -281,18 +281,18 @@ function DesktopDetailLaunch({
           <div className="launch-runtime-summary">
             <span className="launch-runtime-item">
               <small>运行方式</small>
-              <strong>{coreLabel}</strong>
+              <strong title={coreLabel}>{coreLabel}</strong>
             </span>
             {loadingLabel ? (
               <span className="launch-runtime-item">
                 <small>内容加载</small>
-                <strong>{loadingLabel}</strong>
+                <strong title={loadingLabel}>{loadingLabel}</strong>
               </span>
             ) : null}
             {deviceSummary ? (
               <span className="launch-runtime-item">
                 <small>支持操作</small>
-                <strong>{deviceSummary}</strong>
+                <strong title={deviceSummary}>{deviceSummary}</strong>
               </span>
             ) : null}
           </div>
