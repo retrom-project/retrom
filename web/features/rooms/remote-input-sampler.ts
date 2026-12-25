@@ -119,6 +119,7 @@ const CONFIRM_ON_A_RUNTIME_CORES = new Set([
   "catsystem2", "catsystem2_web",
   "vmrp",
   "j2me",
+  "eka2l1",
   "samcoupe", "samcoupeweb",
 ]);
 

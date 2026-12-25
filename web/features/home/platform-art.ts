@@ -97,6 +97,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "softpal": "softpal",
   "supergrafx": "supergrafx",
   "supervision": "supervision",
+  "symbian": "symbian",
   "system3": "system3",
   "systemnnn": "systemnnn",
   "thomson": "thomson",
