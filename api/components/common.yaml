@@ -3068,7 +3068,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "maximum": 4294967296
+            "maximum": 8589934592
           }
         }
       },

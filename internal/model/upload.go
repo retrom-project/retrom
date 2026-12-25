@@ -2,7 +2,7 @@ package model
 
 // Browser upload limits (D1, D8 of the upload design): one file, one session, active sessions.
 const (
-	UploadMaximumFileBytes  int64 = 4 * 1024 * 1024 * 1024
+	UploadMaximumFileBytes  int64 = 8 * 1024 * 1024 * 1024
 	UploadMaximumTotalBytes int64 = 20 * 1024 * 1024 * 1024
 	UploadMaximumFiles            = 100_000
 	UploadMaximumSessions         = 2

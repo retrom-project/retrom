@@ -201,6 +201,18 @@ func TestContractLeavesUploadChunksToTheirHandlerAndBoundsUploadDeclarations(t *
 	if err = validate(create); err != nil || len(declaration) <= 1024*1024 {
 		t.Fatalf("a large declaration (%d bytes) error=%v", len(declaration), err)
 	}
+	maxDisc := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/uploads",
+		strings.NewReader(fmt.Sprintf(`{"format":"files","files":[{"path":"dvd9.iso","sizeBytes":%d}]}`, model.UploadMaximumFileBytes)))
+	maxDisc.Header.Set("Content-Type", "application/json")
+	if err = validate(maxDisc); err != nil {
+		t.Fatalf("8 GiB upload declaration error=%v", err)
+	}
+	oversized := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/uploads",
+		strings.NewReader(fmt.Sprintf(`{"format":"files","files":[{"path":"dvd9.iso","sizeBytes":%d}]}`, model.UploadMaximumFileBytes+1)))
+	oversized.Header.Set("Content-Type", "application/json")
+	if err = validate(oversized); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("oversized upload declaration error=%v", err)
+	}
 	inspect := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/game-scans/inspect",
 		strings.NewReader(`{"uploadId":"`+id+`","format":"files"}`))
 	inspect.Header.Set("Content-Type", "application/json")

@@ -74,6 +74,10 @@ func TestUploadDeclarationEnforcesSafeTreesAndLimits(t *testing.T) {
 	}{
 		{"nested folders and empty files", []model.UploadFileInput{file("RPG/Game.exe", 10), file("RPG/data/a.dat", 0)}, true},
 		{"largest file", []model.UploadFileInput{file("disc.iso", model.UploadMaximumFileBytes)}, true},
+		{"largest session", []model.UploadFileInput{
+			file("1.iso", model.UploadMaximumFileBytes), file("2.iso", model.UploadMaximumFileBytes),
+			file("3.iso", model.UploadMaximumTotalBytes-2*model.UploadMaximumFileBytes),
+		}, true},
 		{"nothing", nil, false},
 		{"duplicate path", []model.UploadFileInput{file("a.nes", 1), file("a.nes", 1)}, false},
 		{"parent traversal", []model.UploadFileInput{file("../a.nes", 1)}, false},
@@ -83,8 +87,7 @@ func TestUploadDeclarationEnforcesSafeTreesAndLimits(t *testing.T) {
 		{"file above limit", []model.UploadFileInput{file("disc.iso", model.UploadMaximumFileBytes+1)}, false},
 		{"session above limit", []model.UploadFileInput{
 			file("1.iso", model.UploadMaximumFileBytes), file("2.iso", model.UploadMaximumFileBytes),
-			file("3.iso", model.UploadMaximumFileBytes), file("4.iso", model.UploadMaximumFileBytes),
-			file("5.iso", model.UploadMaximumFileBytes), file("6.iso", 1),
+			file("3.iso", model.UploadMaximumTotalBytes-2*model.UploadMaximumFileBytes), file("4.iso", 1),
 		}, false},
 		{"deeper than a scan walks", []model.UploadFileInput{file(strings.Repeat("d/", 25)+"a.nes", 1)}, false},
 		{"negative size", []model.UploadFileInput{file("a.nes", -1)}, false},
