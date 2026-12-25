@@ -205,11 +205,17 @@ const optionChoices: Record<string, Record<string, string>> = {
     webgpu: "WebGPU 硬件渲染",
     software: "CPU 软件渲染",
   },
+  biosRegion: {
+    auto: "自动识别（默认）",
+    us: "标准美版（SCPH-39001）",
+    cn: "中国大陆行货（SCPH-50009 + ROM2）",
+  },
 };
 const optionLabels: Record<string, string> = {
   renderer: "渲染后端",
   upscale: "内部分辨率倍率",
   eeCycleRate: "EE 频率调节",
+  biosRegion: "BIOS 区域",
   memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
