@@ -200,8 +200,16 @@ const optionChoices: Record<string, Record<string, string>> = {
     standard: "标准（4 MB，默认）",
     legacy600k: "早期机型兼容（600 KB）",
   },
+  renderer: {
+    auto: "自动选择（WebGPU 优先）",
+    webgpu: "WebGPU 硬件渲染",
+    software: "CPU 软件渲染",
+  },
 };
 const optionLabels: Record<string, string> = {
+  renderer: "渲染后端",
+  upscale: "内部分辨率倍率",
+  eeCycleRate: "EE 频率调节",
   memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
