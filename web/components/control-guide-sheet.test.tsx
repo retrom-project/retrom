@@ -127,7 +127,7 @@ describe("ControlGuideSheet", () => {
 
     fireEvent.keyDown(keyboardTab, { key: "ArrowRight" });
     expect(gamepadTab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("A / ×（下）")).toBeInTheDocument();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("A / ×（下）");
 
     fireEvent.click(screen.getByRole("tab", { name: "触屏" }));
     expect(screen.getByText("左侧摇杆")).toBeInTheDocument();
@@ -150,5 +150,36 @@ describe("ControlGuideSheet", () => {
 
     expect(screen.getByRole("tab", { name: "触屏" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("左侧摇杆")).toBeInTheDocument();
+  });
+
+  it("renders vector badges for PlayStation face symbols and directional arrow keycaps", () => {
+    const pspGuide: Schema<"ControlGuideVariant"> = {
+      summary: "含 × / ○ / □ / △ 按键。",
+      schemes: [
+        {
+          device: "keyboard",
+          label: "键盘",
+          groups: [
+            {
+              title: "动作与肩键",
+              bindings: [
+                { action: "十字键", keys: ["↑", "↓", "←", "→"] },
+                { action: "× / ○", keys: ["Z", "X"] },
+                { action: "□ / △", keys: ["A", "S"] },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const { container } = render(
+      <ControlGuideSheet open onClose={vi.fn()} guide={pspGuide} coreName="PPSSPP" />,
+    );
+
+    expect(container.querySelectorAll('[data-symbol="cross"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('[data-symbol="circle"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('[data-symbol="square"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('[data-symbol="triangle"]').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("↑").closest("kbd")?.querySelector("svg")).not.toBeNull();
   });
 });

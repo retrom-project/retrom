@@ -4,6 +4,7 @@ import { useId, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { ResponsiveSheet, type ResponsiveSheetPlacement } from "@/components/responsive-sheet";
+import { ControlKeycapContent, ControlRichText } from "./control-guide-glyphs";
 import styles from "./control-guide.module.css";
 
 type Device = Schema<"ControlScheme">["device"];
@@ -32,13 +33,15 @@ function BindingGroupCard({
         {bindings.map((entry, index) => (
           <li className={styles.bindingRow} key={`${entry.action}-${index}`}>
             <div className={styles.actionMeta}>
-              <span className={styles.actionName}>{entry.action}</span>
+              <span className={styles.actionName}>
+                <ControlRichText text={entry.action} />
+              </span>
               {entry.note ? <small className={styles.actionNote}>{entry.note}</small> : null}
             </div>
             <div className={styles.keys}>
               {entry.keys.map((key, keyIndex) => (
                 <kbd className={styles.keycap} key={`${key}-${keyIndex}`}>
-                  <span>{key}</span>
+                  <ControlKeycapContent label={key} />
                 </kbd>
               ))}
             </div>
@@ -107,7 +110,9 @@ export function ControlGuideSheet({
       returnFocusRef={returnFocusRef}
     >
       <div className={styles.body}>
-        <p className={styles.summary}>{guide.summary}</p>
+        <p className={styles.summary}>
+          <ControlRichText text={guide.summary} compact />
+        </p>
         {guide.schemes.length > 1 ? (
           <div className={styles.tabs} role="tablist" aria-label="操作方式">
             {guide.schemes.map((scheme, index) => {
@@ -142,7 +147,9 @@ export function ControlGuideSheet({
             className={styles.panel}
           >
             {activeScheme.summary ? (
-              <p className={styles.schemeSummary}>{activeScheme.summary}</p>
+              <p className={styles.schemeSummary}>
+                <ControlRichText text={activeScheme.summary} compact />
+              </p>
             ) : null}
             {activeScheme.groups.map((group) => (
               <BindingGroupCard key={group.title} title={group.title} bindings={group.bindings} />
@@ -155,7 +162,9 @@ export function ControlGuideSheet({
         {guide.notes?.length ? (
           <ul className={styles.notes}>
             {guide.notes.map((note) => (
-              <li key={note}>{note}</li>
+              <li key={note}>
+                <ControlRichText text={note} compact />
+              </li>
             ))}
           </ul>
         ) : null}
