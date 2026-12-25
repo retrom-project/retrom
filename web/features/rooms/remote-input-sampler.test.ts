@@ -58,7 +58,7 @@ describe("resolveKeyboardButtonMap", () => {
     expect(nx.Escape).toBe(8);
     expect(nx.Digit1).toBe(9);
 
-    for (const core of ["butterscotch-gamemaker", "rpgmaker-2003", "rpgmaker-vx-ace", "renpy", "vmrp", "samcoupe"]) {
+    for (const core of ["butterscotch-gamemaker", "rpgmaker-2003", "rpgmaker-vx-ace", "renpy", "vmrp", "eka2l1", "samcoupe"]) {
       const map = resolveKeyboardButtonMap("retrom-runtime", core);
       expect(map.Enter, core).toBe(0);
       expect(map.Space, core).toBe(0);
