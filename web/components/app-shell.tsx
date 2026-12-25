@@ -3,8 +3,8 @@ import Link from "next/link";
 import { PhoneShell } from "./phone-shell";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, Suspense, useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useRef, useState } from "react";
+import type { ReactNode, RefObject } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
 import { BrandMark } from "./brand-mark";
@@ -163,6 +163,24 @@ function Navigation({
     </nav>
   );
 }
+function ContextSwitchLink({
+  admin,
+  onNavigate,
+}: {
+  admin: boolean;
+  onNavigate?: () => void;
+}) {
+  return (
+    <Link
+      className="context-switch"
+      href={admin ? "/" : "/admin/imports"}
+      onClick={onNavigate}
+    >
+      <AppIcon className="nav-icon" name={admin ? "arrow-left" : "settings"} />
+      {admin ? "返回用户侧" : "管理后台"}
+    </Link>
+  );
+}
 function StandardShell({
   pathname,
   children,
@@ -174,6 +192,7 @@ function StandardShell({
   const pwa = usePwa();
   const canManage = context?.user?.role === "admin" && (!pwa || pwa.appWindow === false);
   const [menu, setMenu] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const admin = pathname.startsWith("/admin");
   const title =
     [...userNav, ...adminNav].find(([href]) => href === pathname)?.[1] ??
@@ -191,18 +210,16 @@ function StandardShell({
         <Navigation pathname={pathname} />
         <div className="sidebar-foot">
           <SidebarAccount />
-          {canManage ? (
-            <Link
-              className="context-switch"
-              href={admin ? "/" : "/admin/imports"}
-            >
-              <AppIcon className="nav-icon" name={admin ? "arrow-left" : "settings"} />
-              {admin ? "返回用户侧" : "管理后台"}
-            </Link>
-          ) : null}
+          {canManage ? <ContextSwitchLink admin={admin} /> : null}
         </div>
       </aside>
-      <CompactHeader admin={admin} title={title} onMenu={() => setMenu(true)} />
+      <CompactHeader
+        admin={admin}
+        title={title}
+        menuOpen={menu}
+        menuButtonRef={menuButtonRef}
+        onMenu={() => setMenu(true)}
+      />
       <div className="app-body">
         <main className="content">{children}</main>
       </div>
@@ -226,16 +243,19 @@ function StandardShell({
         open={menu}
         title="Retrom 导航"
         placement="left"
+        className="compact-navigation-sheet"
+        returnFocusRef={menuButtonRef}
         onClose={() => setMenu(false)}
+        footer={
+          canManage ? (
+            <ContextSwitchLink
+              admin={admin}
+              onNavigate={() => setMenu(false)}
+            />
+          ) : undefined
+        }
       >
         <Navigation pathname={pathname} close={() => setMenu(false)} />
-        {canManage ? <Link
-          className="button secondary"
-          href={admin ? "/" : "/admin/imports"}
-          onClick={() => setMenu(false)}
-        >
-          {admin ? "返回用户侧" : "管理后台"}
-        </Link> : null}
       </ResponsiveSheet>
     </div>
   );
@@ -244,18 +264,26 @@ function StandardShell({
 function CompactHeader({
   admin,
   title,
+  menuOpen,
+  menuButtonRef,
   onMenu,
 }: {
   admin: boolean;
   title: string;
+  menuOpen: boolean;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
   onMenu: () => void;
 }) {
   const { context } = useAuth();
   return (
     <header className={`compact-app-bar is-${admin ? "admin" : "user"}`}>
       <button
+        ref={menuButtonRef}
+        type="button"
         className="compact-nav-trigger"
         aria-label="打开主要导航"
+        aria-haspopup="dialog"
+        aria-expanded={menuOpen}
         onClick={onMenu}
       >
         <AppIcon name="menu" />
