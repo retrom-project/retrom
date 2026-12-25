@@ -21,7 +21,7 @@ var schemaPolicyQueries = map[string]string{
  ('platform_instance_tab'),('platform_instance_core_tab'),('game_tab'),('game_file_tab'),
  ('game_file_member_tab'),('game_media_tab'),('save_tab'),('recent_game_tab'),('bios_file_tab'),
  ('scan_progress_tab'),('tag_tab'),('game_tag_tab'),('favorite_tab'),('favorite_folder_tab'),
- ('favorite_folder_game_tab'),('play_room_tab'),('schema_migrations_tab')),
+ ('favorite_folder_game_tab'),('play_room_tab'),('game_translation_tab'),('schema_migrations_tab')),
  actual(name) AS (SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
  WHERE n.nspname='public' AND c.relkind='r')
  SELECT count(*) FROM ((SELECT * FROM expected EXCEPT SELECT * FROM actual)

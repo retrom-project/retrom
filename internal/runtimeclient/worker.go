@@ -183,7 +183,7 @@ func (process *sharedProcess) exchange(ctx context.Context, id string, encoded [
 
 func commandTimeout(command string) time.Duration {
 	switch command {
-	case "detect-scummvm":
+	case "detect-scummvm", "validate-translation-pack", "compile-translation-hook":
 		return time.Minute
 	case "normalize-content":
 		return time.Hour

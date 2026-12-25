@@ -31,18 +31,21 @@ type (
 		Now               func() time.Time
 	}
 	Blob struct {
-		ID             string `json:"id"`
-		Filename       string `json:"filename"`
-		Key            string `json:"key"`
-		LogicalPath    string `json:"logicalPath"`
-		SHA256         string `json:"sha256"`
-		SizeBytes      int64  `json:"sizeBytes"`
-		MediaType      string `json:"mediaType"`
-		Offset         int64  `json:"offset"`
-		PackageID      string `json:"packageId,omitempty"`
-		PackageSize    int64  `json:"-"`
-		PackageMembers int    `json:"-"`
-		PackageSHA256  string `json:"-"`
+		ID                 string `json:"id"`
+		Filename           string `json:"filename"`
+		Key                string `json:"key"`
+		LogicalPath        string `json:"logicalPath"`
+		SHA256             string `json:"sha256"`
+		SizeBytes          int64  `json:"sizeBytes"`
+		MediaType          string `json:"mediaType"`
+		Offset             int64  `json:"offset"`
+		Compressible       bool   `json:"compressible,omitempty"`
+		CacheSourceSHA256  string `json:"cacheSourceSha256,omitempty"`
+		CacheVariantPrefix string `json:"cacheVariantPrefix,omitempty"`
+		PackageID          string `json:"packageId,omitempty"`
+		PackageSize        int64  `json:"-"`
+		PackageMembers     int    `json:"-"`
+		PackageSHA256      string `json:"-"`
 	}
 	Context struct {
 		Run           model.Run                 `json:"run"`
@@ -88,7 +91,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 	if !directory.Enabled {
 		return model.Run{}, model.ErrNotFound
 	}
-	prepared, save, err := s.prepare(ctx, p, input, detail, directory)
+	prepared, save, translation, err := s.prepare(ctx, p, input, detail, directory)
 	if err != nil {
 		return model.Run{}, wrap(err)
 	}
@@ -111,7 +114,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 		ROMHash:         prepared.ROMHash,
 		ExpiresAtMs:     s.Now().Add(lifetime).UnixMilli(),
 	}
-	if err = s.envelope(ctx, &context, detail, prepared, save, mode); err != nil {
+	if err = s.envelope(ctx, &context, detail, prepared, save, translation, mode); err != nil {
 		s.releaseTemporary(context.TemporaryKeys)
 		return model.Run{}, err
 	}
@@ -240,6 +243,7 @@ func (s *Service) envelope(ctx context.Context,
 	detail model.GameDetail,
 	prepared runtimeclient.Prepared,
 	save *model.Save,
+	translation *translationDelivery,
 	mode string,
 ) error {
 	provider, exists := s.Runtime.Providers[prepared.ProviderID]
@@ -269,7 +273,7 @@ func (s *Service) envelope(ctx context.Context,
 		ROMSet:           prepared.ROMSet,
 		Content:          config.Content,
 	}
-	resources, err := s.resources(ctx, run, detail.ContentFiles, prepared)
+	resources, err := s.resources(ctx, run, detail.ContentFiles, translation, prepared)
 	if err != nil {
 		return err
 	}

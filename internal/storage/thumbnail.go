@@ -88,14 +88,13 @@ func (s *Store) buildCoverVariant(ctx context.Context, sourceKey, cacheKey strin
 	if err != nil {
 		return errors.Join(err, s.Remove(tempKey))
 	}
-	owner := path.Dir(cacheKey)
-	if err = s.publishThumbnail(tempKey, cacheKey, owner); err != nil {
+	if err = s.publishCacheFile(tempKey, cacheKey); err != nil {
 		return errors.Join(err, s.Remove(tempKey))
 	}
 	return nil
 }
 
-func (s *Store) publishThumbnail(temporary, key, owner string) error {
+func (s *Store) publishCacheFile(temporary, key string) error {
 	tempPath, err := resolvePath(temporary)
 	if err != nil {
 		return err
@@ -104,18 +103,15 @@ func (s *Store) publishThumbnail(temporary, key, owner string) error {
 	if err != nil {
 		return err
 	}
-	ownerPath, err := resolvePath(owner)
-	if err != nil {
-		return err
-	}
+	ownerPath := path.Dir(targetPath)
 	if err = s.root.MkdirAll(ownerPath, 0o700); err != nil {
-		return diskFailure("create thumbnail directory", err)
+		return diskFailure("create cache directory", err)
 	}
 	if err = s.syncDirectory(path.Dir(ownerPath)); err != nil {
 		return err
 	}
 	if err = s.root.Rename(tempPath, targetPath); err != nil {
-		return diskFailure("publish cover thumbnail", err)
+		return diskFailure("publish cache file", err)
 	}
 	if err = s.syncDirectory(ownerPath); err != nil {
 		return err

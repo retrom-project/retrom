@@ -1328,6 +1328,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/games/{gameId}/translations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Administrator-only text translation capability, cached extraction summary, and uploaded translation packs for a pending or published game. */
+        get: operations["ListGameTranslations"];
+        put?: never;
+        /** @description Validate and store a translated JSON or gzipped JSON pack for the game without modifying its immutable content package. */
+        post: operations["UploadGameTranslation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/games/{gameId}/translations/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Enable one uploaded translation globally for the game or disable text translation mounting by passing null. */
+        post: operations["SetActiveGameTranslation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/games/{gameId}/translations/{translationId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Download a stored game translation JSON for review or further editing. */
+        get: operations["DownloadGameTranslation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/games/{gameId}/translations/{translationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Retire an uploaded translation pack; physical bytes are reclaimed after the normal grace period. */
+        delete: operations["DeleteGameTranslation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runtime/providers": {
         parameters: {
             query?: never;
@@ -2349,6 +2418,84 @@ export interface components {
             iceServers: components["schemas"]["IceServer"][];
             /** Format: int64 */
             expiresAtMs: number;
+        };
+        GameTranslation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            gameId: string;
+            coreId: string;
+            engine: string;
+            name: string;
+            language: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+            /** Format: int64 */
+            totalEntries: number;
+            /** Format: int64 */
+            translatedEntries: number;
+            /** Format: int64 */
+            totalSpeakers: number;
+            /** Format: int64 */
+            translatedSpeakers: number;
+            /** Format: int64 */
+            warningCount: number;
+            enabled: boolean;
+            /** Format: int64 */
+            version: number;
+            /** Format: int64 */
+            createdAtMs: number;
+            /** Format: int64 */
+            updatedAtMs: number;
+        };
+        TranslationWarning: {
+            code: string;
+            file: string;
+            id: string;
+            message: string;
+        };
+        TranslationValidationReport: {
+            /** @enum {string} */
+            inputMode: "structured" | "flat-kv";
+            /** Format: int64 */
+            totalEntries: number;
+            /** Format: int64 */
+            translatedEntries: number;
+            /** Format: int64 */
+            autoFixedEntries: number;
+            /** Format: int64 */
+            totalSpeakers: number;
+            /** Format: int64 */
+            translatedSpeakers: number;
+            /** Format: int64 */
+            warningCount: number;
+            warnings: components["schemas"]["TranslationWarning"][];
+        };
+        GameTranslationsState: {
+            supported: boolean;
+            coreId: string;
+            engine: string;
+            hasStaticOverlay: boolean;
+            /** Format: uuid */
+            activeTranslationId: string | null;
+            items: components["schemas"]["GameTranslation"][];
+        };
+        TranslationUploadResult: {
+            translation: components["schemas"]["GameTranslation"];
+            report: components["schemas"]["TranslationValidationReport"];
+        };
+        SetActiveTranslationRequest: {
+            /** Format: uuid */
+            translationId: string | null;
+        };
+        UploadGameTranslationMultipartBody: {
+            coreId?: string;
+            name: string;
+            language?: string;
+            activate?: boolean;
+            /** Format: binary */
+            file: string;
         };
     };
     responses: never;
@@ -10294,6 +10441,298 @@ export interface operations {
             };
             /** @description Request failed */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ListGameTranslations: {
+        parameters: {
+            query?: {
+                coreId?: string;
+                mode?: "raw" | "tokenized";
+            };
+            header?: never;
+            path: {
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameTranslationsState"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    UploadGameTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UploadGameTranslationMultipartBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationUploadResult"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    SetActiveGameTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActiveTranslationRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameTranslationsState"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DownloadGameTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: string;
+                translationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stored translation JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DeleteGameTranslation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gameId: string;
+                translationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

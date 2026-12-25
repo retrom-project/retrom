@@ -127,6 +127,19 @@ func (c *Client) Prepare(ctx context.Context,
 	saved *model.Extinfo) (Prepared,
 	error,
 ) {
+	return c.PrepareWithTranslation(ctx, directory, config, files, core, saved, nil)
+}
+
+func (c *Client) PrepareWithTranslation(ctx context.Context,
+	directory model.Directory,
+	config json.RawMessage,
+	files []model.ContentFile,
+	core string,
+	saved *model.Extinfo,
+	translation *TranslationInput,
+) (Prepared,
+	error,
+) {
 	var result Prepared
 	input := map[string]any{
 		"directory": map[string]any{
@@ -155,6 +168,9 @@ func (c *Client) Prepare(ctx context.Context,
 	}
 	if saved != nil {
 		input["savedContext"] = saved
+	}
+	if translation != nil {
+		input["translation"] = translation
 	}
 	err := c.Call(ctx, "prepare", input, &result)
 	if err == nil && result.Checkpoint != nil && result.Checkpoint.Semantics != "INSTANT" &&

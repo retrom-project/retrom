@@ -3,17 +3,20 @@
 package runs
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"retrom/internal/model"
 	"retrom/internal/runtimeclient"
+	"retrom/internal/storage"
 	"retrom/internal/testsupport"
 )
 
@@ -23,7 +26,10 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 	t.Parallel()
 	f, s, detail, directory := launchPreparationFixture(t)
 	input := model.RunInput{GameID: f.Game.ID, Purpose: "play"}
-	ordinary, noSave, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	ordinary, noSave, noTranslation, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if noTranslation != nil {
+		t.Fatalf("unexpected translation=%+v", noTranslation)
+	}
 	assertOrdinaryPreparation(t, s.Runtime.Root, ordinary, noSave, err)
 	save := model.Save{
 		ID: uuid.NewString(), UserID: f.Principal.User.ID, Game: detail.Game, Kind: "checkpoint",
@@ -39,10 +45,10 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	input.SaveID, input.CoreID = save.ID, "different-requested-core"
-	prepared, projection, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
-	if err != nil || projection == nil || string(prepared.TargetOptions) != originalOptions ||
+	prepared, projection, translation, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if err != nil || projection == nil || translation != nil || string(prepared.TargetOptions) != originalOptions ||
 		prepared.CoreID != save.Extinfo.CoreID {
-		t.Fatalf("restored options=%s save=%v error=%v", prepared.TargetOptions, projection, err)
+		t.Fatalf("restored options=%s save=%v translation=%v error=%v", prepared.TargetOptions, projection, translation, err)
 	}
 	assertSavedContext(t, recordedPrepare(t, s.Runtime.Root), save.Extinfo)
 	// A concurrent overwrite between preparation and envelope assembly must not
@@ -58,11 +64,160 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
 		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
 	}
-	if err = s.envelope(t.Context(), &run, detail, prepared, projection, "SINGLE"); err != nil {
+	if err = s.envelope(t.Context(), &run, detail, prepared, projection, translation, "SINGLE"); err != nil {
 		t.Fatal(err)
 	}
 	assertFrozenRestore(t, run.Run, save)
 	assertPreparationWrites(t, f, detail, replacement)
+}
+
+func TestActiveTranslationAttachesBlobWithoutChangingROMHash(t *testing.T) {
+	t.Parallel()
+	f, s, detail, directory := launchPreparationFixture(t)
+	trID := uuid.NewString()
+	record := model.GameTranslation{
+		ID: trID, GameID: f.Game.ID, CoreID: directory.DefaultCoreID, Engine: "softpal",
+		Name: "简中翻译", Language: "zh-Hans",
+		StorageKey: "games/" + f.Game.ID + "/" + trID, SizeBytes: 42, SHA256: hex.EncodeToString(make([]byte, 32)),
+		TotalEntries: 2, TranslatedEntries: 2, Enabled: true, Version: 1,
+		CreatedByUserID: f.Principal.User.ID, CreatedAtMs: 2000, UpdatedAtMs: 2000,
+	}
+	if err := f.Repository.InsertGameTranslation(t.Context(), record, true, 2000); err != nil {
+		t.Fatal(err)
+	}
+	input := model.RunInput{GameID: f.Game.ID, Purpose: "play"}
+	prepared, _, active, err := s.prepare(t.Context(), f.Principal, input, detail, directory)
+	if err != nil || active == nil || active.ID != trID || prepared.ROMHash != detail.Game.ContentHash {
+		t.Fatalf("prepared=%+v active=%+v err=%v", prepared, active, err)
+	}
+	run := Context{
+		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
+		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
+	}
+	if err = s.envelope(t.Context(), &run, detail, prepared, nil, active, "SINGLE"); err != nil {
+		t.Fatal(err)
+	}
+	var env struct {
+		Resources []struct {
+			Role   string `json:"role"`
+			Kind   string `json:"kind"`
+			URL    string `json:"url"`
+			SHA256 string `json:"sha256"`
+		} `json:"resources"`
+	}
+	if err = json.Unmarshal(run.Run.Envelope, &env); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Resources) != 1 || env.Resources[0].Role != "translation" || env.Resources[0].Kind != "ROM_BLOB" ||
+		env.Resources[0].SHA256 != record.SHA256 {
+		t.Fatalf("envelope resources=%+v", env.Resources)
+	}
+	assertJSONTranslationRunBlob(t, run.Files, record)
+}
+
+func assertJSONTranslationRunBlob(t *testing.T, blobs []Blob, record model.GameTranslation) {
+	t.Helper()
+	if len(blobs) != 1 || blobs[0].Key != record.StorageKey || !blobs[0].Compressible ||
+		blobs[0].CacheSourceSHA256 != record.SHA256 || blobs[0].CacheVariantPrefix != "json" {
+		t.Fatalf("runFiles=%+v", blobs)
+	}
+}
+
+func TestActiveTranslationDeliversPrecompiledRthkAndSkipsEmpty(t *testing.T) {
+	t.Parallel()
+	f, s, detail, directory := launchPreparationFixture(t)
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	s.Storage = store
+
+	payload := []byte(`{"format":"retrom-vn-translation-v1","engine":"softpal","entries":[{"original":"Hi","translation":"你好"}]}`)
+	written, err := store.Write(t.Context(), "games", f.Game.ID, bytes.NewReader(payload), 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := model.GameTranslation{
+		ID: uuid.NewString(), GameID: f.Game.ID, CoreID: directory.DefaultCoreID, Engine: "softpal",
+		Name: "简中翻译", Language: "zh-Hans", StorageKey: written.Key, SizeBytes: written.Size, SHA256: written.SHA256,
+		TotalEntries: 1, TranslatedEntries: 1, Enabled: true, Version: 1,
+		CreatedByUserID: f.Principal.User.ID, CreatedAtMs: 2000, UpdatedAtMs: 2000,
+	}
+	assertRthkRunDelivery(t, f, s, detail, directory, base)
+	assertTyranoRunDelivery(t, f, s, detail, directory, base)
+	assertEmptyTranslationSkipped(t, f, s, detail, directory, base)
+}
+
+func assertRthkRunDelivery(
+	t *testing.T, f testsupport.Fixture, s *Service, detail model.GameDetail, directory model.Directory,
+	record model.GameTranslation,
+) {
+	t.Helper()
+	if err := f.Repository.InsertGameTranslation(t.Context(), record, true, 2000); err != nil {
+		t.Fatal(err)
+	}
+	prepared, _, delivery, err := s.prepare(t.Context(), f.Principal, model.RunInput{GameID: f.Game.ID, Purpose: "play"}, detail, directory)
+	if err != nil || delivery == nil || delivery.LogicalKey != "translations/"+record.ID+".rthk" ||
+		prepared.ROMHash != detail.Game.ContentHash {
+		t.Fatalf("rthk prepare=(%+v, %+v, %v)", prepared, delivery, err)
+	}
+	run := Context{
+		Run:    model.Run{ID: uuid.NewString(), GameID: f.Game.ID, Purpose: "play"},
+		UserID: f.Principal.User.ID, Indexes: make(map[string][]Blob), Checkpoint: prepared.Checkpoint,
+	}
+	if err = s.envelope(t.Context(), &run, detail, prepared, nil, delivery, "SINGLE"); err != nil {
+		t.Fatal(err)
+	}
+	wantKey, err := model.TranslationCacheKey(model.TranslationTextHookVariant, record.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRthkBlobFields(t, run.Files, record.ID, wantKey, record.SHA256)
+}
+
+func assertRthkBlobFields(t *testing.T, blobs []Blob, trID, wantKey, sourceSHA string) {
+	t.Helper()
+	if len(blobs) != 1 || blobs[0].Key != wantKey || blobs[0].Filename != trID+".rthk" ||
+		blobs[0].MediaType != "application/octet-stream" || !blobs[0].Compressible ||
+		blobs[0].CacheSourceSHA256 != sourceSHA || blobs[0].CacheVariantPrefix != model.TranslationTextHookVariant ||
+		blobs[0].SHA256 == sourceSHA {
+		t.Fatalf("unexpected rthk run blob=%+v", blobs)
+	}
+}
+
+func assertTyranoRunDelivery(
+	t *testing.T, f testsupport.Fixture, s *Service, detail model.GameDetail, directory model.Directory,
+	base model.GameTranslation,
+) {
+	t.Helper()
+	tyranoRec := base
+	tyranoRec.ID, tyranoRec.Engine = uuid.NewString(), "tyranoscript"
+	if err := f.Repository.InsertGameTranslation(t.Context(), tyranoRec, true, 3000); err != nil {
+		t.Fatal(err)
+	}
+	_, _, delivery, err := s.prepare(t.Context(), f.Principal, model.RunInput{GameID: f.Game.ID, Purpose: "play"}, detail, directory)
+	if err != nil || delivery == nil || !strings.HasSuffix(delivery.LogicalKey, ".json") ||
+		delivery.VariantPrefix != "json" || delivery.MediaType != "application/json" {
+		t.Fatalf("tyranoscript delivery=(%+v, %v)", delivery, err)
+	}
+}
+
+func assertEmptyTranslationSkipped(
+	t *testing.T, f testsupport.Fixture, s *Service, detail model.GameDetail, directory model.Directory,
+	base model.GameTranslation,
+) {
+	t.Helper()
+	emptyRec := base
+	emptyRec.ID, emptyRec.TranslatedEntries, emptyRec.TranslatedSpeakers = uuid.NewString(), 0, 0
+	if err := f.Repository.InsertGameTranslation(t.Context(), emptyRec, true, 4000); err != nil {
+		t.Fatal(err)
+	}
+	prepared, _, delivery, err := s.prepare(t.Context(), f.Principal, model.RunInput{GameID: f.Game.ID, Purpose: "play"}, detail, directory)
+	if err != nil || delivery != nil || len(prepared.Resources) != 0 {
+		t.Fatalf("empty translation should not attach: delivery=%+v resources=%+v err=%v",
+			delivery, prepared.Resources, err)
+	}
 }
 
 func launchPreparationFixture(t *testing.T) (testsupport.Fixture, *Service, model.GameDetail, model.Directory) {
@@ -215,13 +370,18 @@ func writePrepareFile(t *testing.T, root, name string, raw []byte) {
 
 // The child models only the runtime IPC boundary, not core execution. Runtime's
 // own tests verify content/options interpretation and identity rejection.
-const prepareWorker = `import json, pathlib, sys
+const prepareWorker = `import hashlib, json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 for line in sys.stdin:
     request = json.loads(line)
     command, value = request['command'], request['input']
     if command == 'catalog':
         result = {'cores': [], 'platforms': [], 'bindings': [], 'providers': [], 'biosRequirements': []}
+    elif command == 'compile-translation-hook':
+        raw = pathlib.Path(value['inputPath']).read_bytes()
+        hook = b'RTXTTHK1' + raw
+        pathlib.Path(value['outputPath']).write_bytes(hook)
+        result = {'format': 'rtxtthk1', 'sizeBytes': len(hook), 'sha256': hashlib.sha256(hook).hexdigest()}
     elif command == 'prepare':
         (root / 'prepare-input.json').write_text(json.dumps(value))
         saved = value.get('savedContext')
@@ -229,10 +389,13 @@ for line in sys.stdin:
         config = value['config']
         options = saved['runtimeOptions'] if saved else config['cores'][core]['options']
         content = saved['content'] if saved else config['content']
+        resources = []
+        if value.get('translation'):
+            resources.append({'role': 'translation', 'kind': 'ROM_BLOB', 'ordinal': 0, 'files': [value['translation']['logicalKey']]})
         result = {'coreId': core, 'providerId': 'emulatorjs', 'targetId': core,
             'coreFingerprint': value['fingerprints']['emulatorjs/' + core],
             'romHash': value['files'][0]['sha256'], 'config': {'content': content},
-            'targetOptions': options, 'capabilities': {}, 'resources': [], 'biosRequirements': [],
+            'targetOptions': options, 'capabilities': {}, 'resources': resources, 'biosRequirements': [],
             'checkpoint': {'writeFormat': 'state', 'readFormats': ['state'], 'maxBytes': 1024, 'semantics': 'INSTANT'}}
     elif command == 'restorable':
         result = {'restorable': value['current']['runtimeOptions'] == value['context']['runtimeOptions'], 'reason': None, 'warning': 'CORE_CHANGED' if value['current']['coreFingerprint'] != value['context']['coreFingerprint'] else None}
