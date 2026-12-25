@@ -1,6 +1,6 @@
 export type PixelatedVideoRenderer = {
   readonly mode: "webgl" | "2d";
-  paint(video: HTMLVideoElement): void;
+  paint(video: HTMLVideoElement, chromaAligned2x?: boolean | null): void;
   dispose(): void;
 };
 
@@ -17,14 +17,24 @@ export const CHROMA_DECONV_WEIGHTS = {
   diagonal2d: (-3 / 16) * (-3 / 16),
 } as const;
 
-// Apply 3x3 chroma deconvolution only on low/medium-res pixel-art streams
-// (including 2x pre-upscaled retro games up to 960x720); native HD streams
-// (>= 1280x720) use a single-tap passthrough to avoid unnecessary GPU work.
-const MAX_DECONV_WIDTH = 960;
-const MAX_DECONV_HEIGHT = 720;
+// Apply 3x3 chroma deconvolution when the host signals exact 2x2 YUV 4:2:0
+// alignment (including vertical 2x arcade streams like 448x768), and disable it
+// on non-2x streams (854x480 / 940x720 / 3D) where deconvolution hurts quality.
+const MAX_DECONV_LONG_SIDE = 960;
+const MAX_DECONV_SHORT_SIDE = 720;
 
-export function shouldDeconvolveChroma(width: number, height: number): boolean {
-  return width >= 4 && height >= 4 && width <= MAX_DECONV_WIDTH && height <= MAX_DECONV_HEIGHT;
+export function shouldDeconvolveChroma(
+  width: number,
+  height: number,
+  chromaAligned2x?: boolean | null,
+): boolean {
+  if (width < 4 || height < 4) {
+    return false;
+  }
+  if (typeof chromaAligned2x === "boolean") {
+    return chromaAligned2x;
+  }
+  return Math.max(width, height) <= MAX_DECONV_LONG_SIDE && Math.min(width, height) <= MAX_DECONV_SHORT_SIDE;
 }
 
 type GlResources = {
@@ -203,7 +213,7 @@ class WebGlChromaDeconvRenderer implements PixelatedVideoRenderer {
     this.canvas.addEventListener("webglcontextrestored", this.onContextRestored);
   }
 
-  paint(video: HTMLVideoElement) {
+  paint(video: HTMLVideoElement, chromaAligned2x?: boolean | null) {
     if (this.disposed || !this.resources || this.gl.isContextLost()) {
       return;
     }
@@ -224,7 +234,7 @@ class WebGlChromaDeconvRenderer implements PixelatedVideoRenderer {
 
     gl.useProgram(res.program);
     gl.uniform2f(res.uTexSize, width, height);
-    gl.uniform1i(res.uDeconv, shouldDeconvolveChroma(width, height) ? 1 : 0);
+    gl.uniform1i(res.uDeconv, shouldDeconvolveChroma(width, height, chromaAligned2x) ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 

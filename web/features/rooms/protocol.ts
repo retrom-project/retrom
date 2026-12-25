@@ -37,10 +37,30 @@ export type RoomWSMessage = {
   reason?: string;
 };
 
+export type RoomVideoStyle = {
+  pixelated: boolean;
+  displayAspect?: number | null;
+  chromaAligned2x?: boolean | null;
+};
+
+export type PeerRouteHint = {
+  localType: string | null;
+  remoteType: string | null;
+  route: "lan_direct" | "p2p_direct" | "relay" | null;
+};
+
 export type RoomControlMessage =
-  | { type: "rtt_ping"; t: number }
-  | { type: "rtt_pong"; t: number; encMs?: number; pixelated?: boolean }
-  | { type: "video_style"; pixelated: boolean };
+  | { type: "rtt_ping"; t: number; routeHint?: PeerRouteHint | null }
+  | {
+      type: "rtt_pong";
+      t: number;
+      encMs?: number;
+      pixelated?: boolean;
+      displayAspect?: number | null;
+      chromaAligned2x?: boolean | null;
+      routeHint?: PeerRouteHint | null;
+    }
+  | ({ type: "video_style" } & RoomVideoStyle);
 
 export function createPeerSessionId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

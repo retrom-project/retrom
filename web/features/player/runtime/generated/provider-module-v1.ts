@@ -361,8 +361,17 @@ export interface RuntimeMultiplayerInputV1 {
   releaseAll(): void;
 }
 
+export type RuntimeMediaVideoMetadataV1 = {
+  /** Target display aspect ratio (width / height) when encoded pixels are non-square (e.g. NES 512x448 -> 4/3). */
+  displayAspect?: number | null;
+  /** True when every native pixel is aligned to exact 2x2 YUV 4:2:0 chroma blocks (e.g. even-integer 2x pre-upscale). */
+  chromaAligned2x?: boolean;
+};
+
 export interface RuntimeMediaStreamHandleV1 {
   stream: MediaStream;
+  /** Optional dynamic video metadata describing display aspect ratio and 2x2 chroma alignment of the captured track. */
+  getVideoMetadata?(): RuntimeMediaVideoMetadataV1;
   /** Stops capture and detaches any audio tap without interrupting local gameplay. */
   stop(): void;
 }
