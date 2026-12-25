@@ -47,6 +47,30 @@ describe("resolveKeyboardButtonMap", () => {
     const pc88 = resolveKeyboardButtonMap("emulatorjs", "quasi88");
     expect([pc88.KeyJ, pc88.KeyK, pc88.KeyL, pc88.KeyI, pc88.Digit1]).toEqual([1, 9, 3, 2, 0]);
   });
+
+  it("maps Enter/Space to confirm button 0 on NXEngine, Undertale, RPG Maker, and VN retrom-runtime cores", () => {
+    const nx = resolveKeyboardButtonMap("retrom-runtime", "nxengine");
+    expect(nx.Enter).toBe(0);
+    expect(nx.NumpadEnter).toBe(0);
+    expect(nx.Space).toBe(0);
+    expect(nx.KeyZ).toBe(0);
+    expect(nx.KeyX).toBe(1);
+    expect(nx.Escape).toBe(8);
+    expect(nx.Digit1).toBe(9);
+
+    for (const core of ["butterscotch-gamemaker", "rpgmaker-2003", "rpgmaker-vx-ace", "renpy", "vmrp", "samcoupe"]) {
+      const map = resolveKeyboardButtonMap("retrom-runtime", core);
+      expect(map.Enter, core).toBe(0);
+      expect(map.Space, core).toBe(0);
+      expect(map.Escape, core).toBe(1);
+    }
+
+    // Cores where Start/Enter really is button 9 retain Enter -> 9.
+    for (const core of ["openbor", "fake08", "tic80", "flash-ruffle", "msx-webmsx"]) {
+      expect(resolveKeyboardButtonMap("retrom-runtime", core).Enter, core).toBe(9);
+    }
+    expect(resolveKeyboardButtonMap("retrom-runtime", "flash-ruffle").Space).toBe(0);
+  });
 });
 
 describe("RemoteInputSampler sequence monotonicity", () => {

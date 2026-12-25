@@ -11,7 +11,9 @@ import { useRoomSocket } from "./use-room-socket";
 import { RoomGuestWebRTCManager, type GuestDiagnostics, type GuestMediaState } from "./webrtc-guest";
 import type { AudioTrackHealth, RoomStreamStats } from "./webrtc-stats";
 import { RemoteInputSampler } from "./remote-input-sampler";
-import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
+import { RemoteVideoSurface } from "./remote-video-canvas";
+import { UnseatedSeatNotice } from "./unseated-seat-notice";
+import { resolveEffectivePort, type RoomVideoStyle, type RoomWSMessage } from "./protocol";
 
 export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const { context } = useAuth();
@@ -23,8 +25,9 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
+  const [videoStyle, setVideoStyle] = useState<RoomVideoStyle>({ pixelated: false, displayAspect: null, chromaAligned2x: null });
   const [panelOpen, setPanelOpen] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(true);
+  const [statsOpen, setStatsOpen] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
 
@@ -43,6 +46,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       onStream: videoControls.attachStream,
       onState: setMediaState,
       onRtt: setRttMs,
+      onVideoStyle: setVideoStyle,
       onDiagnostics: setDiagnostics,
     });
     managerRef.current = manager;
@@ -101,20 +105,34 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       />
 
       <RoomStatsOverlay
-        open={statsOpen && !isHost && !socket.closedReason}
+        visible={!isHost && !socket.closedReason}
+        open={statsOpen}
         title="联机串流监测"
         items={streamStats}
         emptyMessage="等待 WebRTC 串流建立后显示实时分辨率、帧率、码率与声音信息。"
+        onOpen={() => setStatsOpen(true)}
         onClose={() => setStatsOpen(false)}
       />
 
       <div className="remote-player-stage" onClick={blurActiveButton}>
-        <video
-          ref={videoRef}
-          className="remote-player-video"
-          autoPlay
-          playsInline
+        <RemoteVideoSurface
+          videoRef={videoRef}
           muted={videoControls.muted}
+          pixelated={videoStyle.pixelated && !isHost}
+          displayAspect={videoStyle.displayAspect}
+          chromaAligned2x={videoStyle.chromaAligned2x}
+        />
+
+        <RemoteUnseatedBanner
+          socket={socket}
+          isHost={isHost}
+          mediaState={mediaState}
+          effectivePort={effectivePort}
+          panelOpen={panelOpen}
+          nextFreePort={nextFreePort}
+          joiningSeat={joiningSeat}
+          onQuickJoin={() => void joinSeat()}
+          onOpenPanel={() => { setPanelOpen(true); blurActiveButton(); }}
         />
 
         <RemotePlayerOverlay
@@ -412,6 +430,42 @@ function resolveUserPort(room: ReturnType<typeof useRoomSocket>["room"], userId:
 
 function shouldConnectGuest(socket: ReturnType<typeof useRoomSocket>, isHost: boolean) {
   return Boolean(socket.connected && socket.room && !socket.closedReason && !isHost);
+}
+
+function RemoteUnseatedBanner({
+  socket,
+  isHost,
+  mediaState,
+  effectivePort,
+  panelOpen,
+  nextFreePort,
+  joiningSeat,
+  onQuickJoin,
+  onOpenPanel,
+}: {
+  socket: ReturnType<typeof useRoomSocket>;
+  isHost: boolean;
+  mediaState: GuestMediaState;
+  effectivePort: number | null;
+  panelOpen: boolean;
+  nextFreePort: number | null;
+  joiningSeat: boolean;
+  onQuickJoin: () => void;
+  onOpenPanel: () => void;
+}) {
+  if (isHost || !socket.room || socket.closedReason || mediaState !== "connected" || effectivePort !== null) {
+    return null;
+  }
+  return (
+    <UnseatedSeatNotice
+      panelOpen={panelOpen}
+      maxPlayers={socket.room.maxPlayers}
+      nextFreePort={nextFreePort}
+      joiningSeat={joiningSeat}
+      onQuickJoin={onQuickJoin}
+      onOpenPanel={onOpenPanel}
+    />
+  );
 }
 
 function resolveBarLabels(

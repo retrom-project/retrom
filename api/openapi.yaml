@@ -515,6 +515,21 @@
       "RuntimeBinding": {
         "$ref": "./components/common.yaml#/components/schemas/RuntimeBinding"
       },
+      "ControlBindingEntry": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlBindingEntry"
+      },
+      "ControlGroup": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGroup"
+      },
+      "ControlScheme": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlScheme"
+      },
+      "ControlGuideVariant": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGuideVariant"
+      },
+      "ControlGuide": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGuide"
+      },
       "ScummvmCandidate": {
         "$ref": "./components/common.yaml#/components/schemas/ScummvmCandidate"
       },

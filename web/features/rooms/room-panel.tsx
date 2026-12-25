@@ -271,9 +271,9 @@ function RoomHostControls({
             value={bitratePreset}
             onChange={(e) => onBitrateChange(e.target.value as BitratePreset)}
           >
-            <option value="low">省流（4.0 Mbps · 480p 保 60 帧）</option>
-            <option value="standard">标准（10.0 Mbps）</option>
-            <option value="high">超清（20.0 Mbps）</option>
+            <option value="low">省流（1.5–4 Mbps · 保 60 帧）</option>
+            <option value="standard">标准（3–10 Mbps · 按分辨率自适应）</option>
+            <option value="high">超清（6–20 Mbps · 按分辨率自适应）</option>
           </select>
         </label>
       ) : null}
@@ -298,7 +298,7 @@ function RoomHostControls({
       {onToggleStats ? (
         <button className="button secondary" onClick={onToggleStats}>
           <AppIcon name="chip" />
-          {statsOpen ? "隐藏串流监测浮窗" : "打开串流监测浮窗"}
+          {statsOpen ? "收起串流监测浮窗" : "展开串流监测浮窗"}
         </button>
       ) : null}
     </div>

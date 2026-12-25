@@ -36,6 +36,8 @@ import { usePlayerSurfacePause } from "./use-player-surface-pause";
 import { PlayerDebugPanel } from "./player-debug-panel";
 import { createPlayerHostNetworkTracker, type PlayerHostNetworkTracker } from "./player-network-debug";
 import { AppIcon } from "@/components/app-icon";
+import { ControlGuideSheet } from "@/components/control-guide-sheet";
+import { usePlayerControlGuide } from "./use-player-control-guide";
 import { usePlayerOrientation, useOrientationPause } from "./use-player-orientation";
 import { markImmersivePlayerReturn } from "@/features/immersive/active-gamepad";
 import {usePlayerPresentation} from "./use-player-presentation";
@@ -128,6 +130,7 @@ function PlayerContent({
   const reportError = useCallback((message: string) => notify({ tone: "bad", message }), [notify]);
   const exitRequest = useRef<() => void>(() => {});
   const [saveChoice, setSaveChoice] = useState(false);
+  const controlGuide = usePlayerControlGuide(envelope);
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);
   // A game that ends itself can be started again from the final data it wrote.
   const [exitSnapshot, setExitSnapshot] = useState<RuntimeFinalSnapshotV1 | null>(null);
@@ -210,7 +213,7 @@ function PlayerContent({
   }
   const exit = usePlayerExit({ runtime, immersive, native, hasDraft: !!saves.draft, saving: saves.busy, retry: saves.retry, capture: saves.capture, leave, reportError });
   useEffect(() => { exitRequest.current = () => void exit.request(); }, [exit]);
-  const overlays = playerOverlayState({ exit, menu, saveChoice, stickNotice: stick.dialog.open, settings, debugOpen, editor, orientationBlocked: orientation.blocked });
+  const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open, stickNotice: stick.dialog.open, settings, debugOpen, editor, orientationBlocked: orientation.blocked });
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
   const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError);
   const hud = usePlayerHud(state, playerHudPinned(desktopPointer, overlays, settings.open, menu), desktopPointer);
@@ -237,7 +240,7 @@ function PlayerContent({
     menuOpen: immersive ? exit.open : menu,
     immersive,
     dialogOpen: overlays.dialogOpen,
-    onCancel: () => { if (editor.open) { editor.close(); } else if (exit.open) { void exit.cancel(); } else { setSaveChoice(false); } },
+    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, exit, closeSaveChoice: () => setSaveChoice(false) }),
     onFailure: reportError,
   });
   useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);
@@ -279,7 +282,9 @@ function PlayerContent({
           }
         })); }}
         onExit={() => command(surface.pause().then(requestExitMenu))}
+        onControls={controlGuideAction(controlGuide.guide, () => { setMenu(false); command(surface.pause().then(controlGuide.show)); })}
         onSettings={() => { setMenu(false); command(surface.pause().then(settings.show)); }}
+        moreButtonRef={controlGuide.triggerRef}
         onGameEditor={editor.editor ? () => { setMenu(false); command(surface.pause().then(editor.show)); } : undefined}
         debugOpen={debugOpen}
         onDebug={() => setDebugOpen(!debugOpen)}
@@ -297,18 +302,13 @@ function PlayerContent({
       <EmulatorSettingsLayer open={settings.open} mobile={mobile} capabilities={envelope.runtime.capabilities} volume={volume.volume} muted={volume.volume === 0} renderingMode={settings.mode} renderResolution={settings.renderResolution} onHold={hud.show}
         onVolume={volume.change} onMute={toggleMute}
         onRenderingMode={(value) => void settings.changeVideo(value)} onRenderResolution={(value) => void settings.changeRenderResolution(value)} onOpenPanel={settings.navigate} onClose={() => settings.navigate("close")} />
-      <PlayerSaveChoice
-        open={saveChoice}
-        save={saves.currentSave}
-        onClose={() => setSaveChoice(false)}
+      <PlayerSaveChoice open={saveChoice} save={saves.currentSave} onClose={() => setSaveChoice(false)}
         onSelect={(save) => {
           setSaveChoice(false);
           const instance = readyRuntime(runtime.current);
-          if (instance) {
-            void saves.capture(instance, "CAPTURE", save);
-          }
-        }}
-      />
+          if (instance) { void saves.capture(instance, "CAPTURE", save); }
+        }} />
+      <PlayerControlGuideLayer controlGuide={controlGuide} envelope={envelope} mobile={mobile} />
 
       <PlayerFeedback
         startupInteraction={startupInteraction}
@@ -337,8 +337,43 @@ function PlayerContent({
       <PlayerStickRestartDialog {...stick.dialog} onContinue={() => {stick.dialog.onContinue(); resumeFromSurface();}} />
       {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={restartFrom(exitSnapshot, state)} /> : null}
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
-      <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} open={hostRoom.open} onClosePanel={() => { hostRoom.closePanel(); restoreGameFocus(); }} onRoomClosed={hostRoom.onRoomClosed} />
+      <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} videoMode={settings.mode} open={hostRoom.open} onClosePanel={() => { hostRoom.closePanel(); restoreGameFocus(); }} onRoomClosed={hostRoom.onRoomClosed} />
     </div>
+  );
+}
+
+function cancelPlayerOverlay({ editor, controlGuide, exit, closeSaveChoice }: {
+  editor: { open: boolean; close: () => void };
+  controlGuide: { open: boolean; close: () => void };
+  exit: { open: boolean; cancel: () => Promise<void> };
+  closeSaveChoice: () => void;
+}) {
+  if (editor.open) { editor.close(); }
+  else if (controlGuide.open) { controlGuide.close(); }
+  else if (exit.open) { void exit.cancel(); }
+  else { closeSaveChoice(); }
+}
+
+function controlGuideAction(guide: ReturnType<typeof usePlayerControlGuide>["guide"], action: () => void) {
+  return guide ? action : undefined;
+}
+
+function PlayerControlGuideLayer({ controlGuide, envelope, mobile }: {
+  controlGuide: ReturnType<typeof usePlayerControlGuide>;
+  envelope: ReturnType<typeof validateLaunchEnvelopeBoundary>;
+  mobile: boolean;
+}) {
+  return (
+    <ControlGuideSheet
+      open={controlGuide.open}
+      onClose={controlGuide.close}
+      guide={controlGuide.guide}
+      coreName={controlGuide.coreName}
+      platformName={envelope.session.platformName}
+      placement={mobile ? "bottom" : "right"}
+      defaultDevice={mobile ? "touch" : "keyboard"}
+      returnFocusRef={controlGuide.triggerRef}
+    />
   );
 }
 
@@ -455,12 +490,12 @@ function PlayerPauseOverlay({ state, immersive, settingsOpen, onResume }: { stat
 }
 
 type OverlayInput = {
-  exit: { open: boolean; active: boolean }; menu: boolean; saveChoice: boolean; stickNotice: boolean;
+  exit: { open: boolean; active: boolean }; menu: boolean; saveChoice: boolean; controlsOpen: boolean; stickNotice: boolean;
   settings: { open: boolean }; orientationBlocked: boolean; debugOpen: boolean; editor: { open: boolean; pending: boolean };
 };
 function playerOverlayState(input: OverlayInput) {
   const { exit, menu, settings, debugOpen, editor, orientationBlocked } = input;
-  const prompt = input.saveChoice || input.stickNotice;
+  const prompt = input.saveChoice || input.controlsOpen || input.stickNotice;
   const dialogOpen = exit.active || prompt || editor.open;
   return {
     dialogOpen,
