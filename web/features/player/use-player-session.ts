@@ -208,9 +208,9 @@ export function usePlayerSession(
       const mounted = started && ["RUNNING", "PAUSED", "CHECKPOINTING"].includes(
         instance.getState(),
       );
-      if (!mounted) {
+      if (!mounted || run.purpose === "review") {
         controller.abort();
-        void instance.exit();
+        void instance.exit().catch(() => {});
         return;
       }
       void disposeRuntime(instance, callbacks.current.onUnmountSnapshot, callbacks.current.onBeforeUnmount)

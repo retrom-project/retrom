@@ -134,6 +134,7 @@ export function useSaveSession(
       // uploading. Finish it before choosing the save ID and expected version.
       if (runtime === null) { cancelScheduled(); await inFlight.current; }
       if (run.purpose === "review") {
+        if (native) { await acknowledgeNativeSave(runtime, snapshot.checkpoint); }
         setPreview(snapshot);
         setStatus("");
         notify({ tone: "good", message: "预览存档已保留，审核结束后清除。" });

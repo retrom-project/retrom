@@ -140,11 +140,14 @@ describe("durable native save", () => {
     ).toEqual(["original", "newer"]);
     expect(result.current.draft).toBeNull();
   });
-  it("keeps review checkpoints in memory without durable save traffic", async () => {
+  it("keeps review checkpoints in memory without durable save traffic and acknowledges native revisions", async () => {
     const run = { ...runFixture(), purpose: "review" as const };
+    const runtime = runtimeFixture();
+    const acknowledge = vi.spyOn(runtime, "acknowledgeCheckpoint");
     const { result } = renderHook(() => useSaveSession(run, "admin", true));
-    await act(() => result.current.capture(runtimeFixture()));
+    await act(() => result.current.capture(runtime, "EXPORT"));
     expect(result.current.preview?.checkpoint).toEqual(checkpoint);
+    expect(acknowledge).toHaveBeenCalledWith(checkpoint);
     expect(putDraft).not.toHaveBeenCalled();
     expect(uploadDraft).not.toHaveBeenCalled();
   });

@@ -5,6 +5,8 @@ export async function disposeRuntime(
   onSnapshot: (snapshot: RuntimeFinalSnapshotV1) => Promise<void>,
   beforeSnapshot: () => Promise<void> = async () => {},
 ) {
+  let saveFailure: unknown;
+  let hasSaveFailure = false;
   try {
     await beforeSnapshot();
     if (runtime.getState() === "CREATED") { return; }
@@ -17,9 +19,18 @@ export async function disposeRuntime(
       const screenshot = await checkpointScreenshot(runtime, checkpoint);
       await onSnapshot({ checkpoint, screenshot });
     }
+  } catch (failure) {
+    saveFailure = failure;
+    hasSaveFailure = true;
   } finally {
-    await runtime.exit();
+    try {
+      await runtime.exit();
+    } catch {
+      // Teardown errors after save export/persistence (or when no save was pending)
+      // must neither mask a save failure nor be misreported as an unsynced save error.
+    }
   }
+  if (hasSaveFailure) { throw saveFailure; }
 }
 
 /** A null screenshot keeps the save's current image; the runtime marks exports it does not show. */

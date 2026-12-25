@@ -53,6 +53,7 @@ type SessionProps = {
   userId: string;
   onSnapshot: Parameters<typeof usePlayerSession>[4];
   onNativeChange?: Parameters<typeof usePlayerSession>[1];
+  restore?: Parameters<typeof usePlayerSession>[3];
   startAllowed?: boolean;
 };
 function Session({
@@ -60,13 +61,14 @@ function Session({
   userId,
   onSnapshot,
   onNativeChange = () => undefined,
+  restore = null,
   startAllowed = true,
 }: SessionProps) {
   const { mount, state, error, networkWaiting, startupTransfer } = usePlayerSession(
     run,
     onNativeChange,
     () => undefined,
-    null,
+    restore,
     onSnapshot,
     userId,
     "ON_DEMAND",
@@ -373,5 +375,82 @@ it("tracks live indeterminate startup bytes, smooths speed, clears speed on stal
   } finally {
     perfNow.mockRestore();
     vi.useRealTimers();
+  }
+});
+
+it("tears down review sessions on restore without exporting over preview or emitting save-failure notices", async () => {
+  const first = runningRuntime();
+  const next = runningRuntime();
+  const exportSpy = vi.spyOn(first, "checkpoint");
+  first.exit = vi.fn(async () => {
+    throw new Error("RUNTIME_FAILED");
+  });
+  vi.mocked(loadProviderRuntime)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(next);
+  const run = { ...sessionRun(), purpose: "review" as const };
+  const onSnapshot = vi.fn(async () => undefined);
+  const failures: Event[] = [];
+  const onSaveFailure = (event: Event) => { failures.push(event); };
+  window.addEventListener("retrom:save-failure", onSaveFailure);
+  try {
+    const view = render(<Session run={run} userId="admin" onSnapshot={onSnapshot} />);
+    await waitFor(() => expect(first.mount).toHaveBeenCalledOnce());
+    const preview = {
+      checkpoint: {
+        format: run.extinfo.checkpointFormat,
+        bytes: new Uint8Array([1, 2, 3]),
+        metadata: {},
+      },
+      screenshot: null,
+    };
+    view.rerender(<Session run={run} userId="admin" onSnapshot={onSnapshot} restore={preview} />);
+    await waitFor(() => expect(next.mount).toHaveBeenCalledOnce());
+    await waitFor(() => expect(first.exit).toHaveBeenCalledOnce());
+    expect(exportSpy).not.toHaveBeenCalled();
+    expect(onSnapshot).not.toHaveBeenCalled();
+    expect(failures).toHaveLength(0);
+    view.unmount();
+    await waitFor(() => expect(next.exit).toHaveBeenCalledOnce());
+  } finally {
+    window.removeEventListener("retrom:save-failure", onSaveFailure);
+  }
+});
+
+it("reports real play-mode unmount save failures but ignores post-save exit errors", async () => {
+  const first = runningRuntime();
+  const second = runningRuntime();
+  first.exit = vi.fn(async () => {
+    throw new Error("RUNTIME_FAILED");
+  });
+  vi.mocked(loadProviderRuntime)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(second);
+  const failures: string[] = [];
+  const onSaveFailure = (event: Event) => {
+    if (event instanceof CustomEvent && event.detail && typeof event.detail.message === "string") {
+      failures.push(event.detail.message);
+    }
+  };
+  window.addEventListener("retrom:save-failure", onSaveFailure);
+  try {
+    const okSnapshot = vi.fn(async () => undefined);
+    const viewA = render(<Session run={sessionRun()} userId="owner-a" onSnapshot={okSnapshot} />);
+    await waitFor(() => expect(first.mount).toHaveBeenCalledOnce());
+    viewA.unmount();
+    await waitFor(() => expect(first.exit).toHaveBeenCalledOnce());
+    expect(okSnapshot).toHaveBeenCalledOnce();
+    expect(failures).toEqual([]);
+
+    const failingSnapshot = vi.fn(async () => {
+      throw new Error("退出存档尚未同步");
+    });
+    const viewB = render(<Session run={sessionRun()} userId="owner-a" onSnapshot={failingSnapshot} />);
+    await waitFor(() => expect(second.mount).toHaveBeenCalledOnce());
+    viewB.unmount();
+    await waitFor(() => expect(failures).toEqual(["退出存档尚未同步"]));
+    expect(second.exit).toHaveBeenCalledOnce();
+  } finally {
+    window.removeEventListener("retrom:save-failure", onSaveFailure);
   }
 });
