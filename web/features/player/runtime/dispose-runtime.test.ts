@@ -69,4 +69,25 @@ describe("runtime teardown", () => {
     ).rejects.toThrow("disk full");
     expect(exit).toHaveBeenCalledOnce();
   });
+  it("preserves save errors when exit also rejects and does not misreport post-save exit errors as save failures", async () => {
+    const first = runtimeFixture();
+    first.exit = vi.fn(async () => {
+      throw new Error("RUNTIME_FAILED");
+    });
+    await expect(
+      disposeRuntime(first, async () => {
+        throw new Error("disk full");
+      }),
+    ).rejects.toThrow("disk full");
+    expect(first.exit).toHaveBeenCalledOnce();
+
+    const second = runtimeFixture();
+    second.exit = vi.fn(async () => {
+      throw new Error("RUNTIME_FAILED");
+    });
+    const persisted = vi.fn(async () => undefined);
+    await expect(disposeRuntime(second, persisted)).resolves.toBeUndefined();
+    expect(persisted).toHaveBeenCalledOnce();
+    expect(second.exit).toHaveBeenCalledOnce();
+  });
 });
