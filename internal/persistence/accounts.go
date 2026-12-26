@@ -156,14 +156,15 @@ func (r *Repository) User(ctx context.Context, id string) (model.User, error) {
 
 func (r *Repository) Users(ctx context.Context, q model.Query) (model.Page[model.User], error) {
 	page := model.Page[model.User]{Offset: q.Offset, Limit: q.Limit}
+	search := escapeLike(q.Search)
 	items, err := listJSON[model.User](ctx, r, "SELECT "+userJSON+` FROM user_tab u
- WHERE username ILIKE '%'||$1||'%' OR display_name ILIKE '%'||$1||'%' ORDER BY created_at_ms DESC,id
- LIMIT $2 OFFSET $3`, q.Search, q.Limit, q.Offset)
+ WHERE username ILIKE '%'||$1||'%' ESCAPE '\' OR display_name ILIKE '%'||$1||'%' ESCAPE '\' ORDER BY created_at_ms DESC,id
+ LIMIT $2 OFFSET $3`, search, q.Limit, q.Offset)
 	if err != nil {
 		return page, err
 	}
-	count, err := r.Count(ctx, `SELECT count(*) FROM user_tab WHERE username ILIKE '%'||$1||'%'
- OR display_name ILIKE '%'||$1||'%'`, q.Search)
+	count, err := r.Count(ctx, `SELECT count(*) FROM user_tab WHERE username ILIKE '%'||$1||'%' ESCAPE '\'
+ OR display_name ILIKE '%'||$1||'%' ESCAPE '\'`, search)
 	page.Items = items
 	page.Total = count
 	return page, err

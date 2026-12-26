@@ -33,13 +33,14 @@ func stagedUpload(t *testing.T, files []model.UploadFileInput) (Uploads, string,
 func TestUploadAppendResumesAtReceivedBytesAndRejectsStaleOffsets(t *testing.T) {
 	t.Parallel()
 	uploads, id, source := stagedUpload(t, []model.UploadFileInput{{Path: "game/disc.bin", SizeBytes: 10}})
-	if received, err := uploads.Append(id, 0, 0, strings.NewReader("hello")); err != nil || received != 5 {
-		t.Fatalf("first chunk received=%d error=%v", received, err)
+	if progress, err := uploads.Append(id, 0, 0, strings.NewReader("hello")); err != nil ||
+		progress.ReceivedBytes != 5 || progress.Completed {
+		t.Fatalf("first chunk progress=%+v error=%v", progress, err)
 	}
 	// A retried or reordered chunk reports the bytes already held instead of corrupting the file.
-	if received, err := uploads.Append(id, 0, 3, strings.NewReader("xx")); !errors.Is(err, model.ErrUploadOffset) ||
-		received != 5 {
-		t.Fatalf("stale offset received=%d error=%v", received, err)
+	if progress, err := uploads.Append(id, 0, 3, strings.NewReader("xx")); !errors.Is(err, model.ErrUploadOffset) ||
+		progress.ReceivedBytes != 5 || progress.Completed {
+		t.Fatalf("stale offset progress=%+v error=%v", progress, err)
 	}
 	if _, err := os.Stat(filepath.Join(source, "game/disc.bin")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("an incomplete file must not appear in the source tree: %v", err)
@@ -59,8 +60,9 @@ func TestUploadPublishesCompleteFilesIntoTheSourceTree(t *testing.T) {
 	if _, err := uploads.Append(id, 0, 0, strings.NewReader("hello")); err != nil {
 		t.Fatal(err)
 	}
-	if received, err := uploads.Append(id, 0, 5, strings.NewReader("world")); err != nil || received != 10 {
-		t.Fatalf("last chunk received=%d error=%v", received, err)
+	if progress, err := uploads.Append(id, 0, 5, strings.NewReader("world")); err != nil ||
+		progress.ReceivedBytes != 10 || !progress.Completed {
+		t.Fatalf("last chunk progress=%+v error=%v", progress, err)
 	}
 	content, err := os.ReadFile(filepath.Join(source, "game/disc.bin"))
 	if err != nil || !bytes.Equal(content, []byte("helloworld")) {
@@ -85,12 +87,13 @@ func TestUploadAppendRejectsBytesBeyondTheDeclaredSize(t *testing.T) {
 	if err = uploads.Create(id, []model.UploadFileInput{{Path: "rom.nes", SizeBytes: 4}}); err != nil {
 		t.Fatal(err)
 	}
-	if received, appendErr := uploads.Append(id, 0, 0, strings.NewReader("12345")); !errors.Is(appendErr, model.ErrInvalid) ||
-		received != 0 {
-		t.Fatalf("oversized chunk received=%d error=%v", received, appendErr)
+	if progress, appendErr := uploads.Append(id, 0, 0, strings.NewReader("12345")); !errors.Is(appendErr, model.ErrInvalid) ||
+		progress.ReceivedBytes != 0 || progress.Completed {
+		t.Fatalf("oversized chunk progress=%+v error=%v", progress, appendErr)
 	}
-	if received, appendErr := uploads.Append(id, 0, 0, strings.NewReader("1234")); appendErr != nil || received != 4 {
-		t.Fatalf("the discarded chunk can be resent: received=%d error=%v", received, appendErr)
+	if progress, appendErr := uploads.Append(id, 0, 0, strings.NewReader("1234")); appendErr != nil ||
+		progress.ReceivedBytes != 4 || !progress.Completed {
+		t.Fatalf("the discarded chunk can be resent: progress=%+v error=%v", progress, appendErr)
 	}
 }
 
@@ -143,8 +146,8 @@ func TestUploadInterruptedChunkLeavesThePartAtItsOffset(t *testing.T) {
 	if _, err := uploads.Append(id, 0, 0, strings.NewReader("0123456789")); err != nil {
 		t.Fatal(err)
 	}
-	if received, err := uploads.Append(id, 0, 10, &failingReader{remaining: 30}); err == nil || received != 10 {
-		t.Fatalf("interrupted chunk received=%d error=%v", received, err)
+	if progress, err := uploads.Append(id, 0, 10, &failingReader{remaining: 30}); err == nil || progress.ReceivedBytes != 10 {
+		t.Fatalf("interrupted chunk progress=%+v error=%v", progress, err)
 	}
 	if _, received, err := uploads.Files(id); err != nil || received[0] != 10 {
 		t.Fatalf("received=%v error=%v", received, err)

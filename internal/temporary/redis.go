@@ -35,7 +35,7 @@ func New(address, prefix string) (*Redis, error) {
 	options.ReadTimeout = 5 * time.Second
 	options.WriteTimeout = 5 * time.Second
 	options.ContextTimeoutEnabled = true
-	options.MaxRetries = 0
+	options.MaxRetries = 2
 	return &Redis{client: redis.NewClient(options), prefix: prefix}, nil
 }
 func (r *Redis) Close() error { return temporaryError(r.client.Close()) }
@@ -78,28 +78,64 @@ func (r *Redis) PutHash(ctx context.Context, key string, values map[string]strin
 }
 
 func (r *Redis) HashValue(ctx context.Context, key, field string, ttl time.Duration) (string, error) {
-	const script = `if redis.call('EXISTS',KEYS[1])==0 then return {0,''} end;
- local v=redis.call('HGET',KEYS[1],ARGV[1]);
- if not v then return {1,''} end;
- if tonumber(ARGV[2])>0 then redis.call('PEXPIRE',KEYS[1],ARGV[2]) end; return {1,v}`
-	result, err := r.client.Eval(ctx, script, []string{r.prefix + key}, field, ttl.Milliseconds()).Slice()
+	values, err := r.HashValues(ctx, key, ttl, field)
 	if err != nil {
-		return "", temporaryError(err)
+		return "", err
 	}
-	if len(result) != 2 {
-		return "", model.ErrUnavailable
+	return values[0], nil
+}
+
+// HashValues reads one or more hash fields atomically and refreshes the key TTL when all exist.
+func (r *Redis) HashValues(ctx context.Context, key string, ttl time.Duration, fields ...string) ([]string, error) {
+	if len(fields) == 0 {
+		return nil, model.ErrInvalid
 	}
-	if exists, ok := result[0].(int64); !ok || exists == 0 {
-		return "", model.ErrContextExpired
+	const script = `if redis.call('EXISTS',KEYS[1])==0 then return {0} end;
+ local out={2};
+ for i=2,#ARGV do
+  local v=redis.call('HGET',KEYS[1],ARGV[i]);
+  if not v then return {1} end;
+  out[#out+1]=v;
+ end;
+ if tonumber(ARGV[1])>0 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end;
+ return out`
+	args := make([]any, 0, len(fields)+1)
+	args = append(args, ttl.Milliseconds())
+	for _, field := range fields {
+		args = append(args, field)
 	}
-	value, ok := result[1].(string)
+	result, err := r.client.Eval(ctx, script, []string{r.prefix + key}, args...).Slice()
+	if err != nil {
+		return nil, temporaryError(err)
+	}
+	if len(result) < 1 {
+		return nil, model.ErrUnavailable
+	}
+	status, ok := result[0].(int64)
 	if !ok {
-		return "", model.ErrUnavailable
+		return nil, model.ErrUnavailable
 	}
-	if value == "" {
-		return "", model.ErrNotFound
+	switch status {
+	case 0:
+		return nil, model.ErrContextExpired
+	case 1:
+		return nil, model.ErrNotFound
+	case 2:
+		if len(result) != len(fields)+1 {
+			return nil, model.ErrUnavailable
+		}
+		values := make([]string, len(fields))
+		for i := range fields {
+			value, valid := result[i+1].(string)
+			if !valid {
+				return nil, model.ErrUnavailable
+			}
+			values[i] = value
+		}
+		return values, nil
+	default:
+		return nil, model.ErrUnavailable
 	}
-	return value, nil
 }
 
 func (r *Redis) Exists(ctx context.Context, key string) (bool, error) {

@@ -22,8 +22,8 @@ func (r *Repository) Tags(ctx context.Context, q model.Query) (model.Page[model.
 		where += " AND NOT t.nsfw"
 	}
 	if q.Search != "" {
-		args = append(args, q.Search)
-		where += fmt.Sprintf(" AND t.name ILIKE '%%'||$%d||'%%'", len(args))
+		args = append(args, escapeLike(q.Search))
+		where += fmt.Sprintf(` AND t.name ILIKE '%%'||$%d||'%%' ESCAPE '\'`, len(args))
 	}
 	limitArg := fmt.Sprintf("$%d", len(args)+1)
 	offsetArg := fmt.Sprintf("$%d", len(args)+2)

@@ -309,3 +309,38 @@ func TestUploadListRemembersTheReadFormatAndDropsScannedUploads(t *testing.T) {
 		t.Fatalf("a scanned upload is no longer listed: %+v %v", listed, err)
 	}
 }
+
+func TestConsumeUploadAllowsOnlyOneConcurrentWinner(t *testing.T) {
+	t.Parallel()
+	s, _ := uploadService(t)
+	owner := admin()
+	upload := declareUpload(t, s, owner)
+	for index, content := range []string{"NES\x1a", "png", "MZ"} {
+		if _, err := s.WriteUpload(t.Context(), owner, upload.ID, index, 0, strings.NewReader(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const callers = 8
+	results := make(chan error, callers)
+	var start sync.WaitGroup
+	start.Add(1)
+	for range callers {
+		go func() {
+			start.Wait()
+			results <- s.consumeUpload(t.Context(), owner, upload.ID)
+		}()
+	}
+	start.Done()
+	winners := 0
+	for range callers {
+		err := <-results
+		if err == nil {
+			winners++
+		} else if !errors.Is(err, model.ErrNotFound) {
+			t.Fatalf("unexpected concurrent consume error: %v", err)
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("winners=%d want 1", winners)
+	}
+}
