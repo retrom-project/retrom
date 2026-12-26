@@ -227,12 +227,13 @@ function StandardShell({
         {[
           ["/", "首页", "home"],
           ["/library", "游戏库", "library"],
+          ["/rooms", "联机", "gamepad-2"],
           ["/me", "我的", "user"],
         ].map(([href, label, icon]) => (
           <Link
             key={href}
             href={href}
-            aria-current={pathname === href ? "page" : undefined}
+            aria-current={pathname === href || (href === "/rooms" && pathname.startsWith("/rooms/")) ? "page" : undefined}
           >
             <AppIcon name={icon as AppIconName} />
             <span>{label}</span>

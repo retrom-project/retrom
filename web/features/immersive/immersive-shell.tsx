@@ -46,6 +46,7 @@ function ImmersiveContent() {
   const fullscreen = useImmersiveFullscreen();
   const { enterFullscreen } = fullscreen;
   function leave() { setActiveImmersiveGamepadIndex(null); router.replace("/"); }
+  function openRooms() { setActiveImmersiveGamepadIndex(null); router.push("/rooms"); }
   function changeView(next: View) { setView(next); setSelected(0); }
   async function favorite() {
     const game = entries.data?.items[selected]?.game;
@@ -78,7 +79,7 @@ function ImmersiveContent() {
     if (action === "confirm") { launch(); }
     if (action === "favorite") { void favorite(); }
   }
-  const systemMenu = useImmersiveSystemMenu({ commitPreference: audio.commitPreference, enterFullscreen: fullscreen.enterFullscreen, fullscreenActive: fullscreen.active, fullscreenSupported: fullscreen.supported, onBrowseAction: navigate, onExit: leave, preferences: audio.preferences });
+  const systemMenu = useImmersiveSystemMenu({ commitPreference: audio.commitPreference, enterFullscreen: fullscreen.enterFullscreen, fullscreenActive: fullscreen.active, fullscreenSupported: fullscreen.supported, onBrowseAction: navigate, onRooms: openRooms, onExit: leave, preferences: audio.preferences });
   function chooseExit(id: string) { if (id === "exit") { leave(); } else { setExitOpen(false); } }
   const controller = useImmersiveNavigation((action) => {
     if (restoreConfirmation.open) {

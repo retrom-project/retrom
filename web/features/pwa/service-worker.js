@@ -37,7 +37,7 @@ self.addEventListener("message", event => {
   if (new URL(event.source.url).origin !== self.location.origin) { return; }
   event.waitUntil((async () => {
     const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const playing = clients.some(client => /^\/(?:play|immersive)(?:\/|$)/u.test(new URL(client.url).pathname));
+    const playing = clients.some(client => /^\/(?:play|immersive)(?:\/|$)|^\/rooms\//u.test(new URL(client.url).pathname));
     if (playing) {
       event.ports[0].postMessage({ status: "playing" });
       return;

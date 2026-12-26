@@ -114,10 +114,10 @@ describe("application Service Worker boundaries", () => {
     expect(await (await app.dispatch("fetch", { request: app.request("/_next/static/chunks/prod.js") }))?.text()).toBe("production");
   });
 
-  test("blocks activation while another window is playing or immersive", async () => {
+  test("blocks activation while another window is playing, immersive, or in an active room", async () => {
     const app = worker();
     const reply = vi.fn();
-    for (const path of ["/play/run-id", "/immersive"]) {
+    for (const path of ["/play/run-id", "/immersive", "/rooms/room-id"]) {
       app.clients.matchAll.mockResolvedValue([{ url: origin + path }]);
       await app.dispatch("message", { data: { type: "RETROM_ACTIVATE_UPDATE" }, source: { url: origin + "/account" }, ports: [{ postMessage: reply }] });
       expect(reply).toHaveBeenLastCalledWith({ status: "playing" });

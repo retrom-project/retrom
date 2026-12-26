@@ -732,3 +732,101 @@
   font-size: var(--text-caption);
   line-height: 1.5;
 }
+
+.remote-touch-gamepad {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.remote-touch-shoulders {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.remote-touch-shoulder-group {
+  display: flex;
+  gap: 8px;
+}
+
+.remote-touch-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.remote-touch-dpad,
+.remote-touch-face {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(3, 48px);
+  gap: 4px;
+}
+
+.remote-touch-center {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.remote-touch-btn {
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(16, 20, 32, 0.52);
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  backdrop-filter: blur(4px);
+}
+
+.remote-touch-btn[data-pressed="true"],
+.remote-touch-btn:active {
+  background: rgba(124, 92, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.remote-touch-btn.is-shoulder {
+  min-width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.remote-touch-btn.is-meta {
+  min-width: 66px;
+  height: 30px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.remote-touch-btn.is-face-top,
+.remote-touch-btn.is-face-left,
+.remote-touch-btn.is-face-right,
+.remote-touch-btn.is-face-bottom {
+  border-radius: 50%;
+}
+
+.remote-touch-btn.is-dpad-up,
+.remote-touch-btn.is-face-top { grid-column: 2; grid-row: 1; }
+.remote-touch-btn.is-dpad-left,
+.remote-touch-btn.is-face-left { grid-column: 1; grid-row: 2; }
+.remote-touch-btn.is-dpad-right,
+.remote-touch-btn.is-face-right { grid-column: 3; grid-row: 2; }
+.remote-touch-btn.is-dpad-down,
+.remote-touch-btn.is-face-bottom { grid-column: 2; grid-row: 3; }

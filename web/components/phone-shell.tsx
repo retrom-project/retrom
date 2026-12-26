@@ -69,11 +69,15 @@ export function PhoneShell({
 const links: Array<[string, string, AppIconName]> = [
   ["/", "首页", "home"],
   ["/library", "游戏库", "library"],
+  ["/rooms", "联机", "gamepad-2"],
   ["/me", "我的", "user"],
 ];
 function active(path: string, href: string) {
   if (href === "/library") {
     return path === "/library" || path.startsWith("/games/");
+  }
+  if (href === "/rooms") {
+    return path === "/rooms" || path.startsWith("/rooms/");
   }
   if (href === "/me") {
     return ["/me", "/account", "/saves", "/favorites", "/recent"].includes(

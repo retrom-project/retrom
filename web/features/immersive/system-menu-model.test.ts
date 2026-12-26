@@ -23,6 +23,7 @@ describe("immersive system menu model", () => {
 
   it("leaves action-only menu rows unchanged", () => {
     expect(adjustSystemMenuPreference(preferences, "fullscreen", "confirm")).toBe(preferences);
+    expect(adjustSystemMenuPreference(preferences, "rooms", "confirm")).toBe(preferences);
     expect(adjustSystemMenuPreference(preferences, "exit", "right")).toBe(preferences);
   });
 });

@@ -18,7 +18,7 @@ describe("ImmersiveSystemMenu", () => {
         fullscreenActive={false}
         fullscreenSupported
         preferences={basePreferences}
-        selectedIndex={5}
+        selectedIndex={6}
         onActivate={vi.fn()}
         onAdjust={vi.fn()}
         onClose={vi.fn()}
@@ -29,6 +29,7 @@ describe("ImmersiveSystemMenu", () => {
     expect(screen.getByRole("dialog", { name: "系统菜单" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "背景音乐音量提高" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "背景音乐静音" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "联机大厅" })).toBeInTheDocument();
     const exitButton = screen.getByRole("button", { name: "退出沉浸模式" });
     expect(exitButton).toBeInTheDocument();
     expect(exitButton.closest("[data-tone='danger']")).toHaveAttribute("data-selected", "true");

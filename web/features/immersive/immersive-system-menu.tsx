@@ -19,12 +19,13 @@ const labels: Record<ImmersiveSystemMenuItem, string> = {
   "game-volume": "游戏音量",
   "game-muted": "游戏静音",
   fullscreen: "进入全屏",
+  rooms: "联机大厅",
   exit: "退出沉浸模式",
 };
 
 const menuSections: readonly { title: string; items: readonly ImmersiveSystemMenuItem[] }[] = [
   { title: "音频", items: ["bgm-volume", "bgm-muted", "game-volume", "game-muted"] },
-  { title: "显示与会话", items: ["fullscreen", "exit"] },
+  { title: "显示与会话", items: ["fullscreen", "rooms", "exit"] },
 ];
 
 function itemIcon(item: ImmersiveSystemMenuItem, preferences: ImmersiveAudioPreferences, fullscreenActive: boolean): AppIconName {
@@ -33,6 +34,7 @@ function itemIcon(item: ImmersiveSystemMenuItem, preferences: ImmersiveAudioPref
   if (item === "game-volume") { return "gamepad-2"; }
   if (item === "game-muted") { return preferences.gameMuted ? "volume-x" : "volume-2"; }
   if (item === "fullscreen") { return fullscreenActive ? "minimize" : "expand"; }
+  if (item === "rooms") { return "gamepad-2"; }
   return "log-out";
 }
 
@@ -69,6 +71,9 @@ function MenuValue({ item, preferences, fullscreenActive, fullscreenSupported, o
   if (item === "fullscreen") {
     const tone = fullscreenActive ? "active" : fullscreenSupported ? "idle" : "muted";
     return <span className={styles.statusChip} data-tone={tone}>{fullscreenActive ? "已全屏" : fullscreenSupported ? "未全屏" : "不支持"}</span>;
+  }
+  if (item === "rooms") {
+    return <span className={styles.exitHint}>前往多人房间</span>;
   }
   return <span className={styles.exitHint}>返回普通首页</span>;
 }
