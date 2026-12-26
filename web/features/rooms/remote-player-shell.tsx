@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
 import { ControlGuideSheet } from "@/components/control-guide-sheet";
-import { resolveControlGuide } from "@/lib/control-guide";
+import { resolveControlGuide, resolveRemoteKeyMap } from "@/lib/control-guide";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { useToast } from "@/components/toast-provider";
@@ -78,8 +78,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const setVirtualButton = useRemoteInputSampler(managerRef, {
     enabled: derived.isSeatedGuest,
     suppressed: inputSuppressed,
-    providerId: derived.target.providerId,
-    coreId: derived.target.coreId,
+    remoteKeyMap: derived.remoteKeyMap,
   });
 
   const streamStats = useGuestStreamStats(managerRef, statsOpen && !derived.isHost, videoControls);
@@ -231,6 +230,10 @@ function deriveGuestRoomState(
     coreId: socket.room?.coreId ?? "",
     targetId: socket.room?.frozenContext.targetId,
   });
+  const remoteKeyMap = resolveRemoteKeyMap(catalogData, {
+    coreId: socket.room?.coreId ?? "",
+    targetId: socket.room?.frozenContext.targetId,
+  });
   const coreName = resolveCoreDisplayName(catalogData, socket.room?.coreId ?? "");
   const isSeatedGuest = effectivePort !== null && mediaState === "connected" && !isHost;
   return {
@@ -239,6 +242,7 @@ function deriveGuestRoomState(
     nextFreePort,
     target,
     guide,
+    remoteKeyMap,
     coreName,
     isSeatedGuest,
     controlsAvailable: Boolean(guide) && !isHost,
@@ -334,9 +338,13 @@ function useQuickJoinSeat(
 
 function useRemoteInputSampler(
   managerRef: React.RefObject<RoomGuestWebRTCManager | null>,
-  options: { enabled: boolean; suppressed: boolean; providerId?: string; coreId?: string },
+  options: {
+    enabled: boolean;
+    suppressed: boolean;
+    remoteKeyMap?: Readonly<Record<string, number>>;
+  },
 ) {
-  const { enabled, suppressed, providerId, coreId } = options;
+  const { enabled, suppressed, remoteKeyMap } = options;
   const samplerRef = useRef<RemoteInputSampler | null>(null);
   const seqRef = useRef(0);
   const suppressedRef = useRef(suppressed);
@@ -352,7 +360,7 @@ function useRemoteInputSampler(
     }
     const sampler = new RemoteInputSampler(
       (bytes) => { managerRef.current?.sendInputPacket(bytes); },
-      { providerId, coreId, initialSeq: seqRef.current },
+      { remoteKeyMap, initialSeq: seqRef.current },
     );
     sampler.setSuppressed(suppressedRef.current);
     sampler.start();
@@ -362,7 +370,7 @@ function useRemoteInputSampler(
       seqRef.current = sampler.getSequence();
       samplerRef.current = null;
     };
-  }, [enabled, providerId, coreId, managerRef]);
+  }, [enabled, remoteKeyMap, managerRef]);
 
   useEffect(() => {
     suppressedRef.current = suppressed;

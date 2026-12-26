@@ -2089,6 +2089,9 @@ export interface components {
                 extensions: string[];
             };
             controlGuide?: components["schemas"]["ControlGuide"];
+            remoteKeyMap?: {
+                [key: string]: number;
+            };
         };
         ControlBindingEntry: {
             action: string;

@@ -16,6 +16,11 @@ func TestBindingJSONPreservesEngineAndControlGuide(t *testing.T) {
 		"controlGuide": {
 			"summary": "RPG Maker MV",
 			"schemes": [{"device": "keyboard", "label": "键盘", "groups": [{"title": "移动", "bindings": [{"action": "移动", "keys": ["↑"]}]}]}]
+		},
+		"remoteKeyMap": {
+			"KeyJ": 0,
+			"Enter": 0,
+			"Escape": 1
 		}
 	}`
 	var binding Binding
@@ -27,6 +32,9 @@ func TestBindingJSONPreservesEngineAndControlGuide(t *testing.T) {
 	}
 	if len(binding.ControlGuide) == 0 {
 		t.Fatal("expected controlGuide to be preserved")
+	}
+	if binding.RemoteKeyMap["Enter"] != 0 || binding.RemoteKeyMap["Escape"] != 1 {
+		t.Fatalf("expected remoteKeyMap to be preserved, got %v", binding.RemoteKeyMap)
 	}
 	encoded, err := json.Marshal(binding)
 	if err != nil {
@@ -41,5 +49,8 @@ func TestBindingJSONPreservesEngineAndControlGuide(t *testing.T) {
 	}
 	if _, ok := roundTrip["controlGuide"].(map[string]any); !ok {
 		t.Fatalf("round-trip controlGuide missing: %v", roundTrip["controlGuide"])
+	}
+	if _, ok := roundTrip["remoteKeyMap"].(map[string]any); !ok {
+		t.Fatalf("round-trip remoteKeyMap missing: %v", roundTrip["remoteKeyMap"])
 	}
 }
