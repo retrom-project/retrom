@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PlayerRuntimeV1 } from "./runtime/contract";
 import { browserGamepadSource } from "@/features/immersive/gamepad-source";
 import { buttonPressed } from "@/features/immersive/input-model";
@@ -31,23 +31,33 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
+  const openRef = useRef(open);
   const pausedByDialog = useRef(false);
   const pending = useRef(false);
   const checkpointWait = useRef<AbortController | null>(null);
   const focusFrame = useRef<number | null>(null);
+  function cancelFocus() {
+    if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
+  }
   function scheduleFocus() {
-    if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); }
+    cancelFocus();
     focusFrame.current = requestAnimationFrame(() => {
       focusFrame.current = null;
+      if (openRef.current || pending.current) { return; }
       focusGame(runtime.current);
     });
   }
+  useLayoutEffect(() => {
+    openRef.current = open;
+    if (open) { cancelFocus(); }
+  }, [open]);
   useEffect(() => () => {
     checkpointWait.current?.abort();
-    if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
+    cancelFocus();
   }, []);
   async function request() {
     if (open || pending.current) { return; }
+    cancelFocus();
     pending.current = true;
     setBusy(true);
     const waiting = new AbortController();
