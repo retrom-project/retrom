@@ -50,6 +50,37 @@ func TestRunResourcesExpireBeforeImportStaging(t *testing.T) {
 	}
 }
 
+func TestAbandonedTranslationCacheTmpRemovedAfterGrace(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := store.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	tmpKey := "translations/.tmp/" + uuid.NewString() + ".rthk"
+	tmpAbs, err := store.Absolute(tmpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(path.Dir(tmpAbs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(tmpAbs, []byte("abandoned-temp"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	age(t, store, tmpKey, now.Add(-25*time.Hour))
+	service := &Service{Storage: store, Now: func() time.Time { return now }, Grace: 24 * time.Hour}
+	sweepOrphans(t, service)
+	if exists(t, store, tmpKey) {
+		t.Fatal("abandoned translations/.tmp file survived orphan cleanup")
+	}
+}
+
 func age(t *testing.T, store *storage.Store, key string, at time.Time) {
 	t.Helper()
 	absolute, err := store.Absolute(key)

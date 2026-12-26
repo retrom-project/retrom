@@ -536,11 +536,12 @@ test("immersive player owns its iframe shortcut and returns to the selected game
   await page.waitForTimeout(400);
   await expect(page).toHaveURL(/\/immersive\?/u);
   await holdController(page, []);
-  await page.waitForTimeout(200);
   await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
   expect(new URL(page.url()).searchParams.get("entry")).toBe(game.id);
   await expect(page.getByRole("heading", { name: "等待手柄", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { pressed: true }).filter({ hasText: game.title })).toBeVisible();
+  // Returning to immersive mode resets the 120ms neutral controller guard once focused and rendered.
+  await settleController(page);
   await pressController(page, [1]);
   await expect(page.getByRole("region", { name: "游戏平台", exact: true })).toBeVisible();
   const position = page.locator('[aria-label^="第 "]');

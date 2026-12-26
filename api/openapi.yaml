@@ -259,6 +259,18 @@
     "/api/v1/admin/games/{gameId}/runtime-options/kirikiri": {
       "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1runtime-options~1kirikiri"
     },
+    "/api/v1/admin/games/{gameId}/translations": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations"
+    },
+    "/api/v1/admin/games/{gameId}/translations/active": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1active"
+    },
+    "/api/v1/admin/games/{gameId}/translations/{translationId}/download": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}~1download"
+    },
+    "/api/v1/admin/games/{gameId}/translations/{translationId}": {
+      "$ref": "./domains/library.yaml#/paths/~1api~1v1~1admin~1games~1{gameId}~1translations~1{translationId}"
+    },
     "/api/v1/runtime/providers": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1providers"
     }
@@ -515,6 +527,21 @@
       "RuntimeBinding": {
         "$ref": "./components/common.yaml#/components/schemas/RuntimeBinding"
       },
+      "ControlBindingEntry": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlBindingEntry"
+      },
+      "ControlGroup": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGroup"
+      },
+      "ControlScheme": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlScheme"
+      },
+      "ControlGuideVariant": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGuideVariant"
+      },
+      "ControlGuide": {
+        "$ref": "./components/common.yaml#/components/schemas/ControlGuide"
+      },
       "ScummvmCandidate": {
         "$ref": "./components/common.yaml#/components/schemas/ScummvmCandidate"
       },
@@ -625,6 +652,27 @@
       },
       "RoomIceConfig": {
         "$ref": "./components/common.yaml#/components/schemas/RoomIceConfig"
+      },
+      "GameTranslation": {
+        "$ref": "./components/common.yaml#/components/schemas/GameTranslation"
+      },
+      "TranslationWarning": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationWarning"
+      },
+      "TranslationValidationReport": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationValidationReport"
+      },
+      "GameTranslationsState": {
+        "$ref": "./components/common.yaml#/components/schemas/GameTranslationsState"
+      },
+      "TranslationUploadResult": {
+        "$ref": "./components/common.yaml#/components/schemas/TranslationUploadResult"
+      },
+      "SetActiveTranslationRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/SetActiveTranslationRequest"
+      },
+      "UploadGameTranslationMultipartBody": {
+        "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
       }
     }
   }

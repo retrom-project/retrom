@@ -98,6 +98,7 @@
         "desmume2015",
         "lavaxemu",
         "livenyan",
+        "eka2l1",
         "emulatorjs-frontend"
       ]
     },
@@ -938,6 +939,15 @@
       "gitlink": "git@github.com:retrom-project/livenyan.git",
       "defaultBranch": "retrom/g7b898829e69c",
       "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "eka2l1",
+      "path": "project/retrom-core/EKA2L1",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/EKA2L1.git",
+      "defaultBranch": "retrom/g847a4d6b309b",
+      "submodules": true,
       "dependsOn": []
     },
     {

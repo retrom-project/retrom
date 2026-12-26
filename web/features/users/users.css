@@ -27,7 +27,13 @@
 .user-identity-text { min-width: 0; }
 .user-identity-text strong, .user-identity-text small { display: block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 .user-identity-text small { margin-top: 2px; color: var(--muted); font-size: var(--text-caption); }
-.user-role-badge { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-subtle); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
+.user-table .user-role-col,
+.invitation-list .user-role-col { text-align: center; }
+.user-role-badge { min-height: 25px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-subtle); color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); line-height: 1; }
+.user-role-badge-label { display: block; line-height: 1; text-box: trim-both cap alphabetic; }
+@supports not (text-box: trim-both cap alphabetic) {
+  .user-role-badge-label { transform: translateY(var(--status-text-offset)); }
+}
 .user-role-badge.is-admin { border-color: var(--purple-line); background: var(--purple-soft); color: var(--purple-dark); }
 .user-time-cell { font-variant-numeric: tabular-nums; }
 .user-muted-cell { color: var(--muted); }

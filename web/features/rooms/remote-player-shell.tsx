@@ -13,7 +13,7 @@ import type { AudioTrackHealth, RoomStreamStats } from "./webrtc-stats";
 import { RemoteInputSampler } from "./remote-input-sampler";
 import { RemoteVideoSurface } from "./remote-video-canvas";
 import { UnseatedSeatNotice } from "./unseated-seat-notice";
-import { resolveEffectivePort, type RoomWSMessage } from "./protocol";
+import { resolveEffectivePort, type RoomVideoStyle, type RoomWSMessage } from "./protocol";
 
 export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const { context } = useAuth();
@@ -25,7 +25,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
   const [rttMs, setRttMs] = useState<number | null>(null);
-  const [videoPixelated, setVideoPixelated] = useState(false);
+  const [videoStyle, setVideoStyle] = useState<RoomVideoStyle>({ pixelated: false, displayAspect: null, chromaAligned2x: null });
   const [panelOpen, setPanelOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const videoControls = useRemoteVideoControls(videoRef);
@@ -46,7 +46,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       onStream: videoControls.attachStream,
       onState: setMediaState,
       onRtt: setRttMs,
-      onVideoStyle: setVideoPixelated,
+      onVideoStyle: setVideoStyle,
       onDiagnostics: setDiagnostics,
     });
     managerRef.current = manager;
@@ -118,7 +118,9 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         <RemoteVideoSurface
           videoRef={videoRef}
           muted={videoControls.muted}
-          pixelated={videoPixelated && !isHost}
+          pixelated={videoStyle.pixelated && !isHost}
+          displayAspect={videoStyle.displayAspect}
+          chromaAligned2x={videoStyle.chromaAligned2x}
         />
 
         <RemoteUnseatedBanner

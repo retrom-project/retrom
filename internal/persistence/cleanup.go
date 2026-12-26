@@ -36,7 +36,7 @@ func (r *Repository) PurgeGame(ctx context.Context, id string, now int64) error 
 	}
 	for _, table := range []string{
 		"save_tab", "recent_game_tab", "favorite_folder_game_tab", "favorite_tab",
-		"game_tag_tab", "game_file_tab", "game_media_tab",
+		"game_tag_tab", "game_file_tab", "game_media_tab", "game_translation_tab",
 	} {
 		if err = r.Execute(ctx, "DELETE FROM "+table+" WHERE game_id=$1", id); err != nil {
 			return err
@@ -53,7 +53,9 @@ func (r *Repository) PurgePackageMembers(ctx context.Context) error {
 
 func (r *Repository) RetiredFiles(ctx context.Context, before int64) ([]model.RetiredFile, error) {
 	result := make([]model.RetiredFile, 0)
-	for _, table := range []string{"game_file_tab", "game_media_tab", "bios_file_tab", "save_tab"} {
+	for _, table := range []string{
+		"game_file_tab", "game_media_tab", "bios_file_tab", "save_tab", "game_translation_tab",
+	} {
 		screenshot := "''"
 		key := "storage_key"
 		gameID := "''"
@@ -77,7 +79,9 @@ func (r *Repository) RetiredFiles(ctx context.Context, before int64) ([]model.Re
 }
 
 func (r *Repository) PurgeFile(ctx context.Context, file model.RetiredFile, now int64) error {
-	if !model.OneOf(file.Table, "game_file_tab", "game_media_tab", "bios_file_tab", "save_tab") {
+	if !model.OneOf(file.Table,
+		"game_file_tab", "game_media_tab", "bios_file_tab", "save_tab", "game_translation_tab",
+	) {
 		return model.ErrInvalid
 	}
 	query := `UPDATE ` + file.Table + ` SET status='purged',updated_at_ms=$2 WHERE id=$1 AND status='deleted'`
@@ -89,7 +93,8 @@ func (r *Repository) Referenced(ctx context.Context, key string) (bool, error) {
  (SELECT count(*) FROM game_file_tab WHERE storage_key=$1 AND status='active')+
  (SELECT count(*) FROM game_media_tab WHERE storage_key=$1 AND status='active')+
  (SELECT count(*) FROM bios_file_tab WHERE storage_key=$1 AND status='active')+
- (SELECT count(*) FROM save_tab WHERE (storage_key=$1 OR screenshot_key=$1) AND status='active')`, key)
+ (SELECT count(*) FROM save_tab WHERE (storage_key=$1 OR screenshot_key=$1) AND status='active')+
+ (SELECT count(*) FROM game_translation_tab WHERE storage_key=$1 AND status='active')`, key)
 	return count > 0, err
 }
 
@@ -108,12 +113,19 @@ func (r *Repository) OwnsFile(ctx context.Context, key string) (bool, error) {
  WHERE sha256=$1 AND kind='cover' AND status IN ('active','deleted'))`, digest).Scan(&owned)
 		return owned, failure("read cover thumbnail ownership", err)
 	}
+	if _, digest, ok := model.ParseTranslationCacheKey(key); ok {
+		err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM game_translation_tab
+ WHERE sha256=$1 AND status IN ('active','deleted'))`, digest).Scan(&owned)
+		return owned, failure("read translation cache ownership", err)
+	}
 	err := r.db.QueryRow(ctx, `SELECT EXISTS(
  SELECT 1 FROM game_file_tab WHERE storage_key=$1 AND status IN ('active','deleted')
  UNION ALL SELECT 1 FROM game_media_tab WHERE storage_key=$1 AND status IN ('active','deleted')
  UNION ALL SELECT 1 FROM bios_file_tab WHERE storage_key=$1 AND status IN ('active','deleted')
  UNION ALL SELECT 1 FROM save_tab WHERE storage_key=$1 AND status IN ('active','deleted')
- UNION ALL SELECT 1 FROM save_tab WHERE screenshot_key=$1 AND status IN ('active','deleted'))`, key).Scan(&owned)
+ UNION ALL SELECT 1 FROM save_tab WHERE screenshot_key=$1 AND status IN ('active','deleted')
+ UNION ALL SELECT 1 FROM game_translation_tab
+ WHERE storage_key=$1 AND status IN ('active','deleted'))`, key).Scan(&owned)
 	return owned, failure("read managed file ownership", err)
 }
 

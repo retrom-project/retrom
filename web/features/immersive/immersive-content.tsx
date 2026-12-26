@@ -161,7 +161,11 @@ function GamePresentation({
           </header>
           {pills.length ? (
             <div className={styles.gameMetadata}>
-              {pills.map((label) => <span key={label}>{label}</span>)}
+              {pills.map((label) => (
+                <span key={label} className={styles.gameMetadataPill}>
+                  <span className={styles.gameMetadataLabel}>{label}</span>
+                </span>
+              ))}
             </div>
           ) : null}
           <WholeLines key={game.id}><GameSynopsis entry={entry} /></WholeLines>

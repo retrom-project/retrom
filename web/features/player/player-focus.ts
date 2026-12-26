@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { PlayerRuntimeV1, RuntimeStateV1 } from "./runtime/contract";
 
 function safeFrameDocument(frame: HTMLIFrameElement | null): Document | null {
@@ -177,8 +177,12 @@ export function usePlayerGameFocus({
     hudVisible: false,
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { state, suppressInput };
+    if ((state !== "RUNNING" || suppressInput) && pending.current !== null) {
+      cancelAnimationFrame(pending.current.id);
+      pending.current = null;
+    }
   }, [state, suppressInput]);
 
   const scheduleFocus = useCallback(

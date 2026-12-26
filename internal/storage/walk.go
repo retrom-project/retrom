@@ -37,6 +37,7 @@ func (s *Store) Scanner() *Scanner {
 			managedZone + "/bios",
 			workZone + "/runs",
 			cacheZone + "/thumbnails",
+			cacheZone + "/translations",
 			workZone + "/temporary",
 		},
 	}

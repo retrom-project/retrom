@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { browserGamepadSource } from "./gamepad-source";
 import { GamepadClaimModel, NavigationInputModel, isStandardGamepad } from "./input-model";
 import type { NavigationAction } from "./input-model";
@@ -16,8 +16,8 @@ export function useImmersiveNavigation(
 ) {
   const action = useRef(onAction);
   const inputModel = useRef<NavigationInputModel | null>(null);
-  useEffect(() => { inputModel.current?.reset(); }, [inputBoundary]);
-  useEffect(() => {
+  useLayoutEffect(() => { inputModel.current?.reset(); }, [inputBoundary]);
+  useLayoutEffect(() => {
     action.current = onAction;
   }, [onAction]);
   const [controller, setController] = useState<number | null>(() =>

@@ -4,15 +4,23 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Schema } from "@/lib/api/types";
 import { DetailLaunch } from "./detail-launch";
 
-const state = vi.hoisted(() => ({phone: false, loading: false, cores: [] as {id: string; name: string; fingerprint: string | null}[]}));
+const state = vi.hoisted(() => ({
+  phone: false,
+  loading: false,
+  cores: [] as {id: string; name: string; fingerprint: string | null}[],
+  bindings: [] as Schema<"RuntimeBinding">[],
+  platforms: [] as Schema<"Platform">[],
+}));
 vi.mock("@/lib/use-phone-layout", () => ({usePhoneLayout: () => state.phone}));
 vi.mock("@/lib/use-resource", () => ({useResource: () => ({
-  data: state.loading ? null : {cores: state.cores, bindings: [], providers: []}, error: "", loading: state.loading,
+  data: state.loading ? null : {cores: state.cores, bindings: state.bindings, providers: [], platforms: state.platforms},
+  error: "",
+  loading: state.loading,
 })}));
 vi.mock("@/features/player/launch-button", () => ({LaunchButton: ({children, coreId, disabled}: {
   children: ReactNode; coreId?: string; disabled?: boolean;
 }) => <button data-core={coreId} disabled={disabled}>{children}</button>}));
-afterEach(() => {cleanup(); state.phone = false; state.loading = false; state.cores = [];});
+afterEach(() => {cleanup(); state.phone = false; state.loading = false; state.cores = []; state.bindings = []; state.platforms = [];});
 
 const detail: Schema<"GameDetail"> = {
   game: {id: "game", platformInstanceId: "directory", directoryName: "Directory", platformId: "platform",
@@ -67,4 +75,59 @@ it("retains a selected declared core and falls back when a refreshed catalog rem
   view.rerender(editor(value));
   expect(screen.getByRole("button", {name: "开始游戏"})).toHaveAttribute("data-core", "first");
   expect(screen.queryByRole("option", {name: "Second"})).toBeNull();
+});
+
+it("shows supported input devices and opens the core-specific control guide on desktop and phone", () => {
+  state.platforms = [{id: "platform", name: "NES"}];
+  state.cores = [
+    {id: "first", name: "First Core", fingerprint: null},
+    {id: "second", name: "Second Core", fingerprint: null},
+  ];
+  state.bindings = [
+    {
+      coreId: "first", providerId: "emulatorjs", targetId: "first", platformIds: ["platform"], contentKinds: ["SINGLE_FILE"],
+      controlGuide: {
+        summary: "First layout",
+        schemes: [
+          {device: "keyboard", label: "键盘", groups: [{title: "操作", bindings: [{action: "跳跃", keys: ["K"]}]}]},
+          {device: "gamepad", label: "手柄", groups: [{title: "操作", bindings: [{action: "跳跃", keys: ["A"]}]}]},
+        ],
+      },
+    },
+    {
+      coreId: "second", providerId: "retrom-runtime", targetId: "second", platformIds: ["platform"], contentKinds: ["SINGLE_FILE"],
+      controlGuide: {
+        summary: "Second layout",
+        schemes: [
+          {device: "keyboard", label: "键盘", groups: [{title: "操作", bindings: [{action: "确认", keys: ["Enter"]}]}]},
+          {device: "touch", label: "触屏", groups: [{title: "触控", bindings: [{action: "点击", keys: ["单指"]}]}]},
+        ],
+      },
+    },
+  ];
+  const value = {...detail, coreIds: ["first", "second"], defaultCoreId: "first"};
+  const view = render(editor(value));
+
+  expect(screen.getByText("键盘 · 手柄")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
+  expect(screen.getByRole("dialog", {name: "按键说明"})).toBeInTheDocument();
+  expect(screen.getByText("First layout")).toBeInTheDocument();
+  fireEvent.click(document.querySelector(".responsive-sheet-close")!);
+
+  fireEvent.click(screen.getByRole("button", {name: "启动选项"}));
+  fireEvent.change(screen.getByRole("combobox", {name: "运行核心"}), {target: {value: "second"}});
+  fireEvent.click(document.querySelector(".responsive-sheet-close")!);
+
+  expect(screen.getByText("键盘 · 触屏")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
+  expect(screen.getByText("Second layout")).toBeInTheDocument();
+  fireEvent.click(document.querySelector(".responsive-sheet-close")!);
+
+  state.phone = true;
+  view.rerender(editor(value));
+  fireEvent.click(screen.getByRole("button", {name: "启动选项"}));
+  expect(screen.getByText("支持操作：键盘 · 触屏")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
+  expect(screen.getByRole("dialog", {name: "按键说明"})).toBeInTheDocument();
+  expect(screen.getByRole("tab", {name: "触屏"})).toHaveAttribute("aria-selected", "true");
 });

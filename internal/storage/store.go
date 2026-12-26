@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -22,9 +23,12 @@ import (
 
 type (
 	Store struct {
-		root      *os.Root
-		directory string
-		thumbs    singleflight.Group
+		root       *os.Root
+		directory  string
+		thumbs     singleflight.Group
+		transCache singleflight.Group
+		transMu    sync.RWMutex
+		transMeta  map[string]File
 	}
 	File struct {
 		Key        string
@@ -55,7 +59,11 @@ func Open(directory string) (*Store, error) {
 		closeRoot(root)
 		return nil, err
 	}
-	return &Store{root: root, directory: absolute}, nil
+	return &Store{
+		root:      root,
+		directory: absolute,
+		transMeta: make(map[string]File),
+	}, nil
 }
 
 func (s *Store) Close() error {
@@ -215,6 +223,9 @@ func (s *Store) Remove(key string) error {
 	if err = s.root.Remove(physical); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove managed file: %w", err)
 	}
+	if _, _, ok := model.ParseTranslationCacheKey(key); ok {
+		s.deleteTranslationMeta(key)
+	}
 	return s.pruneEmptyParents(key, physical)
 }
 
@@ -232,6 +243,9 @@ func (s *Store) pruneEmptyParents(key, physical string) error {
 		return nil
 	}
 	if _, _, ok := model.ParseThumbnailStorageKey(key); ok || strings.HasPrefix(key, "thumbnails/.tmp/") {
+		return s.removeEmptyDirectory(path.Dir(physical))
+	}
+	if _, _, ok := model.ParseTranslationCacheKey(key); ok || strings.HasPrefix(key, "translations/.tmp/") {
 		return s.removeEmptyDirectory(path.Dir(physical))
 	}
 	parts := strings.Split(key, "/")
