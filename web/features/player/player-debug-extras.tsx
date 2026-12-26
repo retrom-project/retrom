@@ -89,13 +89,14 @@ export function PlayerDiagnosticsExport({
   buildReport,
 }: {
   logs: readonly RuntimeDiagnosticLogEntry[];
-  buildReport: () => Record<string, unknown>;
+  buildReport: () => Promise<Record<string, unknown>> | Record<string, unknown>;
 }) {
   const [notice, setNotice] = useState("");
 
   const copyAll = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(buildReport(), null, 2));
+      const report = await buildReport();
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
       setNotice("已复制诊断");
     } catch {
       setNotice("复制失败，请重试");

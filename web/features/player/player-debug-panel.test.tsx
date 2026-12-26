@@ -95,6 +95,11 @@ describe("PlayerDebugPanel", () => {
         getCanvas: () => canvas,
         startInputDiagnostics: () => ({ read: () => emptyInput, clear: vi.fn(), stop: stopInput }),
         startAudioDiagnostics: () => ({ read: () => runningAudio, stop: stopAudio }),
+        getDiagnosticSnapshot: vi.fn(async () => ({
+          targetId: "catsystem2",
+          videoFilter: { mode: "smooth", webglActive: true },
+          core: { schema: "catsystem2-web.diagnostic-bundle.v1", scenes: 3 },
+        })),
         startNetworkDiagnostics: () => ({
           read: (): RuntimeNetworkDiagnosticsSnapshotV1 => ({
             observable: true,
@@ -179,6 +184,11 @@ describe("PlayerDebugPanel", () => {
     expect(exported).toHaveProperty("saves");
     expect(exported).toHaveProperty("storage");
     expect(exported).toHaveProperty("diagnostics");
+    expect(exported.coreDiagnostics).toEqual({
+      targetId: "catsystem2",
+      videoFilter: { mode: "smooth", webglActive: true },
+      core: { schema: "catsystem2-web.diagnostic-bundle.v1", scenes: 3 },
+    });
 
     act(() => {
       frames += 15;

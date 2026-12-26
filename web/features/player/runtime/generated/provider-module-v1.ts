@@ -334,6 +334,8 @@ export interface PlayerRuntimeV1 {
   startAudioDiagnostics?(): RuntimeAudioDiagnosticsV1;
   /** Optional adapter network observation capability; never alters network behavior. */
   startNetworkDiagnostics?(): RuntimeNetworkDiagnosticsV1;
+  /** Optional core-specific sanitized diagnostic snapshot attached to exported debug reports. */
+  getDiagnosticSnapshot?(): Promise<Record<string, unknown> | null> | Record<string, unknown> | null;
   /** Absent when the current runtime does not expose editable game values. */
   getGameEditor?(): RuntimeGameEditorV1 | null;
   /** Captures a live MediaStream (canvas video + passively tapped Web Audio) for remote play/spectating. */

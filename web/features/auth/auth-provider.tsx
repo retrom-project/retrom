@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastSyncAt = useRef(0);
   const syncGeneration = useRef(0);
   const foregroundInFlight = useRef(false);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
   const accept = useCallback((value: Schema<"AuthContext">) => {
     syncGeneration.current += 1;
     lastSyncAt.current = Date.now();
@@ -37,14 +38,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setContext(value);
     setError("");
   }, []);
-  const refresh = useCallback(async () => {
-    try {
-      accept(result(await api.GET("/api/v1/auth/context")));
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "无法确认账号状态。",
-      );
+  const refresh = useCallback(() => {
+    if (refreshInFlight.current) {
+      return refreshInFlight.current;
     }
+    const generation = syncGeneration.current;
+    let pending: Promise<void> | null = null;
+    pending = (async () => {
+      try {
+        const next = result(await api.GET("/api/v1/auth/context"));
+        if (syncGeneration.current === generation) {
+          accept(next);
+        }
+      } catch (failure) {
+        if (syncGeneration.current === generation) {
+          setError(
+            failure instanceof Error ? failure.message : "无法确认账号状态。",
+          );
+        }
+      } finally {
+        if (refreshInFlight.current === pending) {
+          refreshInFlight.current = null;
+        }
+      }
+    })();
+    refreshInFlight.current = pending;
+    return pending;
   }, [accept]);
   const updatePreferences = useCallback(async (allowNsfw: boolean) => {
     const user = result(
@@ -55,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => {
     syncGeneration.current += 1;
+    refreshInFlight.current = null;
     clearRuntimeCatalogCache();
     clearListScrollCache();
     const response = await api.POST("/api/v1/auth/logout");
@@ -65,9 +85,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
   useEffect(() => {
-    const timer = setTimeout(() => void refresh(), 0);
-    return () => clearTimeout(timer);
-  }, [refresh]);
+    let active = true;
+    const generation = syncGeneration.current;
+    void (async () => {
+      if (refreshInFlight.current) {
+        await refreshInFlight.current;
+        return;
+      }
+      let pending: Promise<void> | null = null;
+      pending = (async () => {
+        try {
+          const next = result(await api.GET("/api/v1/auth/context"));
+          if (active && syncGeneration.current === generation) {
+            accept(next);
+          }
+        } catch (failure) {
+          if (active && syncGeneration.current === generation) {
+            setError(
+              failure instanceof Error ? failure.message : "无法确认账号状态。",
+            );
+          }
+        } finally {
+          if (refreshInFlight.current === pending) {
+            refreshInFlight.current = null;
+          }
+        }
+      })();
+      refreshInFlight.current = pending;
+      await pending;
+    })();
+    return () => {
+      active = false;
+    };
+  }, [accept]);
   const signedIn = Boolean(context?.user);
   useEffect(() => {
     if (!signedIn) {

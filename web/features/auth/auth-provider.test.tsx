@@ -196,3 +196,35 @@ it("does not trigger foreground refresh while signed out", async () => {
   });
   expect(fetchSpy).toHaveBeenCalledTimes(1);
 });
+
+it("starts initial auth sync immediately without macrotask delay and deduplicates concurrent refresh calls", async () => {
+  let resolveFetch!: (response: Response) => void;
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    () => new Promise((resolve) => { resolveFetch = resolve; }),
+  );
+  function RefreshTrigger() {
+    const { refresh } = useAuth();
+    return <button type="button" onClick={() => { void refresh(); void refresh(); }}>sync</button>;
+  }
+  render(
+    <AuthProvider>
+      <AuthProbe />
+      <RefreshTrigger />
+    </AuthProvider>,
+  );
+  // Request starts immediately during mount without waiting for any macrotask timer.
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "sync" }));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    resolveFetch(Response.json(signedInContext("csrf-immediate")));
+  });
+  expect(screen.getByTestId("user")).toHaveTextContent("player");
+  expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-immediate");
+});
