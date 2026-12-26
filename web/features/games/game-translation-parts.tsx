@@ -161,7 +161,7 @@ export function TranslationItemsList({
                 {item.warningCount > 0 ? <span className="status warn">回退 {item.warningCount}</span> : null}
               </div>
               <p>
-                对话 {item.translatedEntries} / {item.totalEntries}（{coverage}%）
+                条目 {item.translatedEntries} / {item.totalEntries}（{coverage}%）
                 {item.totalSpeakers > 0 ? ` · 角色 ${item.translatedSpeakers} / ${item.totalSpeakers}` : ""}
                 {" · "}{formatBytes(item.sizeBytes)}
                 {" · "}更新于 <BrowserTime value={item.updatedAtMs} />

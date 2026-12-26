@@ -19,10 +19,14 @@ afterEach(() => {
 const catalog: Schema<"RuntimeCatalog"> = {
   platforms: [
     { id: "tyranoscript", name: "TyranoScript" },
+    { id: "rpgmaker", name: "RPG Maker" },
+    { id: "wolf", name: "WOLF RPG Editor" },
     { id: "nes", name: "NES" },
   ],
   cores: [
     { id: "tyranoscript", name: "TyranoScript", platformIds: ["tyranoscript"], fingerprint: null },
+    { id: "rpgmaker", name: "RPG Maker", platformIds: ["rpgmaker"], fingerprint: null },
+    { id: "wolf_web", name: "WOLF", platformIds: ["wolf"], fingerprint: null },
     { id: "fceumm", name: "FCEUmm", platformIds: ["nes"], fingerprint: null },
   ],
   bindings: [
@@ -32,6 +36,37 @@ const catalog: Schema<"RuntimeCatalog"> = {
       targetId: "tyranoscript",
       platformIds: ["tyranoscript"],
       contentKinds: ["TYRANOSCRIPT_PROJECT"],
+    },
+    {
+      coreId: "rpgmaker",
+      providerId: "retrom-runtime",
+      targetId: "rpgmaker-xp",
+      platformIds: ["rpgmaker"],
+      contentKinds: ["RPG_MAKER_PROJECT"],
+      engine: "RPGXP",
+    },
+    {
+      coreId: "rpgmaker",
+      providerId: "retrom-runtime",
+      targetId: "rpgmaker-mv",
+      platformIds: ["rpgmaker"],
+      contentKinds: ["RPG_MAKER_PROJECT"],
+      engine: "RPGMV",
+    },
+    {
+      coreId: "rpgmaker",
+      providerId: "retrom-runtime",
+      targetId: "rpgmaker-mz",
+      platformIds: ["rpgmaker"],
+      contentKinds: ["RPG_MAKER_PROJECT"],
+      engine: "RPGMZ",
+    },
+    {
+      coreId: "wolf_web",
+      providerId: "retrom-runtime",
+      targetId: "wolf",
+      platformIds: ["wolf"],
+      contentKinds: ["WOLF_PROJECT"],
     },
     {
       coreId: "fceumm",
@@ -54,6 +89,35 @@ const catalog: Schema<"RuntimeCatalog"> = {
             { role: "translation", kind: "ROM_BLOB", cardinality: "ONE", optional: true },
           ],
         },
+        {
+          id: "rpgmaker-xp",
+          targetOptionsSchema: {},
+          inputs: [{ role: "game", kind: "FILE_TREE", cardinality: "ONE", optional: false }],
+        },
+        {
+          id: "rpgmaker-mv",
+          targetOptionsSchema: {},
+          inputs: [
+            { role: "game", kind: "ISOLATED_WEB", cardinality: "ONE", optional: false },
+            { role: "translation", kind: "ROM_BLOB", cardinality: "ONE", optional: true },
+          ],
+        },
+        {
+          id: "rpgmaker-mz",
+          targetOptionsSchema: {},
+          inputs: [
+            { role: "game", kind: "ISOLATED_WEB", cardinality: "ONE", optional: false },
+            { role: "translation", kind: "ROM_BLOB", cardinality: "ONE", optional: true },
+          ],
+        },
+        {
+          id: "wolf",
+          targetOptionsSchema: {},
+          inputs: [
+            { role: "game", kind: "FILE_TREE", cardinality: "ONE", optional: false },
+            { role: "translation", kind: "ROM_BLOB", cardinality: "ONE", optional: true },
+          ],
+        },
       ],
     },
     {
@@ -68,6 +132,7 @@ function makeDetail(
   platformId: string,
   coreId: string,
   contentKind: Schema<"RuntimeContent">["kind"],
+  contentEngine?: Schema<"RuntimeContent">["engine"],
 ): Schema<"GameDetail"> {
   return {
     game: {
@@ -98,7 +163,7 @@ function makeDetail(
     files: [{ id: "f1", logicalKey: "archive.zip", role: "project_package", sizeBytes: 100, sha256: "hash-v1" }],
     coreIds: [coreId],
     defaultCoreId: coreId,
-    runtimeConfig: { content: { kind: contentKind } },
+    runtimeConfig: { content: contentEngine ? { kind: contentKind, engine: contentEngine } : { kind: contentKind } },
     saves: [],
     favoriteFolderIds: [],
   };
@@ -228,4 +293,84 @@ it("warns about static overlay precedence when overlayRoot is configured", async
   );
   expect(await screen.findByText(/静态资源补丁覆盖/)).toBeVisible();
   expect(screen.getByRole("button", { name: "设为全站生效" })).toBeEnabled();
+});
+
+it("matches binding.engine for RPG Maker targets and remounts when content.engine changes", async () => {
+  expect(coreSupportsTranslation(catalog, "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMV")).toBe(true);
+  expect(coreSupportsTranslation(catalog, "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMZ")).toBe(true);
+  expect(coreSupportsTranslation(catalog, "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGXP")).toBe(false);
+  expect(coreSupportsTranslation(catalog, "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT")).toBe(false);
+  expect(coreSupportsTranslation(catalog, "rpgmaker", "rpgmaker", undefined, "RPGMV")).toBe(false);
+  expect(coreSupportsTranslation(catalog, "wolf", "wolf_web", "WOLF_PROJECT")).toBe(true);
+
+  const unsupported = render(
+    <GameTranslationPanel
+      detail={makeDetail("rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGXP")}
+      coreId="rpgmaker"
+      catalog={catalog}
+    />,
+  );
+  expect(unsupported.container).toBeEmptyDOMElement();
+  expect(calls.get).not.toHaveBeenCalled();
+  unsupported.unmount();
+
+  const mvItem: Schema<"GameTranslation"> = {
+    ...sampleItem,
+    id: "33333333-3333-4333-8333-333333333333",
+    coreId: "rpgmaker",
+    engine: "rpgmaker-mv",
+    name: "MV 简中译本",
+  };
+  const mzItem: Schema<"GameTranslation"> = {
+    ...sampleItem,
+    id: "44444444-4444-4444-8444-444444444444",
+    coreId: "rpgmaker",
+    engine: "rpgmaker-mz",
+    name: "MZ 简中译本",
+  };
+
+  calls.get
+    .mockResolvedValueOnce({
+      data: {
+        supported: true,
+        coreId: "rpgmaker",
+        engine: "rpgmaker-mv",
+        hasStaticOverlay: false,
+        activeTranslationId: mvItem.id,
+        items: [mvItem],
+      },
+      response: new Response(),
+    })
+    .mockResolvedValueOnce({
+      data: {
+        supported: true,
+        coreId: "rpgmaker",
+        engine: "rpgmaker-mz",
+        hasStaticOverlay: false,
+        activeTranslationId: mzItem.id,
+        items: [mzItem],
+      },
+      response: new Response(),
+    });
+
+  const view = render(
+    <GameTranslationPanel
+      detail={makeDetail("rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMV")}
+      coreId="rpgmaker"
+      catalog={catalog}
+    />,
+  );
+  expect(await screen.findByText("MV 简中译本")).toBeVisible();
+  expect(calls.get).toHaveBeenCalledTimes(1);
+
+  view.rerender(
+    <GameTranslationPanel
+      detail={makeDetail("rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMZ")}
+      coreId="rpgmaker"
+      catalog={catalog}
+    />,
+  );
+  expect(await screen.findByText("MZ 简中译本")).toBeVisible();
+  expect(screen.queryByText("MV 简中译本")).not.toBeInTheDocument();
+  expect(calls.get).toHaveBeenCalledTimes(2);
 });
