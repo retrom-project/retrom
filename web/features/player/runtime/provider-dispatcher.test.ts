@@ -176,4 +176,33 @@ describe("verified Provider content-cache recovery", () => {
     await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
       .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
   });
+
+  it("rewrites verified relative ./chunks/*.mjs specifiers to absolute URLs before blob import", async () => {
+    const f = fixture();
+    const {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl} = f.envelope.runtime;
+    const reference = {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl};
+    const splitModule = [
+      'import{a}from"./chunks/chunk-ABC123.mjs";',
+      'import"./chunks/chunk-SIDE.mjs";',
+      'export const load=()=>import("./chunks/adapter-WASM4.mjs");',
+      'const ignored="./chunks/../escape.mjs";',
+    ].join("\n");
+    let capturedBlob: Blob | null = null;
+    f.environment.fetcher.mockResolvedValueOnce(new Response(splitModule, {
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    }));
+    f.environment.createModuleUrl.mockImplementation((blob: Blob) => {
+      capturedBlob = blob;
+      return "blob:split-provider";
+    });
+    await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
+      .resolves.toBe(f.provider);
+    expect(f.environment.sha256).toHaveBeenCalledOnce();
+    const rewritten = await capturedBlob!.text();
+    const expectedBase = new URL(moduleUrl, globalThis.location.href);
+    expect(rewritten).toContain(`from"${new URL("./chunks/chunk-ABC123.mjs", expectedBase).href}"`);
+    expect(rewritten).toContain(`import"${new URL("./chunks/chunk-SIDE.mjs", expectedBase).href}"`);
+    expect(rewritten).toContain(`import("${new URL("./chunks/adapter-WASM4.mjs", expectedBase).href}")`);
+    expect(rewritten).toContain('const ignored="./chunks/../escape.mjs";');
+  });
 });

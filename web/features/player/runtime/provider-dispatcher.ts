@@ -20,6 +20,8 @@ export type DispatcherEnvironment = {
 };
 
 const maximumModuleBytes = 8 * 1024 * 1024;
+const chunkSpecifierPattern =
+  /(\b(?:from|import|export)\s*(?:\(\s*)?)(["'])(\.\/chunks\/[A-Za-z0-9._-]+\.mjs)\2/g;
 
 export async function loadProviderRuntime(
   envelopeValue: unknown,
@@ -80,8 +82,9 @@ async function loadProviderModule(
   dispatcher: DispatcherEnvironment,
 ) {
   const moduleBytes = await fetchProviderModule(runtime, signal, dispatcher);
+  const blobPayload = resolveChunkModuleSpecifiers(moduleBytes, runtime.moduleUrl);
   const moduleUrl = dispatcher.createModuleUrl(
-    new Blob([moduleBytes], {
+    new Blob([blobPayload], {
       type: "text/javascript; charset=utf-8",
     }),
   );
@@ -94,6 +97,38 @@ async function loadProviderModule(
     dispatcher.revokeModuleUrl(moduleUrl);
   }
   return validateProviderModule(imported, runtime);
+}
+
+function resolveChunkModuleSpecifiers(
+  moduleBytes: Uint8Array<ArrayBuffer>,
+  moduleUrl: string,
+): BlobPart {
+  // Verified client.mjs runs from an opaque blob: URL, where relative ./chunks/*.mjs
+  // specifiers cannot resolve natively. Rewrite verified chunk specifiers to absolute
+  // same-origin URLs anchored at runtime.moduleUrl so both static and lazy chunks load.
+  const source = new TextDecoder().decode(moduleBytes);
+  if (!source.includes("./chunks/")) {
+    return moduleBytes;
+  }
+  const baseOrigin =
+    typeof globalThis.location?.href === "string" &&
+    /^https?:\/\//iu.test(globalThis.location.href)
+      ? globalThis.location.href
+      : "http://localhost/";
+  const moduleBase = new URL(moduleUrl, baseOrigin);
+  return source.replace(
+    chunkSpecifierPattern,
+    (full, prefix: string, quote: string, specifier: string) => {
+      if (specifier.includes("..")) {
+        return full;
+      }
+      const resolved = new URL(specifier, moduleBase);
+      if (resolved.origin !== moduleBase.origin || /["'\\]/u.test(resolved.href)) {
+        return full;
+      }
+      return `${prefix}${quote}${resolved.href}${quote}`;
+    },
+  );
 }
 
 function dispatcherEnvironment(
