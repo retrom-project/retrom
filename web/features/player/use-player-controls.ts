@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { PlayerRuntimeV1 } from "./runtime/contract";
 import { browserGamepadSource } from "@/features/immersive/gamepad-source";
@@ -27,7 +27,7 @@ type ControlConfig = {
 };
 export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, onMenu: () => void, onPause: () => void, options: ControlConfig) {
   const config = useRef({ onMenu, onPause, ...options });
-  useEffect(() => { config.current = { onMenu, onPause, ...options }; }, [onMenu, onPause, options]);
+  useLayoutEffect(() => { config.current = { onMenu, onPause, ...options }; }, [onMenu, onPause, options]);
   useEffect(() => {
     const instance = runtime.current;
     if (instance && ["RUNNING", "PAUSED"].includes(instance.getState())) {
