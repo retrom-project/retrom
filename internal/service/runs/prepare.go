@@ -1,7 +1,9 @@
 package runs
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 
 	"retrom/internal/model"
@@ -38,7 +40,7 @@ func (s *Service) prepare(ctx context.Context, p model.Principal, input model.Ru
 		save, savedContext = &stored, &stored.Extinfo
 		input.CoreID = stored.Extinfo.CoreID
 	}
-	activeTranslation, translationInput, err := s.activeTranslation(ctx, detail, directory, input.CoreID)
+	activeTranslation, translationInput, err := s.activeTranslation(ctx, detail, directory, input.CoreID, savedContext)
 	if err != nil {
 		return runtimeclient.Prepared{}, nil, nil, wrap(err)
 	}
@@ -48,7 +50,7 @@ func (s *Service) prepare(ctx context.Context, p model.Principal, input model.Ru
 }
 
 func (s *Service) activeTranslation(ctx context.Context, detail model.GameDetail, directory model.Directory,
-	coreID string,
+	coreID string, savedContext *model.Extinfo,
 ) (*translationDelivery, *runtimeclient.TranslationInput, error) {
 	active, err := s.Repository.ActiveGameTranslation(ctx, detail.Game.ID)
 	if errors.Is(err, model.ErrNotFound) {
@@ -57,11 +59,7 @@ func (s *Service) activeTranslation(ctx context.Context, detail model.GameDetail
 	if err != nil {
 		return nil, nil, wrap(err)
 	}
-	effectiveCore := coreID
-	if effectiveCore == "" {
-		effectiveCore = directory.DefaultCoreID
-	}
-	if active.CoreID != effectiveCore {
+	if !s.translationMatchesTarget(detail.RuntimeConfig, directory, coreID, savedContext, active) {
 		return nil, nil, nil
 	}
 	if active.TranslatedEntries == 0 && active.TranslatedSpeakers == 0 {
@@ -76,6 +74,53 @@ func (s *Service) activeTranslation(ctx context.Context, detail model.GameDetail
 		SizeBytes:  delivery.SizeBytes,
 		SHA256:     delivery.SHA256,
 	}, nil
+}
+
+func (s *Service) translationMatchesTarget(
+	runtimeConfig json.RawMessage,
+	directory model.Directory,
+	coreID string,
+	savedContext *model.Extinfo,
+	active model.GameTranslation,
+) bool {
+	effectiveCore := coreID
+	if effectiveCore == "" && savedContext != nil {
+		effectiveCore = savedContext.CoreID
+	}
+	if effectiveCore == "" {
+		effectiveCore = directory.DefaultCoreID
+	}
+	if active.CoreID != effectiveCore || s.Runtime == nil {
+		return false
+	}
+	contentKind, contentEngine := translationContentTarget(runtimeConfig, savedContext)
+	targetEngine, supported := s.Runtime.TranslationTarget(
+		directory.PlatformID, effectiveCore, contentKind, contentEngine,
+	)
+	return supported && active.Engine == targetEngine
+}
+
+func translationContentTarget(runtimeConfig json.RawMessage, savedContext *model.Extinfo) (string, string) {
+	if savedContext != nil && len(bytes.TrimSpace(savedContext.Content)) > 0 {
+		var content struct {
+			Kind   string `json:"kind"`
+			Engine string `json:"engine"`
+		}
+		if json.Unmarshal(savedContext.Content, &content) != nil {
+			return "", ""
+		}
+		return content.Kind, content.Engine
+	}
+	var config struct {
+		Content struct {
+			Kind   string `json:"kind"`
+			Engine string `json:"engine"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(runtimeConfig, &config) != nil {
+		return "", ""
+	}
+	return config.Content.Kind, config.Content.Engine
 }
 
 func (s *Service) resolveTranslationDelivery(

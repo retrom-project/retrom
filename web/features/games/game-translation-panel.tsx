@@ -29,6 +29,7 @@ export function coreSupportsTranslation(
   platformId: string,
   coreId: string,
   contentKind?: string,
+  contentEngine?: string,
 ): boolean {
   if (!catalog || !coreId) {
     return false;
@@ -38,6 +39,9 @@ export function coreSupportsTranslation(
       continue;
     }
     if (contentKind && !binding.contentKinds.includes(contentKind)) {
+      continue;
+    }
+    if (binding.engine && (contentKind !== "RPG_MAKER_PROJECT" || binding.engine !== contentEngine)) {
       continue;
     }
     const provider = catalog.providers.find((item) => item.providerId === binding.providerId);
@@ -72,12 +76,13 @@ export function GameTranslationPanel({
   catalog: Schema<"RuntimeCatalog"> | null;
 }) {
   const contentKind = detail.runtimeConfig?.content?.kind;
-  if (!coreSupportsTranslation(catalog, detail.game.platformId, coreId, contentKind)) {
+  const contentEngine = detail.runtimeConfig?.content?.engine;
+  if (!coreSupportsTranslation(catalog, detail.game.platformId, coreId, contentKind, contentEngine)) {
     return null;
   }
   return (
     <SupportedGameTranslationPanel
-      key={`${detail.game.id}:${coreId}`}
+      key={`${detail.game.id}:${coreId}:${contentEngine ?? ""}`}
       detail={detail}
       coreId={coreId}
     />

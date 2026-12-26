@@ -36,12 +36,18 @@ type (
 )
 
 // TranslationTarget reports whether a platform/core/content binding supports managed text translations.
-func (c *Client) TranslationTarget(platformID, coreID, contentKind string) (string, bool) {
+func (c *Client) TranslationTarget(platformID, coreID, contentKind, contentEngine string) (string, bool) {
+	if c == nil {
+		return "", false
+	}
 	for _, binding := range c.Bindings {
 		if binding.CoreID != coreID || !slices.Contains(binding.PlatformIDs, platformID) {
 			continue
 		}
 		if contentKind != "" && !slices.Contains(binding.ContentKinds, contentKind) {
+			continue
+		}
+		if binding.Engine != "" && (contentKind != "RPG_MAKER_PROJECT" || binding.Engine != contentEngine) {
 			continue
 		}
 		if c.targetAcceptsTranslation(binding.ProviderID, binding.TargetID) {

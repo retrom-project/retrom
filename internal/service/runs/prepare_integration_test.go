@@ -74,6 +74,8 @@ func TestLaunchAndRestoreOptionsShareOneSaveProjection(t *testing.T) {
 func TestActiveTranslationAttachesBlobWithoutChangingROMHash(t *testing.T) {
 	t.Parallel()
 	f, s, detail, directory := launchPreparationFixture(t)
+	directory.PlatformID, directory.DefaultCoreID, directory.CoreIDs = "softpal", "softpal", []string{"softpal"}
+	detail.RuntimeConfig = json.RawMessage(`{"content":{"kind":"SOFTPAL_PROJECT"},"cores":{"softpal":{"options":{}}}}`)
 	trID := uuid.NewString()
 	record := model.GameTranslation{
 		ID: trID, GameID: f.Game.ID, CoreID: directory.DefaultCoreID, Engine: "softpal",
@@ -126,6 +128,8 @@ func assertJSONTranslationRunBlob(t *testing.T, blobs []Blob, record model.GameT
 func TestActiveTranslationDeliversPrecompiledRthkAndSkipsEmpty(t *testing.T) {
 	t.Parallel()
 	f, s, detail, directory := launchPreparationFixture(t)
+	directory.PlatformID, directory.DefaultCoreID, directory.CoreIDs = "softpal", "softpal", []string{"softpal"}
+	detail.RuntimeConfig = json.RawMessage(`{"content":{"kind":"SOFTPAL_PROJECT"},"cores":{"softpal":{"options":{}}}}`)
 	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +151,65 @@ func TestActiveTranslationDeliversPrecompiledRthkAndSkipsEmpty(t *testing.T) {
 	assertRthkRunDelivery(t, f, s, detail, directory, base)
 	assertTyranoRunDelivery(t, f, s, detail, directory, base)
 	assertEmptyTranslationSkipped(t, f, s, detail, directory, base)
+}
+
+func TestActiveTranslationRespectsRPGMakerEngineAndSavedContext(t *testing.T) {
+	t.Parallel()
+	f, s, detail, directory := launchPreparationFixture(t)
+	directory.PlatformID, directory.DefaultCoreID, directory.CoreIDs = "rpgmaker", "rpgmaker", []string{"rpgmaker"}
+	mvConfig := json.RawMessage(`{"content":{"kind":"RPG_MAKER_PROJECT","engine":"RPGMV"},"cores":{"rpgmaker":{"options":{}}}}`)
+	mzConfig := json.RawMessage(`{"content":{"kind":"RPG_MAKER_PROJECT","engine":"RPGMZ"},"cores":{"rpgmaker":{"options":{}}}}`)
+	detail.RuntimeConfig = mvConfig
+
+	mvRec := model.GameTranslation{
+		ID: uuid.NewString(), GameID: f.Game.ID, CoreID: "rpgmaker", Engine: "rpgmaker-mv",
+		Name: "MV 简中", Language: "zh-Hans", StorageKey: "games/" + f.Game.ID + "/mv", SizeBytes: 42,
+		SHA256: hex.EncodeToString(make([]byte, 32)), TotalEntries: 1, TranslatedEntries: 1, Enabled: true, Version: 1,
+		CreatedByUserID: f.Principal.User.ID, CreatedAtMs: 2000, UpdatedAtMs: 2000,
+	}
+	if err := f.Repository.InsertGameTranslation(t.Context(), mvRec, true, 2000); err != nil {
+		t.Fatal(err)
+	}
+	preparedMV, _, delivery, err := s.prepare(t.Context(), f.Principal, model.RunInput{GameID: f.Game.ID, Purpose: "play"}, detail, directory)
+	if err != nil || delivery == nil || delivery.ID != mvRec.ID {
+		t.Fatalf("matching RPGMV launch = (%+v, %v), want delivery %s", delivery, err, mvRec.ID)
+	}
+
+	detail.RuntimeConfig = mzConfig
+	_, _, mismatched, err := s.prepare(t.Context(), f.Principal, model.RunInput{GameID: f.Game.ID, Purpose: "play"}, detail, directory)
+	if err != nil || mismatched != nil {
+		t.Fatalf("mismatched RPGMZ launch attached MV translation: delivery=%+v err=%v", mismatched, err)
+	}
+
+	mvSave := model.Save{
+		ID: uuid.NewString(), UserID: f.Principal.User.ID, Game: detail.Game, Kind: "checkpoint",
+		Name: "MV save", StorageKey: "saves/mv", PayloadHash: "mv-payload", SizeBytes: 10, LastCommitID: uuid.NewString(),
+		Extinfo: model.Extinfo{
+			CoreID: "rpgmaker", ProviderID: preparedMV.ProviderID, TargetID: "rpgmaker-mv",
+			CoreFingerprint: preparedMV.CoreFingerprint, ROMHash: preparedMV.ROMHash,
+			CheckpointFormat: preparedMV.Checkpoint.WriteFormat,
+			Content:          json.RawMessage(`{"kind":"RPG_MAKER_PROJECT","engine":"RPGMV"}`),
+			RuntimeOptions:   json.RawMessage(`{}`),
+		},
+	}
+	if err = f.Repository.WriteSave(t.Context(), mvSave, 2500, true); err != nil {
+		t.Fatal(err)
+	}
+	restoreInput := model.RunInput{GameID: f.Game.ID, Purpose: "play", SaveID: mvSave.ID}
+	_, _, restoredMV, err := s.prepare(t.Context(), f.Principal, restoreInput, detail, directory)
+	if err != nil || restoredMV == nil || restoredMV.ID != mvRec.ID {
+		t.Fatalf("frozen RPGMV save restore did not match active MV translation: delivery=%+v err=%v", restoredMV, err)
+	}
+
+	mzRec := mvRec
+	mzRec.ID, mzRec.Engine, mzRec.StorageKey = uuid.NewString(), "rpgmaker-mz", "games/"+f.Game.ID+"/mz"
+	if err = f.Repository.InsertGameTranslation(t.Context(), mzRec, true, 3000); err != nil {
+		t.Fatal(err)
+	}
+	_, _, restoredWrong, err := s.prepare(t.Context(), f.Principal, restoreInput, detail, directory)
+	if err != nil || restoredWrong != nil {
+		t.Fatalf("frozen RPGMV save restore attached active MZ translation: delivery=%+v err=%v", restoredWrong, err)
+	}
 }
 
 func assertRthkRunDelivery(
@@ -191,8 +254,10 @@ func assertTyranoRunDelivery(
 	base model.GameTranslation,
 ) {
 	t.Helper()
+	directory.PlatformID, directory.DefaultCoreID, directory.CoreIDs = "tyranoscript", "tyranoscript", []string{"tyranoscript"}
+	detail.RuntimeConfig = json.RawMessage(`{"content":{"kind":"TYRANOSCRIPT_PROJECT"},"cores":{"tyranoscript":{"options":{}}}}`)
 	tyranoRec := base
-	tyranoRec.ID, tyranoRec.Engine = uuid.NewString(), "tyranoscript"
+	tyranoRec.ID, tyranoRec.CoreID, tyranoRec.Engine = uuid.NewString(), "tyranoscript", "tyranoscript"
 	if err := f.Repository.InsertGameTranslation(t.Context(), tyranoRec, true, 3000); err != nil {
 		t.Fatal(err)
 	}
@@ -329,8 +394,13 @@ func prepareRuntimeFixture(t *testing.T) (*runtimeclient.Client, string) {
 	}
 	installed := filepath.Join(root, "providers/installed", provider.InstallationPath)
 	files := map[string][]byte{
-		"provider.json":             []byte(`{"providerId":"emulatorjs","targets":[{"id":"fceumm"}]}`),
-		"runtime-fingerprints.json": []byte(`{"targets":{"fceumm":{"fingerprint":"` + fingerprint + `"}}}`),
+		"provider.json": []byte(`{"providerId":"emulatorjs","targets":[{"id":"fceumm"},{"id":"softpal"},{"id":"tyranoscript"},{"id":"rpgmaker-mv"},{"id":"rpgmaker-mz"}]}`),
+		"runtime-fingerprints.json": []byte(`{"targets":{` +
+			`"fceumm":{"fingerprint":"` + fingerprint + `"},` +
+			`"softpal":{"fingerprint":"` + fingerprint + `"},` +
+			`"tyranoscript":{"fingerprint":"` + fingerprint + `"},` +
+			`"rpgmaker-mv":{"fingerprint":"` + fingerprint + `"},` +
+			`"rpgmaker-mz":{"fingerprint":"` + fingerprint + `"}}}`),
 	}
 	entries := make([]map[string]any, 0, len(files))
 	for name, raw := range files {
@@ -376,7 +446,26 @@ for line in sys.stdin:
     request = json.loads(line)
     command, value = request['command'], request['input']
     if command == 'catalog':
-        result = {'cores': [], 'platforms': [], 'bindings': [], 'providers': [], 'biosRequirements': []}
+        result = {
+            'cores': [], 'platforms': [], 'biosRequirements': [],
+            'bindings': [
+                {'platformIds': ['nes'], 'coreId': 'fceumm', 'providerId': 'emulatorjs', 'targetId': 'fceumm', 'contentKinds': ['SINGLE_FILE']},
+                {'platformIds': ['softpal'], 'coreId': 'softpal', 'providerId': 'emulatorjs', 'targetId': 'softpal', 'contentKinds': ['SOFTPAL_PROJECT']},
+                {'platformIds': ['tyranoscript'], 'coreId': 'tyranoscript', 'providerId': 'emulatorjs', 'targetId': 'tyranoscript', 'contentKinds': ['TYRANOSCRIPT_PROJECT']},
+                {'platformIds': ['rpgmaker'], 'coreId': 'rpgmaker', 'providerId': 'emulatorjs', 'targetId': 'rpgmaker-mv', 'contentKinds': ['RPG_MAKER_PROJECT'], 'engine': 'RPGMV'},
+                {'platformIds': ['rpgmaker'], 'coreId': 'rpgmaker', 'providerId': 'emulatorjs', 'targetId': 'rpgmaker-mz', 'contentKinds': ['RPG_MAKER_PROJECT'], 'engine': 'RPGMZ'},
+            ],
+            'providers': [{
+                'providerId': 'emulatorjs',
+                'targets': [
+                    {'id': 'fceumm', 'inputs': [{'role': 'game', 'kind': 'ROM_BLOB'}]},
+                    {'id': 'softpal', 'inputs': [{'role': 'game', 'kind': 'FILE_TREE'}, {'role': 'translation', 'kind': 'ROM_BLOB'}]},
+                    {'id': 'tyranoscript', 'inputs': [{'role': 'game', 'kind': 'ISOLATED_WEB'}, {'role': 'translation', 'kind': 'ROM_BLOB'}]},
+                    {'id': 'rpgmaker-mv', 'inputs': [{'role': 'game', 'kind': 'ISOLATED_WEB'}, {'role': 'translation', 'kind': 'ROM_BLOB'}]},
+                    {'id': 'rpgmaker-mz', 'inputs': [{'role': 'game', 'kind': 'ISOLATED_WEB'}, {'role': 'translation', 'kind': 'ROM_BLOB'}]},
+                ],
+            }],
+        }
     elif command == 'compile-translation-hook':
         raw = pathlib.Path(value['inputPath']).read_bytes()
         hook = b'RTXTTHK1' + raw
@@ -389,11 +478,14 @@ for line in sys.stdin:
         config = value['config']
         options = saved['runtimeOptions'] if saved else config['cores'][core]['options']
         content = saved['content'] if saved else config['content']
+        target = core
+        if core == 'rpgmaker':
+            target = 'rpgmaker-mv' if content.get('engine') == 'RPGMV' else 'rpgmaker-mz'
         resources = []
         if value.get('translation'):
             resources.append({'role': 'translation', 'kind': 'ROM_BLOB', 'ordinal': 0, 'files': [value['translation']['logicalKey']]})
-        result = {'coreId': core, 'providerId': 'emulatorjs', 'targetId': core,
-            'coreFingerprint': value['fingerprints']['emulatorjs/' + core],
+        result = {'coreId': core, 'providerId': 'emulatorjs', 'targetId': target,
+            'coreFingerprint': value['fingerprints']['emulatorjs/' + target],
             'romHash': value['files'][0]['sha256'], 'config': {'content': content},
             'targetOptions': options, 'capabilities': {}, 'resources': resources, 'biosRequirements': [],
             'checkpoint': {'writeFormat': 'state', 'readFormats': ['state'], 'maxBytes': 1024, 'semantics': 'INSTANT'}}

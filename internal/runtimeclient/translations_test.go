@@ -1,11 +1,86 @@
 package runtimeclient
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"retrom/internal/model"
 )
+
+func TestTranslationTargetMatchesEngineAndCapability(t *testing.T) {
+	t.Parallel()
+	var nilClient *Client
+	if target, ok := nilClient.TranslationTarget("rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMV"); ok || target != "" {
+		t.Fatalf("nil client TranslationTarget = (%q, %t), want (\"\", false)", target, ok)
+	}
+
+	providerRaw := json.RawMessage(`{
+		"providerId": "retrom-runtime",
+		"targets": [
+			{"id": "rpgmaker-2000", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "rpgmaker-2003", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "rpgmaker-xp", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "rpgmaker-vx", "inputs": [{"role": "game", "kind": "FILE_TREE"}]},
+			{"id": "rpgmaker-vx-ace", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "rpgmaker-mv", "inputs": [{"role": "game", "kind": "ISOLATED_WEB"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "rpgmaker-mz", "inputs": [{"role": "game", "kind": "ISOLATED_WEB"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "wolf", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "fceumm", "inputs": [{"role": "game", "kind": "ROM_BLOB"}]}
+		]
+	}`)
+	client := &Client{
+		Catalog: model.Catalog{Providers: []json.RawMessage{providerRaw}},
+		Bindings: []Binding{
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-2000", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPG2000"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-2003", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPG2003"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-xp", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGXP"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-vx", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGVX"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-vx-ace", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGVXACE"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-mv", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGMV"},
+			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-mz", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGMZ"},
+			{CoreID: "wolf_web", ProviderID: "retrom-runtime", TargetID: "wolf", PlatformIDs: []string{"wolf"}, ContentKinds: []string{"WOLF_PROJECT"}},
+			{CoreID: "fceumm", ProviderID: "retrom-runtime", TargetID: "fceumm", PlatformIDs: []string{"nes"}, ContentKinds: []string{"SINGLE_FILE"}},
+		},
+	}
+
+	cases := []struct {
+		name          string
+		platformID    string
+		coreID        string
+		contentKind   string
+		contentEngine string
+		wantTarget    string
+		wantOK        bool
+	}{
+		{"rpg2000", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPG2000", "rpgmaker-2000", true},
+		{"rpg2003", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPG2003", "rpgmaker-2003", true},
+		{"rpgxp", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGXP", "rpgmaker-xp", true},
+		{"rpgvx_without_translation_input", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGVX", "", false},
+		{"rpgvxace", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGVXACE", "rpgmaker-vx-ace", true},
+		{"rpgmv", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMV", "rpgmaker-mv", true},
+		{"rpgmz", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPGMZ", "rpgmaker-mz", true},
+		{"rpg_missing_engine", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "", "", false},
+		{"rpg_unknown_engine", "rpgmaker", "rpgmaker", "RPG_MAKER_PROJECT", "RPG95", "", false},
+		{"rpg_missing_kind", "rpgmaker", "rpgmaker", "", "RPGMV", "", false},
+		{"rpg_wrong_kind", "rpgmaker", "rpgmaker", "WOLF_PROJECT", "RPGMV", "", false},
+		{"wolf_no_binding_engine", "wolf", "wolf_web", "WOLF_PROJECT", "", "wolf", true},
+		{"wolf_empty_kind", "wolf", "wolf_web", "", "", "wolf", true},
+		{"nes_unsupported", "nes", "fceumm", "SINGLE_FILE", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gotTarget, gotOK := client.TranslationTarget(tc.platformID, tc.coreID, tc.contentKind, tc.contentEngine)
+			if gotTarget != tc.wantTarget || gotOK != tc.wantOK {
+				t.Fatalf("TranslationTarget(%q, %q, %q, %q) = (%q, %t), want (%q, %t)",
+					tc.platformID, tc.coreID, tc.contentKind, tc.contentEngine, gotTarget, gotOK, tc.wantTarget, tc.wantOK)
+			}
+		})
+	}
+}
 
 func TestTranslationIPCValidateCompileAndTimeouts(t *testing.T) {
 	t.Parallel()
