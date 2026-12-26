@@ -284,3 +284,40 @@ it.each([true, false])("restores same-origin iframe canvas focus when canceling 
     mount.remove();
   }
 });
+
+it("cancels pending post-cancel focusGame frame when the exit menu reopens immediately", async () => {
+  const mount = document.createElement("div");
+  mount.className = "player-runtime-mount";
+  const iframe = document.createElement("iframe");
+  const dialogButton = document.createElement("button");
+  mount.append(iframe);
+  document.body.append(mount, dialogButton);
+  const queued = new Map<number, FrameRequestCallback>();
+  let nextId = 1;
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    const id = nextId++;
+    queued.set(id, cb);
+    return id;
+  });
+  const cancelRaf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => { queued.delete(id); });
+  try {
+    const f = fixture(true, false, "RUNNING");
+    const { result } = renderHook(() => usePlayerExit(f.options));
+    await act(() => result.current.request());
+    let closing!: Promise<void>;
+    act(() => { closing = result.current.cancel(); });
+    act(() => frame({ suspended: false, nowMs: 100, gamepads: [] }));
+    await act(async () => { frame({ suspended: false, nowMs: 220, gamepads: [] }); await closing; });
+    expect(queued.size).toBe(1);
+    await act(() => result.current.request());
+    dialogButton.focus();
+    expect(queued.size).toBe(0);
+    for (const cb of [...queued.values()]) { cb(performance.now()); }
+    expect(document.activeElement).toBe(dialogButton);
+  } finally {
+    raf.mockRestore();
+    cancelRaf.mockRestore();
+    mount.remove();
+    dialogButton.remove();
+  }
+});
