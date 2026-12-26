@@ -39,8 +39,9 @@ function progress(receivedBytes: number) {
 it("checks the same limits as the server before declaring an upload", () => {
   expect(uploadProblem([])).toContain("请选择");
   expect(uploadProblem([entry("Quest/Game.exe", 10), entry("rom.nes", 0)])).toBe("");
-  expect(uploadProblem([entry("disc.iso", uploadLimits.fileBytes + 1)])).toContain("4 GiB");
-  expect(uploadProblem(Array.from({ length: 6 }, (_, index) => entry(`${index}.iso`, uploadLimits.fileBytes))))
+  expect(uploadProblem([entry("dvd9.iso", uploadLimits.fileBytes)])).toBe("");
+  expect(uploadProblem([entry("disc.iso", uploadLimits.fileBytes + 1)])).toContain("8 GiB");
+  expect(uploadProblem(Array.from({ length: 3 }, (_, index) => entry(`${index}.iso`, uploadLimits.fileBytes))))
     .toContain("20 GiB");
   expect(uploadProblem([entry("a", 1), entry("a/b.nes", 1)])).toContain("同时是文件和文件夹");
   expect(uploadProblem([entry("../a.nes", 1)])).toContain("路径不能上传");

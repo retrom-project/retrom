@@ -57,3 +57,19 @@ it("presents LÖVE engineVersion choices in Chinese while preserving option valu
   fireEvent.change(select, {target: {value: ""}});
   expect(onChange).toHaveBeenLastCalledWith({});
 });
+
+it("presents PCSX2 biosRegion choices in Chinese while preserving option values", () => {
+  const fields = optionDescriptors({properties: {
+    biosRegion: {type: "string", enum: ["auto", "cn", "us"]},
+  }});
+  const onChange = vi.fn();
+  render(<RuntimeOptionFields fields={fields} options={{biosRegion: "auto"}} onChange={onChange} />);
+  const select = screen.getByRole("combobox", {name: "BIOS 区域"});
+  expect(within(select).getByRole("option", {name: "自动识别（默认）"})).toHaveValue("auto");
+  expect(within(select).getByRole("option", {name: "标准美版（SCPH-39001）"})).toHaveValue("us");
+  expect(within(select).getByRole("option", {name: "中国大陆行货（SCPH-50009 + ROM2）"})).toHaveValue("cn");
+  fireEvent.change(select, {target: {value: "cn"}});
+  expect(onChange).toHaveBeenLastCalledWith({biosRegion: "cn"});
+  fireEvent.change(select, {target: {value: ""}});
+  expect(onChange).toHaveBeenLastCalledWith({});
+});

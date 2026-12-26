@@ -199,7 +199,7 @@ function UploadDropZone({ enabled, onAdd }: { enabled: boolean; onAdd: (entries:
           onChange={(event) => { onAdd(inputEntries(event.target.files)); event.target.value = ""; }} />
       </label>
     </div>
-    <small>单文件不超过 4 GiB，单次合计不超过 20 GiB。</small>
+    <small>单文件不超过 8 GiB，单次合计不超过 20 GiB。</small>
   </div>;
 }
 

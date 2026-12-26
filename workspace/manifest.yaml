@@ -23,6 +23,7 @@
         "scummvm",
         "tic80",
         "fake08",
+        "pcsx2",
         "play",
         "flycast-wasm",
         "webmsx",
@@ -289,6 +290,16 @@
       "gitlink": "git@github.com:retrom-project/freej2me-plus.git",
       "defaultBranch": "main",
       "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "pcsx2",
+      "path": "project/retrom-core/TabStationToo",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/TabStationToo.git",
+      "defaultBranch": "retrom/gd76ba9ff3e94",
+      "submodules": false,
+      "shallowClone": true,
       "dependsOn": []
     },
     {

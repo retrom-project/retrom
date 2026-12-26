@@ -210,12 +210,26 @@ const optionChoices: Record<string, Record<string, string>> = {
     "180": "180°（上下倒置）",
     "270": "270°（逆时针横屏）",
   },
+  renderer: {
+    auto: "自动选择（WebGPU 优先）",
+    webgpu: "WebGPU 硬件渲染",
+    software: "CPU 软件渲染",
+  },
+  biosRegion: {
+    auto: "自动识别（默认）",
+    us: "标准美版（SCPH-39001）",
+    cn: "中国大陆行货（SCPH-50009 + ROM2）",
+  },
 };
 const optionLabels: Record<string, string> = {
   deviceProfile: "机型固件",
   opencRuntime: "预装 Open C/C++ 运行库（PIPS / stdcpp）",
   qtRuntime: "预装 Qt for Symbian 运行库",
   rotation: "屏幕旋转",
+  renderer: "渲染后端",
+  upscale: "内部分辨率倍率",
+  eeCycleRate: "EE 频率调节",
+  biosRegion: "BIOS 区域",
   memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",

@@ -7,7 +7,7 @@ export type UploadSession = Schema<"Upload">;
 export type UploadTotals = { receivedBytes: number; totalBytes: number; completedFiles: number; totalFiles: number };
 
 export const uploadLimits = {
-  fileBytes: 4 * 1024 ** 3,
+  fileBytes: 8 * 1024 ** 3,
   totalBytes: 20 * 1024 ** 3,
   files: 100_000,
   depth: 24,
@@ -23,7 +23,7 @@ export function uploadProblem(entries: UploadEntry[]): string {
   const paths = new Set<string>();
   let total = 0;
   for (const entry of entries) {
-    if (entry.file.size > uploadLimits.fileBytes) { return `“${entry.path}”超过单文件 4 GiB 上限。`; }
+    if (entry.file.size > uploadLimits.fileBytes) { return `“${entry.path}”超过单文件 8 GiB 上限。`; }
     if (!safePath(entry.path)) { return `“${entry.path}”的路径不能上传。`; }
     if (paths.has(entry.path)) { return `“${entry.path}”重复选择。`; }
     paths.add(entry.path);
