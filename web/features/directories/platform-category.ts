@@ -120,6 +120,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   softpal: "visual-novel",
   supergrafx: "console",
   supervision: "handheld",
+  symbian: "runtime",
   system3: "visual-novel",
   systemnnn: "visual-novel",
   thomson: "computer",

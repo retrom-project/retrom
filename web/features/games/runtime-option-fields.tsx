@@ -200,8 +200,22 @@ const optionChoices: Record<string, Record<string, string>> = {
     standard: "标准（4 MB，默认）",
     legacy600k: "早期机型兼容（600 KB）",
   },
+  deviceProfile: {
+    s60v3: "S60v3（240×320 按键机型）",
+    s60v5: "S60v5（360×640 触屏机型）",
+  },
+  rotation: {
+    "0": "0°（默认方向）",
+    "90": "90°（顺时针横屏）",
+    "180": "180°（上下倒置）",
+    "270": "270°（逆时针横屏）",
+  },
 };
 const optionLabels: Record<string, string> = {
+  deviceProfile: "机型固件",
+  opencRuntime: "预装 Open C/C++ 运行库（PIPS / stdcpp）",
+  qtRuntime: "预装 Qt for Symbian 运行库",
+  rotation: "屏幕旋转",
   memoryProfile: "运行内存档位",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",

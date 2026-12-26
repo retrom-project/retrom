@@ -91,7 +91,7 @@ export function AccountLinkList() {
                   <thead>
                     <tr>
                       <th>用途</th>
-                      <th>角色</th>
+                      <th className="user-role-col">角色</th>
                       <th>状态</th>
                       <th>创建时间</th>
                       <th>有效期</th>
@@ -104,10 +104,12 @@ export function AccountLinkList() {
                         <td data-label="用途">
                           <strong>{link.kind === "invitation" ? "邀请" : "密码重置"}</strong>
                         </td>
-                        <td data-label="角色">
+                        <td data-label="角色" className="user-role-col">
                           {link.role ? (
                             <span className={`user-role-badge${link.role === "admin" ? " is-admin" : ""}`}>
-                              {link.role === "admin" ? "管理员" : "普通用户"}
+                              <span className="user-role-badge-label">
+                                {link.role === "admin" ? "管理员" : "普通用户"}
+                              </span>
                             </span>
                           ) : (
                             <span className="user-muted-cell">—</span>

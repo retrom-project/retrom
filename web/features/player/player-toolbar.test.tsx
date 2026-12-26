@@ -237,6 +237,18 @@ it("keeps only the back control at top left and exposes an available game editor
   expect(screen.queryByRole("menuitem", { name: "游戏修改" })).not.toBeInTheDocument();
 });
 
+it("exposes the control guide action in more menu whenever available", () => {
+  const props = toolbarProps();
+  const onControls = vi.fn();
+  const view = render(<PlayerToolbar {...props} state="MOUNTING" onControls={onControls} />);
+  const item = screen.getByRole("menuitem", { name: "按键说明" });
+  expect(item).toBeEnabled();
+  fireEvent.click(item);
+  expect(onControls).toHaveBeenCalledOnce();
+  view.rerender(<PlayerToolbar {...props} state="RUNNING" />);
+  expect(screen.queryByRole("menuitem", { name: "按键说明" })).not.toBeInTheDocument();
+});
+
 it("does not pin the touch toolbar through synthetic hover", () => {
   const props = toolbarProps();
   const view = render(<PlayerToolbar {...props} menu={false} desktopPointer={false} state="RUNNING" />);

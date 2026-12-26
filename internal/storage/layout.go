@@ -85,7 +85,7 @@ func resolvePath(key string) (string, error) {
 		return managedZone + "/" + key, nil
 	case "temporary", "runs":
 		return workZone + "/" + key, nil
-	case "thumbnails":
+	case "thumbnails", "translations":
 		return cacheZone + "/" + key, nil
 	default:
 		return "", model.ErrInvalid

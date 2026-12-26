@@ -102,6 +102,7 @@ func (s *Service) Accept(ctx context.Context, token, username, name, password, i
 	if err != nil {
 		return user, "", err
 	}
+	now := s.Now().UnixMilli()
 	err = s.Repository.Transaction(ctx, func(r *persistence.Repository) error {
 		record, readErr := r.Link(ctx, id, true)
 		if readErr != nil {
@@ -111,15 +112,23 @@ func (s *Service) Accept(ctx context.Context, token, username, name, password, i
 			return model.ErrNotFound
 		}
 		user.Role = record.Link.Role
-		if writeErr := r.CreateUser(ctx, user, hash, s.Now().UnixMilli()); writeErr != nil {
+		if writeErr := r.CreateUser(ctx, user, hash, now); writeErr != nil {
 			return wrap(writeErr)
 		}
-		if writeErr := r.ConsumeLink(ctx, id, user.ID, s.Now().UnixMilli()); writeErr != nil {
+		if writeErr := r.ConsumeLink(ctx, id, user.ID, now); writeErr != nil {
 			return wrap(writeErr)
 		}
-		return wrap(r.CreateSession(ctx, uuid.NewString(), user.ID, sessionToken, s.Now().UnixMilli()))
+		if writeErr := r.CreateSession(ctx, uuid.NewString(), user.ID, sessionToken, now); writeErr != nil {
+			return wrap(writeErr)
+		}
+		return wrap(r.LoginTime(ctx, user.ID, now))
 	})
-	return user, sessionToken, wrap(err)
+	if err != nil {
+		return user, "", wrap(err)
+	}
+	user.CreatedAtMs = now
+	user.LastLoginAtMs = &now
+	return user, sessionToken, nil
 }
 
 func (s *Service) Reset(ctx context.Context, token, password, ip string) error {

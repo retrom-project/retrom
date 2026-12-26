@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import type { LaunchEnvelopeV1, RuntimeCheckpointAvailabilityV1, RuntimeStateV1 } from "./runtime/contract";
 import { AppIcon } from "@/components/app-icon";
 import { PlayerFullscreenControl } from "./player-fullscreen-control";
@@ -31,14 +31,16 @@ type Props = {
   touchStick?: PlayerTouchStick | null;
   onSave: () => void;
   onExit: () => void;
+  onControls?: () => void;
   onSettings: () => void;
   onSurfaceClick?: () => void;
   onGameEditor?: () => void;
   onUseCover?: () => void;
+  moreButtonRef?: RefObject<HTMLButtonElement | null>;
   roomActive?: boolean;
   onRoom?: () => void;
 };
-export function PlayerToolbar(props: Props) {
+export function PlayerToolbar({ moreButtonRef, ...props }: Props) {
   const { envelope, state, availability, busy, visible, onReveal, onHover, onFocus, onPause, onSave, onExit } = props;
   const controls = controlState(envelope.runtime.capabilities, state, availability, busy);
   const toolbarRef = useRef<HTMLElement>(null);
@@ -65,7 +67,7 @@ export function PlayerToolbar(props: Props) {
           title={props.touchGamepad.enabled ? "隐藏虚拟手柄" : "显示虚拟手柄"} aria-pressed={props.touchGamepad.enabled} disabled={!controls.ready}
           onClick={() => {void props.touchGamepad?.toggle();}}><AppIcon name={props.touchGamepad.enabled ? "gamepad-2" : "gamepad-2-off"} /></button> : null}
         <div className="player-menu-wrap">
-          <button id="player-more-button" className="player-control is-icon" aria-label="更多操作" aria-haspopup="menu" aria-expanded={props.menu} onClick={props.onMenu}><AppIcon name="more" /></button>
+          <button ref={moreButtonRef} id="player-more-button" className="player-control is-icon" aria-label="更多操作" aria-haspopup="menu" aria-expanded={props.menu} onClick={props.onMenu}><AppIcon name="more" /></button>
           {props.menu ? <PlayerMenu {...props} controls={controls} /> : null}
         </div>
       </div>
@@ -85,6 +87,7 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       <div className="player-menu-runtime"><i /><span><strong>{playerStatus(props).label}</strong><small>{props.state === "PAUSED" ? "当前已暂停" : props.envelope.session.coreName}</small></span></div>
       {onUseCover ? <button role="menuitem" aria-label="选用当前截图为封面" disabled={controls.coverDisabled} onClick={onUseCover}><AppIcon name="library" /><span>选用当前截图为封面</span></button> : null}
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
+      {props.onControls ? <button role="menuitem" aria-label="按键说明" onClick={props.onControls}><AppIcon name="keyboard" /><span>按键说明</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
       <PlayerFullscreenControl menu onError={onControlError} />

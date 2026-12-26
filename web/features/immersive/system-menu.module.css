@@ -67,15 +67,33 @@
 }
 
 .headerBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
   margin-left: auto;
-  padding: 5px 10px 5px 12px;
+  padding: 0 12px;
   color: #77dedc;
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
-  letter-spacing: 0.16em;
+  line-height: 1;
   background: rgb(119 222 220 / 0.09);
   border: 1px solid rgb(119 222 220 / 0.24);
   border-radius: 999px;
+}
+
+.headerBadge > span {
+  display: block;
+  margin-right: -0.16em;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-box: trim-both cap alphabetic;
+}
+
+@supports not (text-box: trim-both cap alphabetic) {
+  .headerBadge > span {
+    transform: translateY(var(--status-text-offset));
+  }
 }
 
 .sections {
