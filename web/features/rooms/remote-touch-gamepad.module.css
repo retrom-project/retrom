@@ -51,8 +51,8 @@
   border: 1px solid rgba(255, 255, 255, 0.28);
   background: rgba(16, 20, 32, 0.52);
   color: rgba(255, 255, 255, 0.9);
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-small);
   display: grid;
   place-items: center;
   border-radius: 12px;
@@ -69,14 +69,14 @@
   min-width: 52px;
   height: 32px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--text-caption);
 }
 
 .meta {
   min-width: 66px;
   height: 30px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-caption);
   letter-spacing: 0.04em;
 }
 
