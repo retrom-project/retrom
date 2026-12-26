@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"retrom/internal/model"
@@ -85,7 +86,7 @@ func buildGameFilter(userID, status string, q model.Query, reserveUserID, useNSF
 
 func appendGameQueryPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists bool) {
 	if q.Search != "" {
-		b.where += " AND g.title ILIKE '%'||" + b.arg(q.Search) + "||'%'"
+		b.where += ` AND g.title ILIKE '%'||` + b.arg(escapeLike(q.Search)) + `||'%' ESCAPE '\'`
 	}
 	if q.DirectoryID != "" {
 		b.where += " AND d.id=" + b.arg(q.DirectoryID)
@@ -182,22 +183,22 @@ func (r *Repository) GameAccessible(ctx context.Context, id, status string) erro
 
 func (r *Repository) GameDetail(ctx context.Context, userID, id, status string) (model.GameDetail, error) {
 	result := model.GameDetail{Saves: []model.Save{}, Files: []model.GameFile{}, FavoriteFolderIDs: []string{}}
-	game, err := r.Game(ctx, userID, id, status)
+	var raw []byte
+	err := r.db.QueryRow(ctx, "SELECT "+gameJSON+`,g.runtime_config_json FROM game_tab g
+ JOIN platform_instance_tab d ON d.id=g.platform_instance_id WHERE g.id=$2 AND g.status=$3
+ AND ($3<>'published' OR d.enabled)`, userID, id, status).Scan(&raw, &result.RuntimeConfig)
 	if err != nil {
-		return result, err
+		return result, failure("read game detail", err)
 	}
-	result.Game = game
-	directory, err := r.Directory(ctx, game.PlatformInstanceID)
+	if err = json.Unmarshal(raw, &result.Game); err != nil {
+		return result, fmt.Errorf("decode game detail: %w", err)
+	}
+	directory, err := r.Directory(ctx, result.Game.PlatformInstanceID)
 	if err != nil {
 		return result, err
 	}
 	result.CoreIDs = directory.CoreIDs
 	result.DefaultCoreID = directory.DefaultCoreID
-	if err = r.db.QueryRow(ctx,
-		"SELECT runtime_config_json FROM game_tab WHERE id=$1",
-		id).Scan(&result.RuntimeConfig); err != nil {
-		return result, failure("read runtime configuration", err)
-	}
 	files, err := r.GameFiles(ctx, id)
 	result.Files = files
 	if err != nil {
@@ -213,6 +214,120 @@ func (r *Repository) GameRuntimeDetail(ctx context.Context, userID, id, status s
 	}
 	detail.ContentFiles, err = r.ContentFiles(ctx, detail.Files)
 	return detail, err
+}
+
+// GameRuntimeDetails batch-loads runtime details for multiple games in constant SQL round-trips.
+func (r *Repository) GameRuntimeDetails(
+	ctx context.Context,
+	userID string,
+	ids []string,
+	status string,
+) (map[string]model.GameDetail, error) {
+	details := make(map[string]model.GameDetail, len(ids))
+	if len(ids) == 0 {
+		return details, nil
+	}
+	rows, err := r.db.Query(ctx, "SELECT g.id,"+gameJSON+`,g.runtime_config_json FROM game_tab g
+ JOIN platform_instance_tab d ON d.id=g.platform_instance_id
+ WHERE g.id=ANY($2) AND g.status=$3 AND ($3<>'published' OR d.enabled)`, userID, ids, status)
+	if err != nil {
+		return nil, failure("list game runtime details", err)
+	}
+	defer rows.Close()
+	dirSet := make(map[string]struct{})
+	foundIDs := make([]string, 0, len(ids))
+	for rows.Next() {
+		var gameID string
+		var raw []byte
+		detail := model.GameDetail{Saves: []model.Save{}, Files: []model.GameFile{}, FavoriteFolderIDs: []string{}}
+		if err = rows.Scan(&gameID, &raw, &detail.RuntimeConfig); err != nil {
+			return nil, fmt.Errorf("read game runtime detail: %w", err)
+		}
+		if err = json.Unmarshal(raw, &detail.Game); err != nil {
+			return nil, fmt.Errorf("decode game runtime detail: %w", err)
+		}
+		details[gameID] = detail
+		dirSet[detail.Game.PlatformInstanceID] = struct{}{}
+		foundIDs = append(foundIDs, gameID)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate game runtime details: %w", err)
+	}
+	if len(foundIDs) == 0 {
+		return details, nil
+	}
+	dirIDs := make([]string, 0, len(dirSet))
+	for dirID := range dirSet {
+		dirIDs = append(dirIDs, dirID)
+	}
+	directories, err := r.directoriesByID(ctx, dirIDs)
+	if err != nil {
+		return nil, err
+	}
+	filesByGame, err := r.gameFilesByIDs(ctx, foundIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, gameID := range foundIDs {
+		detail := details[gameID]
+		directory, ok := directories[detail.Game.PlatformInstanceID]
+		if !ok {
+			delete(details, gameID)
+			continue
+		}
+		detail.CoreIDs = directory.CoreIDs
+		detail.DefaultCoreID = directory.DefaultCoreID
+		detail.Files = filesByGame[gameID]
+		if detail.Files == nil {
+			detail.Files = []model.GameFile{}
+		}
+		detail.ContentFiles, err = r.ContentFiles(ctx, detail.Files)
+		if err != nil {
+			return nil, err
+		}
+		details[gameID] = detail
+	}
+	return details, nil
+}
+
+func (r *Repository) directoriesByID(ctx context.Context, ids []string) (map[string]model.Directory, error) {
+	items, err := listJSON[model.Directory](ctx, r,
+		`SELECT jsonb_build_object(`+directoryFields+`,'gameCount',0)
+ FROM platform_instance_tab d WHERE d.id=ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]model.Directory, len(items))
+	for _, item := range items {
+		result[item.ID] = item
+	}
+	return result, nil
+}
+
+func (r *Repository) gameFilesByIDs(ctx context.Context, gameIDs []string) (map[string][]model.GameFile, error) {
+	rows, err := r.db.Query(ctx, `SELECT game_id,id,logical_key,role,size_bytes,sha256,storage_key,ext_info
+ FROM game_file_tab WHERE game_id=ANY($1) AND status='active' ORDER BY game_id,logical_key`, gameIDs)
+	if err != nil {
+		return nil, failure("batch list game files", err)
+	}
+	defer rows.Close()
+	result := make(map[string][]model.GameFile, len(gameIDs))
+	for rows.Next() {
+		var gameID string
+		var file model.GameFile
+		if err = rows.Scan(&gameID, &file.ID, &file.LogicalKey, &file.Role,
+			&file.SizeBytes, &file.SHA256, &file.StorageKey, &file.ExtInfo); err != nil {
+			return nil, fmt.Errorf("read batched game file: %w", err)
+		}
+		if err = model.ValidateGameFileExtInfo(gameID, file); err != nil {
+			return nil, fmt.Errorf("read batched game file extensions: %w", err)
+		}
+		result[gameID] = append(result[gameID], file)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate batched game files: %w", err)
+	}
+	return result, nil
 }
 
 func (r *Repository) GameFiles(ctx context.Context, id string) ([]model.GameFile, error) {

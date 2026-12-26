@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/hmac"
 	"errors"
 	"net/http"
 	"strconv"
@@ -15,7 +16,7 @@ type authContext struct {
 }
 
 func (s *Server) ready(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	if _, err := s.Accounts.Initialized(r.Context()); err != nil {
+	if err := s.Accounts.Ready(r.Context()); err != nil {
 		return wrap(err)
 	}
 	w.WriteHeader(http.StatusOK)
@@ -83,7 +84,7 @@ func (s *Server) initialize(w http.ResponseWriter, r *http.Request, _ model.Prin
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
 	p, token, err := s.principal(r, false)
 	if err == nil {
-		if r.Header.Get("X-Retrom-Csrf") != csrf(token) {
+		if !hmac.Equal([]byte(r.Header.Get("X-Retrom-Csrf")), []byte(csrf(token))) {
 			return model.ErrForbidden
 		}
 		if err = s.Accounts.Logout(r.Context(), p); err != nil {

@@ -2,7 +2,6 @@ package library
 
 import (
 	"context"
-	"errors"
 
 	"retrom/internal/model"
 	"retrom/internal/runtimeclient"
@@ -47,9 +46,14 @@ func (s *Service) Readiness(ctx context.Context, p model.Principal, ids []string
 	for id, provider := range s.Runtime.Providers {
 		providerRoots[id] = provider.Root
 	}
+	details, detailsErr := s.Repository.GameRuntimeDetails(ctx, p.User.ID, ids, "pending_review")
+	if detailsErr != nil {
+		return result, wrap(detailsErr)
+	}
 	inputs, positions := make([]map[string]any, 0, len(ids)), make([]int, 0, len(ids))
 	for _, id := range ids {
-		item, input := s.readinessInput(ctx, p, id)
+		detail, exists := details[id]
+		item, input := s.readinessInputFromDetail(id, detail, exists)
 		if input != nil {
 			if coreID != "" {
 				input["coreId"] = coreID
@@ -133,16 +137,15 @@ func readinessIDs(ids []string) error {
 	return nil
 }
 
-func (s *Service) readinessInput(ctx context.Context, p model.Principal, id string) (
+func (s *Service) readinessInputFromDetail(id string, detail model.GameDetail, exists bool) (
 	model.ReviewReadiness, map[string]any,
 ) {
 	item := model.ReviewReadiness{
 		ID: id, MissingBIOS: []model.ReviewMissingBIOS{}, CRCWarnings: []model.ReviewCRCWarning{},
 		MissingROMMembers: []model.ReviewMissingROMMember{},
 	}
-	detail, err := s.Repository.GameRuntimeDetail(ctx, p.User.ID, id, "pending_review")
-	if err != nil {
-		item.Error = readinessFailure(errors.Is(err, model.ErrNotFound))
+	if !exists {
+		item.Error = readinessFailure(true)
 		return item, nil
 	}
 	item.Version = &detail.Game.Version

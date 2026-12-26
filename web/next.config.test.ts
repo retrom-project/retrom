@@ -52,8 +52,8 @@ describe("backend rewrite proxy limits", () => {
     expect(manifest.dependencies?.["@xxxsen/retrom-runtime"]).toBeUndefined();
   });
 
-  test("forwards the largest supported save-state body without the Next.js defaults truncating it", () => {
-    expect(backendProxyLimits.bodyBytes).toBe(283_115_520);
+  test("forwards the largest supported media/BIOS/save-state body without the Next.js defaults truncating it", () => {
+    expect(backendProxyLimits.bodyBytes).toBe(538_968_064);
     expect(nextConfig.experimental?.proxyClientMaxBodySize).toBe(
       backendProxyLimits.bodyBytes,
     );

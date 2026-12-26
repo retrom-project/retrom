@@ -247,6 +247,22 @@ class GitHubWorkflowDependencyTests(unittest.TestCase):
                 self.assertIn(command, workflow)
                 self.assertLess(workflow.index(command), workflow.index(publish))
 
+    def test_image_and_browser_pipelines_enable_buildx_and_browser_caches(self) -> None:
+        branch = (REPOSITORY_ROOT / ".github/workflows/branch-image.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/ci_scope.py HEAD^1 HEAD", branch)
+        self.assertIn("if: ${{ needs.changes.outputs.product == 'true' }}", branch)
+        self.assertIn("docker/setup-buildx-action@v3", branch)
+        self.assertIn('DOCKER_BUILD_GHA_CACHE: "1"', branch)
+
+        release = (REPOSITORY_ROOT / ".github/workflows/docker-image.yml").read_text(encoding="utf-8")
+        self.assertIn("docker/setup-buildx-action@v3", release)
+        self.assertIn('DOCKER_BUILD_GHA_CACHE: "1"', release)
+        self.assertIn("gh release create", release)
+
+        browser = ci_job("browser_ui")
+        self.assertIn("retrom-e2e-fonts-", browser)
+        self.assertIn("retrom-playwright-", browser)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,7 +29,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const lastSyncAt = useRef(0);
   const syncGeneration = useRef(0);
+  const mounted = useRef(false);
   const foregroundInFlight = useRef(false);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
   const accept = useCallback((value: Schema<"AuthContext">) => {
     syncGeneration.current += 1;
     lastSyncAt.current = Date.now();
@@ -37,14 +39,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setContext(value);
     setError("");
   }, []);
-  const refresh = useCallback(async () => {
-    try {
-      accept(result(await api.GET("/api/v1/auth/context")));
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : "无法确认账号状态。",
-      );
+  const refresh = useCallback(() => {
+    if (refreshInFlight.current) {
+      return refreshInFlight.current;
     }
+    const generation = syncGeneration.current;
+    let pending: Promise<void> | null = null;
+    pending = (async () => {
+      try {
+        const next = result(await api.GET("/api/v1/auth/context"));
+        if (mounted.current && syncGeneration.current === generation) {
+          accept(next);
+        }
+      } catch (failure) {
+        if (mounted.current && syncGeneration.current === generation) {
+          setError(
+            failure instanceof Error ? failure.message : "无法确认账号状态。",
+          );
+        }
+      } finally {
+        if (refreshInFlight.current === pending) {
+          refreshInFlight.current = null;
+        }
+      }
+    })();
+    refreshInFlight.current = pending;
+    return pending;
   }, [accept]);
   const updatePreferences = useCallback(async (allowNsfw: boolean) => {
     const user = result(
@@ -55,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => {
     syncGeneration.current += 1;
+    refreshInFlight.current = null;
     clearRuntimeCatalogCache();
     clearListScrollCache();
     const response = await api.POST("/api/v1/auth/logout");
@@ -65,8 +86,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
   useEffect(() => {
-    const timer = setTimeout(() => void refresh(), 0);
-    return () => clearTimeout(timer);
+    mounted.current = true;
+    void refresh();
+    return () => {
+      mounted.current = false;
+    };
   }, [refresh]);
   const signedIn = Boolean(context?.user);
   useEffect(() => {

@@ -2363,6 +2363,14 @@
           },
           "controlGuide": {
             "$ref": "#/components/schemas/ControlGuide"
+          },
+          "remoteKeyMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            }
           }
         }
       },

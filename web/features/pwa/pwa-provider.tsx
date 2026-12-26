@@ -38,7 +38,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     setUpdateMessage("");
     try {
       const result = await observer.current.apply();
-      if (result === "playing" || /^\/(?:play|immersive)(?:\/|$)/u.test(location.pathname)) {
+      if (result === "playing" || /^\/(?:play|immersive)(?:\/|$)|^\/rooms\//u.test(location.pathname)) {
         setUpdateMessage("请先结束所有 Retrom 窗口中的游戏并返回普通界面，再更新。");
       } else {
         location.reload();

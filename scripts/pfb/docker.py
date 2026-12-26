@@ -229,14 +229,14 @@ def _publish_provider_base(paths, incoming, ready, cache, installation_paths, va
         atomic_json(active_path, previous_active) if previous_active is not None else active_path.unlink(missing_ok=True)
         atomic_json(ready_path, previous_ready) if previous_ready is not None else ready_path.unlink(missing_ok=True)
         raise
-    if cache is not None:
-        keep = {relative.as_posix() for relative in installation_paths}
-        for provider in paths["providerInstalled"].iterdir():
-            if provider.is_symlink() or not provider.is_dir():
-                raise PFBError("PFB_PROVIDER_BASE_INVALID", "installed-directory")
-            for bundle in provider.iterdir():
-                if f"{provider.name}/{bundle.name}" not in keep:
-                    shutil.rmtree(bundle)
+    keep = {relative.as_posix() for relative in installation_paths}
+    for provider_name in {relative.parts[0] for relative in installation_paths}:
+        provider = paths["providerInstalled"] / provider_name
+        if provider.is_symlink() or not provider.is_dir():
+            continue
+        for bundle in provider.iterdir():
+            if not bundle.is_symlink() and bundle.is_dir() and f"{provider_name}/{bundle.name}" not in keep:
+                shutil.rmtree(bundle)
 
 
 def _provider_ready(source, incoming):

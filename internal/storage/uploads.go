@@ -100,51 +100,53 @@ func (u Uploads) Files(id string) ([]model.UploadFileInput, []int64, error) {
 }
 
 // Append writes reader at offset of file index and publishes the file into files/ once it
-// reaches its declared size. It returns the received byte count.
-func (u Uploads) Append(id string, index int, offset int64, reader io.Reader) (int64, error) {
+// reaches its declared size. It returns the updated file progress without rescanning the tree.
+func (u Uploads) Append(id string, index int, offset int64, reader io.Reader) (model.UploadProgress, error) {
 	root, err := u.open(id)
 	if err != nil {
-		return 0, err
+		return model.UploadProgress{}, err
 	}
 	defer closeRoot(root)
 	files, err := readManifest(root)
 	if err != nil {
-		return 0, err
+		return model.UploadProgress{}, err
 	}
 	if index < 0 || index >= len(files) {
-		return 0, model.ErrNotFound
+		return model.UploadProgress{}, model.ErrNotFound
 	}
 	file := files[index]
 	received, err := receivedBytes(root, index, file)
 	if err != nil {
-		return 0, err
+		return model.UploadProgress{}, err
 	}
 	if offset != received || received == file.SizeBytes {
-		return received, model.ErrUploadOffset
+		return model.UploadProgress{ReceivedBytes: received, Completed: received == file.SizeBytes}, model.ErrUploadOffset
 	}
 	part := partName(index)
 	target, err := root.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
-		return 0, fmt.Errorf("open upload part: %w", err)
+		return model.UploadProgress{}, fmt.Errorf("open upload part: %w", err)
 	}
 	defer closeFile(target)
 	// A chunk is all or nothing: an interrupted or oversized body leaves the part at the
 	// client's offset, so a retry resends exactly that chunk.
 	written, err := io.Copy(target, io.LimitReader(reader, file.SizeBytes-received+1))
 	if err != nil {
-		return offset, errors.Join(fmt.Errorf("write upload part: %w", err), target.Truncate(offset))
+		writeErr := errors.Join(fmt.Errorf("write upload part: %w", err), target.Truncate(offset))
+		return model.UploadProgress{ReceivedBytes: offset}, writeErr
 	}
 	received += written
 	if received > file.SizeBytes {
-		return offset, errors.Join(model.ErrInvalid, target.Truncate(offset))
+		return model.UploadProgress{ReceivedBytes: offset}, errors.Join(model.ErrInvalid, target.Truncate(offset))
 	}
 	if err = target.Sync(); err != nil {
-		return received, fmt.Errorf("sync upload part: %w", err)
+		return model.UploadProgress{ReceivedBytes: received}, fmt.Errorf("sync upload part: %w", err)
 	}
-	if received == file.SizeBytes {
-		return received, publishPart(root, file.Path, &part)
+	completed := received == file.SizeBytes
+	if completed {
+		return model.UploadProgress{ReceivedBytes: received, Completed: true}, publishPart(root, file.Path, &part)
 	}
-	return received, nil
+	return model.UploadProgress{ReceivedBytes: received, Completed: false}, nil
 }
 
 func (u Uploads) Remove(id string) error {

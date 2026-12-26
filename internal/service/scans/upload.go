@@ -172,15 +172,11 @@ func (s *Service) WriteUpload(ctx context.Context, p model.Principal, id string,
 	if _, err = s.saveSession(ctx, id, session); err != nil {
 		return model.UploadProgress{}, err
 	}
-	received, err := s.Uploads.Append(id, index, offset, reader)
+	progress, err := s.Uploads.Append(id, index, offset, reader)
 	if err != nil {
 		return model.UploadProgress{}, wrap(err)
 	}
-	files, _, err := s.Uploads.Files(id)
-	if err != nil {
-		return model.UploadProgress{}, wrap(err)
-	}
-	return model.UploadProgress{ReceivedBytes: received, Completed: received == files[index].SizeBytes}, nil
+	return progress, nil
 }
 
 func (s *Service) DeleteUpload(ctx context.Context, p model.Principal, id string) error {
@@ -222,6 +218,11 @@ func (s *Service) uploadSource(ctx context.Context, p model.Principal, id, forma
 // consumeUpload hands a complete upload to a starting scan: it can no longer be written,
 // inspected or scanned again, and finishUpload removes it when the scan ends.
 func (s *Service) consumeUpload(ctx context.Context, p model.Principal, id string) error {
+	s.uploadState.mutex.Lock()
+	defer s.uploadState.mutex.Unlock()
+	if s.uploadState.scanned[id] {
+		return model.ErrNotFound
+	}
 	session, err := s.ownUpload(ctx, p, id)
 	if err != nil {
 		return err
@@ -229,13 +230,14 @@ func (s *Service) consumeUpload(ctx context.Context, p model.Principal, id strin
 	if _, err = s.uploadSource(ctx, p, id, session.Format); err != nil {
 		return err
 	}
-	s.uploadState.mutex.Lock()
-	defer s.uploadState.mutex.Unlock()
+	if err = wrap(s.Redis.Delete(ctx, uploadKey(id))); err != nil {
+		return err
+	}
 	if s.uploadState.scanned == nil {
 		s.uploadState.scanned = make(map[string]bool)
 	}
 	s.uploadState.scanned[id] = true
-	return wrap(s.Redis.Delete(ctx, uploadKey(id)))
+	return nil
 }
 
 // finishUpload removes the staged files after any scan outcome (design D3).

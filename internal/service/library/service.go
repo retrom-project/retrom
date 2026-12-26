@@ -178,11 +178,11 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id, status stri
 func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,
 	variant string, acceptWebP bool,
 ) (model.ResolvedMedia, error) {
-	if _, err := s.Repository.Game(ctx, p.User.ID, id, "published"); err != nil {
+	if err := s.Repository.GameAccessible(ctx, id, "published"); err != nil {
 		if p.Admin() != nil {
 			return model.ResolvedMedia{}, wrap(err)
 		}
-		if _, err = s.Repository.Game(ctx, p.User.ID, id, "pending_review"); err != nil {
+		if err = s.Repository.GameAccessible(ctx, id, "pending_review"); err != nil {
 			return model.ResolvedMedia{}, wrap(err)
 		}
 	}

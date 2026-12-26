@@ -19,11 +19,15 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: write
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
       - name: Validate the image tag
         id: release
         env:
@@ -87,6 +91,7 @@ jobs:
       - name: Build and verify both images
         env:
           IMAGE_TAG: ${{ steps.release.outputs.image_tag }}
+          DOCKER_BUILD_GHA_CACHE: "1"
         run: make build-images BACKEND_IMAGE="$BACKEND_IMAGE" WEB_IMAGE="$WEB_IMAGE" IMAGE_TAG="$IMAGE_TAG"
       - name: Materialize Providers for the isolated deployment check
         env:
@@ -123,3 +128,19 @@ jobs:
           path: .artifacts/release/migrations.json
           include-hidden-files: true
           if-no-files-found: error
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_TAG: ${{ steps.release.outputs.image_tag }}
+          PUBLISH_LATEST: ${{ steps.release.outputs.publish_latest }}
+        run: |
+          set -euo pipefail
+          if gh release view "$IMAGE_TAG" >/dev/null 2>&1; then
+            gh release upload "$IMAGE_TAG" .artifacts/release/migrations.json --clobber
+          else
+            flags=(--generate-notes --title "$IMAGE_TAG")
+            if [[ "$PUBLISH_LATEST" != "true" ]]; then
+              flags+=(--prerelease)
+            fi
+            gh release create "$IMAGE_TAG" .artifacts/release/migrations.json "${flags[@]}"
+          fi

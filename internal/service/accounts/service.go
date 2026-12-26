@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +18,10 @@ import (
 	"retrom/internal/persistence"
 	"retrom/internal/temporary"
 )
+
+// dummyArgon2Hash balances missing-user login latency against real password verification.
+const dummyArgon2Hash = "$argon2id$v=19$m=19456,t=2,p=1$" +
+	"AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 type Service struct {
 	Repository       *persistence.Repository
@@ -89,16 +94,17 @@ func (s *Service) Login(ctx context.Context, username, password, ip string) (mod
 	if err = s.rate(ctx, "login-user", normalized, 5); err != nil {
 		return model.User{}, "", err
 	}
+	normalizedPassword, err := authn.NormalizeLoginPassword(password)
+	if err != nil {
+		return model.User{}, "", model.ErrUnauthorized
+	}
 	user, hash, err := s.Repository.Credential(ctx, normalized)
 	if err != nil {
 		if errors.Is(err, model.ErrNotFound) {
+			_, _ = s.Hasher.Verify(ctx, normalizedPassword, dummyArgon2Hash)
 			return user, "", model.ErrUnauthorized
 		}
 		return user, "", wrap(err)
-	}
-	normalizedPassword, err := authn.NormalizeLoginPassword(password)
-	if err != nil {
-		return user, "", model.ErrUnauthorized
 	}
 	match, err := s.Hasher.Verify(ctx, normalizedPassword, hash)
 	if err != nil {
@@ -124,7 +130,7 @@ func (s *Service) Login(ctx context.Context, username, password, ip string) (mod
 		return user, "", wrap(err)
 	}
 	if err = s.clearLoginRate(ctx, normalized); err != nil {
-		return user, "", err
+		slog.Warn("clear login rate limit after session commit", "userId", user.ID, "error", err)
 	}
 	now := s.Now().UnixMilli()
 	user.LastLoginAtMs = &now
@@ -218,6 +224,18 @@ func (s *Service) UpdateUser(ctx context.Context, p model.Principal, user model.
 	}
 	updated, err := s.Repository.User(ctx, user.ID)
 	return updated, wrap(err)
+}
+
+func (s *Service) Ready(ctx context.Context) error {
+	if _, err := s.Repository.Initialized(ctx); err != nil {
+		return wrap(err)
+	}
+	if s.Redis != nil {
+		if err := s.Redis.Ping(ctx); err != nil {
+			return wrap(err)
+		}
+	}
+	return nil
 }
 
 func (s *Service) rate(ctx context.Context, scope, value string, maximum int) error {

@@ -23,6 +23,8 @@ func TestUserPreferencesAndNSFWFiltering(t *testing.T) {
 	assertNSFWCounts(t, f)
 	assertNSFWTags(t, f, normalTagID)
 	assertNSFWRecentAndSaves(t, f, nsfwGameID)
+	assertNSFWRooms(t, f, sfwGameID, nsfwGameID)
+	assertDisplayNamePreservesSession(t, f)
 }
 
 func assertUserPreferenceSessionPreserved(t *testing.T, f testsupport.Fixture) {
@@ -249,5 +251,69 @@ func assertNSFWRecentAndSaves(t *testing.T, f testsupport.Fixture, nsfwGameID st
 	}
 	if savesHidden.Total != 1 || savesShown.Total != 2 || savesDetail.Total != 1 {
 		t.Fatalf("saves hidden=%+v shown=%+v detail=%+v", savesHidden, savesShown, savesDetail)
+	}
+}
+
+func assertNSFWRooms(t *testing.T, f testsupport.Fixture, sfwGameID, nsfwGameID string) {
+	t.Helper()
+	ctx, userID := t.Context(), f.Principal.User.ID
+	if nsfw, err := f.Repository.GameHasNSFW(ctx, nsfwGameID); err != nil || !nsfw {
+		t.Fatalf("GameHasNSFW(nsfw)=%v err=%v", nsfw, err)
+	}
+	if sfw, err := f.Repository.GameHasNSFW(ctx, sfwGameID); err != nil || sfw {
+		t.Fatalf("GameHasNSFW(sfw)=%v err=%v", sfw, err)
+	}
+	room := model.Room{
+		ID: uuid.NewString(), InviteCode: "NSFW2345", HostUserID: userID, HostRunID: uuid.NewString(),
+		GameID: nsfwGameID, CoreID: "fceumm", Mode: model.RoomModeRemotePlay,
+		Visibility: model.RoomVisibilityFriends, MaxPlayers: 2,
+		Seats:  model.RoomSeats{Ports: []model.RoomSeat{{Port: 0, UserID: userID, AssignedAtMs: 1000}}},
+		Status: model.RoomStatusOpen, Version: 1, CreatedAtMs: 1000, UpdatedAtMs: 1000,
+	}
+	if err := f.Repository.CreateRoom(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	if hidden, err := f.Repository.OpenRooms(ctx, uuid.NewString(), "", false); err != nil || len(hidden) != 0 {
+		t.Fatalf("OpenRooms hidden=%+v err=%v", hidden, err)
+	}
+	if shown, err := f.Repository.OpenRooms(ctx, uuid.NewString(), "", true); err != nil ||
+		len(shown) != 1 || shown[0].ID != room.ID {
+		t.Fatalf("OpenRooms shown=%+v err=%v", shown, err)
+	}
+	if _, err := f.Repository.RoomByInviteCode(ctx, room.InviteCode, false); err == nil {
+		t.Fatalf("RoomByInviteCode must hide NSFW room when includeNSFW=false")
+	}
+	if got, err := f.Repository.RoomByInviteCode(ctx, room.InviteCode, true); err != nil || got.ID != room.ID {
+		t.Fatalf("RoomByInviteCode shown=%+v err=%v", got, err)
+	}
+}
+
+func assertDisplayNamePreservesSession(t *testing.T, f testsupport.Fixture) {
+	t.Helper()
+	ctx, userID := t.Context(), f.Principal.User.ID
+	if err := f.Repository.CreateSession(ctx, uuid.NewString(), userID, "rename-session-token", 6000); err != nil {
+		t.Fatal(err)
+	}
+	current, err := f.Repository.User(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.DisplayName = "Renamed Admin"
+	if err = f.Repository.UpdateUser(ctx, current, 7000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Repository.Authenticate(ctx, "rename-session-token", 8000, false); err != nil {
+		t.Fatalf("rename displayName must not revoke session: %v", err)
+	}
+	current, err = f.Repository.User(ctx, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Role = "user"
+	if err = f.Repository.UpdateUser(ctx, current, 9000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Repository.Authenticate(ctx, "rename-session-token", 10000, false); err == nil {
+		t.Fatalf("role change must revoke existing session")
 	}
 }

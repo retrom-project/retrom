@@ -10,13 +10,20 @@ const KEEPALIVE_INTERVAL_MS = 100;
 const AXIS_EPSILON = 0.02;
 
 /**
- * Base desktop keyboard -> W3C Standard Gamepad button bit index mapping
- * (D-Pad, shoulders, Coin/Select, Start). Face buttons (J/K/L/I & Z/X/U/C) are
- * resolved per core so P2 keyboard matches P1's `playerOneKeyboard` (Slot 0=J,
- * Slot 8=K, Slot 1=L, Slot 9=I) 1:1 even on letter-swapped cores like NES/SNES/GBA,
- * while P2 physical USB/BT gamepads keep raw W3C bits matching P1's gamepad.
+ * Default desktop keyboard -> W3C Standard Gamepad button bit index mapping.
+ * Core-specific overrides (face button order, Enter/Space/Escape behavior, etc.)
+ * are declared by retrom-runtime in `/api/v1/runtime/catalog` (`remoteKeyMap`)
+ * so Retrom Host never hardcodes core IDs.
  */
-const BASE_KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
+const DEFAULT_KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
+  KeyJ: 0,
+  KeyZ: 0,
+  KeyK: 1,
+  KeyX: 1,
+  KeyL: 2,
+  KeyU: 2,
+  KeyI: 3,
+  KeyC: 3,
   KeyQ: 4, // LB
   KeyE: 5, // RB
   KeyO: 6, // LT
@@ -42,135 +49,19 @@ const BASE_KEY_TO_BUTTON_BIT: Readonly<Record<string, number>> = {
   ArrowRight: 15,
 };
 
-const POSITIONAL_EJS_CORES = new Set([
-  "daphne", "dosbox_pure", "flycast", "neocd", "o2em", "puae",
-  "fbalpha", "fbneo", "fbalpha2012_cps1", "fbalpha2012_cps2", "mame2003", "mame2003_plus",
-  "supermodel", "pcsx_rearmed", "mednafen_psx_hw", "ppsspp",
-  "atari800", "a5200", "freechaf", "hatarib",
-  "vice_x128", "vice_x64", "vice_x64sc", "vice_xpet", "vice_xplus4", "vice_xvic",
-]);
-
-const PRIMARY_BUTTON_EJS_CORES = new Set([
-  "mednafen_ngp", "smsplus", "prosystem", "stella2014", "81", "theodore",
-]);
-
-function faceMap(j: number, k: number, l: number, i: number, overrides?: Record<string, number>) {
-  return {
-    ...BASE_KEY_TO_BUTTON_BIT,
-    KeyJ: j,
-    KeyZ: j,
-    KeyK: k,
-    KeyX: k,
-    KeyL: l,
-    KeyU: l,
-    KeyI: i,
-    KeyC: i,
-    ...overrides,
-  };
-}
-
-const SPECIAL_EJS_KEY_MAPS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  mupen64plus_next: faceMap(0, 2, 1, 3),
-  parallel_n64: faceMap(0, 2, 1, 3),
-  genesis_plus_gx: faceMap(1, 5, 0, 3),
-  genesis_plus_gx_wide: faceMap(1, 5, 0, 3),
-  picodrive: faceMap(1, 5, 0, 3),
-  yabause: faceMap(1, 5, 0, 2),
-  opera: faceMap(1, 2, 0, 3),
-  same_cdi: faceMap(1, 2, 0, 3),
-  quasi88: faceMap(1, 9, 3, 2, { Digit1: 0, Digit2: 0, Enter: 0, NumpadEnter: 0 }),
-};
-
-const POSITIONAL_KEY_MAP = faceMap(0, 1, 2, 3);
-const PRIMARY_BUTTON_KEY_MAP = faceMap(0, 1, 3, 2);
-const LETTER_ORIENTED_KEY_MAP = faceMap(1, 0, 3, 2);
-
-const NXENGINE_KEY_MAP = faceMap(0, 1, 2, 3, {
-  Enter: 0,
-  NumpadEnter: 0,
-  Space: 0,
-  Escape: 8,
-});
-
-const CONFIRM_ON_A_KEY_MAP = faceMap(0, 1, 2, 3, {
-  Enter: 0,
-  NumpadEnter: 0,
-  Space: 0,
-  Escape: 1,
-});
-
-const SPACE_ON_A_KEY_MAP = faceMap(0, 1, 2, 3, {
-  Space: 0,
-  Escape: 1,
-});
-
-const POKEMINI_KEY_MAP = faceMap(0, 1, 2, 3, {
-  Space: 8,
-});
-
-// retrom-runtime cores where P1 Enter/Space confirms via W3C button 0 (A) and
-// Escape cancels via button 1 (B) rather than Start (button 9).
-const CONFIRM_ON_A_RUNTIME_CORES = new Set([
-  "butterscotch_gamemaker", "butterscotch",
-  "rpgmaker_2000", "rpgmaker_2003", "rpgmaker_xp", "rpgmaker_vx", "rpgmaker_vx_ace",
-  "rpgmaker_mv", "rpgmaker_mz", "rpgmaker",
-  "wolf", "wolf_web",
-  "renpy", "renpy_web",
-  "catsystem2", "catsystem2_web",
-  "vmrp",
-  "j2me",
-  "eka2l1",
-  "samcoupe", "samcoupeweb",
-]);
-
-const SPACE_ON_A_RUNTIME_CORES = new Set([
-  "flash_ruffle", "ruffle",
-  "msx_webmsx", "webmsx",
-]);
-
-/**
- * Resolves P2 keyboard -> W3C button bit indices for the room's runtime core.
- * - For EmulatorJS: inverse of `gamepadControls(core)` so `J/K/L/I` land on
- *   RetroPad slots `0/8/1/9` just like P1's `playerOneKeyboard`.
- * - For retrom-runtime: aligns Enter/Space/Escape with each core's native P1
- *   keyboard/gamepad mapping (e.g. NXEngine / Undertale / RPG Maker map Enter
- *   to confirm button 0 instead of Start button 9).
- */
 export function resolveKeyboardButtonMap(
-  providerId?: string,
-  coreId?: string,
+  remoteKeyMap?: Readonly<Record<string, number>>,
 ): Readonly<Record<string, number>> {
-  const normalized = (coreId ?? "").replaceAll("-", "_");
-  if (providerId !== "emulatorjs") {
-    return resolveRetromRuntimeKeyMap(normalized);
+  if (!remoteKeyMap) {
+    return DEFAULT_KEY_TO_BUTTON_BIT;
   }
-  const core = normalized.startsWith("flycast_") ? "flycast"
-    : normalized === "genesis_plus_gx_cd" ? "genesis_plus_gx"
-    : normalized;
-
-  if (POSITIONAL_EJS_CORES.has(core)) {
-    return POSITIONAL_KEY_MAP;
+  const merged: Record<string, number> = { ...DEFAULT_KEY_TO_BUTTON_BIT };
+  for (const [code, bit] of Object.entries(remoteKeyMap)) {
+    if (Number.isInteger(bit) && bit >= 0 && bit <= 16) {
+      merged[code] = bit;
+    }
   }
-  if (PRIMARY_BUTTON_EJS_CORES.has(core)) {
-    return PRIMARY_BUTTON_KEY_MAP;
-  }
-  return SPECIAL_EJS_KEY_MAPS[core] ?? LETTER_ORIENTED_KEY_MAP;
-}
-
-function resolveRetromRuntimeKeyMap(core: string): Readonly<Record<string, number>> {
-  if (core === "nxengine") {
-    return NXENGINE_KEY_MAP;
-  }
-  if (CONFIRM_ON_A_RUNTIME_CORES.has(core)) {
-    return CONFIRM_ON_A_KEY_MAP;
-  }
-  if (SPACE_ON_A_RUNTIME_CORES.has(core)) {
-    return SPACE_ON_A_KEY_MAP;
-  }
-  if (core === "gbe_pokemini" || core === "gbe_plus") {
-    return POKEMINI_KEY_MAP;
-  }
-  return POSITIONAL_KEY_MAP;
+  return merged;
 }
 
 const EMPTY_STATE: RuntimeStandardGamepadStateV1 = {
@@ -191,9 +82,12 @@ export class RemoteInputSampler {
 
   constructor(
     private readonly sendPacket: (bytes: ArrayBuffer) => void,
-    options?: { providerId?: string; coreId?: string; initialSeq?: number },
+    options?: {
+      remoteKeyMap?: Readonly<Record<string, number>>;
+      initialSeq?: number;
+    },
   ) {
-    this.keyMap = resolveKeyboardButtonMap(options?.providerId, options?.coreId);
+    this.keyMap = resolveKeyboardButtonMap(options?.remoteKeyMap);
     if (typeof options?.initialSeq === "number" && Number.isFinite(options.initialSeq)) {
       this.seq = options.initialSeq & 0xffff;
     }

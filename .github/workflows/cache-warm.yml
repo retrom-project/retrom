@@ -62,11 +62,22 @@ jobs:
             data/dat/emulatorjs/*/fbalpha2012_cps2
             data/auth/password-blocklists/*/payload
           key: retrom-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('data/dat/**', 'data/auth/**', 'scripts/dependencies.py', 'scripts/fbalpha2012_dat.py', 'scripts/fbalpha2012-dat-enumerator.cpp') }}
+      - name: Cache fixed Latin and CJK browser fonts
+        uses: actions/cache@v5
+        with:
+          path: .cache/tools/e2e-fonts
+          key: retrom-e2e-fonts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/prepare-e2e-fonts.sh') }}
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: retrom-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
       - name: Build the cached toolchains and dependencies
         run: |
           make prepare-node
           scripts/prepare-postgres.sh
           make prepare-deps
+          scripts/prepare-e2e-fonts.sh
       - name: Cache verified Provider chunks
         uses: actions/cache@v5
         with:
@@ -76,6 +87,7 @@ jobs:
       - name: Fill the npm and Go module and build caches
         run: |
           make build web-install
+          make prepare-e2e-browser
           go test -run '^$' ./...
       - name: Fill the Provider chunk cache from the pinned release
         run: python3 scripts/prepare_image_inputs.py

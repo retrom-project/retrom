@@ -12,7 +12,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: change-scope
+    runs-on: ubuntu-latest
+    outputs:
+      product: ${{ steps.scope.outputs.product }}
+    steps:
+      - name: Check out the pull request merge commit and base parent
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Classify whether product files changed
+        id: scope
+        run: python3 scripts/ci_scope.py HEAD^1 HEAD >> "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: ${{ needs.changes.outputs.product == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -26,6 +43,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
@@ -59,6 +78,8 @@ jobs:
           RETROM_RUNTIME_INPUT_BASE_URL: ${{ vars.RETROM_RUNTIME_INPUT_BASE_URL }}
         run: python3 scripts/prepare_image_inputs.py --tool-only
       - name: Build and verify both branch images
+        env:
+          DOCKER_BUILD_GHA_CACHE: "1"
         run: make build-images BACKEND_IMAGE="$BACKEND_IMAGE" WEB_IMAGE="$WEB_IMAGE" IMAGE_TAG="$IMAGE_TAG"
       - name: Materialize Providers for the isolated deployment check
         env:

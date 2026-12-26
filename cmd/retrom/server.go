@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"retrom/internal/authn"
@@ -121,7 +122,9 @@ func run(ctx context.Context) error {
 		Now:              time.Now,
 		DisableRateLimit: disableRateLimitForMode(mode),
 	}
-	go roomService.RunCleanup(ctx)
+	var background sync.WaitGroup
+	background.Add(1)
+	go func() { defer background.Done(); roomService.RunCleanup(ctx) }()
 	if err = repository.InterruptScans(ctx, time.Now().UnixMilli()); err != nil {
 		return fmt.Errorf("interrupt old scans: %w", err)
 	}
@@ -139,7 +142,9 @@ func run(ctx context.Context) error {
 		Now:        time.Now,
 		Context:    ctx,
 	}
-	go scanService.RunUploadCleanup(ctx)
+	background.Add(1)
+	go func() { defer background.Done(); scanService.RunUploadCleanup(ctx) }()
+	defer func() { stop(); background.Wait() }()
 	transport := &httpapi.Server{
 		Accounts: service, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
 		CookieName: "retrom_session",

@@ -15,7 +15,7 @@ func (r *Repository) RecordRunning(ctx context.Context, userID, gameID string, n
 const recentFilter = ` FROM recent_game_tab rg JOIN game_tab g ON g.id=rg.game_id
  JOIN platform_instance_tab d ON d.id=g.platform_instance_id
  WHERE rg.user_id=$1 AND g.status='published' AND d.enabled AND ($2='' OR d.id=$2)
- AND ($3='' OR g.title ILIKE '%'||$3||'%')
+ AND ($3='' OR g.title ILIKE '%'||$3||'%' ESCAPE '\')
  AND ($4='' OR EXISTS(SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id
  WHERE gt.game_id=g.id AND t.id=$4 AND t.status='active'))
  AND ($5::bigint IS NULL OR rg.last_played_at_ms >= $5)
@@ -39,7 +39,7 @@ func (r *Repository) RecentGames(ctx context.Context, userID string, q model.Que
 	if q.Sort == "title" {
 		order, outerOrder = "g.title_sort_key,g.title,g.id", "p.title_sort_key,p.title,p.game_id"
 	}
-	args := []any{userID, q.DirectoryID, q.Search, q.TagID, q.AfterMs, q.BeforeMs}
+	args := []any{userID, q.DirectoryID, escapeLike(q.Search), q.TagID, q.AfterMs, q.BeforeMs}
 	filter := recentFilterSQL(q.IncludeNSFW)
 	query := `WITH selected AS MATERIALIZED (SELECT rg.game_id,rg.last_played_at_ms,g.title_sort_key,g.title` +
 		filter + ` ORDER BY ` + order + ` LIMIT $7 OFFSET $8)

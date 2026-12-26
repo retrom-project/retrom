@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureClient, writeHeaders } from "@/lib/api/client";
@@ -195,4 +196,59 @@ it("does not trigger foreground refresh while signed out", async () => {
     window.dispatchEvent(new Event("pageshow"));
   });
   expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+it("starts initial auth sync immediately without macrotask delay and deduplicates concurrent refresh calls", async () => {
+  let resolveFetch!: (response: Response) => void;
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    () => new Promise((resolve) => { resolveFetch = resolve; }),
+  );
+  function RefreshTrigger() {
+    const { refresh } = useAuth();
+    return <button type="button" onClick={() => { void refresh(); void refresh(); }}>sync</button>;
+  }
+  render(
+    <AuthProvider>
+      <AuthProbe />
+      <RefreshTrigger />
+    </AuthProvider>,
+  );
+  // Request starts immediately during mount without waiting for any macrotask timer.
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "sync" }));
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    resolveFetch(Response.json(signedInContext("csrf-immediate")));
+  });
+  expect(screen.getByTestId("user")).toHaveTextContent("player");
+  expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-immediate");
+});
+
+it("resolves initial auth sync cleanly under React StrictMode double-mount with a single request", async () => {
+  let resolveFetch!: (response: Response) => void;
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    () => new Promise((resolve) => { resolveFetch = resolve; }),
+  );
+  render(
+    <StrictMode>
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    </StrictMode>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    resolveFetch(Response.json(signedInContext("csrf-strict")));
+  });
+  expect(screen.getByTestId("user")).toHaveTextContent("player");
+  expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-strict");
 });

@@ -6,6 +6,7 @@ export const immersiveSystemMenuItems = [
   "game-volume",
   "game-muted",
   "fullscreen",
+  "rooms",
   "exit",
 ] as const;
 

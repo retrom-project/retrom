@@ -99,3 +99,29 @@ export function controlGuideDeviceLabels(
   }
   return guide.schemes.map((scheme) => scheme.label);
 }
+
+export function resolveRemoteKeyMap(
+  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  lookup: Pick<ControlGuideLookup, "coreId" | "targetId">,
+): Readonly<Record<string, number>> | undefined {
+  if (!catalog?.bindings?.length) {
+    return undefined;
+  }
+  if (lookup.targetId) {
+    const byTarget = catalog.bindings.find(
+      (item) => item.targetId === lookup.targetId && item.remoteKeyMap,
+    );
+    if (byTarget?.remoteKeyMap) {
+      return byTarget.remoteKeyMap;
+    }
+  }
+  if (lookup.coreId) {
+    const byCore = catalog.bindings.find(
+      (item) => item.coreId === lookup.coreId && item.remoteKeyMap,
+    );
+    if (byCore?.remoteKeyMap) {
+      return byCore.remoteKeyMap;
+    }
+  }
+  return undefined;
+}

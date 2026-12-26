@@ -48,6 +48,7 @@ type (
 		ROMSetSelection   *ROMSetSelection `json:"romSetSelection,omitempty"`
 		DependencyFiles   *DependencyFiles `json:"dependencyFiles,omitempty"`
 		ControlGuide      json.RawMessage  `json:"controlGuide,omitempty"`
+		RemoteKeyMap      map[string]int   `json:"remoteKeyMap,omitempty"`
 	}
 	DependencyFiles struct {
 		Extensions []string `json:"extensions"`

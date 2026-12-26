@@ -67,14 +67,25 @@ export async function upload<T>(
     headers: writeHeaders(),
     body,
   });
-  const payload: unknown = await response.json();
+  const text = await response.text();
+  let payload: unknown = null;
+  if (text.trim().length > 0) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      payload = null;
+    }
+  }
   if (!response.ok) {
-    const error = readError(payload);
+    const error = readError(payload, response.status);
     throw new ApiError(error.code, error.message, response.status);
+  }
+  if (payload === null) {
+    throw new ApiError("EMPTY_RESPONSE", "服务未返回有效结果。", response.status);
   }
   return payload as T;
 }
-export function readError(payload: unknown) {
+export function readError(payload: unknown, status?: number) {
   if (
     payload &&
     typeof payload === "object" &&
@@ -84,6 +95,12 @@ export function readError(payload: unknown) {
     typeof payload.message === "string"
   ) {
     return { code: payload.code, message: payload.message };
+  }
+  if (status === 413) {
+    return { code: "PAYLOAD_TOO_LARGE", message: "上传文件超过服务器允许的最大体积限制。" };
+  }
+  if (status === 502 || status === 503 || status === 504) {
+    return { code: "SERVICE_UNAVAILABLE", message: "服务暂时不可用或网关超时，请稍后重试。" };
   }
   return { code: "REQUEST_FAILED", message: "请求失败，请重试。" };
 }

@@ -1,0 +1,97 @@
+.gamepad {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(54px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.shoulders {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shoulderGroup {
+  display: flex;
+  gap: 8px;
+}
+
+.main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dpad,
+.face {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  grid-template-rows: repeat(3, 48px);
+  gap: 4px;
+}
+
+.center {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.btn {
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(16, 20, 32, 0.52);
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-small);
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  backdrop-filter: blur(4px);
+}
+
+.btn[data-pressed="true"],
+.btn:active {
+  background: rgba(124, 92, 255, 0.72);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.shoulder {
+  min-width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  font-size: var(--text-caption);
+}
+
+.meta {
+  min-width: 66px;
+  height: 30px;
+  border-radius: 999px;
+  font-size: var(--text-caption);
+  letter-spacing: 0.04em;
+}
+
+.faceTop,
+.faceLeft,
+.faceRight,
+.faceBottom {
+  border-radius: 50%;
+}
+
+.dpadUp,
+.faceTop { grid-column: 2; grid-row: 1; }
+.dpadLeft,
+.faceLeft { grid-column: 1; grid-row: 2; }
+.dpadRight,
+.faceRight { grid-column: 3; grid-row: 2; }
+.dpadDown,
+.faceBottom { grid-column: 2; grid-row: 3; }

@@ -289,6 +289,16 @@ jobs:
           key: retrom-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('data/dat/**', 'data/auth/**', 'scripts/dependencies.py', 'scripts/fbalpha2012_dat.py', 'scripts/fbalpha2012-dat-enumerator.cpp') }}
       - name: Prepare pinned runtime dependencies
         run: make prepare-deps
+      - name: Restore fixed Latin and CJK browser fonts
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/tools/e2e-fonts
+          key: retrom-e2e-fonts-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/prepare-e2e-fonts.sh') }}
+      - name: Restore Playwright browser binaries
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: retrom-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/package-lock.json') }}
       - name: Prepare fixed Latin and CJK fonts for browser checks
         run: |
           scripts/prepare-e2e-fonts.sh

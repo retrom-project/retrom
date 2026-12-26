@@ -368,6 +368,30 @@ function formatCanvasResolution(metrics: PlayerDebugMetrics | null): string {
   return "等待画面";
 }
 
+const CORE_DIAGNOSTIC_TIMEOUT_MS = 2_000;
+
+async function readCoreDiagnostics(runtime: PlayerRuntimeV1 | null): Promise<Record<string, unknown> | null> {
+  if (!runtime?.getDiagnosticSnapshot) {
+    return null;
+  }
+  let timer: number | undefined;
+  try {
+    const result = await Promise.race([
+      Promise.resolve(runtime.getDiagnosticSnapshot()),
+      new Promise<null>((resolve) => {
+        timer = window.setTimeout(() => resolve(null), CORE_DIAGNOSTIC_TIMEOUT_MS);
+      }),
+    ]);
+    return result && typeof result === "object" && !Array.isArray(result) ? result : null;
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+    }
+  }
+}
+
 export function PlayerDebugPanel({
   open,
   runtime,
@@ -402,8 +426,9 @@ export function PlayerDebugPanel({
   const frameSupported = envelope.runtime.capabilities.frameCounter && (!metrics || metrics.frameCount !== null);
   const isolation = readIsolationStatus(envelope.runtime.capabilities.requiresThreads);
   const providerSummary = `${envelope.runtime.providerId} · ${envelope.runtime.providerVersion}`;
-  const buildReport = () =>
-    buildFullDebugReport({
+  const buildReport = async () => {
+    const coreDiagnostics = await readCoreDiagnostics(runtime.current);
+    return buildFullDebugReport({
       envelope,
       state,
       volume,
@@ -418,7 +443,9 @@ export function PlayerDebugPanel({
       save: saveDiagnostics,
       inputSnapshot: inputSnapshotRef.current,
       logs,
+      coreDiagnostics,
     });
+  };
 
   return (
     <>

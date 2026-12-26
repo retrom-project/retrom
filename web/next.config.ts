@@ -5,7 +5,7 @@ import { pwaRevision } from "./lib/pwa-build";
 const backend = process.env.NEXT_BACKEND_ORIGIN ?? "http://127.0.0.1:8080";
 
 export const backendProxyLimits = {
-  bodyBytes: 283_115_520,
+  bodyBytes: 538_968_064,
   timeoutMs: 300_000
 } as const;
 

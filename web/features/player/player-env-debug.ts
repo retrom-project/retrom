@@ -503,6 +503,7 @@ export function buildFullDebugReport(input: {
   save: SaveDiagnosticsInput;
   inputSnapshot: RuntimeInputDiagnosticsSnapshotV1 | null;
   logs: readonly RuntimeDiagnosticLogEntry[];
+  coreDiagnostics?: Record<string, unknown> | null;
 }): Record<string, unknown> {
   return {
     capturedAt: new Date().toISOString(),
@@ -555,6 +556,7 @@ export function buildFullDebugReport(input: {
       syncMetrics: input.save.syncMetrics,
     },
     input: input.inputSnapshot,
+    coreDiagnostics: input.coreDiagnostics ?? null,
     diagnostics: input.logs,
   };
 }

@@ -4,7 +4,7 @@ FROM node:24.22.1-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d
 FROM node AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM node AS build
 ARG NEXT_BACKEND_ORIGIN=http://retrom:8080
@@ -12,7 +12,8 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=dependencies /app/node_modules node_modules
 COPY . .
-RUN NEXT_BACKEND_ORIGIN="$NEXT_BACKEND_ORIGIN" npm run build \
+RUN --mount=type=cache,target=/app/.next/cache \
+    NEXT_BACKEND_ORIGIN="$NEXT_BACKEND_ORIGIN" npm run build \
     && rm -rf .next/standalone/node_modules/@img/sharp-linux-* \
               .next/standalone/node_modules/@img/sharp-libvips-linux-*
 

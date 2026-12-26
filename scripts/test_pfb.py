@@ -375,6 +375,9 @@ class LightweightDevelopmentContractTests(unittest.TestCase):
             )
             self.assertEqual(imported["providerCount"], 1)
             self.assertEqual(current_validations, 1)
+            destination = workspace_paths(root)
+            self.assertFalse((destination["providerInstalled"] / "retrom-runtime/legacy").exists())
+            self.assertTrue((destination["providerInstalled"] / "retrom-runtime/current").is_dir())
 
 
 if __name__ == "__main__":

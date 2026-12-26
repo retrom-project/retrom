@@ -10,12 +10,13 @@ import {
   type MenuAdjustment,
 } from "./system-menu-model";
 
-export function useImmersiveSystemMenu({ commitPreference, enterFullscreen, fullscreenActive, fullscreenSupported, onBrowseAction, onExit, preferences }: {
+export function useImmersiveSystemMenu({ commitPreference, enterFullscreen, fullscreenActive, fullscreenSupported, onBrowseAction, onRooms, onExit, preferences }: {
   commitPreference: (item: ImmersiveSystemMenuItem, adjustment: MenuAdjustment) => void;
   enterFullscreen: () => Promise<boolean>;
   fullscreenActive: boolean;
   fullscreenSupported: boolean;
   onBrowseAction: (action: NavigationAction) => void;
+  onRooms: () => void;
   onExit: () => void;
   preferences: ImmersiveAudioPreferences;
 }) {
@@ -32,9 +33,10 @@ export function useImmersiveSystemMenu({ commitPreference, enterFullscreen, full
         : "浏览器未允许全屏，请再次按 A 确认或使用鼠标重试"));
       return;
     }
+    if (item === "rooms") {onRooms(); return;}
     if (item === "exit") {onExit(); return;}
     commitPreference(item, "confirm");
-  }, [commitPreference, enterFullscreen, fullscreenActive, fullscreenSupported, onExit]);
+  }, [commitPreference, enterFullscreen, fullscreenActive, fullscreenSupported, onExit, onRooms]);
 
   const handleOpenActions = useCallback((actions: readonly NavigationAction[]) => {
     let nextIndex = selectedIndex;

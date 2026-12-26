@@ -67,12 +67,26 @@ func (s *Service) List(ctx context.Context) ([]model.BiosRequirement, error) {
 			result[i].CoreIDs = appendUnique(result[i].CoreIDs, value.CoreIDs...)
 			result[i].PlatformIDs = appendUnique(result[i].PlatformIDs, value.PlatformIDs...)
 			result[i].Required = result[i].Required || value.Required
+			result[i].Verification = mergeVerification(result[i].Verification, value.Verification)
 		} else {
 			positions[value.Key] = len(result)
 			result = append(result, value)
 		}
 	}
 	return result, nil
+}
+
+func mergeVerification(existing, incoming *model.BiosVerification) *model.BiosVerification {
+	if existing == nil {
+		return incoming
+	}
+	if incoming == nil {
+		return existing
+	}
+	if existing.Status == "valid" && incoming.Status != "valid" {
+		return incoming
+	}
+	return existing
 }
 
 func (s *Service) verify(ctx context.Context, requirement runtimeclient.BiosRequirement, file model.BiosFile,

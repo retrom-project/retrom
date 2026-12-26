@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,8 +21,10 @@ import (
 )
 
 const (
-	maximumMessage = 64 * 1024 * 1024
-	maximumPending = 32
+	maximumMessage     = 64 * 1024 * 1024
+	maximumPending     = 32
+	maximumStderrLine  = 4 * 1024
+	maximumStderrLines = 64
 )
 
 var errOutputLimit = errors.New("runtime message exceeds limit")
@@ -213,10 +217,16 @@ func (p *workerPool) current() (*sharedProcess, error) {
 		_ = input.Close()
 		return nil, fmt.Errorf("runtime output pipe: %w", err)
 	}
-	command.Stderr = io.Discard
+	stderrPipe, err := command.StderrPipe()
+	if err != nil {
+		_ = input.Close()
+		_ = output.Close()
+		return nil, fmt.Errorf("runtime stderr pipe: %w", err)
+	}
 	if err := command.Start(); err != nil {
 		_ = input.Close()
 		_ = output.Close()
+		_ = stderrPipe.Close()
 		return nil, fmt.Errorf("start runtime CLI: %w", err)
 	}
 	process := &sharedProcess{
@@ -225,9 +235,28 @@ func (p *workerPool) current() (*sharedProcess, error) {
 		stopped: make(chan struct{}), pending: make(map[string]*pendingRequest),
 	}
 	p.process = process
+	go drainRuntimeStderr(stderrPipe)
 	go process.writeRequests()
 	go process.readResponses()
 	return process, nil
+}
+
+func drainRuntimeStderr(reader io.ReadCloser) {
+	defer func() { _ = reader.Close() }()
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 0, maximumStderrLine), maximumStderrLine)
+	logged := 0
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		if logged < maximumStderrLines {
+			slog.Warn("runtime CLI stderr", "line", line)
+			logged++
+		}
+	}
+	_, _ = io.Copy(io.Discard, reader)
 }
 
 func (p *sharedProcess) forget(id string) {

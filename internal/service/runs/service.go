@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"retrom/internal/model"
@@ -29,6 +30,8 @@ type (
 		Origin            string
 		IsolationTemplate string
 		Now               func() time.Time
+		renewMutex        sync.Mutex
+		renewed           map[string]time.Time
 	}
 	Blob struct {
 		ID                 string `json:"id"`
@@ -58,7 +61,10 @@ type (
 	}
 )
 
-const lifetime = 2 * time.Hour
+const (
+	lifetime      = 2 * time.Hour
+	renewInterval = time.Minute
+)
 
 func (s *Service) Create(ctx context.Context, p model.Principal, input model.RunInput) (model.Run, error) {
 	status := "published"
@@ -155,12 +161,41 @@ func (s *Service) Get(ctx context.Context, p model.Principal, id string) (Contex
 
 // renewResources never blocks reading or closing a Run: a resource already reclaimed is
 // reported by its own request as not found, and Close still releases the context.
+// Touching mtime is throttled per key so multi-file games do not hammer disk metadata.
 func (s *Service) renewResources(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	now := s.Now()
+	due := make([]string, 0, len(keys))
+	s.renewMutex.Lock()
+	if s.renewed == nil {
+		s.renewed = make(map[string]time.Time)
+	}
 	for _, key := range keys {
-		if err := s.Storage.TouchRunResource(key, s.Now()); err != nil {
+		if last, ok := s.renewed[key]; ok && now.Sub(last) < renewInterval {
+			continue
+		}
+		s.renewed[key] = now
+		due = append(due, key)
+	}
+	s.renewMutex.Unlock()
+	for _, key := range due {
+		if err := s.Storage.TouchRunResource(key, now); err != nil {
 			slog.Warn("renew run resource", "key", key, "error", err)
 		}
 	}
+}
+
+func (s *Service) clearRenewed(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	s.renewMutex.Lock()
+	for _, key := range keys {
+		delete(s.renewed, key)
+	}
+	s.renewMutex.Unlock()
 }
 
 func (s *Service) store(ctx context.Context, value Context) error {
@@ -197,6 +232,7 @@ func (s *Service) Close(ctx context.Context, p model.Principal, id string) error
 	if err = s.Redis.Delete(ctx, "run:"+id); err != nil {
 		return wrap(err)
 	}
+	s.clearRenewed(run.TemporaryKeys)
 	s.releaseTemporary(run.TemporaryKeys)
 	return nil
 }
@@ -215,15 +251,39 @@ func (s *Service) Event(ctx context.Context, p model.Principal, id, event string
 	return wrap(s.Repository.RecordRunning(ctx, p.User.ID, run.Run.GameID, s.Now().UnixMilli()))
 }
 
+type resourceContext struct {
+	Run struct {
+		GameID  string `json:"gameId"`
+		Purpose string `json:"purpose"`
+	} `json:"run"`
+	UserID        string   `json:"userId"`
+	TemporaryKeys []string `json:"temporaryKeys,omitempty"`
+}
+
 func (s *Service) Resource(ctx context.Context, p model.Principal, id, resourceID string) (Blob, []Blob, error) {
-	_, err := s.Get(ctx, p, id)
-	if err != nil {
-		return Blob{}, nil, err
-	}
-	raw, err := s.Redis.HashValue(ctx, "run:"+id, "file:"+resourceID, lifetime)
+	values, err := s.Redis.HashValues(ctx, "run:"+id, lifetime, "context", "file:"+resourceID)
 	if err != nil {
 		return Blob{}, nil, wrap(err)
 	}
+	var meta resourceContext
+	if err = json.Unmarshal([]byte(values[0]), &meta); err != nil {
+		return Blob{}, nil, fmt.Errorf("decode run context: %w", err)
+	}
+	if meta.UserID != p.User.ID {
+		return Blob{}, nil, model.ErrNotFound
+	}
+	status := "published"
+	if meta.Run.Purpose == "review" {
+		if err = p.Admin(); err != nil {
+			return Blob{}, nil, wrap(err)
+		}
+		status = "pending_review"
+	}
+	if err = s.Repository.GameAccessible(ctx, meta.Run.GameID, status); err != nil {
+		return Blob{}, nil, wrap(err)
+	}
+	s.renewResources(meta.TemporaryKeys)
+	raw := values[1]
 	if strings.HasPrefix(raw, "[") {
 		var files []Blob
 		if err = json.Unmarshal([]byte(raw), &files); err != nil {

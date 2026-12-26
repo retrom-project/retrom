@@ -7,29 +7,36 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY api api
-COPY cmd cmd
-COPY internal internal
-COPY migrations migrations
 COPY scripts/openapi-bundle scripts/openapi-bundle
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     mkdir -p internal/httpapi/generated .cache/generated \
     && go run ./scripts/openapi-bundle -input api/openapi.yaml -output .cache/generated/openapi.bundle.yaml \
     && for config in api/codegen/*.yaml; do \
       go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.0 --config "$config" .cache/generated/openapi.bundle.yaml; \
-    done \
-    && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/retrom ./cmd/retrom
+    done
+COPY cmd cmd
+COPY internal internal
+COPY migrations migrations
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/retrom ./cmd/retrom
 
 # Build a minimal ffmpeg for runtime media normalization (e.g. Artemis legacy videos -> H.264/AAC MP4)
 # without pulling full distro multimedia/GPU/LLVM dependency trees into the release image.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS ffmpeg-build
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS ffmpeg-toolchain
+RUN apk add --no-cache build-base curl pkgconf tar xz x264-dev zlib-dev \
+    && if [ "$(uname -m)" = "x86_64" ]; then apk add --no-cache nasm; fi
+
+FROM ffmpeg-toolchain AS ffmpeg-build
 ARG FFMPEG_VERSION=8.1.2
 ARG FFMPEG_SHA256=464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
-RUN apk add --no-cache build-base curl pkgconf tar xz x264-dev zlib-dev \
-    && if [ "$(uname -m)" = "x86_64" ]; then apk add --no-cache nasm; fi \
-    && mkdir -p /tmp/ffmpeg /out \
-    && curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o /tmp/ffmpeg.tar.xz \
-    && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
-    && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1 \
+RUN --mount=type=cache,target=/var/cache/ffmpeg-src \
+    mkdir -p /tmp/ffmpeg /out \
+    && archive="/var/cache/ffmpeg-src/ffmpeg-${FFMPEG_VERSION}.tar.xz" \
+    && if ! echo "${FFMPEG_SHA256}  ${archive}" | sha256sum -c - >/dev/null 2>&1; then \
+         curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o "${archive}"; \
+       fi \
+    && echo "${FFMPEG_SHA256}  ${archive}" | sha256sum -c - \
+    && tar -xJf "${archive}" -C /tmp/ffmpeg --strip-components=1 \
     && cd /tmp/ffmpeg \
     && ./configure \
         --prefix=/usr/local \
@@ -55,7 +62,7 @@ RUN apk add --no-cache build-base curl pkgconf tar xz x264-dev zlib-dev \
     && make -j"$(nproc)" ffmpeg ffprobe \
     && strip ffmpeg ffprobe \
     && install -m 0555 ffmpeg ffprobe /out/ \
-    && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz
+    && rm -rf /tmp/ffmpeg
 
 # Explicit BuildKit contexts runtime-tool and runtime-dependencies are mandatory. Providers are not in
 # the image: the backend installs the manifest's pinned artifacts into the data volume at startup.

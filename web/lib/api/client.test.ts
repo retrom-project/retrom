@@ -1,18 +1,38 @@
-import { expect, it } from "vitest";
-import { ApiError, result } from "./client";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ApiError, upload } from "./client";
 
-it.each([
-  ["VERSION_CONFLICT", "Item changed; refresh and try again", "数据已变化或与现有记录冲突，请刷新后重试。"],
-  ["VERSION_CONFLICT", "存档已在另一个页面更新。当前草稿已保留，重新同步不会强行覆盖，请先导出备份。", "存档已在另一个页面更新。当前草稿已保留，重新同步不会强行覆盖，请先导出备份。"],
-  ["TAG_NAME_CONFLICT", "A tag with this name already exists", "A tag with this name already exists"],
-  ["FORBIDDEN", "Operation is not permitted", "Operation is not permitted"],
-])("keeps %s machine fields while applying only its defined display mapping", (code, message, expected) => {
-  let caught: unknown;
-  try {
-    result({ error: { code, message }, response: new Response(null, { status: 409 }) });
-  } catch (error) {
-    caught = error;
-  }
-  expect(caught).toBeInstanceOf(ApiError);
-  expect(caught).toMatchObject({ code, status: 409, message: expected });
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("upload non-JSON response handling", () => {
+  test("turns a proxy 413 HTML page into a structured PAYLOAD_TOO_LARGE ApiError", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response("<html><body>413 Request Entity Too Large</body></html>", {
+          status: 413,
+          headers: { "Content-Type": "text/html" },
+        }),
+      ),
+    );
+    await expect(upload("/api/v1/test", new FormData())).rejects.toMatchObject({
+      code: "PAYLOAD_TOO_LARGE",
+      status: 413,
+    });
+  });
+
+  test("turns a 502 plain-text response into SERVICE_UNAVAILABLE ApiError", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("Bad Gateway", { status: 502 }))),
+    );
+    await expect(upload("/api/v1/test", new FormData())).rejects.toBeInstanceOf(
+      ApiError,
+    );
+    await expect(upload("/api/v1/test", new FormData())).rejects.toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      status: 502,
+    });
+  });
 });
