@@ -73,7 +73,7 @@ function MenuValue({ item, preferences, fullscreenActive, fullscreenSupported, o
     return <span className={styles.statusChip} data-tone={tone}>{fullscreenActive ? "已全屏" : fullscreenSupported ? "未全屏" : "不支持"}</span>;
   }
   if (item === "rooms") {
-    return <span className={styles.exitHint}>前往多人房间</span>;
+    return <span className={styles.statusChip} data-tone="idle">前往多人房间</span>;
   }
   return <span className={styles.exitHint}>返回普通首页</span>;
 }
