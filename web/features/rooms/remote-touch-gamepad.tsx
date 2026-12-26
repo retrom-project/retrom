@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
+import styles from "./remote-touch-gamepad.module.css";
 
 type PadButton = {
   bit: number;
@@ -10,32 +11,32 @@ type PadButton = {
 };
 
 const SHOULDER_LEFT: readonly PadButton[] = [
-  { bit: 6, label: "LT", ariaLabel: "左扳机 LT", className: "is-shoulder" },
-  { bit: 4, label: "LB", ariaLabel: "左肩键 LB", className: "is-shoulder" },
+  { bit: 6, label: "LT", ariaLabel: "左扳机 LT", className: styles.shoulder },
+  { bit: 4, label: "LB", ariaLabel: "左肩键 LB", className: styles.shoulder },
 ];
 
 const SHOULDER_RIGHT: readonly PadButton[] = [
-  { bit: 5, label: "RB", ariaLabel: "右肩键 RB", className: "is-shoulder" },
-  { bit: 7, label: "RT", ariaLabel: "右扳机 RT", className: "is-shoulder" },
+  { bit: 5, label: "RB", ariaLabel: "右肩键 RB", className: styles.shoulder },
+  { bit: 7, label: "RT", ariaLabel: "右扳机 RT", className: styles.shoulder },
 ];
 
 const DPAD_BUTTONS: readonly PadButton[] = [
-  { bit: 12, label: "▲", ariaLabel: "方向上", className: "is-dpad-up" },
-  { bit: 14, label: "◀", ariaLabel: "方向左", className: "is-dpad-left" },
-  { bit: 15, label: "▶", ariaLabel: "方向右", className: "is-dpad-right" },
-  { bit: 13, label: "▼", ariaLabel: "方向下", className: "is-dpad-down" },
+  { bit: 12, label: "▲", ariaLabel: "方向上", className: styles.dpadUp },
+  { bit: 14, label: "◀", ariaLabel: "方向左", className: styles.dpadLeft },
+  { bit: 15, label: "▶", ariaLabel: "方向右", className: styles.dpadRight },
+  { bit: 13, label: "▼", ariaLabel: "方向下", className: styles.dpadDown },
 ];
 
 const FACE_BUTTONS: readonly PadButton[] = [
-  { bit: 3, label: "Y", ariaLabel: "按键 Y", className: "is-face-top" },
-  { bit: 2, label: "X", ariaLabel: "按键 X", className: "is-face-left" },
-  { bit: 1, label: "B", ariaLabel: "按键 B", className: "is-face-right" },
-  { bit: 0, label: "A", ariaLabel: "按键 A", className: "is-face-bottom" },
+  { bit: 3, label: "Y", ariaLabel: "按键 Y", className: styles.faceTop },
+  { bit: 2, label: "X", ariaLabel: "按键 X", className: styles.faceLeft },
+  { bit: 1, label: "B", ariaLabel: "按键 B", className: styles.faceRight },
+  { bit: 0, label: "A", ariaLabel: "按键 A", className: styles.faceBottom },
 ];
 
 const CENTER_BUTTONS: readonly PadButton[] = [
-  { bit: 8, label: "SELECT", ariaLabel: "选择 / 投币", className: "is-meta" },
-  { bit: 9, label: "START", ariaLabel: "开始", className: "is-meta" },
+  { bit: 8, label: "SELECT", ariaLabel: "选择 / 投币", className: styles.meta },
+  { bit: 9, label: "START", ariaLabel: "开始", className: styles.meta },
 ];
 
 export function RemoteTouchGamepad({
@@ -130,7 +131,7 @@ export function RemoteTouchGamepad({
       <button
         key={btn.bit}
         type="button"
-        className={`remote-touch-btn ${btn.className}`}
+        className={`${styles.btn} ${btn.className}`}
         aria-label={btn.ariaLabel}
         data-bit={btn.bit}
         onPointerDown={(e) => press(btn.bit, e)}
@@ -145,15 +146,15 @@ export function RemoteTouchGamepad({
   }
 
   return (
-    <div className="remote-touch-gamepad" role="group" aria-label="联机虚拟手柄">
-      <div className="remote-touch-shoulders">
-        <div className="remote-touch-shoulder-group">{SHOULDER_LEFT.map(renderButton)}</div>
-        <div className="remote-touch-shoulder-group">{SHOULDER_RIGHT.map(renderButton)}</div>
+    <div className={styles.gamepad} role="group" aria-label="联机虚拟手柄">
+      <div className={styles.shoulders}>
+        <div className={styles.shoulderGroup}>{SHOULDER_LEFT.map(renderButton)}</div>
+        <div className={styles.shoulderGroup}>{SHOULDER_RIGHT.map(renderButton)}</div>
       </div>
-      <div className="remote-touch-main">
-        <div className="remote-touch-dpad">{DPAD_BUTTONS.map(renderButton)}</div>
-        <div className="remote-touch-center">{CENTER_BUTTONS.map(renderButton)}</div>
-        <div className="remote-touch-face">{FACE_BUTTONS.map(renderButton)}</div>
+      <div className={styles.main}>
+        <div className={styles.dpad}>{DPAD_BUTTONS.map(renderButton)}</div>
+        <div className={styles.center}>{CENTER_BUTTONS.map(renderButton)}</div>
+        <div className={styles.face}>{FACE_BUTTONS.map(renderButton)}</div>
       </div>
     </div>
   );
