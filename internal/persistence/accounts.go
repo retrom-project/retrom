@@ -158,8 +158,8 @@ func (r *Repository) Users(ctx context.Context, q model.Query) (model.Page[model
 	page := model.Page[model.User]{Offset: q.Offset, Limit: q.Limit}
 	search := escapeLike(q.Search)
 	items, err := listJSON[model.User](ctx, r, "SELECT "+userJSON+` FROM user_tab u
- WHERE username ILIKE '%'||$1||'%' ESCAPE '\' OR display_name ILIKE '%'||$1||'%' ESCAPE '\' ORDER BY created_at_ms DESC,id
- LIMIT $2 OFFSET $3`, search, q.Limit, q.Offset)
+ WHERE username ILIKE '%'||$1||'%' ESCAPE '\' OR display_name ILIKE '%'||$1||'%' ESCAPE '\'
+ ORDER BY created_at_ms DESC,id LIMIT $2 OFFSET $3`, search, q.Limit, q.Offset)
 	if err != nil {
 		return page, err
 	}
@@ -185,7 +185,8 @@ func (r *Repository) ChangePassword(ctx context.Context, id, hash string, now in
 
 func (r *Repository) UpdateUser(ctx context.Context, user model.User, now int64) error {
 	tag, err := r.db.Exec(ctx, `UPDATE user_tab SET display_name=$2,role=$3,status=$4,version=version+1,
- session_version=session_version+1,updated_at_ms=$5 WHERE id=$1 AND version=$6`,
+ session_version=CASE WHEN role<>$3 OR status<>$4 THEN session_version+1 ELSE session_version END,
+ updated_at_ms=$5 WHERE id=$1 AND version=$6`,
 		user.ID, user.DisplayName, user.Role, user.Status, now, user.Version)
 	if err != nil {
 		return failure("update user", err)

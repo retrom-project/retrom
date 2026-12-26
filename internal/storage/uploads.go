@@ -132,7 +132,8 @@ func (u Uploads) Append(id string, index int, offset int64, reader io.Reader) (m
 	// client's offset, so a retry resends exactly that chunk.
 	written, err := io.Copy(target, io.LimitReader(reader, file.SizeBytes-received+1))
 	if err != nil {
-		return model.UploadProgress{ReceivedBytes: offset}, errors.Join(fmt.Errorf("write upload part: %w", err), target.Truncate(offset))
+		writeErr := errors.Join(fmt.Errorf("write upload part: %w", err), target.Truncate(offset))
+		return model.UploadProgress{ReceivedBytes: offset}, writeErr
 	}
 	received += written
 	if received > file.SizeBytes {

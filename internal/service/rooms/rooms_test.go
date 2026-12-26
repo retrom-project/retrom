@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"retrom/internal/model"
+	"retrom/internal/persistence"
 )
 
 func TestIceConfigProviderBuildHMAC(t *testing.T) {
@@ -49,11 +50,11 @@ func TestHubReconnectionAndReplacement(t *testing.T) {
 
 	var replacedCode int
 	c1 := &Client{RoomID: roomID, UserID: guestID, DisplayName: "Guest", ConnectionID: "conn-1", Send: make(chan []byte, 4)}
-	hub.Register(c1, func(code int, _ string) { replacedCode = code })
+	hub.Register(c1, func(code int, _ string, _ []byte) { replacedCode = code })
 
 	// Opening a second tab replaces the old connection cleanly.
 	c2 := &Client{RoomID: roomID, UserID: guestID, DisplayName: "Guest", ConnectionID: "conn-2", Send: make(chan []byte, 4)}
-	hub.Register(c2, func(int, string) {})
+	hub.Register(c2, func(int, string, []byte) {})
 	if replacedCode != CloseCodeReplaced {
 		t.Fatalf("expected CloseCodeReplaced (%d), got %d", CloseCodeReplaced, replacedCode)
 	}
@@ -87,7 +88,7 @@ func TestHubReconnectionAndReplacement(t *testing.T) {
 
 	// Reconnecting clears reconnecting flag.
 	c3 := &Client{RoomID: roomID, UserID: guestID, DisplayName: "Guest", ConnectionID: "conn-3", Send: make(chan []byte, 4)}
-	hub.Register(c3, func(int, string) {})
+	hub.Register(c3, func(int, string, []byte) {})
 	hub.Enrich(&room)
 	if !room.Seats.Ports[1].Online || room.Seats.Ports[1].Reconnecting {
 		t.Fatalf("expected P2 seat online after reconnect, got %+v", room.Seats.Ports[1])
@@ -183,5 +184,58 @@ func TestExtractMultiplayerMaxPorts(t *testing.T) {
 	unsupported := json.RawMessage(`{"runtime":{"capabilities":{}}}`)
 	if _, err = extractMultiplayerMaxPorts(unsupported); !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("expected ErrInvalid for unsupported target, got %v", err)
+	}
+}
+
+func TestHandleSignalBlocksGuestToGuestRelayAndCloseRoomDeliversNotice(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	hub := NewHub(func() time.Time { return now })
+	svc := &Service{Hub: hub, Now: func() time.Time { return now }}
+	roomID := uuid.NewString()
+	hostID := uuid.NewString()
+	guestA := uuid.NewString()
+	guestB := uuid.NewString()
+	sessionID := uuid.NewString()
+
+	hostClient := &Client{RoomID: roomID, HostUserID: hostID, UserID: hostID, ConnectionID: "h1", Send: make(chan []byte, 4)}
+	clientA := &Client{RoomID: roomID, HostUserID: hostID, UserID: guestA, ConnectionID: "a1", Send: make(chan []byte, 4)}
+	clientB := &Client{RoomID: roomID, HostUserID: hostID, UserID: guestB, ConnectionID: "b1", Send: make(chan []byte, 4)}
+	var closedCode int
+	var closedNotice []byte
+	hub.Register(hostClient, func(int, string, []byte) {})
+	hub.Register(clientA, func(int, string, []byte) {})
+	hub.Register(clientB, func(code int, _ string, notice []byte) {
+		closedCode = code
+		closedNotice = notice
+	})
+
+	// Guest A cannot relay RTC signals to Guest B.
+	svc.HandleSignal(t.Context(), clientA, WSMessage{
+		Type: "rtc_offer", ToUserID: guestB, PeerSessionID: sessionID, Payload: json.RawMessage(`{}`),
+	})
+	if len(clientB.Send) != 0 {
+		t.Fatalf("guest-to-guest signal must be dropped")
+	}
+
+	// Guest A can relay to Host.
+	svc.HandleSignal(t.Context(), clientA, WSMessage{
+		Type: "rtc_offer", ToUserID: hostID, PeerSessionID: sessionID, Payload: json.RawMessage(`{}`),
+	})
+	if len(hostClient.Send) != 1 {
+		t.Fatalf("guest-to-host signal was not delivered")
+	}
+
+	// Host activity expiration fails hostAlive even if TCP socket stays half-open.
+	staleNow := now.Add(hostDisconnectGrace + time.Second)
+	if svc.hostAlive(t.Context(), persistence.RoomHostRow{
+		ID: roomID, HostUserID: hostID, CreatedAtMs: now.UnixMilli(),
+	}, staleNow) {
+		t.Fatalf("half-open inactive host connection must time out")
+	}
+
+	// CloseRoom delivers room_closed payload alongside close callback.
+	hub.CloseRoom(roomID, "HOST_CLOSED")
+	if closedCode != CloseCodeRoomClosed || len(closedNotice) == 0 {
+		t.Fatalf("close callback did not receive notice: code=%d notice=%q", closedCode, string(closedNotice))
 	}
 }

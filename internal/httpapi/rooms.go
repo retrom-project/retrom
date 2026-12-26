@@ -16,9 +16,20 @@ import (
 )
 
 const (
-	wsReadLimitBytes = 256 * 1024
-	wsWriteTimeout   = 10 * time.Second
+	wsReadLimitBytes        = 256 * 1024
+	wsWriteTimeout          = 10 * time.Second
+	wsReadIdleTimeout       = 75 * time.Second
+	wsPingInterval          = 25 * time.Second
+	wsSessionCheckInterval  = 60 * time.Second
+	wsSignalRateWindow      = 10 * time.Second
+	wsSignalRateMaxMessages = 200
 )
+
+type wsCloseRequest struct {
+	code   int
+	reason string
+	notice []byte
+}
 
 func (s *Server) createRoom(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	var input model.CreateRoomInput
@@ -93,13 +104,14 @@ func (s *Server) roomWebSocket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, model.ErrForbidden)
 		return
 	}
-	p, _, err := s.principal(r, false)
+	p, token, err := s.principal(r, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	roomID := r.PathValue("roomId")
-	if _, err = s.Rooms.AuthorizeSocket(r.Context(), p, roomID); err != nil {
+	room, err := s.Rooms.AuthorizeSocket(r.Context(), p, roomID)
+	if err != nil {
 		writeError(w, wrap(err))
 		return
 	}
@@ -110,27 +122,33 @@ func (s *Server) roomWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(wsReadLimitBytes)
-	s.serveRoomSocket(r.Context(), conn, roomID, p)
+	s.serveRoomSocket(r.Context(), conn, room, p, token)
 }
 
 func (s *Server) serveRoomSocket(
 	parentCtx context.Context,
 	conn *websocket.Conn,
-	roomID string,
+	room model.Room,
 	p model.Principal,
+	sessionToken string,
 ) {
 	ctx, cancel := context.WithCancel(parentCtx)
 	defer cancel()
 	client := &rooms.Client{
-		RoomID:       roomID,
+		RoomID:       room.ID,
+		HostUserID:   room.HostUserID,
 		UserID:       p.User.ID,
 		DisplayName:  p.User.DisplayName,
 		ConnectionID: uuid.NewString(),
 		Send:         make(chan []byte, 64),
 	}
-	closeFn := func(code int, reason string) {
-		cancel()
-		_ = conn.Close(websocket.StatusCode(code), reason)
+	closeCh := make(chan wsCloseRequest, 1)
+	closeFn := func(code int, reason string, notice []byte) {
+		select {
+		case closeCh <- wsCloseRequest{code: code, reason: reason, notice: notice}:
+		default:
+			cancel()
+		}
 	}
 	snapshot, err := s.Rooms.OnClientConnected(ctx, client, closeFn)
 	if err != nil {
@@ -151,17 +169,7 @@ func (s *Server) serveRoomSocket(
 	writeDone := make(chan struct{})
 	go func() {
 		defer close(writeDone)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case payload := <-client.Send:
-				if writeErr := writeWSMessage(ctx, conn, payload); writeErr != nil {
-					cancel()
-					return
-				}
-			}
-		}
+		s.writeRoomSocketLoop(ctx, cancel, conn, client, closeCh, sessionToken)
 	}()
 
 	s.readRoomSocketLoop(ctx, conn, client)
@@ -169,11 +177,78 @@ func (s *Server) serveRoomSocket(
 	<-writeDone
 }
 
-func (s *Server) readRoomSocketLoop(ctx context.Context, conn *websocket.Conn, client *rooms.Client) {
+func (s *Server) writeRoomSocketLoop(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	conn *websocket.Conn,
+	client *rooms.Client,
+	closeCh <-chan wsCloseRequest,
+	sessionToken string,
+) {
+	pingTicker := time.NewTicker(wsPingInterval)
+	defer pingTicker.Stop()
+	sessionTicker := time.NewTicker(wsSessionCheckInterval)
+	defer sessionTicker.Stop()
 	for {
-		msgType, data, err := conn.Read(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case req := <-closeCh:
+			if len(req.notice) > 0 {
+				_ = writeWSMessage(ctx, conn, req.notice)
+			}
+			_ = conn.Close(websocket.StatusCode(req.code), req.reason)
+			cancel()
+			return
+		case payload := <-client.Send:
+			if writeErr := writeWSMessage(ctx, conn, payload); writeErr != nil {
+				cancel()
+				return
+			}
+		case <-pingTicker.C:
+			pingCtx, pingCancel := context.WithTimeout(ctx, wsWriteTimeout)
+			pingErr := conn.Ping(pingCtx)
+			pingCancel()
+			if pingErr != nil {
+				cancel()
+				return
+			}
+			client.TouchActivity(time.Now())
+		case <-sessionTicker.C:
+			if sessionToken == "" || s.Accounts == nil {
+				continue
+			}
+			checkCtx, checkCancel := context.WithTimeout(ctx, wsWriteTimeout)
+			_, authErr := s.Accounts.Authenticate(checkCtx, sessionToken, false)
+			checkCancel()
+			if authErr != nil {
+				_ = conn.Close(websocket.StatusPolicyViolation, "SESSION_EXPIRED")
+				cancel()
+				return
+			}
+		}
+	}
+}
+
+func (s *Server) readRoomSocketLoop(ctx context.Context, conn *websocket.Conn, client *rooms.Client) {
+	windowStart := time.Now()
+	windowCount := 0
+	for {
+		readCtx, readCancel := context.WithTimeout(ctx, wsReadIdleTimeout)
+		msgType, data, err := conn.Read(readCtx)
+		readCancel()
 		if err != nil {
 			return
+		}
+		now := time.Now()
+		client.TouchActivity(now)
+		if now.Sub(windowStart) >= wsSignalRateWindow {
+			windowStart = now
+			windowCount = 0
+		}
+		windowCount++
+		if windowCount > wsSignalRateMaxMessages {
+			continue
 		}
 		if msgType != websocket.MessageText {
 			continue

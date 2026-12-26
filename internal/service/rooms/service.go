@@ -126,7 +126,7 @@ func (s *Service) List(ctx context.Context, p model.Principal, gameID string) ([
 	if gameID != "" && !model.UUID(gameID) {
 		return nil, invalidField("gameId")
 	}
-	items, err := s.Repository.OpenRooms(ctx, p.User.ID, gameID)
+	items, err := s.Repository.OpenRooms(ctx, p.User.ID, gameID, p.User.AllowNSFW)
 	if err != nil {
 		return nil, fmt.Errorf("list open rooms: %w", err)
 	}
@@ -144,6 +144,9 @@ func (s *Service) Get(ctx context.Context, p model.Principal, roomID string) (mo
 	if err != nil {
 		return model.Room{}, err
 	}
+	if err = s.ensureNSFWAllowed(ctx, room, p); err != nil {
+		return model.Room{}, err
+	}
 	if err = s.ensureAccessible(room, p.User.ID); err != nil {
 		return model.Room{}, err
 	}
@@ -158,7 +161,7 @@ func (s *Service) JoinByCode(ctx context.Context, p model.Principal, code string
 	if err := s.limit(ctx, "room:join:"+p.User.ID, joinCodeRateLimit); err != nil {
 		return model.Room{}, err
 	}
-	room, err := s.Repository.RoomByInviteCode(ctx, normalized)
+	room, err := s.Repository.RoomByInviteCode(ctx, normalized, p.User.AllowNSFW)
 	if err != nil {
 		return model.Room{}, fmt.Errorf("find room by invite code: %w", err)
 	}
@@ -187,6 +190,9 @@ func (s *Service) Update(
 	}
 	if room.Status != model.RoomStatusOpen {
 		return model.Room{}, model.ErrNotFound
+	}
+	if err = s.ensureNSFWAllowed(ctx, room, p); err != nil {
+		return model.Room{}, err
 	}
 	if err = s.ensureAccessible(room, p.User.ID); err != nil {
 		return model.Room{}, err
@@ -291,13 +297,18 @@ func (s *Service) AuthorizeSocket(ctx context.Context, p model.Principal, roomID
 	return room, nil
 }
 
-func (s *Service) OnClientConnected(ctx context.Context, client *Client, closeFn func(int, string)) (WSMessage, error) {
+func (s *Service) OnClientConnected(
+	ctx context.Context,
+	client *Client,
+	closeFn func(int, string, []byte),
+) (WSMessage, error) {
 	s.Hub.Register(client, closeFn)
 	s.touchHeartbeat(ctx, client.RoomID, client.UserID)
 	room, err := s.hydrateRoom(ctx, client.RoomID)
 	if err != nil {
 		return WSMessage{}, err
 	}
+	client.HostUserID = room.HostUserID
 	s.Hub.Broadcast(client.RoomID, WSMessage{Type: "room_updated", Room: &room})
 	ice := s.Ice.Build(client.UserID, s.now())
 	return WSMessage{Type: "room_snapshot", Room: &room, IceConfig: &ice}, nil
@@ -315,6 +326,7 @@ func (s *Service) OnClientDisconnected(ctx context.Context, client *Client) {
 }
 
 func (s *Service) HandleSignal(ctx context.Context, client *Client, msg WSMessage) {
+	client.TouchActivity(s.now())
 	switch msg.Type {
 	case "ping":
 		s.touchHeartbeat(ctx, client.RoomID, client.UserID)
@@ -326,6 +338,9 @@ func (s *Service) HandleSignal(ctx context.Context, client *Client, msg WSMessag
 			return
 		}
 		if msg.ToUserID == client.UserID {
+			return
+		}
+		if client.HostUserID != "" && client.UserID != client.HostUserID && msg.ToUserID != client.HostUserID {
 			return
 		}
 		delivered := s.Hub.SendToUser(client.RoomID, msg.ToUserID, WSMessage{
@@ -485,8 +500,11 @@ func (s *Service) hostRunMissing(ctx context.Context, runID string) bool {
 }
 
 func (s *Service) hostAlive(ctx context.Context, row persistence.RoomHostRow, now time.Time) bool {
-	if s.Hub.IsOnline(row.ID, row.HostUserID) {
-		return true
+	if last, online := s.Hub.LastActivity(row.ID, row.HostUserID); online {
+		if !last.IsZero() && now.Sub(last) <= hostDisconnectGrace {
+			return true
+		}
+		return s.hasHeartbeat(ctx, row.ID, row.HostUserID)
 	}
 	if since, ok := s.Hub.DisconnectedSince(row.ID, row.HostUserID); ok {
 		return now.Sub(since) <= hostDisconnectGrace
@@ -531,6 +549,20 @@ func (s *Service) sweepExpiredSeats(ctx context.Context, roomID string, now time
 	if updated, hydrateErr := s.hydrateRoom(ctx, room.ID); hydrateErr == nil {
 		s.Hub.Broadcast(room.ID, WSMessage{Type: "room_updated", Room: &updated})
 	}
+}
+
+func (s *Service) ensureNSFWAllowed(ctx context.Context, room model.Room, p model.Principal) error {
+	if p.User.AllowNSFW || room.HostUserID == p.User.ID {
+		return nil
+	}
+	nsfw, err := s.Repository.GameHasNSFW(ctx, room.GameID)
+	if err != nil {
+		return fmt.Errorf("check room game NSFW: %w", err)
+	}
+	if nsfw {
+		return model.ErrNotFound
+	}
+	return nil
 }
 
 func (s *Service) ensureAccessible(room model.Room, userID string) error {

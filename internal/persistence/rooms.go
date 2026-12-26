@@ -66,20 +66,31 @@ func (r *Repository) ActiveRoomByRun(ctx context.Context, hostRunID string) (mod
 		roomSelect+` WHERE r.host_run_id=$1 AND r.active_slot=1 AND r.status='open'`, hostRunID)
 }
 
-func (r *Repository) RoomByInviteCode(ctx context.Context, code string) (model.Room, error) {
+func (r *Repository) RoomByInviteCode(ctx context.Context, code string, includeNSFW bool) (model.Room, error) {
 	return readJSON[model.Room](ctx, r,
 		roomSelect+` WHERE r.invite_code=$1 AND r.active_slot=1 AND r.status='open'
- AND g.status='published' AND d.enabled AND u.status='active'`, code)
+ AND g.status='published' AND d.enabled AND u.status='active'`+gameNSFWClause(includeNSFW), code)
 }
 
-func (r *Repository) OpenRooms(ctx context.Context, userID, gameID string) ([]model.Room, error) {
+func (r *Repository) OpenRooms(ctx context.Context, userID, gameID string, includeNSFW bool) ([]model.Room, error) {
 	query := roomSelect + ` WHERE r.status='open' AND r.active_slot=1
  AND g.status='published' AND d.enabled AND u.status='active'
- AND ($2='' OR r.game_id=$2)
+ AND ($2='' OR r.game_id=$2)` + gameNSFWClause(includeNSFW) + `
  AND (r.visibility='friends' OR r.host_user_id=$1
   OR EXISTS(SELECT 1 FROM jsonb_array_elements(r.seats_json->'ports') AS elem WHERE elem->>'userId'=$1))
  ORDER BY r.updated_at_ms DESC, r.id LIMIT 100`
 	return listJSON[model.Room](ctx, r, query, userID, gameID)
+}
+
+func (r *Repository) GameHasNSFW(ctx context.Context, gameID string) (bool, error) {
+	var nsfw bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(
+ SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id
+ WHERE gt.game_id=$1 AND t.status='active' AND t.nsfw)`, gameID).Scan(&nsfw)
+	if err != nil {
+		return false, failure("check game NSFW tag", err)
+	}
+	return nsfw, nil
 }
 
 func (r *Repository) UpdateRoom(

@@ -3,6 +3,7 @@ package rooms
 import (
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"retrom/internal/model"
@@ -32,12 +33,14 @@ type (
 		Reason        string               `json:"reason,omitempty"`
 	}
 	Client struct {
-		RoomID       string
-		UserID       string
-		DisplayName  string
-		ConnectionID string
-		Send         chan []byte
-		closeFn      func(code int, reason string)
+		RoomID         string
+		HostUserID     string
+		UserID         string
+		DisplayName    string
+		ConnectionID   string
+		Send           chan []byte
+		closeFn        func(code int, reason string, notice []byte)
+		lastActivityNs atomic.Int64
 	}
 	roomState struct {
 		clients      map[string]*Client
@@ -98,8 +101,23 @@ func (h *Hub) IsKicked(roomID, userID string) bool {
 	return ok && st.kicked[userID]
 }
 
-func (h *Hub) Register(client *Client, closeFn func(code int, reason string)) {
+func (c *Client) TouchActivity(at time.Time) {
+	c.lastActivityNs.Store(at.UnixNano())
+}
+
+func (c *Client) LastActivity() time.Time {
+	ns := c.lastActivityNs.Load()
+	if ns == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, ns)
+}
+
+func (h *Hub) Register(client *Client, closeFn func(code int, reason string, notice []byte)) {
 	client.closeFn = closeFn
+	if client.lastActivityNs.Load() == 0 {
+		client.TouchActivity(h.now())
+	}
 	var replaced *Client
 	h.mu.Lock()
 	st := h.stateLocked(client.RoomID)
@@ -110,7 +128,7 @@ func (h *Hub) Register(client *Client, closeFn func(code int, reason string)) {
 	delete(st.disconnected, client.UserID)
 	h.mu.Unlock()
 	if replaced != nil && replaced.closeFn != nil {
-		replaced.closeFn(CloseCodeReplaced, "REPLACED_BY_NEW_SESSION")
+		replaced.closeFn(CloseCodeReplaced, "REPLACED_BY_NEW_SESSION", nil)
 	}
 }
 
@@ -143,7 +161,7 @@ func (h *Hub) Kick(roomID, userID string) {
 	}
 	h.mu.Unlock()
 	if target != nil && target.closeFn != nil {
-		target.closeFn(CloseCodeKicked, "KICKED")
+		target.closeFn(CloseCodeKicked, "KICKED", nil)
 	}
 }
 
@@ -159,9 +177,10 @@ func (h *Hub) CloseRoom(roomID, reason string) {
 	}
 	h.mu.Unlock()
 	for _, client := range targets {
-		trySend(client, payload)
 		if client.closeFn != nil {
-			client.closeFn(CloseCodeRoomClosed, reason)
+			client.closeFn(CloseCodeRoomClosed, reason, payload)
+		} else {
+			trySend(client, payload)
 		}
 	}
 }
@@ -214,6 +233,20 @@ func (h *Hub) IsOnline(roomID, userID string) bool {
 	}
 	_, online := st.clients[userID]
 	return online
+}
+
+func (h *Hub) LastActivity(roomID, userID string) (time.Time, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	st, ok := h.rooms[roomID]
+	if !ok {
+		return time.Time{}, false
+	}
+	client, online := st.clients[userID]
+	if !online {
+		return time.Time{}, false
+	}
+	return client.LastActivity(), true
 }
 
 func (h *Hub) DisconnectedSince(roomID, userID string) (time.Time, bool) {

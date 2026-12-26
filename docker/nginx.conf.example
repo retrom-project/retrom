@@ -4,7 +4,7 @@ server {
   server_name games.example.com;
   if ($host != games.example.com) { return 404; }
 
-  client_max_body_size 270m;
+  client_max_body_size 520m;
   client_body_timeout 300s;
   proxy_read_timeout 28800s;
   proxy_send_timeout 300s;
