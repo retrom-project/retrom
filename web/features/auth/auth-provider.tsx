@@ -29,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const lastSyncAt = useRef(0);
   const syncGeneration = useRef(0);
+  const mounted = useRef(false);
   const foregroundInFlight = useRef(false);
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const accept = useCallback((value: Schema<"AuthContext">) => {
@@ -47,11 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     pending = (async () => {
       try {
         const next = result(await api.GET("/api/v1/auth/context"));
-        if (syncGeneration.current === generation) {
+        if (mounted.current && syncGeneration.current === generation) {
           accept(next);
         }
       } catch (failure) {
-        if (syncGeneration.current === generation) {
+        if (mounted.current && syncGeneration.current === generation) {
           setError(
             failure instanceof Error ? failure.message : "无法确认账号状态。",
           );
@@ -85,39 +86,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await refresh();
   }, [refresh]);
   useEffect(() => {
-    let active = true;
-    const generation = syncGeneration.current;
-    void (async () => {
-      if (refreshInFlight.current) {
-        await refreshInFlight.current;
-        return;
-      }
-      let pending: Promise<void> | null = null;
-      pending = (async () => {
-        try {
-          const next = result(await api.GET("/api/v1/auth/context"));
-          if (active && syncGeneration.current === generation) {
-            accept(next);
-          }
-        } catch (failure) {
-          if (active && syncGeneration.current === generation) {
-            setError(
-              failure instanceof Error ? failure.message : "无法确认账号状态。",
-            );
-          }
-        } finally {
-          if (refreshInFlight.current === pending) {
-            refreshInFlight.current = null;
-          }
-        }
-      })();
-      refreshInFlight.current = pending;
-      await pending;
-    })();
+    mounted.current = true;
+    void refresh();
     return () => {
-      active = false;
+      mounted.current = false;
     };
-  }, [accept]);
+  }, [refresh]);
   const signedIn = Boolean(context?.user);
   useEffect(() => {
     if (!signedIn) {

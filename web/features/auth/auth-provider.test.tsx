@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { configureClient, writeHeaders } from "@/lib/api/client";
@@ -227,4 +228,27 @@ it("starts initial auth sync immediately without macrotask delay and deduplicate
   });
   expect(screen.getByTestId("user")).toHaveTextContent("player");
   expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-immediate");
+});
+
+it("resolves initial auth sync cleanly under React StrictMode double-mount with a single request", async () => {
+  let resolveFetch!: (response: Response) => void;
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    () => new Promise((resolve) => { resolveFetch = resolve; }),
+  );
+  render(
+    <StrictMode>
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    </StrictMode>,
+  );
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    resolveFetch(Response.json(signedInContext("csrf-strict")));
+  });
+  expect(screen.getByTestId("user")).toHaveTextContent("player");
+  expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-strict");
 });
