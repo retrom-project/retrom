@@ -201,6 +201,116 @@ func TestTranslationsFullLifecycleRunDeliveryAndCleanup(t *testing.T) {
 	assertDeleteRetiresFiles(t, env, base, uploaded.Translation.ID)
 }
 
+func TestTranslationsRPGMakerEngineSwitchIsolation(t *testing.T) {
+	t.Parallel()
+	env := setupTranslationEnv(t)
+	rpgGame := createRPGMakerTestGame(t, env)
+	base := "/api/v1/admin/games/" + rpgGame.ID + "/translations"
+	mvID := uploadRPGMakerTranslation(t, env, rpgGame.ID, "MV 简中", "zh-Hans", "rpgmaker-mv", "开始游戏")
+
+	switchRPGMakerEngine(t, env, rpgGame, "RPGMZ")
+	assertRPGMakerEngineSwitchRejected(t, env, base, mvID)
+
+	mzID := uploadRPGMakerTranslation(t, env, rpgGame.ID, "MZ 简中", "", "rpgmaker-mz", "新游戏")
+	assertRPGMakerMZActive(t, env, base, mzID)
+}
+
+func createRPGMakerTestGame(t *testing.T, env *translationTestEnv) model.PreparedGame {
+	t.Helper()
+	rpgDir := uuid.NewString()
+	rpgGameID := uuid.NewString()
+	pkgStored, err := env.store.Write(t.Context(), "games", rpgGameID, strings.NewReader("RPG-ZIP-V1"), 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rpgGame := model.PreparedGame{
+		ID: rpgGameID, ContentHash: pkgStored.SHA256,
+		Input: model.GameInput{
+			PlatformInstanceID: rpgDir, Title: "Sample RPG",
+			RuntimeConfig: json.RawMessage(`{"content":{"kind":"RPG_MAKER_PROJECT","engine":"RPGMV"},"cores":{"rpgmaker":{"options":{}}}}`),
+			TagIDs:        []string{},
+		},
+		Files: []model.GameFile{{
+			ID: uuid.NewString(), LogicalKey: "archive.zip", Role: "PACKAGE",
+			StorageKey: pkgStored.Key, SizeBytes: pkgStored.Size, SHA256: pkgStored.SHA256,
+		}},
+	}
+	err = env.fixture.Repository.Transaction(t.Context(), func(tx *persistence.Repository) error {
+		if writeErr := tx.WriteDirectory(t.Context(), rpgDir, model.DirectoryInput{
+			PlatformID: "rpgmaker", Name: "RPG Maker", Slug: "rpgmaker",
+			DefaultCoreID: "rpgmaker", CoreIDs: []string{"rpgmaker"}, Enabled: true,
+		}, 1000, true); writeErr != nil {
+			return writeErr
+		}
+		if createErr := tx.CreateGame(t.Context(), env.admin.ID, rpgGame, 1000); createErr != nil {
+			return createErr
+		}
+		return tx.TransitionGame(t.Context(), rpgGame.ID, "pending_review", "published", 1, 1000)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rpgGame
+}
+
+func uploadRPGMakerTranslation(
+	t *testing.T, env *translationTestEnv, gameID, name, language, engine, translated string,
+) string {
+	t.Helper()
+	payload := `{"schemaVersion":1,"format":"retrom-vn-translation-v1","engine":"` + engine +
+		`","files":[{"path":"data/System.json","entries":[{"id":"1","kind":"ui","original":"New Game","translation":"` +
+		translated + `","origHash":"01234567"}]}],"speakers":{}}`
+	w := env.uploadMultipart(t, gameID, name, language, "true", payload, env.admin.ID, true)
+	var uploaded model.TranslationUploadResult
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &uploaded) != nil || uploaded.Translation.Engine != engine {
+		t.Fatalf("upload %s status=%d result=%+v body=%s", engine, w.Code, uploaded, w.Body)
+	}
+	return uploaded.Translation.ID
+}
+
+func switchRPGMakerEngine(t *testing.T, env *translationTestEnv, rpgGame model.PreparedGame, engine string) {
+	t.Helper()
+	err := env.fixture.Repository.Transaction(t.Context(), func(tx *persistence.Repository) error {
+		updated := rpgGame.Input
+		updated.Version = 2
+		updated.RuntimeConfig = json.RawMessage(`{"content":{"kind":"RPG_MAKER_PROJECT","engine":"` + engine + `"},"cores":{"rpgmaker":{"options":{}}}}`)
+		return tx.UpdateGame(t.Context(), rpgGame.ID, env.admin.ID, "published", updated, 3000)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertRPGMakerEngineSwitchRejected(t *testing.T, env *translationTestEnv, base, mvID string) {
+	t.Helper()
+	list := env.send(t, http.MethodGet, base+"?coreId=rpgmaker", "", "", env.admin.ID, false)
+	var state model.GameTranslationsState
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &state) != nil {
+		t.Fatalf("after engine switch status=%d body=%s", list.Code, list.Body)
+	}
+	if !state.Supported || state.Engine != "rpgmaker-mz" || len(state.Items) != 0 || state.ActiveTranslationID != nil {
+		t.Fatalf("after engine switch state=%+v", state)
+	}
+	reject := env.send(t, http.MethodPost, base+"/active", `{"translationId":"`+mvID+`"}`,
+		"application/json", env.admin.ID, true)
+	if reject.Code != http.StatusBadRequest {
+		t.Fatalf("activating mismatched MV translation on MZ game status=%d want=400 body=%s", reject.Code, reject.Body)
+	}
+}
+
+func assertRPGMakerMZActive(t *testing.T, env *translationTestEnv, base, mzID string) {
+	t.Helper()
+	list := env.send(t, http.MethodGet, base+"?coreId=rpgmaker", "", "", env.admin.ID, false)
+	var state model.GameTranslationsState
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &state) != nil {
+		t.Fatalf("after MZ upload status=%d body=%s", list.Code, list.Body)
+	}
+	if len(state.Items) != 1 || state.Items[0].ID != mzID ||
+		state.ActiveTranslationID == nil || *state.ActiveTranslationID != mzID {
+		t.Fatalf("after MZ upload state=%+v", state)
+	}
+}
+
 func assertTranslationAuthAndUnsupported(t *testing.T, env *translationTestEnv, base string) {
 	t.Helper()
 	if got := env.send(t, http.MethodGet, base, "", "", "", false).Code; got != http.StatusUnauthorized {
@@ -486,8 +596,9 @@ func translationRuntimeFixture(t *testing.T) *runtimeclient.Client {
 	}
 	installed := filepath.Join(root, "providers/installed", provider.InstallationPath)
 	files := map[string][]byte{
-		"provider.json":             []byte(`{"providerId":"retrom-runtime","targets":[{"id":"softpal"},{"id":"fceumm"}]}`),
-		"runtime-fingerprints.json": []byte(`{"targets":{"softpal":{"fingerprint":"` + fp + `"},"fceumm":{"fingerprint":"` + fp + `"}}}`),
+		"provider.json": []byte(`{"providerId":"retrom-runtime","targets":[{"id":"softpal"},{"id":"fceumm"},{"id":"rpgmaker-mv"},{"id":"rpgmaker-mz"}]}`),
+		"runtime-fingerprints.json": []byte(`{"targets":{"softpal":{"fingerprint":"` + fp + `"},"fceumm":{"fingerprint":"` + fp + `"},` +
+			`"rpgmaker-mv":{"fingerprint":"` + fp + `"},"rpgmaker-mz":{"fingerprint":"` + fp + `"}}}`),
 	}
 	entries := make([]map[string]any, 0, len(files))
 	for name, raw := range files {
@@ -533,11 +644,18 @@ for line in sys.stdin:
         result = {
             'cores': [
                 {'id': 'softpal', 'displayName': 'SoftPAL', 'platformIds': ['softpal']},
+                {'id': 'rpgmaker', 'displayName': 'RPG Maker', 'platformIds': ['rpgmaker']},
                 {'id': 'fceumm', 'displayName': 'FCEUmm', 'platformIds': ['nes']},
             ],
-            'platforms': [{'id': 'softpal', 'displayName': 'SoftPAL'}, {'id': 'nes', 'displayName': 'NES'}],
+            'platforms': [
+                {'id': 'softpal', 'displayName': 'SoftPAL'},
+                {'id': 'rpgmaker', 'displayName': 'RPG Maker'},
+                {'id': 'nes', 'displayName': 'NES'},
+            ],
             'bindings': [
                 {'platformIds': ['softpal'], 'coreId': 'softpal', 'providerId': 'retrom-runtime', 'targetId': 'softpal', 'contentKinds': ['FILE_TREE']},
+                {'platformIds': ['rpgmaker'], 'coreId': 'rpgmaker', 'providerId': 'retrom-runtime', 'targetId': 'rpgmaker-mv', 'contentKinds': ['RPG_MAKER_PROJECT'], 'engine': 'RPGMV'},
+                {'platformIds': ['rpgmaker'], 'coreId': 'rpgmaker', 'providerId': 'retrom-runtime', 'targetId': 'rpgmaker-mz', 'contentKinds': ['RPG_MAKER_PROJECT'], 'engine': 'RPGMZ'},
                 {'platformIds': ['nes'], 'coreId': 'fceumm', 'providerId': 'retrom-runtime', 'targetId': 'fceumm', 'contentKinds': ['SINGLE_FILE']},
             ],
             'providers': [{
@@ -545,6 +663,14 @@ for line in sys.stdin:
                 'targets': [
                     {'id': 'softpal', 'inputs': [
                         {'role': 'game', 'kind': 'FILE_TREE', 'cardinality': 'ONE'},
+                        {'role': 'translation', 'kind': 'ROM_BLOB', 'cardinality': 'ONE', 'optional': True},
+                    ]},
+                    {'id': 'rpgmaker-mv', 'inputs': [
+                        {'role': 'game', 'kind': 'ISOLATED_WEB', 'cardinality': 'ONE'},
+                        {'role': 'translation', 'kind': 'ROM_BLOB', 'cardinality': 'ONE', 'optional': True},
+                    ]},
+                    {'id': 'rpgmaker-mz', 'inputs': [
+                        {'role': 'game', 'kind': 'ISOLATED_WEB', 'cardinality': 'ONE'},
                         {'role': 'translation', 'kind': 'ROM_BLOB', 'cardinality': 'ONE', 'optional': True},
                     ]},
                     {'id': 'fceumm', 'inputs': [

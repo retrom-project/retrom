@@ -21,26 +21,32 @@ func (s *Service) Translations(ctx context.Context, p model.Principal, gameID, c
 	if err := p.Admin(); err != nil {
 		return model.GameTranslationsState{}, wrap(err)
 	}
-	detail, effectiveCore, engine, supported, hasOverlay, err := s.translationGameContext(ctx, p, gameID, coreID)
+	tc, err := s.translationGameContext(ctx, p, gameID, coreID)
 	if err != nil {
 		return model.GameTranslationsState{}, err
 	}
 	state := model.GameTranslationsState{
-		Supported:        supported,
-		CoreID:           effectiveCore,
-		Engine:           engine,
-		HasStaticOverlay: hasOverlay,
+		Supported:        tc.supported,
+		CoreID:           tc.effectiveCore,
+		Engine:           tc.engine,
+		HasStaticOverlay: tc.hasOverlay,
 		Items:            []model.GameTranslation{},
 	}
-	if !supported {
+	if !tc.supported {
 		return state, nil
 	}
-	items, err := s.Repository.GameTranslations(ctx, detail.Game.ID)
+	items, err := s.Repository.GameTranslations(ctx, tc.detail.Game.ID)
 	if err != nil {
 		return model.GameTranslationsState{}, wrap(err)
 	}
+	return filterTranslationsState(state, items), nil
+}
+
+func filterTranslationsState(
+	state model.GameTranslationsState, items []model.GameTranslation,
+) model.GameTranslationsState {
 	for _, item := range items {
-		if item.CoreID != effectiveCore {
+		if item.CoreID != state.CoreID || item.Engine != state.Engine {
 			continue
 		}
 		if item.Enabled {
@@ -49,7 +55,7 @@ func (s *Service) Translations(ctx context.Context, p model.Principal, gameID, c
 		}
 		state.Items = append(state.Items, item)
 	}
-	return state, nil
+	return state
 }
 
 func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
@@ -59,11 +65,11 @@ func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
 	if err != nil {
 		return model.TranslationUploadResult{}, err
 	}
-	detail, effectiveCore, engine, supported, _, err := s.translationGameContext(ctx, p, gameID, coreID)
+	tc, err := s.translationGameContext(ctx, p, gameID, coreID)
 	if err != nil {
 		return model.TranslationUploadResult{}, err
 	}
-	if !supported {
+	if !tc.supported {
 		return model.TranslationUploadResult{}, &model.RuntimeContentError{
 			Code:    "RUNTIME_TRANSLATION_UNSUPPORTED",
 			Message: "当前游戏核心暂不支持文本翻译挂载。",
@@ -79,26 +85,26 @@ func (s *Service) UploadTranslation(ctx context.Context, p model.Principal,
 		return model.TranslationUploadResult{}, wrap(err)
 	}
 	defer s.removeTemporary(outKey)
-	hookKey, hookAbs, err := s.optionalHookTempPath(engine)
+	hookKey, hookAbs, err := s.optionalHookTempPath(tc.engine)
 	if err != nil {
 		return model.TranslationUploadResult{}, err
 	}
 	if hookKey != "" {
 		defer s.removeTemporary(hookKey)
 	}
-	validated, err := s.Runtime.ValidateTranslationPack(ctx, engine, uploadAbs, outAbs, hookAbs)
+	validated, err := s.Runtime.ValidateTranslationPack(ctx, tc.engine, uploadAbs, outAbs, hookAbs)
 	if err != nil {
 		return model.TranslationUploadResult{}, wrap(err)
 	}
-	stored, err := s.publishFilePath(ctx, detail.Game.ID, outAbs)
+	stored, err := s.publishFilePath(ctx, tc.detail.Game.ID, outAbs)
 	if err != nil {
 		return model.TranslationUploadResult{}, err
 	}
 	now := s.Now().UnixMilli()
 	record := model.GameTranslation{
 		ID:                 uuid.NewString(),
-		GameID:             detail.Game.ID,
-		CoreID:             effectiveCore,
+		GameID:             tc.detail.Game.ID,
+		CoreID:             tc.effectiveCore,
 		Engine:             validated.Engine,
 		Name:               cleanName,
 		Language:           cleanLang,
@@ -194,12 +200,9 @@ func (s *Service) SetActiveTranslation(ctx context.Context, p model.Principal, g
 	targetID := ""
 	coreID := ""
 	if translationID != nil && *translationID != "" {
-		if !model.UUID(*translationID) {
-			return model.GameTranslationsState{}, model.ErrInvalid
-		}
-		item, readErr := s.Repository.GameTranslation(ctx, detail.Game.ID, *translationID)
-		if readErr != nil {
-			return model.GameTranslationsState{}, wrap(readErr)
+		item, resolveErr := s.resolveActivatableTranslation(ctx, p, detail.Game.ID, *translationID)
+		if resolveErr != nil {
+			return model.GameTranslationsState{}, resolveErr
 		}
 		targetID = item.ID
 		coreID = item.CoreID
@@ -212,6 +215,26 @@ func (s *Service) SetActiveTranslation(ctx context.Context, p model.Principal, g
 		return model.GameTranslationsState{}, wrap(err)
 	}
 	return s.Translations(ctx, p, gameID, coreID)
+}
+
+func (s *Service) resolveActivatableTranslation(
+	ctx context.Context, p model.Principal, gameID, translationID string,
+) (model.GameTranslation, error) {
+	if !model.UUID(translationID) {
+		return model.GameTranslation{}, model.ErrInvalid
+	}
+	item, err := s.Repository.GameTranslation(ctx, gameID, translationID)
+	if err != nil {
+		return model.GameTranslation{}, wrap(err)
+	}
+	tc, err := s.translationGameContext(ctx, p, gameID, item.CoreID)
+	if err != nil {
+		return model.GameTranslation{}, err
+	}
+	if err = validateActivatableTranslation(tc, item); err != nil {
+		return model.GameTranslation{}, err
+	}
+	return item, nil
 }
 
 func (s *Service) OpenTranslation(ctx context.Context, p model.Principal, gameID, translationID string,
@@ -254,41 +277,65 @@ func (s *Service) DeleteTranslation(ctx context.Context, p model.Principal, game
 	}))
 }
 
+type translationContext struct {
+	detail        model.GameDetail
+	effectiveCore string
+	engine        string
+	supported     bool
+	hasOverlay    bool
+}
+
+func validateActivatableTranslation(tc translationContext, item model.GameTranslation) error {
+	if !tc.supported || item.Engine != tc.engine {
+		return model.ErrInvalid
+	}
+	return nil
+}
+
 func (s *Service) translationGameContext(ctx context.Context, p model.Principal, gameID, coreID string,
-) (model.GameDetail, string, string, bool, bool, error) {
+) (translationContext, error) {
 	detail, err := s.managedGame(ctx, p, gameID)
 	if err != nil {
-		return model.GameDetail{}, "", "", false, false, err
+		return translationContext{}, err
 	}
 	directory, err := s.Repository.Directory(ctx, detail.Game.PlatformInstanceID)
 	if err != nil {
-		return model.GameDetail{}, "", "", false, false, wrap(err)
+		return translationContext{}, wrap(err)
 	}
 	effectiveCore := coreID
 	if effectiveCore == "" {
 		effectiveCore = directory.DefaultCoreID
 	} else if !slices.Contains(directory.CoreIDs, effectiveCore) {
-		return model.GameDetail{}, "", "", false, false, model.ErrInvalid
+		return translationContext{}, model.ErrInvalid
 	}
-	contentKind, hasOverlay := inspectTranslationConfig(detail.RuntimeConfig, effectiveCore)
-	engine, supported := s.Runtime.TranslationTarget(directory.PlatformID, effectiveCore, contentKind)
-	return detail, effectiveCore, engine, supported, hasOverlay, nil
+	contentKind, contentEngine, hasOverlay := inspectTranslationConfig(detail.RuntimeConfig, effectiveCore)
+	engine, supported := s.Runtime.TranslationTarget(
+		directory.PlatformID, effectiveCore, contentKind, contentEngine,
+	)
+	return translationContext{
+		detail:        detail,
+		effectiveCore: effectiveCore,
+		engine:        engine,
+		supported:     supported,
+		hasOverlay:    hasOverlay,
+	}, nil
 }
 
-func inspectTranslationConfig(raw json.RawMessage, coreID string) (string, bool) {
+func inspectTranslationConfig(raw json.RawMessage, coreID string) (string, string, bool) {
 	var parsed struct {
 		Content struct {
-			Kind string `json:"kind"`
+			Kind   string `json:"kind"`
+			Engine string `json:"engine"`
 		} `json:"content"`
 		Cores map[string]struct {
 			Options map[string]any `json:"options"`
 		} `json:"cores"`
 	}
 	if json.Unmarshal(raw, &parsed) != nil {
-		return "", false
+		return "", "", false
 	}
 	overlay, ok := parsed.Cores[coreID].Options["overlayRoot"].(string)
-	return parsed.Content.Kind, ok && overlay != ""
+	return parsed.Content.Kind, parsed.Content.Engine, ok && overlay != ""
 }
 
 func (s *Service) stageUpload(ctx context.Context, reader io.Reader) (string, string, error) {
