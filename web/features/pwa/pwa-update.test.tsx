@@ -94,6 +94,7 @@ test("shows offline notice when disconnected and briefly confirms when connectiv
 test("prevents WebKit pinch gesturestart only inside standalone PWA windows", async () => {
   environment();
   await view();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const browserEvent = new Event("gesturestart", { cancelable: true });
   document.dispatchEvent(browserEvent);
   expect(browserEvent.defaultPrevented).toBe(false);
@@ -103,7 +104,9 @@ test("prevents WebKit pinch gesturestart only inside standalone PWA windows", as
     Object.assign(new EventTarget(), { matches: query.includes("standalone") }),
   );
   await view();
-  const standaloneEvent = new Event("gesturestart", { cancelable: true });
-  document.dispatchEvent(standaloneEvent);
-  expect(standaloneEvent.defaultPrevented).toBe(true);
+  await waitFor(() => {
+    const standaloneEvent = new Event("gesturestart", { cancelable: true });
+    document.dispatchEvent(standaloneEvent);
+    expect(standaloneEvent.defaultPrevented).toBe(true);
+  });
 });
