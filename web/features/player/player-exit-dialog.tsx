@@ -14,22 +14,44 @@ type Props = {
   native: boolean;
   available: boolean;
   draft: boolean;
+  ended?: boolean;
+  endedMessage?: string;
   controller: ReturnType<typeof usePlayerExit>;
   onGameEditor?: () => void;
   emulatorSettings?: ImmersiveEmulatorSettingsProps;
-  // Present only after the game ended itself and its final data was synced.
+  // Present when the game ended itself cleanly and can restart in place.
   onRestart?: () => void;
 };
 const endedDescription = "游戏已自行结束，结束时写入的数据已同步到存档。可以从这份存档重新启动游戏，或退出游戏返回。";
+const noop = () => {};
 export function PlayerExitDialog(props: Props) {
   const { immersive, native, available, draft, controller, onRestart } = props;
-  if (onRestart) {
-    return immersive ? <ImmersivePlayerMenu onGameEditor={undefined} open={controller.open} busy={controller.busy} description={endedDescription} saveLabel="重新启动游戏" saveDisabled={false} onCancel={() => void controller.cancel()} onSave={onRestart} onExit={() => void controller.confirm()} /> : <ConfirmDialog open={controller.open} title="游戏已结束" description="可以重新启动游戏继续游玩。" confirmLabel="退出游戏" tone="danger" leadingLabel="重新启动游戏" leadingBusy={controller.busy} onLeading={onRestart} onCancel={() => void controller.cancel()} onConfirm={() => void controller.confirm()} interactionDisabled={controller.busy}><span>{endedDescription}</span></ConfirmDialog>;
+  if (props.ended || onRestart) {
+    return renderEndedDialog(props);
   }
   const description = exitDescription(props);
   const saveLabel = draft ? "重试同步存档" : saveActionLabel(native, controller.saveState);
   const disabled = !draft && (!available || (!native && controller.saveState === "saved"));
   return immersive ? <ImmersivePlayerMenu onGameEditor={props.onGameEditor} emulatorSettings={props.emulatorSettings} open={controller.open} busy={controller.busy} description={immersiveDescription(props)} saveLabel={saveLabel} saveDisabled={disabled} onCancel={() => void controller.cancel()} onSave={() => void controller.save()} onExit={() => void controller.confirm()} /> : <ConfirmDialog open={controller.open} title="退出游戏？" description={draft ? "当前仍有未同步的存档草稿。" : native ? "退出前将检查游戏内存档的同步状态。" : "直接退出不会创建存档；如需保留当前位置，请先创建存档。"} confirmLabel="退出游戏" tone="danger" leadingLabel={saveLabel} leadingDisabled={disabled} leadingBusy={controller.busy} leadingBusyLabel={native ? "正在同步…" : "正在保存…"} onLeading={() => void controller.save()} onCancel={() => void controller.cancel()} onConfirm={() => void controller.confirm()} interactionDisabled={controller.busy}><span>{description}</span></ConfirmDialog>;
+}
+function renderEndedDialog(props: Props) {
+  const { immersive, draft, controller, onRestart, endedMessage } = props;
+  if (onRestart) {
+    const message = endedMessage ?? endedDescription;
+    return immersive
+      ? <ImmersivePlayerMenu ended hideCancel onGameEditor={undefined} open={controller.open} busy={controller.busy} description={message} saveLabel="重新启动游戏" saveDisabled={false} onCancel={noop} onSave={onRestart} onExit={() => void controller.confirm()} />
+      : <ConfirmDialog open={controller.open} title="游戏已结束" description="可以重新启动游戏继续游玩。" confirmLabel="退出游戏" tone="danger" leadingLabel="重新启动游戏" leadingBusy={controller.busy} hideCancel onLeading={onRestart} onCancel={noop} onConfirm={() => void controller.confirm()} interactionDisabled={controller.busy}><span>{message}</span></ConfirmDialog>;
+  }
+  if (draft) {
+    const description = exitDescription(props);
+    return immersive
+      ? <ImmersivePlayerMenu ended hideCancel onGameEditor={undefined} open={controller.open} busy={controller.busy} description={description} saveLabel="重试同步存档" saveDisabled={false} onCancel={noop} onSave={() => void controller.save()} onExit={() => void controller.confirm()} />
+      : <ConfirmDialog open={controller.open} title="游戏已结束" description="当前仍有未同步的存档草稿。" confirmLabel="退出游戏" tone="danger" leadingLabel="重试同步存档" leadingBusy={controller.busy} leadingBusyLabel="正在同步…" onLeading={() => void controller.save()} onCancel={() => void controller.cancel()} onConfirm={() => void controller.confirm()} interactionDisabled={controller.busy}><span>{description}</span></ConfirmDialog>;
+  }
+  const message = endedMessage ?? "游戏已自行结束，请退出返回。";
+  return immersive
+    ? <ImmersivePlayerMenu ended hideCancel hideSave onGameEditor={undefined} open={controller.open} busy={controller.busy} description={message} saveLabel="" saveDisabled onCancel={noop} onSave={noop} onExit={() => void controller.confirm()} />
+    : <ConfirmDialog open={controller.open} title="游戏已结束" description="当前游戏运行已结束。" confirmLabel="退出游戏" tone="danger" hideCancel onCancel={noop} onConfirm={() => void controller.confirm()} interactionDisabled={controller.busy}><span>{message}</span></ConfirmDialog>;
 }
 function exitDescription({ draft, native, available, controller }: Props) {
   if (draft) { return "存档尚未同步。退出后草稿会保留在这个浏览器，可在我的存档中重新同步或导出。"; }
@@ -42,7 +64,7 @@ function exitDescription({ draft, native, available, controller }: Props) {
 type MenuAction = { id: string; label: string; icon: AppIconName; disabled: boolean; tone?: "danger"; onClick: () => void };
 
 function ImmersivePlayerMenu({
-  open, busy, description, saveLabel, saveDisabled, onCancel, onSave, onExit, onGameEditor, emulatorSettings,
+  open, busy, description, saveLabel, saveDisabled, ended = false, hideCancel = false, hideSave = false, onCancel, onSave, onExit, onGameEditor, emulatorSettings,
 }: {
   onGameEditor?: () => void;
   emulatorSettings?: ImmersiveEmulatorSettingsProps;
@@ -51,6 +73,9 @@ function ImmersivePlayerMenu({
   description: string;
   saveLabel: string;
   saveDisabled: boolean;
+  ended?: boolean;
+  hideCancel?: boolean;
+  hideSave?: boolean;
   onCancel: () => void;
   onSave: () => void;
   onExit: () => void;
@@ -70,6 +95,9 @@ function ImmersivePlayerMenu({
           description={description}
           saveLabel={saveLabel}
           saveDisabled={saveDisabled}
+          ended={ended}
+          hideCancel={hideCancel}
+          hideSave={hideSave}
           onCancel={() => { setSubview("menu"); onCancel(); }}
           onSave={onSave}
           onExit={() => { setSubview("menu"); onExit(); }}
@@ -81,13 +109,40 @@ function ImmersivePlayerMenu({
   );
 }
 
+function buildImmersiveActions({
+  ended, hideCancel, hideSave, saveLabel, saveDisabled, onCancel, onSave, onExit, onSettings, onGameEditor,
+}: {
+  ended: boolean;
+  hideCancel: boolean;
+  hideSave: boolean;
+  saveLabel: string;
+  saveDisabled: boolean;
+  onCancel: () => void;
+  onSave: () => void;
+  onExit: () => void;
+  onSettings?: () => void;
+  onGameEditor?: () => void;
+}): MenuAction[] {
+  // Keep 取消 (0) -> 存档 (1) -> 退出游戏 (2) order stable for controller muscle memory & E2E.
+  const actions: MenuAction[] = [];
+  if (!hideCancel) { actions.push({ id: "cancel", label: "取消", icon: "play", disabled: false, onClick: onCancel }); }
+  if (!hideSave) { actions.push({ id: "save", label: saveLabel, icon: ended && saveLabel === "重新启动游戏" ? "play" : "save", disabled: saveDisabled, onClick: onSave }); }
+  actions.push({ id: "exit", label: "退出游戏", icon: "log-out", disabled: false, tone: "danger", onClick: onExit });
+  if (onSettings) { actions.push({ id: "settings", label: "模拟器设置", icon: "settings", disabled: false, onClick: onSettings }); }
+  if (onGameEditor) { actions.push({ id: "editor", label: "游戏修改", icon: "chip", disabled: false, onClick: onGameEditor }); }
+  return actions;
+}
+
 function ImmersiveMainMenu({
-  busy, description, saveLabel, saveDisabled, onCancel, onSave, onExit, onSettings, onGameEditor,
+  busy, description, saveLabel, saveDisabled, ended, hideCancel, hideSave, onCancel, onSave, onExit, onSettings, onGameEditor,
 }: {
   busy: boolean;
   description: string;
   saveLabel: string;
   saveDisabled: boolean;
+  ended: boolean;
+  hideCancel: boolean;
+  hideSave: boolean;
   onCancel: () => void;
   onSave: () => void;
   onExit: () => void;
@@ -97,15 +152,8 @@ function ImmersiveMainMenu({
   const panel = useRef<HTMLElement>(null);
   const initial = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState(0);
-  useModalFocus({ open: true, locked: busy, panel, initial, onCancel });
-  // Keep 取消 (0) -> 存档 (1) -> 退出游戏 (2) order stable for controller muscle memory & E2E.
-  const actions: MenuAction[] = [
-    { id: "cancel", label: "取消", icon: "play", disabled: false, onClick: onCancel },
-    { id: "save", label: saveLabel, icon: "save", disabled: saveDisabled, onClick: onSave },
-    { id: "exit", label: "退出游戏", icon: "log-out", disabled: false, tone: "danger", onClick: onExit },
-  ];
-  if (onSettings) { actions.push({ id: "settings", label: "模拟器设置", icon: "settings", disabled: false, onClick: onSettings }); }
-  if (onGameEditor) { actions.push({ id: "editor", label: "游戏修改", icon: "chip", disabled: false, onClick: onGameEditor }); }
+  useModalFocus({ open: true, locked: busy, panel, initial, onCancel: hideCancel ? noop : onCancel });
+  const actions = buildImmersiveActions({ ended, hideCancel, hideSave, saveLabel, saveDisabled, onCancel, onSave, onExit, onSettings, onGameEditor });
 
   return (
     <section
@@ -129,8 +177,8 @@ function ImmersiveMainMenu({
       <header className="immersive-overlay-header">
         <BrandMark className="immersive-overlay-brand" />
         <div className="immersive-overlay-copy">
-          <p className="immersive-player-eyebrow">游戏已暂停</p>
-          <h1 id="immersive-player-title">游戏菜单</h1>
+          <p className="immersive-player-eyebrow">{ended ? "游戏已结束" : "游戏已暂停"}</p>
+          <h1 id="immersive-player-title">{ended ? "游戏已结束" : "游戏菜单"}</h1>
         </div>
         <span className="immersive-overlay-badge" aria-hidden="true">RETROM</span>
       </header>
@@ -155,7 +203,7 @@ function ImmersiveMainMenu({
       <footer className="immersive-overlay-footer">
         <span><HelpButton button="horizontal" />选择</span>
         <span><HelpButton button="A" />确认</span>
-        <span><HelpButton button="B" />返回游戏</span>
+        {hideCancel ? null : <span><HelpButton button="B" />返回游戏</span>}
       </footer>
     </section>
   );

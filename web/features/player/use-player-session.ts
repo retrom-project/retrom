@@ -37,6 +37,7 @@ export function usePlayerSession(
   contentLoading: ContentLoading,
   onBeforeUnmount: () => Promise<void>,
   startAllowed = true,
+  restartKey = 0,
 ) {
   const mount = useRef<HTMLDivElement>(null);
   const runtime = useRef<PlayerRuntimeV1 | null>(null);
@@ -57,9 +58,9 @@ export function usePlayerSession(
   const [startupInteraction, setStartupInteraction] = useState<RuntimeStartupInteractionV1 | null>(null);
   const [tasks, setTasks] = useState<RuntimeStartupTaskV1[]>([]);
   const [startupTransfer, setStartupTransfer] = useState<StartupTransferSnapshot | null>(null);
-  const [completed, setCompleted] = useState<{run: typeof run; restore: typeof restore; userId: string; contentLoading: ContentLoading} | null>(null);
+  const [completed, setCompleted] = useState<{run: typeof run; restore: typeof restore; userId: string; contentLoading: ContentLoading; restartKey: number} | null>(null);
   const canStart = startAllowed || !!completed && completed.run === run && completed.restore === restore &&
-    completed.userId === userId && completed.contentLoading === contentLoading;
+    completed.userId === userId && completed.contentLoading === contentLoading && completed.restartKey === restartKey;
   const permitted = useEffectEvent(() => startAllowed);
   useEffect(() => {
     if (!canStart) { return; }
@@ -176,7 +177,7 @@ export function usePlayerSession(
           return;
         }
         started = true;
-        setCompleted({run, restore, userId, contentLoading});
+        setCompleted({run, restore, userId, contentLoading, restartKey});
         const nextState = instance.getState();
         if (!["CREATED", "MOUNTING"].includes(nextState)) { transfer.reset(); }
         setState(nextState);
@@ -229,7 +230,7 @@ export function usePlayerSession(
         )
         .finally(() => controller.abort());
     };
-  }, [run, restore, userId, contentLoading, canStart]);
+  }, [run, restore, userId, contentLoading, canStart, restartKey]);
   return { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction };
 }
 

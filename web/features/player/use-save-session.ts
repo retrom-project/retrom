@@ -64,6 +64,7 @@ export function useSaveSession(
   const [background, setBackground] = useState(false);
   const [scheduled, setScheduled] = useState(false);
   const [preview, setPreview] = useState<RuntimeFinalSnapshotV1 | null>(null);
+  const [lastSyncedSnapshot, setLastSyncedSnapshot] = useState<RuntimeFinalSnapshotV1 | null>(null);
   const [syncMetrics, setSyncMetrics] = useState<SaveSyncMetrics>(EMPTY_SAVE_SYNC_METRICS);
   const cancelScheduled = useCallback(() => {
     if (scheduledTimer.current !== null) {
@@ -99,6 +100,7 @@ export function useSaveSession(
       persisted = true;
       selectedSave.current = save;
       setCurrentSave(save);
+      if (native) { setLastSyncedSnapshot({ checkpoint, screenshot: record.screenshot }); }
       setSyncMetrics((current) => recordSyncSuccess(current, feedback, Date.now()));
       if (native) { await acknowledgeNativeSave(runtime, checkpoint); }
       setDraft(null);
@@ -263,6 +265,7 @@ export function useSaveSession(
     background,
     scheduled,
     preview,
+    lastSyncedSnapshot,
     currentSave,
     syncMetrics,
     commit,

@@ -87,10 +87,10 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   }
   async function save() {
     const instance = runtime.current;
-    if (!instance || pending.current || saving) { return; }
+    if ((!instance && !hasDraft) || pending.current || saving) { return; }
     pending.current = true;
     setBusy(true);
-    try { setSaveState(await (hasDraft ? retry(instance) : capture(instance, native ? "EXPORT" : "CAPTURE")) ? "saved" : "error"); }
+    try { setSaveState(await (hasDraft ? retry(instance) : capture(instance!, native ? "EXPORT" : "CAPTURE")) ? "saved" : "error"); }
     finally { pending.current = false; setBusy(false); }
   }
   async function confirm() {

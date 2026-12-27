@@ -46,37 +46,26 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
     }
     const unsubscribe = browserGamepadSource.subscribe((frame) => {
       const instance = runtime.current;
-      if (!instance || !["RUNNING", "PAUSED"].includes(instance.getState())) {
-        return;
-      }
+      const current = config.current;
+      const active = isActiveRuntime(instance);
+      if (!active && !current.dialogOpen) { return; }
       if (frame.suspended) {
         navigation.reset();
         filtered = "";
-        applyFilter(instance, index, true, config.current.onFailure);
+        if (active) { applyFilter(instance, index, true, current.onFailure); }
         return;
       }
-      const claimed = claim.update(frame.gamepads);
-      if (!frame.gamepads.some((gamepad) => gamepad.index === index)) {
-        index = null;
+      index = resolveGamepadIndex(index, frame.gamepads, claim);
+      if (active) {
+        const filterKey = `${index}:${current.suppressInput}`;
+        if (instance !== filteredInstance || filterKey !== filtered) {
+          filteredInstance = instance;
+          filtered = filterKey;
+          applyFilter(instance, index, current.suppressInput, current.onFailure);
+        }
       }
-      if (index === null && claimed.claimedIndex !== null) {
-        index = claimed.claimedIndex;
-        setActiveImmersiveGamepadIndex(index);
-      }
-      const current = config.current;
-      const filterKey = `${index}:${current.suppressInput}`;
-      if (instance !== filteredInstance || filterKey !== filtered) {
-        filteredInstance = instance;
-        filtered = filterKey;
-        applyFilter(instance, index, current.suppressInput, current.onFailure);
-      }
-      const gamepad =
-        frame.gamepads.find((item) => item.index === index) ?? null;
-      if (current.immersive) {
-        dispatchImmersiveGamepad(gamepad, frame.nowMs, navigation, chord, current);
-      } else {
-        dispatchGamepadMenu(gamepad, frame.nowMs, navigation, current);
-      }
+      const gamepad = frame.gamepads.find((item) => item.index === index) ?? null;
+      dispatchGamepadFrame({ active, gamepad, nowMs: frame.nowMs, navigation, chord, config: current });
     });
     window.addEventListener("keydown", keyboard, true);
     return () => {
@@ -84,6 +73,48 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
       window.removeEventListener("keydown", keyboard, true);
     };
   }, [runtime]);
+}
+
+function isActiveRuntime(instance: PlayerRuntimeV1 | null): instance is PlayerRuntimeV1 {
+  return Boolean(instance && ["RUNNING", "PAUSED"].includes(instance.getState()));
+}
+
+function resolveGamepadIndex(
+  current: number | null,
+  gamepads: readonly GamepadSnapshot[],
+  claim: GamepadClaimModel,
+) {
+  const claimed = claim.update(gamepads);
+  let next = gamepads.some((gamepad) => gamepad.index === current) ? current : null;
+  if (next === null && claimed.claimedIndex !== null) {
+    next = claimed.claimedIndex;
+    setActiveImmersiveGamepadIndex(next);
+  }
+  return next;
+}
+
+function dispatchGamepadFrame({
+  active,
+  gamepad,
+  nowMs,
+  navigation,
+  chord,
+  config,
+}: {
+  active: boolean;
+  gamepad: GamepadSnapshot | null;
+  nowMs: number;
+  navigation: NavigationInputModel;
+  chord: ImmersiveChordDetector;
+  config: ControlConfig & { onMenu: () => void };
+}) {
+  if (!active) {
+    dispatchDialog(navigation.update(gamepad, nowMs).actions, config.onCancel);
+  } else if (config.immersive) {
+    dispatchImmersiveGamepad(gamepad, nowMs, navigation, chord, config);
+  } else {
+    dispatchGamepadMenu(gamepad, nowMs, navigation, config);
+  }
 }
 
 function dispatchGamepadMenu(
