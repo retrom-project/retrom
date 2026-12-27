@@ -170,3 +170,29 @@ function gameQuery(values: FilterValues): GameQuery {
     sort: values.sort,
   };
 }
+
+export function isDirectoryLanding(kind: "library" | "favorites", phone: boolean, values: FilterValues) {
+  return (
+    kind === "library" &&
+    phone &&
+    !values.directory &&
+    !values.platform &&
+    !values.q &&
+    !values.tag &&
+    !values.all &&
+    values.sort === "title" &&
+    values.offset === 0
+  );
+}
+
+export function leavesDirectoryLanding(changes: Partial<FilterValues>) {
+  return Boolean(
+    changes.directory ||
+      changes.platform ||
+      changes.q ||
+      changes.tag ||
+      changes.all ||
+      (changes.sort && changes.sort !== "title") ||
+      (changes.offset && changes.offset > 0),
+  );
+}

@@ -1,12 +1,17 @@
 import { beforeEach, expect, it } from "vitest";
 import {
   clearListScrollCache,
+  finishDirectoryLandingScrollRestore,
   finishListScrollRestore,
+  hasDirectoryLandingScrollSnapshot,
   hasListScrollSnapshot,
   normalizeListHref,
+  peekDirectoryLandingScrollRestore,
   peekListScrollRestore,
   removeCachedListGame,
+  requestDirectoryLandingScrollRestore,
   requestListScrollRestore,
+  saveDirectoryLandingScroll,
   saveListScrollSnapshot,
   updateCachedListGameFavorite,
 } from "./list-scroll-cache";
@@ -179,4 +184,57 @@ it("removes nested game entries from recent and saves snapshots when a game is w
   expect(restored?.kind).toBe("snapshot");
   expect(restored?.kind === "snapshot" && restored.page.items.map((x) => x.game.id)).toEqual(["g-2"]);
   expect(restored?.kind === "snapshot" && restored.meta).toEqual({ sort: "title" });
+});
+
+it("persists mobile directory landing scroll independently from game list snapshots and restores on request or reload", () => {
+  saveDirectoryLandingScroll({ scrollY: 1180, directoryId: "dir-gba", viewportWidth: 390 });
+  saveListScrollSnapshot({
+    href: "/library?platformInstanceId=dir-gba",
+    page: makePage(["g-1", "g-2"]),
+    scrollY: 1850,
+    gameId: "g-2",
+    viewMode: "grid",
+  });
+
+  expect(hasDirectoryLandingScrollSnapshot()).toBe(true);
+  expect(peekDirectoryLandingScrollRestore()).toBeNull();
+
+  requestDirectoryLandingScrollRestore();
+  expect(peekDirectoryLandingScrollRestore()).toEqual({
+    scrollY: 1180,
+    directoryId: "dir-gba",
+    viewportWidth: 390,
+  });
+
+  finishDirectoryLandingScrollRestore();
+  expect(peekDirectoryLandingScrollRestore()).toBeNull();
+
+  const persisted = window.sessionStorage.getItem("retrom.libraryLandingScroll.snapshot");
+  expect(persisted).not.toBeNull();
+  clearListScrollCache();
+  window.sessionStorage.setItem("retrom.libraryLandingScroll.snapshot", persisted!);
+
+  expect(hasDirectoryLandingScrollSnapshot()).toBe(true);
+  requestDirectoryLandingScrollRestore();
+  expect(peekDirectoryLandingScrollRestore()).toEqual({
+    scrollY: 1180,
+    directoryId: "dir-gba",
+    viewportWidth: 390,
+  });
+});
+
+it("activates directory landing restore on popstate to /library but not on scoped library URLs", () => {
+  saveDirectoryLandingScroll({ scrollY: 940, directoryId: "dir-nes", viewportWidth: 390 });
+
+  window.history.replaceState(null, "", "/library?platformInstanceId=dir-nes");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(peekDirectoryLandingScrollRestore()).toBeNull();
+
+  window.history.replaceState(null, "", "/library");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(peekDirectoryLandingScrollRestore()).toEqual({
+    scrollY: 940,
+    directoryId: "dir-nes",
+    viewportWidth: 390,
+  });
 });

@@ -45,13 +45,22 @@ export type ListScrollRestoreTarget<P extends CachedWindowPage = CachedWindowPag
       viewMode: "grid" | "list";
     };
 
+export type DirectoryLandingScrollSnapshot = {
+  scrollY: number;
+  directoryId: string;
+  viewportWidth?: number;
+};
+
 const MAX_SNAPSHOTS = 3;
 const MAX_FALLBACK_RELOAD_COUNT = 240;
 const STORAGE_KEY = "retrom.listScroll.snapshot";
+const DIRECTORY_LANDING_STORAGE_KEY = "retrom.libraryLandingScroll.snapshot";
 
 const snapshots = new Map<string, ListScrollSnapshot>();
 const cacheListeners = new Set<() => void>();
 let pendingRestoreHref: string | null = null;
+let directoryLandingSnapshot: DirectoryLandingScrollSnapshot | null = null;
+let pendingDirectoryLandingRestore = false;
 let popstateBound = false;
 
 function notifyCacheListeners() {
@@ -95,45 +104,80 @@ function isPersistedPosition(parsed: unknown): parsed is PersistedListPosition {
   return validStrings && validNumbers && validViewMode;
 }
 
-function readPersistedPosition(): PersistedListPosition | null {
+function readSessionJson(key: string): unknown {
   if (typeof window === "undefined") {
     return null;
   }
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed: unknown = JSON.parse(raw);
-    if (!isPersistedPosition(parsed)) {
-      return null;
-    }
-    return {
-      href: normalizeListHref(parsed.href),
-      base: Math.max(0, Math.floor(parsed.base)),
-      loadedCount: Math.max(0, Math.floor(parsed.loadedCount)),
-      scrollY: Math.max(0, parsed.scrollY),
-      gameId: parsed.gameId,
-      viewMode: parsed.viewMode,
-    };
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
   } catch {
     return null;
   }
 }
 
-function writePersistedPosition(position: PersistedListPosition | null) {
+function writeSessionJson(key: string, value: unknown) {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    if (!position) {
-      window.sessionStorage.removeItem(STORAGE_KEY);
+    if (value === null) {
+      window.sessionStorage.removeItem(key);
     } else {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(position));
+      window.sessionStorage.setItem(key, JSON.stringify(value));
     }
   } catch {
     // Ignore storage quota or private browsing restrictions.
   }
+}
+
+function readPersistedPosition(): PersistedListPosition | null {
+  const parsed = readSessionJson(STORAGE_KEY);
+  if (!isPersistedPosition(parsed)) {
+    return null;
+  }
+  return {
+    href: normalizeListHref(parsed.href),
+    base: Math.max(0, Math.floor(parsed.base)),
+    loadedCount: Math.max(0, Math.floor(parsed.loadedCount)),
+    scrollY: Math.max(0, parsed.scrollY),
+    gameId: parsed.gameId,
+    viewMode: parsed.viewMode,
+  };
+}
+
+function writePersistedPosition(position: PersistedListPosition | null) {
+  writeSessionJson(STORAGE_KEY, position);
+}
+
+function isDirectoryLandingSnapshot(parsed: unknown): parsed is DirectoryLandingScrollSnapshot {
+  if (typeof parsed !== "object" || parsed === null) {
+    return false;
+  }
+  const record = parsed as Record<string, unknown>;
+  const validWidth =
+    record.viewportWidth === undefined ||
+    (typeof record.viewportWidth === "number" &&
+      Number.isFinite(record.viewportWidth) &&
+      record.viewportWidth > 0);
+  return (
+    typeof record.scrollY === "number" &&
+    Number.isFinite(record.scrollY) &&
+    typeof record.directoryId === "string" &&
+    validWidth
+  );
+}
+
+function readPersistedDirectoryLanding(): DirectoryLandingScrollSnapshot | null {
+  const parsed = readSessionJson(DIRECTORY_LANDING_STORAGE_KEY);
+  if (!isDirectoryLandingSnapshot(parsed)) {
+    return null;
+  }
+  return {
+    scrollY: Math.max(0, parsed.scrollY),
+    directoryId: parsed.directoryId,
+    viewportWidth: parsed.viewportWidth,
+  };
 }
 
 function handlePopState() {
@@ -141,11 +185,8 @@ function handlePopState() {
     return;
   }
   const href = normalizeListHref(`${window.location.pathname}${window.location.search}`);
-  if (hasListScrollSnapshot(href)) {
-    pendingRestoreHref = href;
-  } else {
-    pendingRestoreHref = null;
-  }
+  pendingRestoreHref = hasListScrollSnapshot(href) ? href : null;
+  pendingDirectoryLandingRestore = href === "/library" && hasDirectoryLandingScrollSnapshot();
 }
 
 export function ensureListScrollPopstateListener() {
@@ -336,9 +377,50 @@ export function removeCachedListGame(gameId: string) {
   }
 }
 
+export function saveDirectoryLandingScroll(snapshot: DirectoryLandingScrollSnapshot) {
+  ensureListScrollPopstateListener();
+  const normalized: DirectoryLandingScrollSnapshot = {
+    scrollY: Math.max(0, snapshot.scrollY),
+    directoryId: snapshot.directoryId,
+    viewportWidth:
+      typeof snapshot.viewportWidth === "number" &&
+      Number.isFinite(snapshot.viewportWidth) &&
+      snapshot.viewportWidth > 0
+        ? snapshot.viewportWidth
+        : undefined,
+  };
+  directoryLandingSnapshot = normalized;
+  pendingDirectoryLandingRestore = false;
+  writeSessionJson(DIRECTORY_LANDING_STORAGE_KEY, normalized);
+}
+
+export function hasDirectoryLandingScrollSnapshot(): boolean {
+  return directoryLandingSnapshot !== null || readPersistedDirectoryLanding() !== null;
+}
+
+export function requestDirectoryLandingScrollRestore() {
+  if (hasDirectoryLandingScrollSnapshot()) {
+    pendingDirectoryLandingRestore = true;
+  }
+}
+
+export function peekDirectoryLandingScrollRestore(): DirectoryLandingScrollSnapshot | null {
+  if (!pendingDirectoryLandingRestore) {
+    return null;
+  }
+  return directoryLandingSnapshot ?? readPersistedDirectoryLanding();
+}
+
+export function finishDirectoryLandingScrollRestore() {
+  pendingDirectoryLandingRestore = false;
+}
+
 export function clearListScrollCache() {
   snapshots.clear();
   pendingRestoreHref = null;
+  directoryLandingSnapshot = null;
+  pendingDirectoryLandingRestore = false;
   writePersistedPosition(null);
+  writeSessionJson(DIRECTORY_LANDING_STORAGE_KEY, null);
   notifyCacheListeners();
 }

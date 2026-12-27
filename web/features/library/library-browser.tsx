@@ -16,7 +16,11 @@ import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
-import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import {
+  useDirectoryLandingScroll,
+  useListScrollRestoreSync,
+  useListScrollRestoreTarget,
+} from "@/lib/use-list-scroll-restore";
 import { shouldShowLetterIndex, type TitleLetter } from "@/lib/letter-sections";
 import { AdminGameBrowser } from "@/features/games/admin-game-browser";
 import { FolderManager } from "@/features/favorites/folder-manager";
@@ -27,7 +31,13 @@ import { LibraryFilterFields } from "./library-filter-fields";
 import { LibraryDirectoryCards } from "./library-directory-cards";
 import { LibraryDirectoryTree } from "./library-directory-tree";
 import { FloatingDirectoryPanel } from "./floating-directory-panel";
-import { useLibraryQuery, type FilterValues, type ListFilters } from "./use-library-query";
+import {
+  isDirectoryLanding,
+  leavesDirectoryLanding,
+  useLibraryQuery,
+  type FilterValues,
+  type ListFilters,
+} from "./use-library-query";
 export type { ListFilters } from "./use-library-query";
 import { LibraryToolbar } from "./library-toolbar";
 
@@ -160,9 +170,20 @@ function PublicLibraryBrowser({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [tabletTreeOpen, setTabletTreeOpen] = useState(false);
 
-  const commitQuery = useCallback((q: string) => update({ q }), [update]);
-  const search = useSyncedSearch(values.q, commitQuery);
   const showDirectoryLanding = isDirectoryLanding(kind, phone, values);
+  const { captureBeforeLeave, prepareReturnToLanding } =
+    useDirectoryLandingScroll(showDirectoryLanding);
+  const updateFromView = useCallback(
+    (changes: Partial<FilterValues>, resetPage = true, options?: { push?: boolean }) => {
+      if (showDirectoryLanding && leavesDirectoryLanding(changes)) {
+        captureBeforeLeave(changes.directory ?? "");
+      }
+      update(changes, resetPage, options);
+    },
+    [captureBeforeLeave, showDirectoryLanding, update],
+  );
+  const commitQuery = useCallback((q: string) => updateFromView({ q }), [updateFromView]);
+  const search = useSyncedSearch(values.q, commitQuery);
   const collectionRef = useRef<HTMLDivElement>(null);
   const state = useLibraryData(
     kind,
@@ -178,7 +199,7 @@ function PublicLibraryBrowser({
   const showFloatingTree = kind === "library" && !phone && !treeCollapsed;
   const selectDirectory = (directoryId: string, push = false) => {
     setTabletTreeOpen(false);
-    update({ directory: directoryId, platform: "", all: false }, true, { push });
+    updateFromView({ directory: directoryId, platform: "", all: false }, true, { push });
   };
   const expandAllDirectories = useCallback(
     () => update({ directory: "", platform: "", all: true }),
@@ -186,6 +207,7 @@ function PublicLibraryBrowser({
   );
   const returnToDirectoryLanding = () => {
     search.reset();
+    prepareReturnToLanding();
     update({ directory: "", platform: "", q: "", tag: "", sort: "title", all: false }, true, { push: true });
   };
 
@@ -253,8 +275,8 @@ function PublicLibraryBrowser({
             onClearPlatform={() => update({ platform: "" })}
             canExpandSearch={Boolean(values.q && values.directory)}
             onExpandSearch={expandAllDirectories}
-            onTag={(value) => update({ tag: value })}
-            onSort={(value) => update({ sort: value })}
+            onTag={(value) => updateFromView({ tag: value })}
+            onSort={(value) => updateFromView({ sort: value })}
             filterError={state.filterError}
           />
           {showDirectoryLanding ? (
@@ -263,7 +285,7 @@ function PublicLibraryBrowser({
               loading={state.directories.loading}
               error={state.directories.error}
               onSelectDirectory={(id) => selectDirectory(id, true)}
-              onSelectAll={() => update({ all: true, directory: "", platform: "" }, true, { push: true })}
+              onSelectAll={() => updateFromView({ all: true, directory: "", platform: "" }, true, { push: true })}
             />
           ) : (
             <LibraryResults
@@ -296,10 +318,10 @@ function PublicLibraryBrowser({
         tagsLoaded={state.tagsLoaded}
         onCloseFilters={() => setFiltersOpen(false)}
         onCloseTabletTree={() => setTabletTreeOpen(false)}
-        onSheetDirectory={(value) => update({ directory: value, platform: "", all: !value })}
+        onSheetDirectory={(value) => updateFromView({ directory: value, platform: "", all: !value })}
         onTreeDirectory={(id) => selectDirectory(id, false)}
-        onTag={(value) => update({ tag: value })}
-        onSort={(value) => update({ sort: value })}
+        onTag={(value) => updateFromView({ tag: value })}
+        onSort={(value) => updateFromView({ sort: value })}
       />
       <MobileBackToTop enabled={phone} />
     </div>
@@ -542,20 +564,6 @@ function buildLetterParams(
     folderId: folder && folder !== "unclassified" ? folder : undefined,
     unclassified: folder === "unclassified" || undefined,
   };
-}
-
-function isDirectoryLanding(kind: "library" | "favorites", phone: boolean, values: FilterValues) {
-  return (
-    kind === "library" &&
-    phone &&
-    !values.directory &&
-    !values.platform &&
-    !values.q &&
-    !values.tag &&
-    !values.all &&
-    values.sort === "title" &&
-    values.offset === 0
-  );
 }
 
 function scopeTitle(directory: Directory | undefined, q: string) {

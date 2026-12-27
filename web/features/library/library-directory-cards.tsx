@@ -1,5 +1,7 @@
 "use client";
+import { useRef } from "react";
 import type { Directory } from "@/lib/api/types";
+import { useDirectoryLandingScrollRestore } from "@/lib/use-list-scroll-restore";
 import { AppIcon } from "@/components/app-icon";
 import { EmptyState } from "@/components/ui";
 import { HomePlatformArt } from "@/features/home/home-platform-art";
@@ -19,13 +21,20 @@ export function LibraryDirectoryCards({
   onSelectDirectory: (directoryId: string) => void;
   onSelectAll: () => void;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const groups = groupPopulatedDirectories(directories);
+  useDirectoryLandingScrollRestore({
+    ready: !loading && groups.length > 0,
+    loading,
+    containerRef,
+  });
+
   if (loading && !directories.length) {
     return <div className="library-loading" role="status">正在加载游戏目录…</div>;
   }
   if (error && !directories.length) {
     return <p role="alert">{error}</p>;
   }
-  const groups = groupPopulatedDirectories(directories);
   const totalGames = totalDirectoryGames(directories);
   if (!groups.length) {
     return (
@@ -36,7 +45,7 @@ export function LibraryDirectoryCards({
     );
   }
   return (
-    <div className="library-directory-landing" aria-label="按游戏目录浏览">
+    <div className="library-directory-landing" aria-label="按游戏目录浏览" ref={containerRef}>
       <button
         type="button"
         className="library-all-games-card"
@@ -63,6 +72,7 @@ export function LibraryDirectoryCards({
                 key={directory.id}
                 type="button"
                 className="library-directory-card"
+                data-directory-id={directory.id}
                 onClick={() => onSelectDirectory(directory.id)}
               >
                 <span className="library-directory-card-art">
