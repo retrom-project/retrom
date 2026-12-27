@@ -141,6 +141,7 @@
 .phone-profile-links > a, .phone-profile-links > button { min-height: 60px; padding: 12px 16px; display: flex; align-items: center; gap: 14px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font-size: var(--text-body); text-align: left; }
 .phone-profile-links > :last-child { border-bottom: 0; }
 .phone-profile-links svg { width: 22px; height: 22px; color: var(--purple-dark); }
+.phone-profile-links .phone-profile-chevron { margin-left: auto; width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
 .phone-app-frame .save-head-summary, .phone-app-frame .recent-summary-grid, .phone-app-frame .favorite-summary { display: none; }
 .phone-admin-notice { padding: 12vh 8px 24px; display: grid; justify-items: start; gap: 12px; }
 .phone-admin-notice > svg { width: 40px; height: 40px; color: var(--purple-dark); }

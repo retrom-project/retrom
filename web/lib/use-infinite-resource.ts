@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Resource } from "./use-resource";
 
 export type PageRequest = { offset: number; limit: number; signal: AbortSignal };
@@ -28,20 +28,33 @@ export type InfiniteRestoreTarget<P extends Page> =
   | { kind: "snapshot"; page: P }
   | { kind: "reload"; offset: number; count: number };
 
+export type InfiniteResourceOptions<P extends Page> = {
+  initialData?: P | null;
+  onSuccess?: (data: P) => void;
+};
+
 export function useInfiniteResource<P extends Page>(
   loader: Loader<P>,
   itemKey: (item: P["items"][number]) => string,
   initialCount = PAGE_SIZE,
   initialRestore?: InfiniteRestoreTarget<P> | null,
+  options?: InfiniteResourceOptions<P>,
 ): InfiniteResource<P> {
+  const seedData = initialRestore ? null : (options?.initialData ?? null);
   const [state, setState] = useState<State<P>>(() =>
     initialRestore?.kind === "snapshot"
       ? snapshotState(loader, initialRestore.page)
-      : initialState(loader),
+      : seedData
+        ? startState(loader, seedData)
+        : initialState(loader),
   );
   const latestData = useRef<P | null>(
-    initialRestore?.kind === "snapshot" ? initialRestore.page : null,
+    initialRestore?.kind === "snapshot" ? initialRestore.page : seedData,
   );
+  const onSuccessRef = useRef(options?.onSuccess);
+  useLayoutEffect(() => {
+    onSuccessRef.current = options?.onSuccess;
+  }, [options?.onSuccess]);
   const restoreRef = useRef<{ loader: Loader<P>; target: InfiniteRestoreTarget<P> } | null>(
     initialRestore ? { loader, target: initialRestore } : null,
   );
@@ -82,6 +95,7 @@ export function useInfiniteResource<P extends Page>(
         if (controller.signal.aborted) { return; }
         nextOffset = offset;
         latestData.current = data;
+        onSuccessRef.current?.(data);
         publish({ data, loading: false, refreshing: false, loadingMore: false, hasMore });
       } catch (failure) {
         if (controller.signal.aborted) { return; }

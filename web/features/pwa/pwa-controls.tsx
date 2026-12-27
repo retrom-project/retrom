@@ -1,16 +1,35 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FeedbackBanner, StatusBadge } from "@/components/ui";
 import { useToast } from "@/components/toast-provider";
 import type { StatusTone } from "@/lib/status";
 import { usePwa } from "./pwa-provider";
 
+const RECONNECTED_BANNER_MS = 2800;
+
 /** Connection and update notices float above the page so they never push its layout down. */
 export function PwaNotice() {
   const pwa = usePwa();
+  const online = pwa?.online ?? true;
+  const [tracking, setTracking] = useState({ lastOnline: online, reconnected: false });
+  if (tracking.lastOnline !== online) {
+    setTracking({ lastOnline: online, reconnected: !tracking.lastOnline && online });
+  }
+  useEffect(() => {
+    if (!tracking.reconnected) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setTracking((current) => (current.reconnected ? { ...current, reconnected: false } : current));
+    }, RECONNECTED_BANNER_MS);
+    return () => window.clearTimeout(timer);
+  }, [tracking.reconnected]);
   if (!pwa) { return null; }
   if (!pwa.online) {
     return <div className="pwa-floating"><FeedbackBanner tone="info">当前网络已断开。启动游戏和同步存档需要恢复连接。</FeedbackBanner></div>;
+  }
+  if (tracking.reconnected) {
+    return <div className="pwa-floating"><FeedbackBanner tone="good">网络已恢复连接。</FeedbackBanner></div>;
   }
   if (!pwa.update) { return null; }
   return <div className="pwa-floating"><FeedbackBanner tone="info"><div className="pwa-notice">

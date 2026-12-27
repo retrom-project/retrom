@@ -14,12 +14,22 @@ type PersistedSnapshot = CacheScope & {
   directories: Schema<"DirectoryList"> | null;
 };
 
+export type FavoriteFoldersSummary = {
+  folders: Schema<"FavoriteFolder">[];
+  total: number;
+  unclassified: number;
+};
+
 type ViewCacheState = {
   home: HomeData | null;
   directories: Schema<"DirectoryList"> | null;
   tags: Schema<"TagList"> | null;
   discover: Record<DiscoverScope, Schema<"GamePage"> | null>;
   rooms: Schema<"RoomList"> | null;
+  recent: Schema<"RecentPage"> | null;
+  saves: Schema<"SavePage"> | null;
+  savesLatest: Schema<"SavePage"> | null;
+  favoriteFolders: FavoriteFoldersSummary | null;
 };
 
 const STORAGE_KEY = "retrom.viewCache.v1";
@@ -34,6 +44,10 @@ const cache: ViewCacheState = {
   tags: null,
   discover: { phone: null, desktop: null },
   rooms: null,
+  recent: null,
+  saves: null,
+  savesLatest: null,
+  favoriteFolders: null,
 };
 
 const gamePreviews = new Map<string, Game>();
@@ -124,6 +138,10 @@ function clearMemoryCache(): void {
   cache.discover.phone = null;
   cache.discover.desktop = null;
   cache.rooms = null;
+  cache.recent = null;
+  cache.saves = null;
+  cache.savesLatest = null;
+  cache.favoriteFolders = null;
   gamePreviews.clear();
   gameDetails.clear();
 }
@@ -209,6 +227,38 @@ export function getCachedRooms(): Schema<"RoomList"> | null {
 
 export function setCachedRooms(data: Schema<"RoomList">) {
   cache.rooms = data;
+}
+
+export function getCachedRecent(): Schema<"RecentPage"> | null {
+  return cache.recent;
+}
+
+export function setCachedRecent(data: Schema<"RecentPage">) {
+  cache.recent = data;
+}
+
+export function getCachedSaves(): Schema<"SavePage"> | null {
+  return cache.saves;
+}
+
+export function setCachedSaves(data: Schema<"SavePage">) {
+  cache.saves = data;
+}
+
+export function getCachedSavesLatest(): Schema<"SavePage"> | null {
+  return cache.savesLatest;
+}
+
+export function setCachedSavesLatest(data: Schema<"SavePage">) {
+  cache.savesLatest = data;
+}
+
+export function getCachedFavoriteFolders(): FavoriteFoldersSummary | null {
+  return cache.favoriteFolders;
+}
+
+export function setCachedFavoriteFolders(data: FavoriteFoldersSummary) {
+  cache.favoriteFolders = data;
 }
 
 export function seedGamePreview(game: Game): void {

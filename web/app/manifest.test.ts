@@ -7,6 +7,10 @@ describe("PWA web app manifest", () => {
     expect(data.display).toBe("standalone");
     expect(data.scope).toBe("/");
     expect(data.start_url).toBe("/");
+    expect(data.icons?.filter((icon) => icon.purpose === "maskable").map((icon) => icon.sizes)).toEqual([
+      "192x192",
+      "512x512",
+    ]);
     expect(data.shortcuts).toBeDefined();
     expect(data.shortcuts?.map((item) => item.url)).toEqual([
       "/library",

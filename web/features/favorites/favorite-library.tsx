@@ -8,6 +8,7 @@ import { ResourceState } from "@/components/resource-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LetterIndex } from "@/components/letter-index";
 import { MobileBackToTop } from "@/components/mobile-back-to-top";
+import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
 import { WindowedGameCollection } from "@/components/windowed-game-collection";
 import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useResource } from "@/lib/use-resource";
@@ -84,7 +85,12 @@ function useFavoriteData(
     onOffsetChange,
   });
 
-  return { games, letters, lettersResource, showLetterRail, jump, captureBeforeNavigate };
+  const reload = useCallback(() => {
+    games.reload();
+    lettersResource.reload();
+  }, [games, lettersResource]);
+
+  return { games, letters, lettersResource, reload, showLetterRail, jump, captureBeforeNavigate };
 }
 
 export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
@@ -137,7 +143,7 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
     },
     [query, folder, sort],
   );
-  const { games, letters, lettersResource, showLetterRail, jump, captureBeforeNavigate } = useFavoriteData(
+  const { games, letters, reload, showLetterRail, jump, captureBeforeNavigate } = useFavoriteData(
     query,
     folder,
     sort,
@@ -149,8 +155,7 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
   const returnTo = favoritesHref({ q: query, folder, sort, offset: games.base });
 
   function changed() {
-    games.reload();
-    lettersResource.reload();
+    reload();
     setRevision((value) => value + 1);
     setSelected([]);
     setSelecting(false);
@@ -199,6 +204,7 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
 
   return (
     <div className={`favorite-page${phone && showLetterRail ? " has-letter-rail" : ""}`}>
+      <MobilePullToRefresh enabled={phone} onRefresh={() => { reload(); setRevision((v) => v + 1); }} />
       <PageHeader
         title="我的收藏"
         description="整理喜欢的游戏，按收藏夹分类，随时找到下一款想玩的游戏。"
@@ -216,10 +222,7 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
           setSelected([]);
           syncUrl({ folder: value, offset: 0 });
         }}
-        onChange={() => {
-          games.reload();
-          lettersResource.reload();
-        }}
+        onChange={reload}
         renderToolbar={(folderTrigger) => (
           <FavoriteFilters
             phone={phone}

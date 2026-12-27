@@ -7,6 +7,7 @@ body { font-weight: var(--weight-regular); font-family: var(--font-sans); font-s
 a { color: inherit; text-decoration: none; }
 a, button, summary { touch-action: manipulation; }
 button, input, textarea { font: inherit; }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 select { outline-offset: 3px; }
 button, a, input, textarea { outline-offset: 3px; }
 :focus-visible { outline: 3px solid rgb(98 80 210 / 45%); }

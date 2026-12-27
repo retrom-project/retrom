@@ -74,3 +74,19 @@ test("shows a failed check and allows retrying instead of claiming success", asy
   fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
   expect(await screen.findByText("当前已经是最新版本了。")).toBeVisible();
 });
+
+test("shows offline notice when disconnected and briefly confirms when connectivity returns", async () => {
+  environment();
+  await view();
+  await act(async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    window.dispatchEvent(new Event("offline"));
+  });
+  expect(screen.getByText(/当前网络已断开/u)).toBeVisible();
+
+  await act(async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(screen.getByText("网络已恢复连接。")).toBeVisible();
+});

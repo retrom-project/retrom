@@ -1,10 +1,22 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { consumeInAppGameReturn, rememberGameReturnPath } from "@/lib/return-path";
 import { PhoneShell } from "./phone-shell";
 
+const nav = vi.hoisted(() => ({ back: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ back: nav.back }),
+}));
 vi.mock("@/features/auth/auth-provider", () => ({
   useAuth: () => ({ context: { user: { displayName: "Player" } } }),
 }));
+
+beforeEach(() => {
+  nav.back.mockReset();
+  consumeInAppGameReturn();
+  window.sessionStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
@@ -36,4 +48,87 @@ it("prevents redundant navigation and scrolls to top when tapping the active roo
   const resetClick = fireEvent.click(screen.getByRole("link", { name: "游戏库" }));
   expect(resetClick).toBe(true);
   expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("pops history for in-app game detail returns and falls back to link navigation for deep links", () => {
+  window.history.pushState(null, "", "/library?platformInstanceId=nes");
+  window.history.pushState(null, "", "/games/g-1");
+  rememberGameReturnPath("g-1", "/library?platformInstanceId=nes");
+
+  const view = render(
+    <PhoneShell pathname="/games/g-1" search="">
+      <div>detail</div>
+    </PhoneShell>,
+  );
+  const header = screen.getByRole("banner");
+  const backLink = within(header).getByRole("link", { name: "游戏库" });
+  const inAppClick = fireEvent.click(backLink);
+  expect(inAppClick).toBe(false);
+  expect(nav.back).toHaveBeenCalledOnce();
+
+  // Without an in-app origin (e.g., direct deep link / reload), clicking navigates via the link href.
+  nav.back.mockClear();
+  view.rerender(
+    <PhoneShell pathname="/games/g-2" search="">
+      <div>detail-2</div>
+    </PhoneShell>,
+  );
+  const deepClick = fireEvent.click(within(header).getByRole("link", { name: "游戏库" }));
+  expect(deepClick).toBe(true);
+  expect(nav.back).not.toHaveBeenCalled();
+});
+
+it("shows contextual back headers on secondary /me pages without looping back into a visited game detail", () => {
+  window.history.pushState(null, "", "/me");
+  window.history.pushState(null, "", "/favorites");
+
+  const view = render(
+    <PhoneShell pathname="/me" search="">
+      <div>me</div>
+    </PhoneShell>,
+  );
+  const header = screen.getByRole("banner");
+  expect(within(header).getByRole("link", { name: "Retrom" })).toBeVisible();
+
+  // Navigating from /me -> /favorites shows "< 我的" and pops history.
+  view.rerender(
+    <PhoneShell pathname="/favorites" search="">
+      <div>favorites</div>
+    </PhoneShell>,
+  );
+  const favBack = within(header).getByRole("link", { name: "我的" });
+  expect(fireEvent.click(favBack)).toBe(false);
+  expect(nav.back).toHaveBeenCalledOnce();
+
+  // After returning to /favorites from /games/g-1, header still points to "< 我的" (never back into /games/g-1).
+  nav.back.mockClear();
+  view.rerender(
+    <PhoneShell pathname="/games/g-1" search="">
+      <div>detail</div>
+    </PhoneShell>,
+  );
+  view.rerender(
+    <PhoneShell pathname="/favorites" search="">
+      <div>favorites</div>
+    </PhoneShell>,
+  );
+  const backAfterDetail = within(header).getByRole("link", { name: "我的" });
+  expect(backAfterDetail).toHaveAttribute("href", "/me");
+  expect(fireEvent.click(backAfterDetail)).toBe(true);
+  expect(nav.back).not.toHaveBeenCalled();
+
+  // Opening /account from /library avatar shows "< 游戏库" and pops history.
+  view.rerender(
+    <PhoneShell pathname="/library" search="">
+      <div>library</div>
+    </PhoneShell>,
+  );
+  view.rerender(
+    <PhoneShell pathname="/account" search="">
+      <div>account</div>
+    </PhoneShell>,
+  );
+  const accountBack = within(header).getByRole("link", { name: "游戏库" });
+  expect(fireEvent.click(accountBack)).toBe(false);
+  expect(nav.back).toHaveBeenCalledOnce();
 });

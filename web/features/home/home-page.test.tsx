@@ -99,7 +99,7 @@ it("starts mobile discovery in parallel with home load, seeds directory cache, a
   const first = render(<HomePage />);
   // Search bar, heading, and discovery request are active immediately before loadHome resolves.
   expect(screen.getByRole("heading", { name: "今天，玩点什么？" })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "搜索游戏" })).toBeVisible();
+  expect(screen.getByRole("searchbox", { name: "搜索游戏" })).toBeVisible();
   expect(mocks.loadHome).toHaveBeenCalledTimes(1);
   expect(mocks.loadDiscover).toHaveBeenCalledTimes(1);
 
@@ -111,8 +111,8 @@ it("starts mobile discovery in parallel with home load, seeds directory cache, a
   expect(getCachedDirectories()).toEqual({ items: [sampleDir] });
 
   // Submitting mobile search uses SPA router navigation.
-  fireEvent.change(screen.getByRole("textbox", { name: "搜索游戏" }), { target: { value: " 塞尔达 " } });
-  fireEvent.submit(screen.getByRole("textbox", { name: "搜索游戏" }).closest("form")!);
+  fireEvent.change(screen.getByRole("searchbox", { name: "搜索游戏" }), { target: { value: " 塞尔达 " } });
+  fireEvent.submit(screen.getByRole("searchbox", { name: "搜索游戏" }).closest("form")!);
   expect(mocks.push).toHaveBeenCalledWith("/library?q=%E5%A1%9E%E5%B0%94%E8%BE%BE");
 
   first.unmount();

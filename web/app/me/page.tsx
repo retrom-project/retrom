@@ -1,43 +1,68 @@
 "use client";
 import Link from "next/link";
 import { useAuth } from "@/features/auth/auth-provider";
-import { PageHeader } from "@/components/ui";
 import { AppIcon } from "@/components/app-icon";
 import { usePwa } from "@/features/pwa/pwa-provider";
+
 export default function Page() {
   const { context, logout } = useAuth();
   const pwa = usePwa();
-  const canManage = context?.user?.role === "admin" && (!pwa || pwa.appWindow === false);
+  const user = context?.user;
+  const displayName = user?.displayName || "玩家";
+  const subtitle = [
+    user?.username ? `@${user.username}` : "",
+    user?.role === "admin" ? "管理员" : "玩家账号",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const canManage = user?.role === "admin" && (!pwa || pwa.appWindow === false);
+
   return (
-    <>
-      <PageHeader title="我的" description="存档、收藏与账户设置。" />
-      <div className="stack">
-        <Link className="workspace-row" href="/saves">
-          <AppIcon className="nav-icon" name="save" />
-          我的存档
+    <div className="phone-profile">
+      <section className="phone-profile-identity" aria-label="当前账号">
+        <span aria-hidden="true">{displayName.slice(0, 1)}</span>
+        <div>
+          <strong>{displayName}</strong>
+          <p>{subtitle}</p>
+        </div>
+      </section>
+
+      <nav className="phone-profile-links" aria-label="游戏数据">
+        <Link href="/saves">
+          <AppIcon name="save" />
+          <span>我的存档</span>
+          <AppIcon name="arrow-right" className="phone-profile-chevron" />
         </Link>
-        <Link className="workspace-row" href="/favorites">
-          <AppIcon className="nav-icon" name="heart" />
-          我的收藏
+        <Link href="/favorites">
+          <AppIcon name="heart" />
+          <span>我的收藏</span>
+          <AppIcon name="arrow-right" className="phone-profile-chevron" />
         </Link>
-        <Link className="workspace-row" href="/recent">
-          <AppIcon className="nav-icon" name="history" />
-          最近游玩
+        <Link href="/recent">
+          <AppIcon name="history" />
+          <span>最近游玩</span>
+          <AppIcon name="arrow-right" className="phone-profile-chevron" />
         </Link>
-        <Link className="workspace-row" href="/account">
-          <AppIcon className="nav-icon" name="user" />
-          账户设置
+      </nav>
+
+      <nav className="phone-profile-links" aria-label="账户与管理">
+        <Link href="/account">
+          <AppIcon name="user" />
+          <span>账户设置</span>
+          <AppIcon name="arrow-right" className="phone-profile-chevron" />
         </Link>
         {canManage ? (
-          <Link className="workspace-row" href="/admin/games">
-            <AppIcon className="nav-icon" name="settings" />
-            管理游戏库
+          <Link href="/admin/games">
+            <AppIcon name="settings" />
+            <span>管理游戏库</span>
+            <AppIcon name="arrow-right" className="phone-profile-chevron" />
           </Link>
         ) : null}
-        <button className="button secondary" onClick={() => void logout()}>
-          退出登录
-        </button>
-      </div>
-    </>
+      </nav>
+
+      <button className="button secondary" type="button" onClick={() => void logout()}>
+        退出登录
+      </button>
+    </div>
   );
 }

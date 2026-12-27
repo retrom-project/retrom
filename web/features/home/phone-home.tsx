@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { HomeFeatured } from "./home-sections";
 import { HomeDiscover } from "./home-discover";
@@ -12,6 +12,7 @@ import { AppIcon } from "@/components/app-icon";
 export function PhoneHome({ home }: { home: Resource<HomeData> }) {
   const [query, setQuery] = useState("");
   const [discoverRefreshKey, setDiscoverRefreshKey] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
   const handleRefresh = useCallback(() => {
@@ -21,6 +22,7 @@ export function PhoneHome({ home }: { home: Resource<HomeData> }) {
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    inputRef.current?.blur();
     const trimmed = query.trim();
     router.push(trimmed ? `/library?q=${encodeURIComponent(trimmed)}` : "/library");
   }
@@ -31,6 +33,11 @@ export function PhoneHome({ home }: { home: Resource<HomeData> }) {
       <form className="phone-home-search" action="/library" onSubmit={handleSearch}>
         <AppIcon name="search" />
         <input
+          ref={inputRef}
+          type="search"
+          inputMode="search"
+          enterKeyHint="search"
+          autoComplete="off"
           name="q"
           value={query}
           onChange={(event) => setQuery(event.target.value)}

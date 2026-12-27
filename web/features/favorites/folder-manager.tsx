@@ -5,6 +5,10 @@ import { api, result, ApiError } from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
+import {
+  getCachedFavoriteFolders,
+  setCachedFavoriteFolders,
+} from "@/lib/view-cache";
 import { AppIcon } from "@/components/app-icon";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
@@ -36,7 +40,10 @@ export function FolderManager({
   revision?: number;
   renderToolbar?: (folderTrigger: ReactNode) => ReactNode;
 }) {
-  const resource = useResource(loadFolders);
+  const resource = useResource(loadFolders, {
+    initialData: getCachedFavoriteFolders(),
+    onSuccess: setCachedFavoriteFolders,
+  });
   const { reload } = resource;
   useEffect(() => {
     reload();

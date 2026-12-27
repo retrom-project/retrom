@@ -124,6 +124,10 @@ export function LibraryToolbar({
           <AppIcon name="search" />
           <input
             ref={inputRef}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
             value={searchInput}
             aria-label="搜索游戏"
             placeholder={
@@ -132,6 +136,11 @@ export function LibraryToolbar({
                 : "搜索游戏名称…"
             }
             onChange={(event) => onSearchChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
           />
           {searchInput ? (
             <button

@@ -30,10 +30,19 @@ export function FavoriteFilters({
     <span className="favorite-search">
       <AppIcon name="search" />
       <input
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
         aria-label="搜索收藏"
         placeholder="输入游戏标题"
         value={query}
         onChange={(event) => onQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
+        }}
       />
       {query ? (
         <button
