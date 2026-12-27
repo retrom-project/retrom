@@ -384,6 +384,26 @@ func TestContractAcceptsLoveConfigurationForReviewEdits(t *testing.T) {
 	}
 }
 
+func TestContractAcceptsJ2meScreenSizeConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []string{"128x128", "176x208", "240x320", "320x240", "360x640", "640x360"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "SINGLE_FILE", "entryFile": "tower.jar"},
+			"cores": map[string]any{
+				"j2me": map[string]any{
+					"options": map[string]any{"screenSize": size},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("J2ME screenSize=%s config rejected before reaching runtime: %v", size, err)
+		}
+	}
+}
+
 func TestContractAcceptsShiinaConfigurationForReviewEdits(t *testing.T) {
 	t.Parallel()
 	spec, err := generated.GetSwagger()

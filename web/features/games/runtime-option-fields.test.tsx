@@ -73,3 +73,23 @@ it("presents PCSX2 biosRegion choices in Chinese while preserving option values"
   fireEvent.change(select, {target: {value: ""}});
   expect(onChange).toHaveBeenLastCalledWith({});
 });
+
+it("presents J2ME screenSize choices in Chinese while preserving option values", () => {
+  const fields = optionDescriptors({properties: {
+    screenSize: {
+      type: "string",
+      enum: ["128x128", "128x160", "176x208", "176x220", "240x240", "240x320", "320x240", "360x640", "640x360"],
+    },
+  }});
+  const onChange = vi.fn();
+  render(<RuntimeOptionFields fields={fields} options={{}} onChange={onChange} />);
+  const select = screen.getByRole("combobox", {name: "屏幕分辨率"});
+  expect(within(select).getByRole("option", {name: "自动识别（默认）"})).toHaveValue("");
+  expect(within(select).getByRole("option", {name: "128×128（Nokia S40 小屏）"})).toHaveValue("128x128");
+  expect(within(select).getByRole("option", {name: "176×208（Nokia S60v2）"})).toHaveValue("176x208");
+  expect(within(select).getByRole("option", {name: "320×240（QVGA 横屏）"})).toHaveValue("320x240");
+  fireEvent.change(select, {target: {value: "128x128"}});
+  expect(onChange).toHaveBeenLastCalledWith({screenSize: "128x128"});
+  fireEvent.change(select, {target: {value: ""}});
+  expect(onChange).toHaveBeenLastCalledWith({});
+});
