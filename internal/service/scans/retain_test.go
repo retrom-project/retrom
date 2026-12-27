@@ -255,6 +255,23 @@ func TestReplacementRetainsLoveEngineVersion(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsJ2meScreenSize(t *testing.T) {
+	t.Parallel()
+	for _, selected := range []string{"128x128", "176x208", "320x240"} {
+		previous := json.RawMessage(`{"cores":{"j2me":{"options":{"screenSize":"` + selected + `"}}},` +
+			`"content":{"kind":"SINGLE_FILE","entryFile":"tower.jar"}}`)
+		next := json.RawMessage(`{"content":{"kind":"SINGLE_FILE","entryFile":"tower.jar"}}`)
+		result, err := retainReviewerSelections(previous, next, replacementFiles("tower.jar"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, cores := decodeConfig(t, result)
+		if content["kind"] != "SINGLE_FILE" || content["entryFile"] != "tower.jar" || cores["j2me"]["options"]["screenSize"] != selected {
+			t.Fatalf("J2ME reviewer screenSize selection %s lost: %s", selected, result)
+		}
+	}
+}
+
 func TestReplacementRetainsOpenshiinaEncoding(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"openshiina":{"options":{"textEncoding":"big5"}}},` +

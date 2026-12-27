@@ -122,7 +122,7 @@ function OptionField({
             required={field.required}
             onChange={(event) => onChange(event.target.value)}
           >
-            <option value="">使用默认值</option>
+            <option value="">{optionEmptyLabels[field.key] ?? "使用默认值"}</option>
             {field.choices.map((choice) => (
               <option key={choice} value={choice}>
                 {optionChoices[field.key]?.[choice] ?? choice}
@@ -200,6 +200,17 @@ const optionChoices: Record<string, Record<string, string>> = {
     standard: "标准（4 MB，默认）",
     legacy600k: "早期机型兼容（600 KB）",
   },
+  screenSize: {
+    "128x128": "128×128（Nokia S40 小屏）",
+    "128x160": "128×160（经典竖屏）",
+    "176x208": "176×208（Nokia S60v2）",
+    "176x220": "176×220（索爱 / 摩托罗拉）",
+    "240x240": "240×240（正方形）",
+    "240x320": "240×320（标准 QVGA 竖屏）",
+    "320x240": "320×240（QVGA 横屏）",
+    "360x640": "360×640（S60v5 竖屏）",
+    "640x360": "640×360（S60v5 横屏）",
+  },
   deviceProfile: {
     s60v3: "S60v3（240×320 按键机型）",
     s60v5: "S60v5（360×640 触屏机型）",
@@ -221,6 +232,9 @@ const optionChoices: Record<string, Record<string, string>> = {
     cn: "中国大陆行货（SCPH-50009 + ROM2）",
   },
 };
+const optionEmptyLabels: Record<string, string> = {
+  screenSize: "自动识别（默认）",
+};
 const optionLabels: Record<string, string> = {
   deviceProfile: "机型固件",
   opencRuntime: "预装 Open C/C++ 运行库（PIPS / stdcpp）",
@@ -231,6 +245,7 @@ const optionLabels: Record<string, string> = {
   eeCycleRate: "EE 频率调节",
   biosRegion: "BIOS 区域",
   memoryProfile: "运行内存档位",
+  screenSize: "屏幕分辨率",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
   engineProfile: "引擎构建版本",
