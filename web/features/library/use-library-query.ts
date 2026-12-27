@@ -80,6 +80,8 @@ export function useLibraryQuery(initial: ListFilters) {
     (offset: number) => {
       const next: FilterValues = { ...valuesRef.current, offset };
       valuesRef.current = next;
+      const nextKey = valuesKey(next, initial.scanId);
+      setSync((current) => ({ ...current, committedKey: nextKey, values: next }));
       const url = buildUrl(pathname, next, initial.scanId);
       window.history.replaceState(window.history.state, "", url);
     },

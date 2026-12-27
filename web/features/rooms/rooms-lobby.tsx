@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
+import { getCachedRooms, setCachedRooms } from "@/lib/view-cache";
 import { ResourceState } from "@/components/resource-state";
 import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
@@ -22,7 +23,10 @@ export function RoomsLobby() {
   const loader = useCallback(async () => {
     return result(await api.GET("/api/v1/rooms"));
   }, []);
-  const rooms = useResource(loader);
+  const rooms = useResource(loader, {
+    initialData: getCachedRooms(),
+    onSuccess: setCachedRooms,
+  });
 
   async function handleCloseRoom(roomId: string) {
     if (closingId) { return; }

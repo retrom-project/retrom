@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { api, configureClient, result } from "@/lib/api/client";
 import { clearListScrollCache } from "@/lib/list-scroll-cache";
 import { clearRuntimeCatalogCache } from "@/lib/runtime-catalog";
+import { clearViewCache } from "@/lib/view-cache";
 import type { Schema } from "@/lib/api/types";
 
 export const FOREGROUND_AUTH_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.PATCH("/api/v1/account/preferences", { body: { allowNsfw } }),
     );
     clearListScrollCache();
+    clearViewCache();
     setContext((current) => (current ? { ...current, user } : current));
   }, []);
   const logout = useCallback(async () => {
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshInFlight.current = null;
     clearRuntimeCatalogCache();
     clearListScrollCache();
+    clearViewCache();
     const response = await api.POST("/api/v1/auth/logout");
     if (response.error) {
       setError(response.error.message);

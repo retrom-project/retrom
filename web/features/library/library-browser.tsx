@@ -11,6 +11,12 @@ import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { WindowedGameCollection } from "@/components/windowed-game-collection";
 import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useResource } from "@/lib/use-resource";
+import {
+  getCachedDirectories,
+  getCachedTags,
+  setCachedDirectories,
+  setCachedTags,
+} from "@/lib/view-cache";
 import { useWindowedResource, type WindowedResource } from "@/lib/use-windowed-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
@@ -58,13 +64,19 @@ export function LibraryBrowser({
 }
 
 function useLibraryTaxonomy(directoryId: string, platformId: string) {
-  const directories = useResource(loadDirectories);
+  const directories = useResource(loadDirectories, {
+    initialData: getCachedDirectories(),
+    onSuccess: setCachedDirectories,
+  });
   const catalogLoader = useCallback(
     () => (platformId ? loadCatalog() : Promise.resolve(null)),
     [platformId],
   );
   const catalog = useResource(catalogLoader);
-  const tags = useResource(loadTags);
+  const tags = useResource(loadTags, {
+    initialData: getCachedTags(),
+    onSuccess: setCachedTags,
+  });
   const directoryList = directories.data?.items ?? [];
   const tagList = tags.data?.items ?? [];
   const selectedDirectory = directoryList.find((item) => item.id === directoryId);

@@ -7,6 +7,7 @@ import {
   requestListScrollRestore,
   saveDirectoryLandingScroll,
 } from "@/lib/list-scroll-cache";
+import { clearViewCache, setCachedDirectories } from "@/lib/view-cache";
 import { LibraryBrowser } from "./library-browser";
 
 const mocks = vi.hoisted(() => ({
@@ -426,7 +427,8 @@ it("waits for directories to load before restoring landing scroll, falls back to
   expect(scrollTo).toHaveBeenCalledWith(0, 0);
   directDir.unmount();
 
-  // Deferred directories load: scroll only after cards are mounted.
+  // Deferred directories load (cold cache after full reload): scroll only after cards are mounted.
+  clearViewCache();
   scrollTo.mockClear();
   let resolveDirs!: (value: { items: Directory[] }) => void;
   mocks.loadDirectories.mockImplementationOnce(
@@ -462,4 +464,27 @@ it("waits for directories to load before restoring landing scroll, falls back to
   HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
   raf.mockRestore();
   scrollTo.mockRestore();
+});
+
+it("renders mobile directory cards immediately from view cache while revalidating in the background", async () => {
+  mocks.phone = true;
+  setCachedDirectories({ items: directories });
+  let resolveRefresh!: (value: { items: Directory[] }) => void;
+  mocks.loadDirectories.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+  );
+
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("button", { name: /GBA 汉化/u })).toHaveTextContent("30 款游戏");
+
+  resolveRefresh({
+    items: directories.map((item) => (item.id === "dir-gba" ? { ...item, gameCount: 31 } : item)),
+  });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: /GBA 汉化/u })).toHaveTextContent("31 款游戏"),
+  );
 });

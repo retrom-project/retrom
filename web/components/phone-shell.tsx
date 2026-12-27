@@ -57,6 +57,17 @@ export function PhoneShell({
             key={href}
             href={href}
             aria-current={active(pathname, href) ? "page" : undefined}
+            onClick={(event) => {
+              if (pathname === href && !search) {
+                event.preventDefault();
+                if (window.scrollY > 0) {
+                  const reduced =
+                    typeof window.matchMedia === "function" &&
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+                }
+              }
+            }}
           >
             <AppIcon name={icon} />
             <span>{label}</span>
