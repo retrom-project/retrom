@@ -199,7 +199,7 @@
 .phone-app-frame .workspace-row,
 .phone-app-frame .library-game-card,
 .phone-app-frame .favorite-game-card,
-.phone-app-frame .library-list-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.phone-app-frame .library-list-main { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .phone-game-card,
 .library-directory-card,
 .library-all-games-card,
@@ -208,7 +208,7 @@
 .phone-app-frame .workspace-row,
 .phone-app-frame .library-game-cover,
 .phone-app-frame .favorite-game-cover,
-.phone-app-frame .library-list-row { transition: transform .14s ease, opacity .14s ease; }
+.phone-app-frame .library-list-main { transition: transform .14s ease, opacity .14s ease; }
 .phone-game-card:active,
 .library-directory-card:active,
 .library-all-games-card:active,
@@ -217,11 +217,11 @@
 .phone-app-frame .workspace-row:active,
 .phone-app-frame .library-game-card:active .library-game-cover,
 .phone-app-frame .favorite-game-card:active .favorite-game-cover,
-.phone-app-frame .library-list-row:active { transform: scale(.98); opacity: .88; }
-.phone-app-frame .game-detail-hero,
+.phone-app-frame .library-list-main:active { transform: scale(.98); opacity: .88; }
+/* Keep transform animations strictly on leaf visual blocks that never wrap position:fixed docks/sheets. */
+.phone-app-frame .game-detail-poster-shell,
 .phone-app-frame .game-detail-overview,
-.phone-app-frame .library-directory-landing,
-.phone-app-frame .windowed-collection-root { animation: mobile-view-enter .16s ease-out; }
+.phone-app-frame .library-directory-landing { animation: mobile-view-enter .16s ease-out; }
 @keyframes mobile-view-enter {
   from { opacity: .68; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -242,7 +242,7 @@
   .phone-app-frame .workspace-row,
   .phone-app-frame .library-game-cover,
   .phone-app-frame .favorite-game-cover,
-  .phone-app-frame .library-list-row { transition: none; }
+  .phone-app-frame .library-list-main { transition: none; }
   .phone-back:active,
   .phone-avatar:active,
   .phone-bottom-nav a:active,
@@ -254,9 +254,8 @@
   .phone-app-frame .workspace-row:active,
   .phone-app-frame .library-game-card:active .library-game-cover,
   .phone-app-frame .favorite-game-card:active .favorite-game-cover,
-  .phone-app-frame .library-list-row:active { transform: none; }
-  .phone-app-frame .game-detail-hero,
+  .phone-app-frame .library-list-main:active { transform: none; }
+  .phone-app-frame .game-detail-poster-shell,
   .phone-app-frame .game-detail-overview,
-  .phone-app-frame .library-directory-landing,
-  .phone-app-frame .windowed-collection-root { animation: none; }
+  .phone-app-frame .library-directory-landing { animation: none; }
 }

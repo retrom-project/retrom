@@ -172,12 +172,27 @@ it("renders seeded preview immediately while user detail is loading and upgrades
  vi.mocked(loadDetail).mockReturnValueOnce(pending.promise);
  seedGamePreview(published.game);
 
- render(<GameDetail gameId="seeded" mode="user" />);
- expect(screen.getByRole("heading", {name: "超级马力欧"})).toBeVisible();
- expect(screen.getByRole("button", {name: "正在准备启动选项…"})).toBeDisabled();
+ const originalMatchMedia = window.matchMedia;
+ Object.defineProperty(window, "matchMedia", {
+  configurable: true,
+  writable: true,
+  value: vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+ });
+ try {
+  render(<GameDetail gameId="seeded" mode="user" />);
+  expect(screen.getByRole("heading", {name: "超级马力欧"})).toBeVisible();
+  expect(document.querySelector(".phone-detail-launch")).toBeTruthy();
+  expect(screen.getByRole("button", {name: "正在准备启动选项…"})).toBeDisabled();
 
- await act(async () => pending.resolve(published));
- expect(await screen.findByRole("heading", {name: "Published game"})).toBeVisible();
+  await act(async () => pending.resolve(published));
+  expect(await screen.findByRole("heading", {name: "Published game"})).toBeVisible();
+ } finally {
+  Object.defineProperty(window, "matchMedia", {
+   configurable: true,
+   writable: true,
+   value: originalMatchMedia,
+  });
+ }
 });
 
 it("reuses cached user detail immediately on revisit while refreshing in the background", async () => {

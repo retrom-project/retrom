@@ -5,6 +5,7 @@ import type { Game } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
 import { requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 
 export function GameDetailPreview({
@@ -15,6 +16,7 @@ export function GameDetailPreview({
   returnTo?: string;
 }) {
   const cover = game.media.find((media) => media.kind === "cover");
+  const phone = usePhoneLayout();
   const backHref = useGameReturnPath(game.id, returnTo);
   const backLabel = `返回${returnBackLabel(backHref)}`;
   const restoreOnBack = useHasListScrollSnapshot(backHref, true);
@@ -86,12 +88,25 @@ export function GameDetailPreview({
               </Link>
             ))}
           </div>
-          <div className="game-detail-preview-launch" role="status" aria-live="polite">
-            <button type="button" className="button" disabled>
-              <AppIcon name="play" />
-              正在准备启动选项…
-            </button>
-          </div>
+          {phone ? (
+            <div className="phone-detail-launch" role="status" aria-live="polite">
+              <button type="button" className="phone-launch-options" disabled>
+                <AppIcon name="settings" />
+                <span>启动选项</span>
+              </button>
+              <button type="button" className="button" disabled>
+                <AppIcon name="play" />
+                正在准备启动选项…
+              </button>
+            </div>
+          ) : (
+            <div className="game-detail-preview-launch" role="status" aria-live="polite">
+              <button type="button" className="button" disabled>
+                <AppIcon name="play" />
+                正在准备启动选项…
+              </button>
+            </div>
+          )}
         </div>
       </section>
     </div>
