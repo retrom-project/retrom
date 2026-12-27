@@ -230,6 +230,12 @@
 .mobile-pull-refresh svg { width: 15px; height: 15px; color: var(--purple-dark); transition: transform .16s ease; }
 .mobile-pull-refresh.is-ready svg { transform: rotate(180deg); }
 .game-detail-preview-launch { margin-top: auto; padding-top: 12px; display: grid; gap: 8px; }
+/* Offscreen paint/layout skipping for smooth 120Hz mobile scrolling on long libraries. */
+.phone-app-frame .library-game-card:not(.is-letter-jump-target),
+.phone-app-frame .favorite-game-card:not(.is-letter-jump-target):not(:has(.favorite-select.is-selected)) { content-visibility: auto; contain-intrinsic-size: auto 290px; }
+.phone-app-frame .library-list-row { content-visibility: auto; contain-intrinsic-size: auto 74px; }
+.phone-app-frame .recent-history-row { content-visibility: auto; contain-intrinsic-size: auto 156px; }
+.phone-app-frame .library-directory-card { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 @media (prefers-reduced-motion: reduce) {
   .phone-back,
   .phone-avatar,

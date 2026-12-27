@@ -7,6 +7,7 @@ import { ControlGuideSheet } from "@/components/control-guide-sheet";
 import { resolveControlGuide, resolveRemoteKeyMap } from "@/lib/control-guide";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { useToast } from "@/components/toast-provider";
 import { RoomPanel } from "./room-panel";
 import { RoomStatsOverlay } from "./room-stats-overlay";
@@ -46,6 +47,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
 
   const socket = useRoomSocket(roomId, handleSignal);
   const derived = deriveGuestRoomState(socket, catalog.data, userId, mediaState, rttMs);
+  useWakeLock(!socket.closedReason && !derived.isHost && mediaState === "connected");
 
   useEffect(() => {
     const manager = new RoomGuestWebRTCManager(socket.sendSignal, socket.refreshIceConfig, {
