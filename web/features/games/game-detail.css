@@ -182,7 +182,7 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
   .game-detail-poster { flex: none; aspect-ratio: 5 / 7; }
   .game-detail-media-placeholder { padding: var(--space-3); }
   .game-detail-media-placeholder span { font-size: var(--text-small); }
-  .game-detail-main { align-self: center; }
+  .game-detail-main { align-self: center; container-type: normal; }
   .game-detail-title-row { margin-bottom: var(--space-1); gap: var(--space-2); }
   .game-detail-title-row h1 { font-size: var(--text-heading); }
   .game-detail-tags[data-empty="true"] { display: none; }
