@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, type PointerEvent } from "react";
+import { hapticTick } from "@/lib/haptics";
 import type { TitleLetter } from "@/lib/letter-sections";
 
 type Props = {
@@ -53,6 +54,7 @@ function VerticalLetterRail({
   const railRef = useRef<HTMLElement>(null);
   const pointerIdRef = useRef<number | null>(null);
   const suppressClickRef = useRef(false);
+  const lastScrubLetterRef = useRef("");
   const [scrub, setScrub] = useState<ScrubState | null>(null);
 
   function pickAt(clientY: number): ScrubState {
@@ -82,14 +84,22 @@ function VerticalLetterRail({
         // Ignore synthetic pointer events that cannot be captured.
       }
     }
-    setScrub(pickAt(event.clientY));
+    const next = pickAt(event.clientY);
+    lastScrubLetterRef.current = next.item.letter;
+    hapticTick(8);
+    setScrub(next);
   }
 
   function handlePointerMove(event: PointerEvent<HTMLElement>) {
     if (pointerIdRef.current !== event.pointerId) {
       return;
     }
-    setScrub(pickAt(event.clientY));
+    const next = pickAt(event.clientY);
+    if (next.item.letter !== lastScrubLetterRef.current) {
+      lastScrubLetterRef.current = next.item.letter;
+      hapticTick(8);
+    }
+    setScrub(next);
   }
 
   function handlePointerUp(event: PointerEvent<HTMLElement>) {
@@ -99,6 +109,7 @@ function VerticalLetterRail({
     const target = pickAt(event.clientY);
     pointerIdRef.current = null;
     suppressClickRef.current = true;
+    lastScrubLetterRef.current = "";
     setScrub(null);
     onPick(target.item.offset, target.item.letter);
   }
@@ -109,6 +120,7 @@ function VerticalLetterRail({
     }
     pointerIdRef.current = null;
     suppressClickRef.current = false;
+    lastScrubLetterRef.current = "";
     setScrub(null);
   }
 

@@ -1,6 +1,8 @@
 "use client";
 import type { Game } from "@/lib/api/types";
+import { hapticTick } from "@/lib/haptics";
 import { rememberGameReturnPath } from "@/lib/return-path";
+import { seedGamePreview } from "@/lib/view-cache";
 import { AppIcon } from "@/components/app-icon";
 import { GameListIdentity } from "@/components/game-list-identity";
 
@@ -25,6 +27,7 @@ export function FavoriteListRow({
 }) {
   const target = `/games/${game.id}`;
   const remember = () => {
+    seedGamePreview(game);
     rememberGameReturnPath(game.id, returnTo);
     onOpen?.(game.id);
   };
@@ -51,7 +54,10 @@ export function FavoriteListRow({
             type="button"
             className="library-list-action is-favorite"
             aria-label={`取消收藏${game.title}`}
-            onClick={onRemove}
+            onClick={() => {
+              hapticTick(12);
+              onRemove();
+            }}
           >
             <AppIcon name="heart" />
           </button>

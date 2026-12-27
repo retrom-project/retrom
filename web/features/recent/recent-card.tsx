@@ -5,6 +5,7 @@ import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { AppIcon } from "@/components/app-icon";
 import { rememberGameReturnPath } from "@/lib/return-path";
+import { seedGamePreview } from "@/lib/view-cache";
 export function RecentCard({
   item,
   primary = false,
@@ -17,6 +18,7 @@ export function RecentCard({
   const cover = item.game.media.find((media) => media.kind === "cover");
   const href = `/games/${item.game.id}`;
   const remember = () => {
+    seedGamePreview(item.game);
     rememberGameReturnPath(item.game.id, "/recent");
     onOpen?.(item.game.id);
   };

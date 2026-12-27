@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -141,5 +141,40 @@ describe("ResponsiveSheet", () => {
     cancel.focus();
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(cancel).toHaveFocus();
+  });
+
+  it("renders a drag handle on bottom sheets and dismisses on a downward swipe unless busy", () => {
+    const close = vi.fn();
+    const view = render(
+      <ResponsiveSheet open title="筛选游戏" onClose={close}>
+        <button>确定</button>
+      </ResponsiveSheet>,
+    );
+    const dragZone = document.querySelector(".responsive-sheet-drag-zone") as HTMLElement;
+    expect(dragZone).toBeTruthy();
+    expect(document.querySelector(".responsive-sheet-handle")).toBeTruthy();
+
+    // Small drag snaps back without closing.
+    fireEvent.pointerDown(dragZone, { pointerId: 1, pointerType: "touch", clientY: 200 });
+    fireEvent.pointerMove(dragZone, { pointerId: 1, pointerType: "touch", clientY: 224 });
+    fireEvent.pointerUp(dragZone, { pointerId: 1, pointerType: "touch", clientY: 224 });
+    expect(close).not.toHaveBeenCalled();
+
+    // Dragging past threshold closes the bottom sheet.
+    fireEvent.pointerDown(dragZone, { pointerId: 2, pointerType: "touch", clientY: 200 });
+    fireEvent.pointerMove(dragZone, { pointerId: 2, pointerType: "touch", clientY: 320 });
+    fireEvent.pointerUp(dragZone, { pointerId: 2, pointerType: "touch", clientY: 320 });
+    expect(close).toHaveBeenCalledOnce();
+
+    // Busy bottom sheets lock out swipe-down dismissal.
+    view.rerender(
+      <ResponsiveSheet open busy title="筛选游戏" onClose={close}>
+        <button>确定</button>
+      </ResponsiveSheet>,
+    );
+    fireEvent.pointerDown(dragZone, { pointerId: 3, pointerType: "touch", clientY: 200 });
+    fireEvent.pointerMove(dragZone, { pointerId: 3, pointerType: "touch", clientY: 340 });
+    fireEvent.pointerUp(dragZone, { pointerId: 3, pointerType: "touch", clientY: 340 });
+    expect(close).toHaveBeenCalledOnce();
   });
 });

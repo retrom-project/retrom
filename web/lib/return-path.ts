@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 
 const disallowedPrefixes = ["/login", "/setup", "/register", "/reset-password", "/play/"];
 const STORAGE_KEY = "retrom.gameDetail.returnTo";
+let inAppGameReturn: { gameId: string; path: string } | null = null;
 
 /** Accepts only same-origin absolute paths outside auth/player routes. */
 export function safeReturnPath(value: string | null | undefined, fallback = "/library"): string {
@@ -30,6 +31,15 @@ export function safeReturnPath(value: string | null | undefined, fallback = "/li
 
 export function returnBackLabel(path: string): string {
   const pathname = new URL(path, "https://retrom.invalid").pathname;
+  if (pathname === "/") {
+    return "首页";
+  }
+  if (pathname === "/me") {
+    return "我的";
+  }
+  if (pathname === "/rooms" || pathname.startsWith("/rooms/")) {
+    return "联机";
+  }
   if (pathname === "/favorites" || pathname.startsWith("/favorites/")) {
     return "我的收藏";
   }
@@ -38,6 +48,9 @@ export function returnBackLabel(path: string): string {
   }
   if (pathname === "/saves" || pathname.startsWith("/saves/")) {
     return "我的存档";
+  }
+  if (pathname.startsWith("/games/")) {
+    return "游戏详情";
   }
   return "游戏库";
 }
@@ -50,11 +63,25 @@ export function rememberGameReturnPath(gameId: string, returnTo?: string) {
   if (!safe) {
     return;
   }
+  inAppGameReturn = { gameId, path: safe };
   try {
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ gameId, path: safe }));
   } catch {
     // Ignore storage restrictions in private browsing modes.
   }
+}
+
+export function canPopGameReturn(gameId: string, backHref: string): boolean {
+  return (
+    inAppGameReturn?.gameId === gameId &&
+    inAppGameReturn.path === backHref &&
+    typeof window !== "undefined" &&
+    window.history.length > 1
+  );
+}
+
+export function consumeInAppGameReturn(): void {
+  inAppGameReturn = null;
 }
 
 export function readGameReturnPath(gameId: string, fallback = "/library"): string {

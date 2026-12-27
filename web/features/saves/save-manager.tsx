@@ -6,6 +6,7 @@ import { api, result } from "@/lib/api/client";
 import type { Save, Schema } from "@/lib/api/types";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { MobileBackToTop } from "@/components/mobile-back-to-top";
+import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
@@ -13,6 +14,12 @@ import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useResource } from "@/lib/use-resource";
+import {
+  getCachedSaves,
+  getCachedSavesLatest,
+  setCachedSaves,
+  setCachedSavesLatest,
+} from "@/lib/view-cache";
 import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { loadDetail } from "@/features/library/api";
 import { SaveGroups } from "./save-groups";
@@ -81,8 +88,31 @@ function useSaveManagerData(
       ),
     [scopedGameId],
   );
-  const saves = useInfiniteResource(loader, saveKey, undefined, restore.windowRestore);
-  const latest = useResource(latestLoader);
+  const isDefaultSaves = !scopedGameId && !filters.q && !filters.kind && filters.sort === "recent";
+  const handleSavesSuccess = useCallback(
+    (data: Schema<"SavePage">) => {
+      if (isDefaultSaves) {
+        setCachedSaves(data);
+      }
+    },
+    [isDefaultSaves],
+  );
+  const handleLatestSuccess = useCallback(
+    (data: Schema<"SavePage">) => {
+      if (!scopedGameId) {
+        setCachedSavesLatest(data);
+      }
+    },
+    [scopedGameId],
+  );
+  const saves = useInfiniteResource(loader, saveKey, undefined, restore.windowRestore, {
+    initialData: isDefaultSaves ? getCachedSaves() : null,
+    onSuccess: handleSavesSuccess,
+  });
+  const latest = useResource(latestLoader, {
+    initialData: !scopedGameId ? getCachedSavesLatest() : null,
+    onSuccess: handleLatestSuccess,
+  });
   const latestData = latest.data ?? initialLatest;
   const catalog = useResource(loadRuntimeCatalog);
   const meta = useMemo(
@@ -122,6 +152,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
   const fallbackTitle = latestData?.items[0]?.game.title ?? saves.data?.items[0]?.game.title;
   return (
     <>
+      <MobilePullToRefresh enabled={phone} onRefresh={reloadAll} />
       <DraftRecovery />
       <PageHeader
         title="我的存档"

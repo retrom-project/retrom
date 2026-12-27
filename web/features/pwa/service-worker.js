@@ -3,7 +3,7 @@
 const prefix = "retrom-pwa-";
 const shellCache = `${prefix}shell-${APP_VERSION}`;
 const staticCache = `${prefix}static-${APP_VERSION}`;
-const shellPaths = ["/offline", "/pwa/icons/icon-192.png", "/pwa/icons/icon-512.png", "/pwa/icons/maskable-512.png", "/pwa/icons/apple-180.png"];
+const shellPaths = ["/offline", "/pwa/icons/icon-192.png", "/pwa/icons/icon-512.png", "/pwa/icons/maskable-192.png", "/pwa/icons/maskable-512.png", "/pwa/icons/apple-180.png"];
 const excluded = /^\/(?:api|health|content|runtime|__retrom|run)(?:\/|$)/u;
 
 self.addEventListener("install", event => {
@@ -54,8 +54,8 @@ self.addEventListener("fetch", event => {
     event.respondWith(navigate(request));
   } else if (shellPaths.includes(url.pathname) && !url.search) {
     event.respondWith(shellResource(request));
-  } else if (CACHE_STATIC && url.pathname.startsWith("/_next/static/")) {
-    event.respondWith(staticResource(request, event));
+  } else if (CACHE_STATIC && isCacheableStatic(url)) {
+    event.respondWith(staticResource(request, url, event));
   }
 });
 async function navigate(request) {
@@ -74,18 +74,30 @@ async function shellResource(request) {
   } catch { /* Storage can be revoked while an application is open. */ }
   return fetch(request);
 }
-async function staticResource(request, event) {
+function isCacheableStatic(url) {
+  return url.pathname.startsWith("/_next/static/") ||
+    (url.pathname.startsWith("/images/platforms/") && url.pathname.endsWith(".svg") && !url.search);
+}
+function canStoreStatic(url, response) {
+  if (!response.ok || response.redirected) { return false; }
+  const cacheControl = response.headers.get("Cache-Control") ?? "";
+  if (url.pathname.startsWith("/_next/static/")) {
+    return cacheControl.includes("immutable");
+  }
+  return !cacheControl.includes("no-store");
+}
+async function staticResource(request, url, event) {
   const cached = await findStatic(request);
   if (cached) { return cached; }
   const response = await fetch(request);
-  if (response.ok && !response.redirected && response.headers.get("Cache-Control")?.includes("immutable")) {
+  if (canStoreStatic(url, response)) {
     const copy = response.clone();
     event.waitUntil((async () => {
       try {
         const cache = await caches.open(staticCache);
         await cache.put(request, copy);
         const keys = await cache.keys();
-        await Promise.all(keys.slice(0, Math.max(0, keys.length - 192)).map(key => cache.delete(key)));
+        await Promise.all(keys.slice(0, Math.max(0, keys.length - 320)).map(key => cache.delete(key)));
       } catch { /* Optional static caching must not interrupt online use. */ }
     })());
   }

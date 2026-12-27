@@ -7,6 +7,7 @@ import { PhoneHome } from "./phone-home";
 import { HomeDiscover } from "./home-discover";
 import { loadHome } from "./home-data";
 import { useResource } from "@/lib/use-resource";
+import { getCachedHome, setCachedHome } from "@/lib/view-cache";
 import { PageHeader } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
 import { AppIcon } from "@/components/app-icon";
@@ -18,13 +19,14 @@ import {
   featuredGameId,
 } from "./home-sections";
 export function HomePage() {
-  const home = useResource(loadHome);
+  const home = useResource(loadHome, {
+    initialData: getCachedHome(),
+    onSuccess: setCachedHome,
+  });
   const phone = usePhoneLayout();
   if (phone) {
     return (
-      <><ImmersiveEntryDialog /><ResourceState resource={home}>
-        {(data) => <PhoneHome data={data} />}
-      </ResourceState></>
+      <><ImmersiveEntryDialog /><PhoneHome home={home} /></>
     );
   }
   return (

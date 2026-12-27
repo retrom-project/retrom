@@ -7,6 +7,8 @@ import { AppIcon } from "@/components/app-icon";
 import { BrandMark } from "@/components/brand-mark";
 import { LaunchButton } from "@/features/player/launch-button";
 import { BrowserTime } from "@/components/browser-time";
+import { rememberGameReturnPath } from "@/lib/return-path";
+import { seedGamePreview } from "@/lib/view-cache";
 import { HomePlatformArt } from "./home-platform-art";
 import { HomeFeaturedMedia } from "./home-featured-media";
 import type { HomeData } from "./home-data";
@@ -71,7 +73,11 @@ export function HomeFeatured({ data }: { data: HomeData }) {
             </span>}
           </LaunchButton>
           <div className="home-featured-secondary-actions">
-            <Link className="button secondary" href={`/games/${game.id}`}>
+            <Link
+              className="button secondary"
+              href={`/games/${game.id}`}
+              onClick={() => openHomeGame(game)}
+            >
               查看游戏详情
             </Link>
             <Link className="button secondary" href={`/saves?gameId=${game.id}`}>
@@ -119,7 +125,12 @@ export function HomeGameRail({ items }: { items: { game: Game; caption: ReactNod
   return (
     <div ref={rail} className="home-horizontal-rail edge-fade-rail home-recent-rail">
       {items.map(({ game, caption }) => (
-        <Link className="home-recent-card" key={game.id} href={`/games/${game.id}`}>
+        <Link
+          className="home-recent-card"
+          key={game.id}
+          href={`/games/${game.id}`}
+          onClick={() => openHomeGame(game)}
+        >
           <span className="home-recent-cover">
             <Cover game={game} />
             <span className="home-poster-platform"><span>{game.directoryName}</span></span>
@@ -149,6 +160,7 @@ export function HomeFavorites({ games }: { games: Game[] }) {
                 className="home-favorite-game"
                 key={game.id}
                 href={`/games/${game.id}`}
+                onClick={() => openHomeGame(game)}
               >
                 <span className="home-favorite-cover">
                   {game.media.some((media) => media.kind === "cover") ? (
@@ -203,6 +215,10 @@ export function HomeDirectories({ directories }: { directories: Directory[] }) {
       </div>
     </section>
   );
+}
+function openHomeGame(game: Game) {
+  seedGamePreview(game);
+  rememberGameReturnPath(game.id, "/");
 }
 function Cover({ game }: { game: Game }) {
   const cover = game.media.find((media) => media.kind === "cover");

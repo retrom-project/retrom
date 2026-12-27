@@ -39,3 +39,17 @@ it("bumps navRevision only on external URL navigation, not on self-triggered upd
   expect(result.current.navRevision).toBe(1);
   expect(result.current.values.offset).toBe(0);
 });
+
+it("does not bump navRevision when useSearchParams echoes an offset committed via replaceOffset", () => {
+  window.history.replaceState(null, "", "/library?platformInstanceId=dir-gba");
+  const { result, rerender } = renderHook(
+    ({ initial }) => useLibraryQuery(initial),
+    { initialProps: { initial: { platformInstanceId: "dir-gba" } as Record<string, string> } },
+  );
+  expect(result.current.navRevision).toBe(0);
+
+  act(() => result.current.replaceOffset(24));
+  rerender({ initial: { platformInstanceId: "dir-gba", offset: "24" } });
+  expect(result.current.navRevision).toBe(0);
+  expect(result.current.values.offset).toBe(24);
+});

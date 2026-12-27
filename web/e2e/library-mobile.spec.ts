@@ -52,7 +52,7 @@ for (const entry of [
     await expect(
       page.getByRole("heading", { name: entry.heading, exact: true }),
     ).toBeVisible();
-    const input = page.getByRole("textbox", { name: "搜索游戏", exact: true });
+    const input = page.getByRole("searchbox", { name: "搜索游戏", exact: true });
     await readableControl(input, page);
     const admin = entry.route.startsWith("/admin/");
     await search(page, input, entry.endpoint);
@@ -85,7 +85,7 @@ test("recent: mobile directory and date filters stay inside the viewport", async
   await expect(
     page.getByRole("heading", { name: "最近游玩", exact: true }),
   ).toBeVisible();
-  const input = page.getByRole("textbox", {
+  const input = page.getByRole("searchbox", {
     name: "搜索最近游戏",
     exact: true,
   });

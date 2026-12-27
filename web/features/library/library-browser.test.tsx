@@ -2,7 +2,12 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type { Directory, Game } from "@/lib/api/types";
-import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import {
+  requestDirectoryLandingScrollRestore,
+  requestListScrollRestore,
+  saveDirectoryLandingScroll,
+} from "@/lib/list-scroll-cache";
+import { clearViewCache, setCachedDirectories } from "@/lib/view-cache";
 import { LibraryBrowser } from "./library-browser";
 
 const mocks = vi.hoisted(() => ({
@@ -318,4 +323,168 @@ it("restores loaded items and scroll position when returning via detail breadcru
 
   raf.mockRestore();
   scrollTo.mockRestore();
+});
+
+it("restores mobile directory landing scroll position on scope back, popstate back, and after returning from game detail", async () => {
+  mocks.phone = true;
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${index}`, `Game ${String(index).padStart(2, "0")}`, "A", directories[0]),
+  );
+  const pageTwo = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${24 + index}`, `Game ${String(24 + index).padStart(2, "0")}`, "S", directories[0]),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 48,
+  }));
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
+  Object.defineProperty(window, "scrollY", { value: 1120, configurable: true, writable: true });
+
+  const view = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+
+  fireEvent.click(screen.getByRole("button", { name: /GBA 汉化/u }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 00" })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+
+  scrollTo.mockClear();
+  window.scrollY = 420;
+  fireEvent.click(screen.getByRole("button", { name: "全部目录" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 1120);
+
+  scrollTo.mockClear();
+  window.scrollY = 1480;
+  fireEvent.click(screen.getByRole("button", { name: /红白机经典/u }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 00" })).toBeVisible());
+  view.rerender(<LibraryBrowser kind="library" initial={{ platformInstanceId: "dir-nes" }} />);
+
+  scrollTo.mockClear();
+  window.scrollY = 0;
+  window.history.replaceState(null, "", "/library");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  view.rerender(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: /红白机经典/u })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 1480);
+
+  // Enter directory -> load more -> open game detail (unmounts browser) -> return to directory -> return to landing.
+  window.scrollY = 1480;
+  fireEvent.click(screen.getByRole("button", { name: /GBA 汉化/u }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible());
+  window.scrollY = 1850;
+  fireEvent.click(screen.getByRole("link", { name: "Game 40" }));
+  view.unmount();
+  mocks.loadGames.mockClear();
+
+  scrollTo.mockClear();
+  requestListScrollRestore("/library?platformInstanceId=dir-gba");
+  const returnedDir = render(<LibraryBrowser kind="library" initial={{ platformInstanceId: "dir-gba" }} />);
+  expect(screen.getByRole("heading", { name: "Game 40" })).toBeVisible();
+  expect(scrollTo).toHaveBeenCalledWith(0, 1850);
+  await waitFor(() => expect(screen.getByRole("button", { name: "全部目录" })).toBeVisible());
+
+  scrollTo.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "全部目录" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 1480);
+  returnedDir.unmount();
+
+  // Fresh navigation to /library does not restore the previous landing position.
+  scrollTo.mockClear();
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 1480);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});
+
+it("waits for directories to load before restoring landing scroll, falls back to card on width change, and resets to top without snapshot", async () => {
+  mocks.phone = true;
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "innerWidth", { value: 390, configurable: true, writable: true });
+  Object.defineProperty(window, "scrollY", { value: 640, configurable: true, writable: true });
+
+  // Entering a directory directly (e.g. from Home) and tapping "全部目录" resets scroll to top.
+  const directDir = render(<LibraryBrowser kind="library" initial={{ platformInstanceId: "dir-gba" }} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Advance Wars" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "全部目录" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /GBA 汉化/u })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  directDir.unmount();
+
+  // Deferred directories load (cold cache after full reload): scroll only after cards are mounted.
+  clearViewCache();
+  scrollTo.mockClear();
+  let resolveDirs!: (value: { items: Directory[] }) => void;
+  mocks.loadDirectories.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveDirs = resolve;
+      }),
+  );
+  saveDirectoryLandingScroll({ scrollY: 980, directoryId: "dir-nes", viewportWidth: 390 });
+  requestDirectoryLandingScrollRestore();
+  const deferred = render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.getByRole("status")).toHaveTextContent("正在加载游戏目录");
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 980);
+
+  resolveDirs({ items: directories });
+  await waitFor(() => expect(screen.getByRole("button", { name: /红白机经典/u })).toBeVisible());
+  expect(scrollTo).toHaveBeenCalledWith(0, 980);
+  deferred.unmount();
+
+  // Width change fallback (e.g. orientation change): scrolls clicked directory card into view.
+  scrollTo.mockClear();
+  const scrollIntoView = vi.fn();
+  const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = scrollIntoView;
+  window.innerWidth = 844;
+  requestDirectoryLandingScrollRestore();
+  const rotated = render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: /红白机经典/u })).toBeVisible());
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 980);
+  rotated.unmount();
+
+  HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});
+
+it("renders mobile directory cards immediately from view cache while revalidating in the background", async () => {
+  mocks.phone = true;
+  setCachedDirectories({ items: directories });
+  let resolveRefresh!: (value: { items: Directory[] }) => void;
+  mocks.loadDirectories.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+  );
+
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("button", { name: /GBA 汉化/u })).toHaveTextContent("30 款游戏");
+
+  resolveRefresh({
+    items: directories.map((item) => (item.id === "dir-gba" ? { ...item, gameCount: 31 } : item)),
+  });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: /GBA 汉化/u })).toHaveTextContent("31 款游戏"),
+  );
 });

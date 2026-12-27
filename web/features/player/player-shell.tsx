@@ -45,6 +45,7 @@ import {usePlayerTouchGamepad} from "./use-player-touch-gamepad";
 import {usePlayerMenu} from "./use-player-menu";
 import {PlayerStickRestartDialog, usePlayerStickRestart} from "./player-stick-restart";
 import { usePlayerGameFocus } from "./player-focus";
+import { useWakeLock } from "@/lib/use-wake-lock";
 import { HostRoomBridge, usePlayerHostRoom } from "@/features/rooms/host-room-bridge";
 export function PlayerShell({
   runId,
@@ -178,6 +179,7 @@ function PlayerContent({
   const editor = usePlayerEditor(runtime, state, reportError);
   const touchGamepad = usePlayerTouchGamepad(runtime, state, envelope.runtime.coreId, reportError);
   const stick = usePlayerStickRestart({runtime, state, envelope, availability, onOpen: () => setMenu(false), onRestore: setRestore, onError: reportError});
+  useWakeLock(shouldHoldPlayerWakeLock(state, error, orientation.blocked));
 
   async function pause() {
     if (orientation.blocked) { return; }
@@ -541,4 +543,8 @@ function PlayerOrientationLayer({blocked, portrait, known, presentation, exitAct
           <button className="button secondary" onClick={onReturn}>返回并退出游戏</button>
         </div>
       </section>;
+}
+
+function shouldHoldPlayerWakeLock(state: string, error: string, blocked: boolean): boolean {
+  return !blocked && (state === "RUNNING" || (state === "MOUNTING" && !error));
 }

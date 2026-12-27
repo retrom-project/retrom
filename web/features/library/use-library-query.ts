@@ -15,6 +15,21 @@ export type ListFilters = {
   all?: string;
 };
 
+export function readListFilters(params: URLSearchParams): ListFilters {
+  const get = (key: string) => params.get(key) ?? undefined;
+  return {
+    q: get("q"),
+    platformInstanceId: get("platformInstanceId"),
+    platformId: get("platformId"),
+    tagId: get("tagId"),
+    folderId: get("folderId"),
+    offset: get("offset"),
+    sort: get("sort"),
+    scanId: get("scanId"),
+    all: get("all"),
+  };
+}
+
 export type FilterValues = {
   q: string;
   directory: string;
@@ -80,6 +95,8 @@ export function useLibraryQuery(initial: ListFilters) {
     (offset: number) => {
       const next: FilterValues = { ...valuesRef.current, offset };
       valuesRef.current = next;
+      const nextKey = valuesKey(next, initial.scanId);
+      setSync((current) => ({ ...current, committedKey: nextKey, values: next }));
       const url = buildUrl(pathname, next, initial.scanId);
       window.history.replaceState(window.history.state, "", url);
     },
@@ -169,4 +186,30 @@ function gameQuery(values: FilterValues): GameQuery {
     limit: 24,
     sort: values.sort,
   };
+}
+
+export function isDirectoryLanding(kind: "library" | "favorites", phone: boolean, values: FilterValues) {
+  return (
+    kind === "library" &&
+    phone &&
+    !values.directory &&
+    !values.platform &&
+    !values.q &&
+    !values.tag &&
+    !values.all &&
+    values.sort === "title" &&
+    values.offset === 0
+  );
+}
+
+export function leavesDirectoryLanding(changes: Partial<FilterValues>) {
+  return Boolean(
+    changes.directory ||
+      changes.platform ||
+      changes.q ||
+      changes.tag ||
+      changes.all ||
+      (changes.sort && changes.sort !== "title") ||
+      (changes.offset && changes.offset > 0),
+  );
 }

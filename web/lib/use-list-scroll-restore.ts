@@ -13,11 +13,17 @@ import type { TitleLetter } from "@/lib/letter-sections";
 import type { LibraryViewMode } from "@/lib/use-view-mode";
 import type { WindowedPage, WindowRestoreTarget } from "@/lib/use-windowed-resource";
 import {
+  finishDirectoryLandingScrollRestore,
   finishListScrollRestore,
+  hasDirectoryLandingScrollSnapshot,
   hasListScrollSnapshot,
+  peekDirectoryLandingScrollRestore,
   peekListScrollRestore,
+  requestDirectoryLandingScrollRestore,
+  saveDirectoryLandingScroll,
   saveListScrollSnapshot,
   subscribeListScrollCache,
+  type DirectoryLandingScrollSnapshot,
   type ListScrollRestoreTarget,
 } from "@/lib/list-scroll-cache";
 
@@ -40,15 +46,50 @@ const USER_SCROLL_EVENTS: ReadonlyArray<keyof WindowEventMap> = [
   "keydown",
 ];
 
-function findGameItem(root: HTMLElement | null, gameId: string): HTMLElement | null {
-  if (!root || !gameId) {
+function findAttributeItem(root: HTMLElement | null, attribute: string, value: string): HTMLElement | null {
+  if (!root || !value) {
     return null;
   }
   const escaped =
     typeof CSS !== "undefined" && typeof CSS.escape === "function"
-      ? CSS.escape(gameId)
-      : gameId.replace(/["\\]/gu, "\\$&");
-  return root.querySelector<HTMLElement>(`[data-window-item="${escaped}"]`);
+      ? CSS.escape(value)
+      : value.replace(/["\\]/gu, "\\$&");
+  return root.querySelector<HTMLElement>(`[${attribute}="${escaped}"]`);
+}
+
+function scheduleScrollRestore(apply: () => void, onFinish: () => void) {
+  apply();
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    onFinish();
+  };
+  for (const event of USER_SCROLL_EVENTS) {
+    window.addEventListener(event, cancel, { passive: true, once: true });
+  }
+  let raf2 = 0;
+  const raf1 = window.requestAnimationFrame(() => {
+    if (cancelled) {
+      return;
+    }
+    apply();
+    raf2 = window.requestAnimationFrame(() => {
+      if (!cancelled) {
+        apply();
+        onFinish();
+      }
+    });
+  });
+  return () => {
+    cancelled = true;
+    window.cancelAnimationFrame(raf1);
+    if (raf2) {
+      window.cancelAnimationFrame(raf2);
+    }
+    for (const event of USER_SCROLL_EVENTS) {
+      window.removeEventListener(event, cancel);
+    }
+  };
 }
 
 function applyRestoreScroll(
@@ -57,7 +98,25 @@ function applyRestoreScroll(
   container: HTMLElement | null,
 ) {
   if (target.viewMode !== viewMode) {
-    const card = findGameItem(container, target.gameId);
+    const card = findAttributeItem(container, "data-window-item", target.gameId);
+    if (card && typeof card.scrollIntoView === "function") {
+      card.scrollIntoView({ block: "center", behavior: "auto" });
+      return;
+    }
+  }
+  window.scrollTo(0, target.scrollY);
+}
+
+function applyDirectoryLandingScroll(
+  target: DirectoryLandingScrollSnapshot,
+  container: HTMLElement | null,
+) {
+  if (
+    target.directoryId &&
+    target.viewportWidth &&
+    Math.abs(target.viewportWidth - window.innerWidth) > 40
+  ) {
+    const card = findAttributeItem(container, "data-directory-id", target.directoryId);
     if (card && typeof card.scrollIntoView === "function") {
       card.scrollIntoView({ block: "center", behavior: "auto" });
       return;
@@ -128,43 +187,13 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
     if (!enabled || !restoreTarget || finishedRef.current || loading || !page || !page.items.length) {
       return;
     }
-    applyRestoreScroll(restoreTarget, viewMode, containerRef.current);
-
-    let cancelled = false;
-    const cancel = () => {
-      cancelled = true;
-      finishedRef.current = true;
-      finishListScrollRestore(restoreTarget.href);
-    };
-    for (const event of USER_SCROLL_EVENTS) {
-      window.addEventListener(event, cancel, { passive: true, once: true });
-    }
-
-    let raf2 = 0;
-    const raf1 = window.requestAnimationFrame(() => {
-      if (cancelled) {
-        return;
-      }
-      applyRestoreScroll(restoreTarget, viewMode, containerRef.current);
-      raf2 = window.requestAnimationFrame(() => {
-        if (!cancelled) {
-          applyRestoreScroll(restoreTarget, viewMode, containerRef.current);
-          finishedRef.current = true;
-          finishListScrollRestore(restoreTarget.href);
-        }
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(raf1);
-      if (raf2) {
-        window.cancelAnimationFrame(raf2);
-      }
-      for (const event of USER_SCROLL_EVENTS) {
-        window.removeEventListener(event, cancel);
-      }
-    };
+    return scheduleScrollRestore(
+      () => applyRestoreScroll(restoreTarget, viewMode, containerRef.current),
+      () => {
+        finishedRef.current = true;
+        finishListScrollRestore(restoreTarget.href);
+      },
+    );
   }, [enabled, restoreTarget, loading, page, viewMode, containerRef]);
 
   useEffect(() => {
@@ -188,4 +217,75 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
       viewMode: current.viewMode,
     });
   }, []);
+}
+
+/** Coordinates saving scroll before leaving /library directory landing and restoring on return. */
+export function useDirectoryLandingScroll(showDirectoryLanding: boolean) {
+  const wasLandingRef = useRef(showDirectoryLanding);
+  useLayoutEffect(() => {
+    if (wasLandingRef.current && !showDirectoryLanding) {
+      window.scrollTo(0, 0);
+    }
+    wasLandingRef.current = showDirectoryLanding;
+  }, [showDirectoryLanding]);
+
+  const captureBeforeLeave = useCallback(
+    (directoryId = "") => {
+      if (!showDirectoryLanding) {
+        return;
+      }
+      saveDirectoryLandingScroll({
+        scrollY: window.scrollY,
+        directoryId,
+        viewportWidth: window.innerWidth,
+      });
+    },
+    [showDirectoryLanding],
+  );
+
+  const prepareReturnToLanding = useCallback(() => {
+    if (hasDirectoryLandingScrollSnapshot()) {
+      requestDirectoryLandingScrollRestore();
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, []);
+
+  return { captureBeforeLeave, prepareReturnToLanding };
+}
+
+/** Restores the mobile /library directory landing scroll position once cards are rendered. */
+export function useDirectoryLandingScrollRestore({
+  ready,
+  loading,
+  containerRef,
+}: {
+  ready: boolean;
+  loading: boolean;
+  containerRef: RefObject<HTMLElement | null>;
+}) {
+  const [restoreTarget] = useState<DirectoryLandingScrollSnapshot | null>(() =>
+    peekDirectoryLandingScrollRestore(),
+  );
+  const finishedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!restoreTarget || finishedRef.current || !ready) {
+      return;
+    }
+    return scheduleScrollRestore(
+      () => applyDirectoryLandingScroll(restoreTarget, containerRef.current),
+      () => {
+        finishedRef.current = true;
+        finishDirectoryLandingScrollRestore();
+      },
+    );
+  }, [restoreTarget, ready, containerRef]);
+
+  useEffect(() => {
+    if (!restoreTarget || (!loading && !ready)) {
+      finishedRef.current = true;
+      finishDirectoryLandingScrollRestore();
+    }
+  }, [restoreTarget, loading, ready]);
 }

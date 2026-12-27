@@ -6,11 +6,18 @@ import { useResource } from "@/lib/use-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { MobileBackToTop } from "@/components/mobile-back-to-top";
+import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
 import { ResourceState } from "@/components/resource-state";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { useInfiniteResource } from "@/lib/use-infinite-resource";
 import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import {
+  getCachedDirectories,
+  getCachedRecent,
+  setCachedDirectories,
+  setCachedRecent,
+} from "@/lib/view-cache";
 import { AppIcon } from "@/components/app-icon";
 import { RecentCard } from "./recent-card";
 import { loadDirectories } from "@/features/library/api";
@@ -53,7 +60,19 @@ export function RecentHistory() {
       ),
     [q, directory, sort, after],
   );
-  const recent = useInfiniteResource(loader, recentKey, undefined, restore.windowRestore);
+  const isDefaultQuery = !q && !directory && sort === "recent" && !after;
+  const handleRecentSuccess = useCallback(
+    (data: Schema<"RecentPage">) => {
+      if (isDefaultQuery) {
+        setCachedRecent(data);
+      }
+    },
+    [isDefaultQuery],
+  );
+  const recent = useInfiniteResource(loader, recentKey, undefined, restore.windowRestore, {
+    initialData: isDefaultQuery ? getCachedRecent() : null,
+    onSuccess: handleRecentSuccess,
+  });
   const meta = useMemo(() => ({ q, directory, sort, after }), [q, directory, sort, after]);
   const captureBeforeNavigate = useListScrollRestoreSync({
     restoreTarget: restore.restoreTarget,
@@ -65,10 +84,18 @@ export function RecentHistory() {
     loading: recent.loading,
     containerRef: listRef,
   });
-  const directories = useResource(loadDirectories);
+  const directories = useResource(loadDirectories, {
+    initialData: getCachedDirectories(),
+    onSuccess: setCachedDirectories,
+  });
+  const handlePullRefresh = useCallback(() => {
+    recent.reload();
+    directories.reload();
+  }, [directories, recent]);
   const activeCount = (directory ? 1 : 0) + (sort !== "recent" ? 1 : 0) + (after ? 1 : 0);
   return (
     <>
+      <MobilePullToRefresh enabled={phone} onRefresh={handlePullRefresh} />
       <PageHeader
         title="最近游玩"
         description="查看最近打开的游戏与最后游玩时间。"
@@ -205,10 +232,19 @@ function RecentFilterBar({
             <span className="recent-input-shell">
               <AppIcon name="search" />
               <input
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
                 value={q}
                 aria-label="搜索最近游戏"
                 placeholder="搜索游戏…"
                 onChange={(event) => onSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
               />
             </span>
           </label>
@@ -244,10 +280,19 @@ function RecentFilterBar({
         <span className="recent-input-shell">
           <AppIcon name="search" />
           <input
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
             value={q}
             aria-label="搜索最近游戏"
             placeholder="搜索游戏…"
             onChange={(event) => onSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
           />
         </span>
       </label>

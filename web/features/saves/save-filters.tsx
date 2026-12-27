@@ -29,10 +29,18 @@ export function SaveFilters({
               <AppIcon name="search" />
               <input
                 type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
                 value={value.q}
                 aria-label="搜索存档"
                 placeholder="搜索游戏或存档名称"
                 onChange={(event) => onChange({ ...value, q: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
               />
             </span>
           </label>
@@ -70,10 +78,18 @@ export function SaveFilters({
           <AppIcon name="search" />
           <input
             type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
             value={value.q}
             aria-label="搜索存档"
             placeholder="搜索游戏或存档名称"
             onChange={(event) => onChange({ ...value, q: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
           />
         </span>
       </label>
