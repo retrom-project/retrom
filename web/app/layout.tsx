@@ -13,6 +13,10 @@ export const metadata: Metadata = {
   icons: { apple: "/pwa/icons/apple-180.png" },
 };
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
   themeColor: "#101521",
   colorScheme: "dark",
   viewportFit: "cover",

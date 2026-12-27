@@ -10,3 +10,6 @@
 .phone-content .pwa-floating { top: calc(64px + env(safe-area-inset-top)); }
 /* The banner content shrinks to its text by default; let the notice fill it so the action sits at the right edge. */
 .pwa-floating .feedback-banner-content { flex: 1; }
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body { touch-action: pan-x pan-y; }
+}

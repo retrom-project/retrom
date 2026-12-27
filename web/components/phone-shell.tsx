@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
 import { BrandMark } from "./brand-mark";
@@ -152,6 +152,17 @@ function PhoneHeader({
   const subCanPop = subRoute && subBack.canPop;
   const backHref = detail ? detailBackHref : subBack.href;
   const backLabel = detail ? returnBackLabel(detailBackHref) : subBack.label;
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const update = () => {
+      const next = window.scrollY > 8;
+      setScrolled((current) => (current === next ? current : next));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [pathname]);
 
   function handleBackClick(event: MouseEvent<HTMLAnchorElement>) {
     hapticTick(8);
@@ -169,7 +180,7 @@ function PhoneHeader({
   }
 
   return (
-    <header className="phone-app-header">
+    <header className="phone-app-header" data-scrolled={scrolled ? "true" : undefined}>
       {detail || subRoute ? (
         <Link
           className="phone-back"

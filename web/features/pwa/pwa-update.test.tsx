@@ -90,3 +90,20 @@ test("shows offline notice when disconnected and briefly confirms when connectiv
   });
   expect(screen.getByText("网络已恢复连接。")).toBeVisible();
 });
+
+test("prevents WebKit pinch gesturestart only inside standalone PWA windows", async () => {
+  environment();
+  await view();
+  const browserEvent = new Event("gesturestart", { cancelable: true });
+  document.dispatchEvent(browserEvent);
+  expect(browserEvent.defaultPrevented).toBe(false);
+  cleanup();
+
+  vi.stubGlobal("matchMedia", (query: string) =>
+    Object.assign(new EventTarget(), { matches: query.includes("standalone") }),
+  );
+  await view();
+  const standaloneEvent = new Event("gesturestart", { cancelable: true });
+  document.dispatchEvent(standaloneEvent);
+  expect(standaloneEvent.defaultPrevented).toBe(true);
+});

@@ -4,18 +4,8 @@
   gap: var(--space-5);
 }
 
-.rooms-lobby-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.rooms-lobby-subtitle {
-  margin: var(--space-1) 0 0;
-  color: var(--muted);
-  font-size: var(--text-body);
+.rooms-lobby-page > .page-header {
+  margin-bottom: 0;
 }
 
 .rooms-join-bar {

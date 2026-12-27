@@ -132,3 +132,22 @@ it("shows contextual back headers on secondary /me pages without looping back in
   expect(fireEvent.click(accountBack)).toBe(false);
   expect(nav.back).toHaveBeenCalledOnce();
 });
+
+it("keeps the mobile header transparent at scroll top and marks scrolled once scrolled", () => {
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
+  render(
+    <PhoneShell pathname="/rooms" search="">
+      <div>rooms</div>
+    </PhoneShell>,
+  );
+  const header = screen.getByRole("banner");
+  expect(header).not.toHaveAttribute("data-scrolled");
+
+  Object.defineProperty(window, "scrollY", { value: 32, configurable: true, writable: true });
+  fireEvent.scroll(window);
+  expect(header).toHaveAttribute("data-scrolled", "true");
+
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
+  fireEvent.scroll(window);
+  expect(header).not.toHaveAttribute("data-scrolled");
+});

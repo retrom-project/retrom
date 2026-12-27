@@ -154,11 +154,7 @@ export function SaveManager({ gameId = "" }: { gameId?: string }) {
     <>
       <MobilePullToRefresh enabled={phone} onRefresh={reloadAll} />
       <DraftRecovery />
-      <PageHeader
-        title="我的存档"
-        description="查看保存画面，找到想恢复的游戏状态，并随时从这里继续。"
-        actions={<SaveHeadSummary total={saves.data?.total} gameCount={saves.data?.gameCount} />}
-      />
+      <SavePageHeader phone={phone} total={saves.data?.total} gameCount={saves.data?.gameCount} />
       {latestData ? (
         <SaveFeatured
           save={latestData.items.find((save) => save.restorable)}
@@ -224,6 +220,24 @@ function SaveScopeBanner({
         查看全部存档
       </button>
     </div>
+  );
+}
+
+function SavePageHeader({
+  phone,
+  total,
+  gameCount,
+}: {
+  phone: boolean;
+  total?: number;
+  gameCount?: number;
+}) {
+  return (
+    <PageHeader
+      title="我的存档"
+      description="查看保存画面，找到想恢复的游戏状态，并随时从这里继续。"
+      actions={!phone ? <SaveHeadSummary total={total} gameCount={gameCount} /> : undefined}
+    />
   );
 }
 
