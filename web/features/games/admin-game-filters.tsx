@@ -85,11 +85,20 @@ export function AdminGameFilters({
             <span>
               <AppIcon name="search" />
               <input
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
                 disabled={disabled}
                 aria-label="搜索游戏"
                 placeholder="输入游戏名称或标签"
                 value={search.draft}
                 onChange={(event) => search.setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                  }
+                }}
               />
             </span>
           </label>
@@ -144,11 +153,20 @@ export function AdminGameFilters({
         <span>
           <AppIcon name="search" />
           <input
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
             disabled={disabled}
             aria-label="搜索游戏"
             placeholder="输入游戏名称或标签"
             value={search.draft}
             onChange={(event) => search.setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.currentTarget.blur();
+              }
+            }}
           />
         </span>
       </label>

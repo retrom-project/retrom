@@ -220,13 +220,13 @@
 .phone-app-frame .library-game-card:active .library-game-cover,
 .phone-app-frame .favorite-game-card:active .favorite-game-cover,
 .phone-app-frame .library-list-main:active { transform: scale(.98); opacity: .88; }
-/* Keep transform animations strictly on leaf visual blocks that never wrap position:fixed docks/sheets. */
+/* Keep entry animations opacity-only on leaf visual blocks so neither position:fixed docks nor bounding boxes shift. */
 .phone-app-frame .game-detail-poster-shell,
 .phone-app-frame .game-detail-overview,
-.phone-app-frame .library-directory-landing { animation: mobile-view-enter .16s ease-out; }
+.phone-app-frame .library-directory-landing { animation: mobile-view-enter .14s ease-out; }
 @keyframes mobile-view-enter {
-  from { opacity: .68; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: .72; }
+  to { opacity: 1; }
 }
 .mobile-pull-refresh { position: fixed; z-index: 86; left: 50%; top: calc(64px + env(safe-area-inset-top)); padding: 8px 14px; display: inline-flex; align-items: center; gap: 8px; color: var(--ink); border: 1px solid var(--purple-line); border-radius: 999px; background: rgb(25 31 46 / 94%); box-shadow: 0 10px 28px rgb(8 12 22 / 46%); backdrop-filter: blur(12px); pointer-events: none; font-size: var(--text-caption); font-weight: var(--weight-semibold); white-space: nowrap; }
 .mobile-pull-refresh svg { width: 15px; height: 15px; color: var(--purple-dark); transition: transform .16s ease; }
