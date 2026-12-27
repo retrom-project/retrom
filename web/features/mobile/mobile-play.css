@@ -2,12 +2,13 @@
 .phone-app-frame { min-height: 100dvh; color: var(--ink); background: var(--canvas-gradient), var(--canvas); }
 .local-game-save-notice:has(~ .phone-app-frame) { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .phone-app-header { position: sticky; top: 0; z-index: 84; min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgb(255 255 255 / 5%); background: rgb(16 21 33 / 86%); backdrop-filter: blur(14px); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.phone-brand, .phone-back { min-height: 44px; display: flex; align-items: center; gap: 10px; }
+.phone-brand { min-height: 44px; display: flex; align-items: center; gap: 10px; }
 .phone-brand strong { font-size: var(--text-title); letter-spacing: -.5px; }
 .phone-brand .brand-mark { width: 28px; height: 28px; }
-.phone-back { font-size: var(--text-body); font-weight: var(--weight-semibold); transition: transform .12s ease, opacity .12s ease; }
+.phone-back { min-height: 44px; margin-left: -7px; padding-right: 8px; display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-body); font-weight: var(--weight-semibold); line-height: 1; transition: transform .12s ease, opacity .12s ease; }
 .phone-back:active { transform: scale(.96); opacity: .82; }
-.phone-back svg { width: 22px; height: 22px; }
+.phone-back svg { width: 22px; height: 22px; flex-shrink: 0; display: block; }
+.phone-back strong { line-height: 1; transform: translateY(1px); }
 .phone-avatar { min-width: 44px; min-height: 44px; display: grid; place-items: center; transition: transform .12s ease; }
 .phone-avatar:active { transform: scale(.92); }
 .phone-avatar > span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--purple-dark); background: var(--purple-soft); font-weight: var(--weight-semibold); }

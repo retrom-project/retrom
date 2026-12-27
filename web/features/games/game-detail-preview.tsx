@@ -61,7 +61,7 @@ export function GameDetailPreview({
             <span>{game.directoryName}</span>
           </Link>
           <div className="game-detail-title-row">
-            <h1 className="game-detail-title" title={game.title}>
+            <h1 className="game-detail-title edge-fade-rail" title={game.title}>
               <span>{game.title}</span>
             </h1>
             <div className="favorite-actions favorite-actions-detail">
@@ -76,7 +76,7 @@ export function GameDetailPreview({
               </button>
             </div>
           </div>
-          <div className="game-detail-tags" data-empty={game.tags.length === 0 ? "true" : undefined}>
+          <div className="game-detail-tags edge-fade-rail" data-empty={game.tags.length === 0 ? "true" : undefined}>
             {game.tags.map((tag) => (
               <Link
                 className="status neutral"

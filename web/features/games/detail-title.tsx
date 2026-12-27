@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { listenEdgeFade } from "@/lib/use-edge-fade-rail";
 
 export function DetailTitle({ title }: { title: string }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -55,6 +56,7 @@ export function DetailTitle({ title }: { title: string }) {
       if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) { takeOver(); }
     };
     const observer = new ResizeObserver(measure);
+    const stopFade = listenEdgeFade(heading);
     observer.observe(heading);
     observer.observe(text);
     heading.addEventListener("pointerenter", enter);
@@ -68,6 +70,7 @@ export function DetailTitle({ title }: { title: string }) {
     measure();
     return () => {
       stop();
+      stopFade();
       observer.disconnect();
       heading.removeEventListener("pointerenter", enter);
       heading.removeEventListener("pointerleave", leave);
@@ -79,7 +82,7 @@ export function DetailTitle({ title }: { title: string }) {
       reduced.removeEventListener("change", measure);
     };
   }, [title]);
-  return <h1 ref={ref} className="game-detail-title" title={title} tabIndex={scrollable ? 0 : undefined}>
+  return <h1 ref={ref} className="game-detail-title edge-fade-rail" title={title} tabIndex={scrollable ? 0 : undefined}>
     <span>{title}</span>
   </h1>;
 }
