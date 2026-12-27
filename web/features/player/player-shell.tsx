@@ -20,6 +20,7 @@ import { PlayerSaveChoice } from "./player-save-choice";
 import { focusPlayerMenu } from "./player-menu-navigation";
 import { PlayerExitDialog } from "./player-exit-dialog";
 import { usePlayerExit } from "./use-player-exit";
+import { usePlayerSelfExit } from "./use-player-self-exit";
 import { useToast } from "@/components/toast-provider";
 import { PlayerFeedback } from "./player-feedback";
 import { useReviewCover } from "./use-review-cover";
@@ -130,30 +131,31 @@ function PlayerContent({
   const { notify } = useToast();
   const reportError = useCallback((message: string) => notify({ tone: "bad", message }), [notify]);
   const exitRequest = useRef<() => void>(() => {});
+  const exitDismiss = useRef<() => boolean>(() => false);
   const [saveChoice, setSaveChoice] = useState(false);
   const controlGuide = usePlayerControlGuide(envelope);
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);
-  // A game that ends itself can be started again from the final data it wrote.
-  const [exitSnapshot, setExitSnapshot] = useState<RuntimeFinalSnapshotV1 | null>(null);
+  const [restartKey, setRestartKey] = useState(0);
   const hostRoom = usePlayerHostRoom(run, envelope, initialRoomId, reportError);
-  const { commit } = saves;
-  const requestExit = useCallback(
-    (snapshot?: RuntimeFinalSnapshotV1) => {
-      if (snapshot) {
-        void commit(snapshot, null)
-          .then((committed) => { if (committed) { setExitSnapshot(snapshot); } })
-          .catch((failure) =>
-            reportError(
-              failure instanceof Error ? failure.message : "无法保留退出存档。",
-            ),
-          )
-          .finally(() => exitRequest.current());
-      } else {
-        exitRequest.current();
-      }
-    },
-    [commit, reportError],
-  );
+  const { commit, settle } = saves;
+  const openExitMenu = useCallback(() => exitRequest.current(), []);
+  const dismissExitMenu = useCallback(() => exitDismiss.current(), []);
+  const restartSession = useCallback((snapshot: RuntimeFinalSnapshotV1 | null) => {
+    setRestore(snapshot);
+    setRestartKey((value) => value + 1);
+  }, []);
+  const selfExit = usePlayerSelfExit({
+    native,
+    review: run.purpose === "review",
+    hasDraft: Boolean(saves.draft),
+    lastSyncedSnapshot: saves.lastSyncedSnapshot,
+    commit,
+    settle,
+    openExitMenu,
+    dismissExitMenu,
+    onRestartSession: restartSession,
+    reportError,
+  });
   const unmountSnapshot = useCallback(
     async (snapshot: RuntimeFinalSnapshotV1) => {
       if (!await commit(snapshot, null)) { throw new Error("退出存档尚未同步，草稿已保留，请在我的存档中重试或导出。"); }
@@ -163,13 +165,14 @@ function PlayerContent({
   const { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction } = usePlayerSession(
     run,
     saves.nativeChanged,
-    requestExit,
+    selfExit.requestExit,
     restore,
     unmountSnapshot,
     ownerId,
     contentLoading,
     saves.settle,
     !orientation.blocked,
+    restartKey,
   );
   const { menu, setMenu, toggle: toggleMenu, pauseForTouch } = usePlayerMenu({ immersive, desktopPointer, running: () => runtime.current?.getState() === "RUNNING",
     onImmersive: () => requestExitMenu(), onPause: () => command(pause()) });
@@ -214,7 +217,10 @@ function PlayerContent({
     );
   }
   const exit = usePlayerExit({ runtime, immersive, native, hasDraft: !!saves.draft, saving: saves.busy, retry: saves.retry, capture: saves.capture, leave, reportError });
-  useEffect(() => { exitRequest.current = () => void exit.request(); }, [exit]);
+  useEffect(() => {
+    exitRequest.current = () => void exit.request();
+    exitDismiss.current = exit.dismiss;
+  }, [exit]);
   const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open, stickNotice: stick.dialog.open, settings, debugOpen, editor, orientationBlocked: orientation.blocked });
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
   const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError);
@@ -229,10 +235,7 @@ function PlayerContent({
     restoreGameFocus();
   }
   function requestExitMenu() { setMenu(false); void exit.request(); }
-  function restartFrom(snapshot: RuntimeFinalSnapshotV1 | null, current: string) {
-    if (!snapshot || current !== "EXITED" || saves.draft || run.purpose === "review") { return undefined; }
-    return () => { if (exit.dismiss()) { setExitSnapshot(null); setRestore(snapshot); } };
-  }
+  const ended = selfExit.resolveEnded(state);
   function showMenu() { hud.show(); if (immersive) { requestExitMenu(); } else { setMenu((value) => !value); } }
   const inputSuppressed = overlays.suppressInput;
   useRuntimeShortcuts({ runtime, state, immersive, suppressed: inputSuppressed, onMenu: showMenu, onPause: () => command(pause()), onError: reportError });
@@ -242,7 +245,7 @@ function PlayerContent({
     menuOpen: immersive ? exit.open : menu,
     immersive,
     dialogOpen: overlays.dialogOpen,
-    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, exit, closeSaveChoice: () => setSaveChoice(false) }),
+    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
     onFailure: reportError,
   });
   useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);
@@ -337,22 +340,23 @@ function PlayerContent({
       />
 
       <PlayerStickRestartDialog {...stick.dialog} onContinue={() => {stick.dialog.onContinue(); resumeFromSurface();}} />
-      {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={restartFrom(exitSnapshot, state)} /> : null}
+      {!editor.open ? <PlayerExitDialog immersive={immersive} native={native} available={availability.available} draft={!!saves.draft} ended={state === "EXITED"} endedMessage={ended.endedMessage} controller={exit} onGameEditor={editor.editor ? () => void editor.show() : undefined} emulatorSettings={immersiveEmulatorSettings(immersive, envelope.runtime.capabilities, volume.volume, settings, volume.change, toggleMute)} onRestart={ended.onRestart} /> : null}
       {editor.open && editor.editor ? <GameEditorPanel editor={editor.editor} immersive={immersive} native={native} onClose={editor.close} /> : null}
       <HostRoomBridge roomId={hostRoom.roomId} currentUserId={ownerId} runtime={runtime.current} runtimeState={state} videoMode={settings.mode} open={hostRoom.open} onClosePanel={() => { hostRoom.closePanel(); restoreGameFocus(); }} onRoomClosed={hostRoom.onRoomClosed} />
     </div>
   );
 }
 
-function cancelPlayerOverlay({ editor, controlGuide, exit, closeSaveChoice }: {
+function cancelPlayerOverlay({ editor, controlGuide, exit, allowExitCancel, closeSaveChoice }: {
   editor: { open: boolean; close: () => void };
   controlGuide: { open: boolean; close: () => void };
   exit: { open: boolean; cancel: () => Promise<void> };
+  allowExitCancel: boolean;
   closeSaveChoice: () => void;
 }) {
   if (editor.open) { editor.close(); }
   else if (controlGuide.open) { controlGuide.close(); }
-  else if (exit.open) { void exit.cancel(); }
+  else if (exit.open) { if (allowExitCancel) { void exit.cancel(); } }
   else { closeSaveChoice(); }
 }
 
