@@ -59,6 +59,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   fds: "console",
   flash: "runtime",
   fvp: "visual-novel",
+  gamecube: "console",
   gamegear: "handheld",
   gba: "handheld",
   gbc: "handheld",

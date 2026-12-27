@@ -24,6 +24,7 @@
         "tic80",
         "fake08",
         "pcsx2",
+        "dolphin",
         "play",
         "flycast-wasm",
         "webmsx",
@@ -300,6 +301,15 @@
       "defaultBranch": "retrom/gd76ba9ff3e94",
       "submodules": false,
       "shallowClone": true,
+      "dependsOn": []
+    },
+    {
+      "id": "dolphin",
+      "path": "project/retrom-core/wasm-dolphin",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/wasm-dolphin.git",
+      "defaultBranch": "retrom/ga907b37f3b9d",
+      "submodules": false,
       "dependsOn": []
     },
     {

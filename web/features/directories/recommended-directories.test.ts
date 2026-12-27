@@ -146,3 +146,23 @@ it("classifies symbian under runtime engines and recommends the Symbian S60 dire
     slug: "symbian-eka2l1",
   }]);
 });
+
+it("classifies gamecube under consoles and recommends the Nintendo GameCube directory when installed", () => {
+  expect(categoryForPlatform("gamecube")).toBe("console");
+  expect(categoryLabelForPlatform("gamecube")).toBe("家用主机");
+  const gamecubeCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "gamecube", name: "Nintendo GameCube" }],
+    cores: [{ id: "dolphin", name: "Dolphin", fingerprint: "installed", platformIds: ["gamecube"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(gamecubeCatalog)).toEqual([{
+    platformId: "gamecube",
+    defaultCoreId: "dolphin",
+    name: "Nintendo GameCube",
+    description: "",
+    coreIds: ["dolphin"],
+    enabled: true,
+    slug: "gamecube-dolphin",
+  }]);
+});

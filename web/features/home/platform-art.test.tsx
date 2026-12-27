@@ -21,6 +21,7 @@ it("serves distinct real local SVG files for every mapped platform, including vi
   expect(platformArt("mrp")).toBe("/images/platforms/mrp.svg");
   expect(platformArt("symbian")).toBe("/images/platforms/symbian.svg");
   expect(platformArt("lavax")).toBe("/images/platforms/lavax.svg");
+  expect(platformArt("gamecube")).toBe("/images/platforms/gamecube.svg");
   const requiredPlatforms = new Set([
     ...Object.keys(platformCategory),
     ...recommendedDirectoryTemplates.map(([platformId]) => platformId),

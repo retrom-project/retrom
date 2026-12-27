@@ -36,6 +36,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "fds": "fds",
   "flash": "flash",
   "fvp": "fvp",
+  "gamecube": "gamecube",
   "gamegear": "gamegear",
   "gba": "gba",
   "gbc": "gbc",
