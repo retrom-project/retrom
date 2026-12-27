@@ -32,6 +32,12 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       observer.current = null;
     };
   }, []);
+  useEffect(() => {
+    if (!installation.appWindow) { return; }
+    const preventGesture = (event: Event) => { event.preventDefault(); };
+    document.addEventListener("gesturestart", preventGesture, { passive: false });
+    return () => document.removeEventListener("gesturestart", preventGesture);
+  }, [installation.appWindow]);
   async function applyUpdate() {
     if (!observer.current || updating) { return; }
     setUpdating(true);

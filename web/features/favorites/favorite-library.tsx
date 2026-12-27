@@ -209,9 +209,11 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
         title="我的收藏"
         description="整理喜欢的游戏，按收藏夹分类，随时找到下一款想玩的游戏。"
         actions={
-          <p className="favorite-head-summary">
-            <strong>{games.data?.total ?? "—"}</strong> 款收藏
-          </p>
+          !phone ? (
+            <p className="favorite-head-summary">
+              <strong>{games.data?.total ?? "—"}</strong> 款收藏
+            </p>
+          ) : undefined
         }
       />
       <FolderManager
