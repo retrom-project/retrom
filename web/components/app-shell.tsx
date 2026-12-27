@@ -53,6 +53,33 @@ function isChromelessRoute(pathname: string) {
   return pathname.startsWith("/play/") || pathname.startsWith("/immersive") || pathname.startsWith("/rooms/");
 }
 
+function AuthCheckingView({
+  phone,
+  pathname,
+  search,
+  publicRoute,
+}: {
+  phone: boolean;
+  pathname: string;
+  search: string;
+  publicRoute: boolean;
+}) {
+  if (phone && !publicRoute && !pathname.startsWith("/admin") && !isChromelessRoute(pathname)) {
+    return (
+      <PhoneShell pathname={pathname} search={search}>
+        <div className="auth-route-loading" role="status">
+          正在确认账号状态…
+        </div>
+      </PhoneShell>
+    );
+  }
+  return (
+    <main className="auth-route-loading" role="status">
+      正在确认账号状态…
+    </main>
+  );
+}
+
 function AppShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
@@ -91,9 +118,12 @@ function AppShellContent({ children }: { children: ReactNode }) {
   }
   if (!context) {
     return (
-      <main className="auth-route-loading" role="status">
-        正在确认账号状态…
-      </main>
+      <AuthCheckingView
+        phone={phone}
+        pathname={pathname}
+        search={search}
+        publicRoute={publicRoute}
+      />
     );
   }
   if (publicRoute) {

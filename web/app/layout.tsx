@@ -9,10 +9,14 @@ export const metadata: Metadata = {
   title: { default: "Retrom", template: "%s · Retrom" },
   description: "自托管复古游戏资料库与运行环境",
   applicationName: "Retrom",
-  appleWebApp: { capable: true, title: "Retrom", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "Retrom", statusBarStyle: "black-translucent" },
   icons: { apple: "/pwa/icons/apple-180.png" },
 };
-export const viewport: Viewport = { themeColor: "#101521", colorScheme: "dark" };
+export const viewport: Viewport = {
+  themeColor: "#101521",
+  colorScheme: "dark",
+  viewportFit: "cover",
+};
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

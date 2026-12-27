@@ -1,8 +1,8 @@
+"use client";
+import { useSearchParams } from "next/navigation";
 import { SaveManager } from "@/features/saves/save-manager";
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ gameId?: string }>;
-}) {
-  return <SaveManager gameId={(await searchParams).gameId} />;
+
+export default function Page() {
+  const searchParams = useSearchParams();
+  return <SaveManager gameId={searchParams.get("gameId") ?? undefined} />;
 }

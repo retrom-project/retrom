@@ -27,6 +27,7 @@ it("stores and restores return context scoped to the exact gameId", () => {
 });
 
 it("maps known return paths to concise labels", () => {
+  expect(returnBackLabel("/")).toBe("首页");
   expect(returnBackLabel("/library?platformInstanceId=gba")).toBe("游戏库");
   expect(returnBackLabel("/favorites?folderId=abc")).toBe("我的收藏");
   expect(returnBackLabel("/recent")).toBe("最近游玩");

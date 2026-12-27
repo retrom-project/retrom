@@ -1,18 +1,25 @@
 "use client";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ResourceState } from "@/components/resource-state";
 import type { Game, Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
-import { getCachedDiscover, setCachedDiscover } from "@/lib/view-cache";
+import { rememberGameReturnPath } from "@/lib/return-path";
+import { getCachedDiscover, seedGamePreview, setCachedDiscover } from "@/lib/view-cache";
 import { loadDiscover } from "./home-data";
 import { HomeGameRail } from "./home-sections";
 
 function loadPhoneDiscover(signal?: AbortSignal) { return loadDiscover(6, signal); }
 function loadDesktopDiscover(signal?: AbortSignal) { return loadDiscover(12, signal); }
 
-export function HomeDiscover({ phone = false }: { phone?: boolean }) {
+export function HomeDiscover({
+  phone = false,
+  refreshKey = 0,
+}: {
+  phone?: boolean;
+  refreshKey?: number;
+}) {
   const scope = phone ? "phone" : "desktop";
   const onSuccess = useCallback(
     (data: Schema<"GamePage">) => setCachedDiscover(scope, data),
@@ -22,6 +29,13 @@ export function HomeDiscover({ phone = false }: { phone?: boolean }) {
     initialData: getCachedDiscover(scope),
     onSuccess,
   });
+  const handledRefreshRef = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKey > handledRefreshRef.current) {
+      handledRefreshRef.current = refreshKey;
+      discover.reload();
+    }
+  }, [discover, refreshKey]);
   return (
     <section className={phone ? undefined : "home-layer"} aria-label="发现游戏">
       <div className={phone ? "phone-section-head" : "home-section-head"}>
@@ -42,7 +56,14 @@ export function HomeDiscover({ phone = false }: { phone?: boolean }) {
 function PhoneGame({ game }: { game: Game }) {
   const cover = game.media.find((item) => item.kind === "cover");
   return (
-    <Link className="phone-game-card" href={`/games/${game.id}`}>
+    <Link
+      className="phone-game-card"
+      href={`/games/${game.id}`}
+      onClick={() => {
+        seedGamePreview(game);
+        rememberGameReturnPath(game.id, "/");
+      }}
+    >
       <div className="phone-game-poster">
         {cover ? <Image src={cover.url} fill unoptimized sizes="45vw" alt="" /> : <span>{game.title}</span>}
       </div>

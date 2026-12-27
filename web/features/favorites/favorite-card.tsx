@@ -2,7 +2,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Game } from "@/lib/api/types";
+import { hapticTick } from "@/lib/haptics";
 import { rememberGameReturnPath } from "@/lib/return-path";
+import { seedGamePreview } from "@/lib/view-cache";
 import { AppIcon } from "@/components/app-icon";
 
 export function FavoriteCard({
@@ -33,6 +35,7 @@ export function FavoriteCard({
   const cover = game.media.find((media) => media.kind === "cover");
   const target = `/games/${game.id}`;
   const remember = () => {
+    seedGamePreview(game);
     rememberGameReturnPath(game.id, returnTo);
     onOpen?.(game.id);
   };
@@ -86,7 +89,10 @@ export function FavoriteCard({
               type="button"
               className="favorite-heart is-favorite"
               aria-label={`取消收藏${game.title}`}
-              onClick={onRemove}
+              onClick={() => {
+                hapticTick(12);
+                onRemove();
+              }}
             >
               <AppIcon name="heart" />
             </button>

@@ -1,10 +1,19 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { GameDetailContent } from "./game-detail-content";
+import { GameDetailPreview } from "./game-detail-preview";
 import { useCallback, useState } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
+import { hapticTick } from "@/lib/haptics";
 import { removeCachedListGame, updateCachedListGameFavorite } from "@/lib/list-scroll-cache";
 import { useResource } from "@/lib/use-resource";
+import {
+  getCachedGameDetail,
+  getSeededGamePreview,
+  removeCachedGameDetail,
+  setCachedGameDetail,
+  updateCachedGameDetailFavorite,
+} from "@/lib/view-cache";
 import { loadDetail, toggleFavorite } from "@/features/library/api";
 import { ResourceState } from "@/components/resource-state";
 import { AdminGameDetail } from "./admin-game-detail";
@@ -22,7 +31,20 @@ export function GameDetail({
 }) {
   const router = useRouter();
   const loader = useCallback(() => loadDetail(gameId, mode), [gameId, mode]);
-  const detail = useResource(loader);
+  const handleDetailSuccess = useCallback(
+    (data: Parameters<typeof setCachedGameDetail>[0]) => {
+      if (mode === "user") {
+        setCachedGameDetail(data);
+      }
+    },
+    [mode],
+  );
+  const detail = useResource(loader, {
+    initialData: mode === "user" ? getCachedGameDetail(gameId) : null,
+    onSuccess: handleDetailSuccess,
+  });
+  const preview =
+    mode === "user" && detail.loading && !detail.data ? getSeededGamePreview(gameId) : null;
   const [busy, setBusy] = useState(false);
   const { notify } = useToast();
   const { context } = useAuth();
@@ -83,6 +105,7 @@ export function GameDetail({
         params: { path: { gameId } }, body: { version: detail.data.game.version },
       }));
       removeCachedListGame(gameId);
+      removeCachedGameDetail(gameId);
       notify({ tone: "good", message: "游戏已退回审核，文件与存档已保留" });
       router.replace(`/admin/reviews/${gameId}`);
     } catch (failure) {
@@ -95,10 +118,12 @@ export function GameDetail({
       return;
     }
     setBusy(true);
+    hapticTick(12);
     try {
       const nextFavorite = !detail.data.game.favorite;
       await toggleFavorite(gameId, nextFavorite);
       updateCachedListGameFavorite(gameId, nextFavorite);
+      updateCachedGameDetailFavorite(gameId, nextFavorite);
       notify({ tone: "good", message: nextFavorite ? "已收藏游戏" : "已取消收藏" });
       detail.reload();
     } catch (failure) {
@@ -109,28 +134,32 @@ export function GameDetail({
   }
   return (
     <div className="page-layout page-layout-detail game-detail-page">
-      <ResourceState resource={detail}>
-        {(data) => (
-          mode === "user" ? <GameDetailContent
-            detail={data}
-            mode={mode}
-            returnTo={returnTo}
-            onFavorite={() => void favorite()}
-            onReview={(action) => void review(action)}
-            onWithdraw={canWithdraw ? () => void withdraw() : undefined}
-            onChange={detail.reload}
-            busy={busy}
-          /> : <AdminGameDetail
-            key={data.game.id}
-            detail={data}
-            mode={mode}
-            onReview={(action, coreId) => void review(action, coreId)}
-            onWithdraw={canWithdraw ? () => void withdraw() : undefined}
-            onChange={detail.reload}
-            busy={busy}
-          />
-        )}
-      </ResourceState>
+      {preview ? (
+        <GameDetailPreview game={preview} returnTo={returnTo} />
+      ) : (
+        <ResourceState resource={detail}>
+          {(data) => (
+            mode === "user" ? <GameDetailContent
+              detail={data}
+              mode={mode}
+              returnTo={returnTo}
+              onFavorite={() => void favorite()}
+              onReview={(action) => void review(action)}
+              onWithdraw={canWithdraw ? () => void withdraw() : undefined}
+              onChange={detail.reload}
+              busy={busy}
+            /> : <AdminGameDetail
+              key={data.game.id}
+              detail={data}
+              mode={mode}
+              onReview={(action, coreId) => void review(action, coreId)}
+              onWithdraw={canWithdraw ? () => void withdraw() : undefined}
+              onChange={detail.reload}
+              busy={busy}
+            />
+          )}
+        </ResourceState>
+      )}
     </div>
   );
 }

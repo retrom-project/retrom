@@ -30,6 +30,9 @@ export function safeReturnPath(value: string | null | undefined, fallback = "/li
 
 export function returnBackLabel(path: string): string {
   const pathname = new URL(path, "https://retrom.invalid").pathname;
+  if (pathname === "/") {
+    return "首页";
+  }
   if (pathname === "/favorites" || pathname.startsWith("/favorites/")) {
     return "我的收藏";
   }

@@ -15,6 +15,21 @@ export type ListFilters = {
   all?: string;
 };
 
+export function readListFilters(params: URLSearchParams): ListFilters {
+  const get = (key: string) => params.get(key) ?? undefined;
+  return {
+    q: get("q"),
+    platformInstanceId: get("platformInstanceId"),
+    platformId: get("platformId"),
+    tagId: get("tagId"),
+    folderId: get("folderId"),
+    offset: get("offset"),
+    sort: get("sort"),
+    scanId: get("scanId"),
+    all: get("all"),
+  };
+}
+
 export type FilterValues = {
   q: string;
   directory: string;

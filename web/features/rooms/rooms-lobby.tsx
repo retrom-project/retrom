@@ -6,13 +6,16 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
+import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { getCachedRooms, setCachedRooms } from "@/lib/view-cache";
+import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
 import { ResourceState } from "@/components/resource-state";
 import { AppIcon } from "@/components/app-icon";
 import { useToast } from "@/components/toast-provider";
 
 export function RoomsLobby() {
   const { context } = useAuth();
+  const phone = usePhoneLayout();
   const userId = context?.user?.id ?? "";
   const [inviteCode, setInviteCode] = useState("");
   const [joining, setJoining] = useState(false);
@@ -64,14 +67,17 @@ export function RoomsLobby() {
 
   return (
     <section className="page rooms-lobby-page">
+      <MobilePullToRefresh enabled={phone} onRefresh={rooms.reload} />
       <header className="page-head rooms-lobby-head">
         <div>
           <h1>联机大厅</h1>
           <p className="rooms-lobby-subtitle">加入朋友开启的远程同乐或观战房间；也可以在任意游戏详情页创建房间。</p>
         </div>
-        <button className="button secondary" onClick={() => void rooms.reload()}>
-          刷新列表
-        </button>
+        {!phone ? (
+          <button className="button secondary" onClick={() => void rooms.reload()}>
+            刷新列表
+          </button>
+        ) : null}
       </header>
 
       <form className="rooms-join-bar" onSubmit={(e) => void handleJoinByCode(e)}>

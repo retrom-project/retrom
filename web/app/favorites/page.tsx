@@ -1,9 +1,11 @@
+"use client";
+import { useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import { FavoriteLibrary } from "@/features/favorites/favorite-library";
-import type { ListFilters } from "@/features/library/library-browser";
-export default async function Page({
-  searchParams,
-}: {
-  searchParams: Promise<ListFilters>;
-}) {
-  return <FavoriteLibrary initial={await searchParams} />;
+import { readListFilters } from "@/features/library/use-library-query";
+
+export default function Page() {
+  const searchParams = useSearchParams();
+  const initial = useMemo(() => readListFilters(searchParams), [searchParams]);
+  return <FavoriteLibrary initial={initial} />;
 }

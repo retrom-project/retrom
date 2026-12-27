@@ -103,6 +103,20 @@ describe("application Service Worker boundaries", () => {
     expect(await (await app.dispatch("fetch", { request: app.request("/_next/static/chunks/old.js") }))?.text()).toBe("previous");
   });
 
+  test("caches public platform SVG artwork while honoring no-store responses", async () => {
+    const app = worker();
+    app.fetcher.mockResolvedValue(new Response("<svg/>", { headers: { "Cache-Control": "public, max-age=3600" } }));
+    const svg = app.request("/images/platforms/nes.svg", { destination: "image" });
+    expect(await (await app.dispatch("fetch", { request: svg }))?.text()).toBe("<svg/>");
+    expect(await (await app.dispatch("fetch", { request: svg }))?.text()).toBe("<svg/>");
+    expect(app.fetcher).toHaveBeenCalledTimes(1);
+
+    app.fetcher.mockResolvedValueOnce(new Response("<svg/>", { headers: { "Cache-Control": "no-store" } }));
+    await app.dispatch("fetch", { request: app.request("/images/platforms/gba.svg", { destination: "image" }) });
+    expect(app.data.get("retrom-pwa-static-current")?.has(`${origin}/images/platforms/gba.svg`)).toBe(false);
+    expect(await app.dispatch("fetch", { request: app.request("/images/platforms/nes.svg?v=1", { destination: "image" }) })).toBeUndefined();
+  });
+
   test("does not retain development responses and tolerates unavailable storage online", async () => {
     const app = worker();
     app.fetcher.mockResolvedValue(new Response("development", { headers: { "Cache-Control": "no-store" } }));

@@ -1,16 +1,23 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { HomeFeatured } from "./home-sections";
 import { HomeDiscover } from "./home-discover";
 import type { HomeData } from "./home-data";
 import type { Resource } from "@/lib/use-resource";
 import { ResourceState } from "@/components/resource-state";
+import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
 import { AppIcon } from "@/components/app-icon";
 
 export function PhoneHome({ home }: { home: Resource<HomeData> }) {
   const [query, setQuery] = useState("");
+  const [discoverRefreshKey, setDiscoverRefreshKey] = useState(0);
   const router = useRouter();
+
+  const handleRefresh = useCallback(() => {
+    home.reload();
+    setDiscoverRefreshKey((value) => value + 1);
+  }, [home]);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,6 +27,7 @@ export function PhoneHome({ home }: { home: Resource<HomeData> }) {
 
   return (
     <div className="phone-home">
+      <MobilePullToRefresh enabled onRefresh={handleRefresh} />
       <form className="phone-home-search" action="/library" onSubmit={handleSearch}>
         <AppIcon name="search" />
         <input
@@ -39,7 +47,7 @@ export function PhoneHome({ home }: { home: Resource<HomeData> }) {
           </ResourceState>
         </div>
       </section>
-      <HomeDiscover phone />
+      <HomeDiscover phone refreshKey={discoverRefreshKey} />
     </div>
   );
 }

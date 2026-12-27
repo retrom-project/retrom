@@ -5,6 +5,7 @@ import { AppIcon } from "./app-icon";
 import type { AppIconName } from "./app-icon";
 import { BrandMark } from "./brand-mark";
 import { useAuth } from "@/features/auth/auth-provider";
+import { hapticTick } from "@/lib/haptics";
 import { requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
@@ -58,6 +59,7 @@ export function PhoneShell({
             href={href}
             aria-current={active(pathname, href) ? "page" : undefined}
             onClick={(event) => {
+              hapticTick(8);
               if (pathname === href && !search) {
                 event.preventDefault();
                 if (window.scrollY > 0) {

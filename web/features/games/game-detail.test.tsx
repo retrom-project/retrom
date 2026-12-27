@@ -4,6 +4,7 @@ import { render } from "@/components/toast-test-utils";
 import type * as ApiClient from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
 import { loadDetail } from "@/features/library/api";
+import { seedGamePreview, setCachedGameDetail } from "@/lib/view-cache";
 import { GameDetail } from "./game-detail";
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), role: "admin", appWindow: false }));
@@ -163,4 +164,30 @@ it("hides withdrawal from administrators playing in the installed app", async ()
  await screen.findByRole("heading", {name: "Published game"});
  expect(screen.queryByRole("button", {name: "退回审核"})).not.toBeInTheDocument();
  expect(calls.post).not.toHaveBeenCalled();
+});
+
+it("renders seeded preview immediately while user detail is loading and upgrades on resolve", async () => {
+ const published = {...detail, game: {...detail.game, id: "seeded", title: "超级马力欧", status: "published" as const}};
+ const pending = Promise.withResolvers<Schema<"GameDetail">>();
+ vi.mocked(loadDetail).mockReturnValueOnce(pending.promise);
+ seedGamePreview(published.game);
+
+ render(<GameDetail gameId="seeded" mode="user" />);
+ expect(screen.getByRole("heading", {name: "超级马力欧"})).toBeVisible();
+ expect(screen.getByRole("button", {name: "正在准备启动选项…"})).toBeDisabled();
+
+ await act(async () => pending.resolve(published));
+ expect(await screen.findByRole("heading", {name: "Published game"})).toBeVisible();
+});
+
+it("reuses cached user detail immediately on revisit while refreshing in the background", async () => {
+ const published = {...detail, game: {...detail.game, id: "cached", status: "published" as const}};
+ setCachedGameDetail(published);
+ const pending = Promise.withResolvers<Schema<"GameDetail">>();
+ vi.mocked(loadDetail).mockReturnValueOnce(pending.promise);
+
+ render(<GameDetail gameId="cached" mode="user" />);
+ expect(screen.getByRole("heading", {name: "Published game"})).toBeVisible();
+ expect(loadDetail).toHaveBeenCalledOnce();
+ await act(async () => pending.resolve(published));
 });

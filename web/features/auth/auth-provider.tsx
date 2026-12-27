@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 import { api, configureClient, result } from "@/lib/api/client";
 import { clearListScrollCache } from "@/lib/list-scroll-cache";
 import { clearRuntimeCatalogCache } from "@/lib/runtime-catalog";
-import { clearViewCache } from "@/lib/view-cache";
+import { clearViewCache, syncViewCacheScope } from "@/lib/view-cache";
 import type { Schema } from "@/lib/api/types";
 
 export const FOREGROUND_AUTH_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -37,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncGeneration.current += 1;
     lastSyncAt.current = Date.now();
     configureClient(value.csrfToken);
+    syncViewCacheScope(value.user?.id ?? null, Boolean(value.user?.allowNsfw));
     setContext(value);
     setError("");
   }, []);
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     clearListScrollCache();
     clearViewCache();
+    syncViewCacheScope(user.id, Boolean(user.allowNsfw));
     setContext((current) => (current ? { ...current, user } : current));
   }, []);
   const logout = useCallback(async () => {
