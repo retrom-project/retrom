@@ -1,7 +1,8 @@
 /* This shell mounts only for phones. Shared desktop and TV selectors stay untouched. */
 .phone-app-frame { min-height: 100dvh; color: var(--ink); background: var(--canvas-gradient), var(--canvas); }
 .local-game-save-notice:has(~ .phone-app-frame) { bottom: calc(80px + env(safe-area-inset-bottom)); }
-.phone-app-header { position: sticky; top: 0; z-index: 84; min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgb(255 255 255 / 5%); background: rgb(16 21 33 / 86%); backdrop-filter: blur(14px); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.phone-app-header { position: sticky; top: 0; z-index: 84; min-height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid transparent; background: transparent; transition: background-color .18s ease, border-color .18s ease, backdrop-filter .18s ease; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.phone-app-header[data-scrolled="true"] { border-bottom-color: rgb(255 255 255 / 7%); background: rgb(16 21 33 / 82%); backdrop-filter: blur(14px); }
 .phone-brand { min-height: 44px; display: flex; align-items: center; gap: 10px; }
 .phone-brand strong { font-size: var(--text-title); letter-spacing: -.5px; }
 .phone-brand .brand-mark { width: 28px; height: 28px; }
@@ -23,6 +24,8 @@
 .phone-bottom-nav a[aria-current="page"] { color: var(--purple-dark); }
 .phone-bottom-nav a[aria-current="page"] svg { background: var(--purple-soft); outline: 5px solid var(--purple-soft); border-radius: var(--radius-panel); }
 .phone-app-frame .page-header { margin: 0 0 16px; min-height: 0; }
+.phone-app-frame .rooms-lobby-page { gap: var(--space-4); }
+.phone-app-frame .rooms-lobby-page > .page-header { margin-bottom: 0; }
 .phone-app-frame .page-header h1, .phone-home h1, .phone-profile h1 { margin: 0; font-size: var(--text-heading); line-height: 1.35; }
 .phone-app-frame .page-header .eyebrow, .phone-app-frame .page-header p { display: none; }
 .phone-app-frame input:not([type="checkbox"]):not([type="radio"]) { min-height: 48px; font-size: var(--text-lead); }
@@ -239,6 +242,7 @@
 .phone-app-frame .recent-history-row { content-visibility: auto; contain-intrinsic-size: auto 156px; }
 .phone-app-frame .library-directory-card { content-visibility: auto; contain-intrinsic-size: auto 76px; }
 @media (prefers-reduced-motion: reduce) {
+  .phone-app-header,
   .phone-back,
   .phone-avatar,
   .phone-bottom-nav a,
