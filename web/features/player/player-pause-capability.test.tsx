@@ -54,6 +54,7 @@ function setupMobileEnvironment() {
     },
   });
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  vi.spyOn(document, "hasFocus").mockImplementation(() => visibility === "visible");
   Object.defineProperty(document, "fullscreenEnabled", { configurable: true, get: () => true });
   Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreenEl });
   document.documentElement.requestFullscreen = vi.fn(async () => {

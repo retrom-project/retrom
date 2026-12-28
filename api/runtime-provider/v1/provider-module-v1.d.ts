@@ -88,6 +88,74 @@ export type RuntimeHostShortcutPolicyV1 = {
 export type RuntimeHostShortcutV1 = "MENU" | "PAUSE";
 export type RuntimeInputFilterPolicyV1 = { activeGamepadIndex: number | null; suppressInput: boolean };
 
+export type RuntimeCanonicalActionV1 =
+  | "dpad_up"
+  | "dpad_down"
+  | "dpad_left"
+  | "dpad_right"
+  | "south"
+  | "east"
+  | "west"
+  | "north"
+  | "l1"
+  | "r1"
+  | "l2"
+  | "r2"
+  | "l3"
+  | "r3"
+  | "select"
+  | "start"
+  | "lstick_up"
+  | "lstick_down"
+  | "lstick_left"
+  | "lstick_right"
+  | "rstick_up"
+  | "rstick_down"
+  | "rstick_left"
+  | "rstick_right";
+
+export type RuntimeGamepadSourceV1 =
+  | { kind: "button"; index: number }
+  | { kind: "axis"; index: 0 | 1 | 2 | 3; dir: -1 | 1 };
+
+export type RuntimePortInputMappingV1 = {
+  /** KeyboardEvent.code bindings per canonical action (0..4 codes per action). */
+  keyboard?: Partial<Record<RuntimeCanonicalActionV1, readonly string[]>>;
+  /** Physical W3C standard gamepad bindings per canonical action (0..2 sources per action). */
+  gamepad?: Partial<Record<RuntimeCanonicalActionV1, readonly RuntimeGamepadSourceV1[]>>;
+};
+
+export type RuntimeInputMappingV1 = {
+  /** Resolved per-port (0..3) input bindings for P1..P4. */
+  ports: Partial<Record<0 | 1 | 2 | 3, RuntimePortInputMappingV1>>;
+};
+
+export type RuntimePortRoutingV1 = {
+  /**
+   * Per-port (0..3) physical browser gamepad assignment:
+   * - "auto" (or omitted): automatically assign an unclaimed local physical pad
+   * - number (0..255): bind specific browser Gamepad.index to this logical port
+   * - null: disable local physical gamepad input on this port (keyboard-only)
+   */
+  gamepadAssignments?: Partial<Record<0 | 1 | 2 | 3, number | "auto" | null>>;
+  /** Logical ports (0..3) currently controlled by remote multiplayer guests; local input is muted for these ports. */
+  remoteOwnedPorts?: readonly number[];
+};
+
+export type RuntimeConnectedGamepadV1 = {
+  index: number;
+  id: string;
+  mapping: string;
+  assignedPort: number | null;
+};
+
+export type RuntimePortRoutingSnapshotV1 = {
+  gamepads: readonly RuntimeConnectedGamepadV1[];
+  /** Effective physical Gamepad.index assigned to each logical port (0..3), or null. */
+  portGamepads: readonly (number | null)[];
+  remoteOwnedPorts: readonly number[];
+};
+
 /** Available after mount only on adapters that support absolute mouse input. */
 export interface RuntimeGamepadCursorV1 {
   getState(): {enabled: boolean; defaultEnabled: boolean};
@@ -313,6 +381,12 @@ export interface PlayerRuntimeV1 {
   openNativeSettings(panel: "controls" | "display" | "core"): Promise<void>;
   closeNativeSettings(): Promise<void>;
   setInputFilter(policy: RuntimeInputFilterPolicyV1 | null): Promise<void>;
+  /** Live-updates per-port keyboard and gamepad bindings after releasing held inputs. */
+  setInputMapping?(mapping: RuntimeInputMappingV1 | null): Promise<void>;
+  /** Live-updates physical gamepad port assignments and remote-owned port muting. */
+  setPortRouting?(routing: RuntimePortRoutingV1 | null): Promise<void>;
+  /** Returns current physical gamepad discovery and effective P1..P4 port routing. */
+  getPortRoutingState?(): RuntimePortRoutingSnapshotV1;
   /** May be configured before mount. Captures only declared shortcuts while RUNNING/PAUSED.
    * Input filtering suppression, editable fields, modifiers and composition disable capture.
    * Reserved key repeats are consumed without emitting another action. */
@@ -394,6 +468,10 @@ export interface RuntimeHostV1 {
   touchStickMode?: RuntimeTouchStickModeV1;
   /** Initial render resolution limit preference, applied before mount when supported. */
   renderResolution?: RuntimeRenderResolutionV1;
+  /** Initial resolved P1..P4 input mapping, applied before the game starts. */
+  inputMapping?: RuntimeInputMappingV1;
+  /** Initial physical gamepad port assignments / remote-owned ports. */
+  portRouting?: RuntimePortRoutingV1;
   /** Stable authenticated account UUID for local persistence partitioning. */
   storageOwner?: string;
   mountFrame(target: HTMLElement, input: { resourceRole: string | null }): Promise<RuntimeFrameV1>;

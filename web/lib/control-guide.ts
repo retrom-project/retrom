@@ -22,7 +22,7 @@ export function resolveControlGuidePlatformId(
   return catalog.platforms.find((item) => item.name === platformName)?.id;
 }
 
-function selectControlGuideBinding(
+export function selectRuntimeBinding(
   bindings: readonly Schema<"RuntimeBinding">[],
   criteria: {
     coreId: string;
@@ -31,9 +31,10 @@ function selectControlGuideBinding(
     contentKind?: string;
     engine?: string;
   },
+  predicate: (item: Schema<"RuntimeBinding">) => boolean,
 ): Schema<"RuntimeBinding"> | undefined {
   const candidates = bindings.filter(
-    (item) => item.coreId === criteria.coreId && Boolean(item.controlGuide),
+    (item) => item.coreId === criteria.coreId && predicate(item),
   );
   if (!candidates.length) {
     return undefined;
@@ -66,29 +67,41 @@ function selectControlGuideBinding(
   return narrowed[0];
 }
 
-export function resolveControlGuide(
+export function resolveBindingVariant<T extends { byPlatform?: Record<string, V> }, V>(
   catalog: Schema<"RuntimeCatalog"> | null | undefined,
   lookup: ControlGuideLookup,
-): Schema<"ControlGuideVariant"> | null {
+  pick: (binding: Schema<"RuntimeBinding">) => T | undefined,
+): (T | V) | null {
   if (!catalog?.bindings?.length || !lookup.coreId) {
     return null;
   }
   const platformId = resolveControlGuidePlatformId(catalog, lookup.platformId, lookup.platformName);
-  const binding = selectControlGuideBinding(catalog.bindings, {
-    coreId: lookup.coreId,
-    targetId: lookup.targetId,
-    platformId,
-    contentKind: lookup.runtimeConfig?.content.kind,
-    engine: lookup.runtimeConfig?.content.engine,
-  });
-  const guide = binding?.controlGuide;
-  if (!guide) {
+  const binding = selectRuntimeBinding(
+    catalog.bindings,
+    {
+      coreId: lookup.coreId,
+      targetId: lookup.targetId,
+      platformId,
+      contentKind: lookup.runtimeConfig?.content.kind,
+      engine: lookup.runtimeConfig?.content.engine,
+    },
+    (item) => Boolean(pick(item)),
+  );
+  const target = binding ? pick(binding) : undefined;
+  if (!target) {
     return null;
   }
-  if (platformId && guide.byPlatform?.[platformId]) {
-    return guide.byPlatform[platformId];
+  if (platformId && target.byPlatform?.[platformId]) {
+    return target.byPlatform[platformId];
   }
-  return guide;
+  return target;
+}
+
+export function resolveControlGuide(
+  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  lookup: ControlGuideLookup,
+): Schema<"ControlGuideVariant"> | null {
+  return resolveBindingVariant(catalog, lookup, (item) => item.controlGuide);
 }
 
 export function controlGuideDeviceLabels(

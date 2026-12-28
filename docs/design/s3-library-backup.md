@@ -141,7 +141,7 @@ Retrom 当前提供 `retrom backup snapshot`（两遍硬链接）+ `retrom backu
 
 ---
 
-## 5. 数据库 Schema 变更（`migrations/008_backup.sql`）
+## 5. 数据库 Schema 变更（`migrations/009_backup.sql`）
 
 严格遵守仓库全部数据模型红线（无外键、无 `CHECK`、无 `TRIGGER`、无 `VIEW`、无 partial index、无通用 Job/Event/Lease 表），仅新增 **2 张事实表**，并同步更新 `internal/persistence/schema_policy_integration_test.go` 表白名单与 `docs/data-model.md`：
 
@@ -349,7 +349,7 @@ CREATE TABLE backup_object_chunk_tab (
 
 | 包 / 目录 | 职责 | 依赖规则 |
 | --- | --- | --- |
-| `migrations/008_backup.sql` | 新增 `backup_object_tab` 与 `backup_object_chunk_tab` | 无 FK / CHECK / partial index |
+| `migrations/009_backup.sql` | 新增 `backup_object_tab` 与 `backup_object_chunk_tab` | 无 FK / CHECK / partial index |
 | `internal/model/backup.go` | 备份配置、对象/分块、快照头、任务进度与异常明细纯结构体及校验 | 纯数据，不依赖 DB/HTTP/Service |
 | `internal/format/backupcrypto/` | `key_id` 派生、信封加解密、`RTMENC01` / `RTMSNP01` 流式加密解密器、精确密文长度计算 | 仅依赖标准库与 `model` |
 | `internal/remotestore/` | 基于 `aws-sdk-go-v2/service/s3` 的对象存储客户端与内存 fake 实现 | 基础设施层，加入 `depguard.infrastructure` 禁止依赖 `service` |
@@ -416,7 +416,7 @@ CREATE TABLE backup_object_chunk_tab (
 ### 11.2 分阶段实施与验证清单
 | 阶段 | 交付内容 | 必须覆盖的验证 |
 | --- | --- | --- |
-| **Phase 1：底层基建** | `migrations/008_backup.sql`、`internal/format/backupcrypto`、`internal/remotestore`、`storage.PublishAtKey`、Schema 白名单更新 | 流式加密/解密边界测试（0 字节、恰好 64 KiB、跨帧、篡改任意字节/调换分块/截断均报校验失败）；真实 PG migration 与 `schema_policy` 集成测试 |
+| **Phase 1：底层基建** | `migrations/009_backup.sql`、`internal/format/backupcrypto`、`internal/remotestore`、`storage.PublishAtKey`、Schema 白名单更新 | 流式加密/解密边界测试（0 字节、恰好 64 KiB、跨帧、篡改任意字节/调换分块/截断均报校验失败）；真实 PG migration 与 `schema_policy` 集成测试 |
 | **Phase 2：同步与快照引擎** | `persistence/backup_*`、`service/backup`（Reconcile / Upload / 断点续传 / 周期快照 / 保守 GC） | 集成测试：断点续传跳过已完成块、全同步后首次基线与 7 天周期触发条件、无变动不重复生成、GC 保护历史快照引用、任一快照损坏时中止 GC |
 | **Phase 3：重建与修复引擎** | `service/backup/restore.go` & `repair.go` | 端到端集成测试（真实 PG + 内存 fake S3 + 真实本地 `managed/`）：完整空库重建、断电中断后续跑幂等、缺封面跳过零脏引用、缺游戏本体不入库、PG 完好空盘修复及不可恢复项清理 |
 | **Phase 4：API、Web 与联调** | `api/domains/backup.yaml`、`httpapi/backup.go`、`/admin/backup` 前端页面、更新 `docs/data-model.md` / `docs/backup-and-restore.md` / `docs/backend-api-and-operations.md` | `make api-check`、`make backend-check`、`make web-check`、`make integration-test`，以及在 PFB 容器中结合真实 S3/MinIO 实跑完整“导入游戏 → 同步 → 快照 → 空库重建 → 进入游戏运行验证” |

@@ -26,7 +26,7 @@
 .button.ghost:hover:not(:disabled) { background: var(--surface-subtle); color: inherit; }
 .button.icon-only { width: var(--control-height); height: var(--control-height); padding: 0; display: grid; place-items: center; gap: 0; flex: 0 0 auto; }
 .button.danger { background: var(--danger-fill); color: white; }
-.button:disabled { background: var(--surface-subtle); border-color: transparent; color: var(--muted); cursor: not-allowed; }
+.button:disabled { background: var(--surface); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
 .button svg { width: 18px; height: 18px; flex-shrink: 0; }
 .player-control.is-toggle[aria-pressed="true"]:not(:disabled) { border-color: var(--purple); background: var(--purple-soft); color: var(--purple-dark); }
 .game-editor-categories .button.secondary { border-radius: 999px; background: var(--surface-subtle); }

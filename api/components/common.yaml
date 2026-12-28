@@ -2364,6 +2364,9 @@
           "controlGuide": {
             "$ref": "#/components/schemas/ControlGuide"
           },
+          "inputSchema": {
+            "$ref": "#/components/schemas/InputSchema"
+          },
           "remoteKeyMap": {
             "type": "object",
             "additionalProperties": {
@@ -4584,6 +4587,284 @@
         "required": ["cancelled"],
         "properties": {
           "cancelled": { "type": "boolean" }
+        }
+      },
+      "GamepadSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "index"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "button",
+              "axis"
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16
+          },
+          "dir": {
+            "type": "integer",
+            "enum": [
+              -1,
+              1
+            ]
+          }
+        }
+      },
+      "PortInputBindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "keyboard": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            }
+          },
+          "gamepad": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "$ref": "#/components/schemas/GamepadSource"
+              }
+            }
+          }
+        }
+      },
+      "InputProfileBindings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ports"
+        ],
+        "properties": {
+          "ports": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PortInputBindings"
+            }
+          }
+        }
+      },
+      "InputActionSpec": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "group"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "direction",
+              "action",
+              "shoulder",
+              "system",
+              "analog"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "InputSchemaVariant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "maxLocalPorts",
+          "actions",
+          "defaults"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "STANDARD_PAD",
+              "RAW_KEYBOARD_WITH_PAD",
+              "GAMEPAD_ONLY"
+            ]
+          },
+          "maxLocalPorts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputActionSpec"
+            }
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/InputProfileBindings"
+          }
+        }
+      },
+      "InputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mode",
+          "maxLocalPorts",
+          "actions",
+          "defaults"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "STANDARD_PAD",
+              "RAW_KEYBOARD_WITH_PAD",
+              "GAMEPAD_ONLY"
+            ]
+          },
+          "maxLocalPorts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputActionSpec"
+            }
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/InputProfileBindings"
+          },
+          "byPlatform": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InputSchemaVariant"
+            }
+          }
+        }
+      },
+      "InputProfileScope": {
+        "type": "string",
+        "enum": [
+          "global",
+          "core",
+          "game"
+        ]
+      },
+      "UserInputProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "scope",
+          "scopeKey",
+          "bindings",
+          "version",
+          "createdAtMs",
+          "updatedAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/InputProfileScope"
+          },
+          "scopeKey": {
+            "type": "string"
+          },
+          "bindings": {
+            "$ref": "#/components/schemas/InputProfileBindings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gameTitle": {
+            "type": "string"
+          },
+          "coreName": {
+            "type": "string"
+          }
+        }
+      },
+      "UserInputProfileList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserInputProfile"
+            }
+          }
+        }
+      },
+      "EffectiveInputProfiles": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "global": {
+            "$ref": "#/components/schemas/UserInputProfile"
+          },
+          "core": {
+            "$ref": "#/components/schemas/UserInputProfile"
+          },
+          "game": {
+            "$ref": "#/components/schemas/UserInputProfile"
+          }
+        }
+      },
+      "UpsertUserInputProfileRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bindings"
+        ],
+        "properties": {
+          "bindings": {
+            "$ref": "#/components/schemas/InputProfileBindings"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
         }
       }
     }
