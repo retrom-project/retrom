@@ -294,10 +294,10 @@ function InputMappingFooter({
   onSave: () => void;
 }) {
   return (
-    <footer className={styles.footer}>
+    <div className={styles.footerRow}>
       <div className={styles.footerGroup}>
         {hasExisting ? (
-          <button type="button" className="button danger" disabled={saving} onClick={onReset}>
+          <button type="button" className="button secondary" disabled={saving} onClick={onReset}>
             重置当前层
           </button>
         ) : null}
@@ -310,7 +310,7 @@ function InputMappingFooter({
       <button type="button" className="button" disabled={!canSave} onClick={onSave}>
         {saving ? "正在保存…" : "保存并生效"}
       </button>
-    </footer>
+    </div>
   );
 }
 
@@ -525,7 +525,22 @@ function InputMappingSheetBody(props: InputMappingSheetProps) {
 
   return (
     <>
-      <ResponsiveSheet open={open} title={title} description={subtitle} placement="right" onClose={onClose} returnFocusRef={returnFocusRef}>
+      <ResponsiveSheet
+        open={open}
+        title={title}
+        description={subtitle}
+        placement="right"
+        onClose={onClose}
+        returnFocusRef={returnFocusRef}
+        footer={
+          <InputMappingFooter
+            hasExisting={Boolean(state.persistence.existingProfile)} dirty={state.dirty} saving={state.persistence.saving}
+            canSave={state.dirty && !state.persistence.saving && Boolean(state.scopeKey)}
+            onReset={() => void state.persistence.reset()} onDiscard={() => state.setDraftState(null)}
+            onSave={() => void state.persistence.save()}
+          />
+        }
+      >
         <div className={styles.body}>
           <InputMappingTabs
             availableScopes={availableScopes} scope={state.scope} effective={effective} pendingScope={state.pendingScope}
@@ -552,12 +567,6 @@ function InputMappingSheetBody(props: InputMappingSheetProps) {
             scope={state.scope} capturing={state.capturing} onToggleCapture={state.setCapturing}
             onRemoveBinding={(p, a, k, idx) => state.updateDraft((prev) => removeActionBinding(prev, state.scope, p, a, k, idx))}
             onRevertAction={(p, a, k) => state.updateDraft((prev) => revertActionBinding(prev, state.baseResolved, p, a, k))}
-          />
-          <InputMappingFooter
-            hasExisting={Boolean(state.persistence.existingProfile)} dirty={state.dirty} saving={state.persistence.saving}
-            canSave={state.dirty && !state.persistence.saving && Boolean(state.scopeKey)}
-            onReset={() => void state.persistence.reset()} onDiscard={() => state.setDraftState(null)}
-            onSave={() => void state.persistence.save()}
           />
         </div>
       </ResponsiveSheet>
