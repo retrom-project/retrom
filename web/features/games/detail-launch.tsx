@@ -9,6 +9,10 @@ import { AppIcon } from "@/components/app-icon";
 import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import { controlGuideDeviceLabels, resolveControlGuide } from "@/lib/control-guide";
+import { useEffectiveInputProfile } from "@/features/input-profiles/api";
+import { applyResolvedBindingsToGuide, resolveInputSchema } from "@/features/input-profiles/merge";
+import { InputMappingSheet } from "@/features/input-profiles/input-mapping-sheet";
+import { useInputProfileEditable } from "@/features/input-profiles/use-input-editable";
 import { targetContentLoading } from "@/features/player/content-loading";
 import type { ContentLoading } from "@/features/player/content-loading";
 import { CoreSelector, directoryCoreSelection } from "./core-selection";
@@ -48,6 +52,102 @@ function formatLoadingLabel(
   return "按需加载";
 }
 
+function useDetailInputControls(
+  catalogData: Schema<"RuntimeCatalog"> | null,
+  detail: Schema<"GameDetail">,
+  selectedCore: string,
+  phone: boolean,
+) {
+  const inputEditable = useInputProfileEditable();
+  const lookup = {
+    coreId: selectedCore,
+    platformId: detail.game.platformId,
+    runtimeConfig: detail.runtimeConfig,
+  };
+  const controlGuide = resolveControlGuide(catalogData, lookup);
+  const inputSchema = resolveInputSchema(catalogData, lookup);
+  const effectiveInput = useEffectiveInputProfile({
+    coreId: selectedCore,
+    gameId: detail.game.id,
+    schema: inputSchema,
+    enabled: Boolean(selectedCore && inputSchema),
+  });
+  return {
+    controlGuide,
+    inputSchema,
+    effectiveInput,
+    canEditInput: inputEditable && !phone && Boolean(inputSchema),
+    effectiveGuide: applyResolvedBindingsToGuide(controlGuide, inputSchema, effectiveInput.resolved),
+    deviceSummary: controlGuideDeviceLabels(controlGuide).join(" · "),
+  };
+}
+
+function DetailControlSheets({
+  controlsOpen,
+  mappingOpen,
+  onCloseControls,
+  onOpenMapping,
+  onCloseMapping,
+  effectiveGuide,
+  coreLabel,
+  platformName,
+  phone,
+  controlsTriggerRef,
+  canEditInput,
+  inputSchema,
+  effectiveInput,
+  selectedCore,
+  detail,
+}: {
+  controlsOpen: boolean;
+  mappingOpen: boolean;
+  onCloseControls: () => void;
+  onOpenMapping: () => void;
+  onCloseMapping: () => void;
+  effectiveGuide: Schema<"ControlGuideVariant"> | null;
+  coreLabel: string;
+  platformName?: string;
+  phone: boolean;
+  controlsTriggerRef: RefObject<HTMLButtonElement | null>;
+  canEditInput: boolean;
+  inputSchema: ReturnType<typeof resolveInputSchema>;
+  effectiveInput: ReturnType<typeof useEffectiveInputProfile>;
+  selectedCore: string;
+  detail: Schema<"GameDetail">;
+}) {
+  return (
+    <>
+      <ControlGuideSheet
+        open={controlsOpen}
+        onClose={onCloseControls}
+        guide={effectiveGuide}
+        coreName={coreLabel}
+        platformName={platformName}
+        placement={phone ? "bottom" : "right"}
+        defaultDevice={phone ? "touch" : "keyboard"}
+        returnFocusRef={controlsTriggerRef}
+        onCustomize={canEditInput ? onOpenMapping : undefined}
+      />
+      {inputSchema ? (
+        <InputMappingSheet
+          open={mappingOpen}
+          onClose={onCloseMapping}
+          title="自定义按键"
+          subtitle={`${coreLabel} · ${detail.game.title}`}
+          schema={inputSchema}
+          effective={effectiveInput.effective}
+          availableScopes={["game", "core", "global"]}
+          defaultScope="game"
+          coreId={selectedCore}
+          gameId={detail.game.id}
+          onProfilesChanged={effectiveInput.setEffective}
+          returnFocusRef={controlsTriggerRef}
+        />
+      ) : null}
+    </>
+  );
+}
+
 function DetailLaunchContent({
   detail,
   review,
@@ -59,17 +159,20 @@ function DetailLaunchContent({
 }) {
   const [core, setCore] = useState(detail.defaultCoreId);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
   const controlsTriggerRef = useRef<HTMLButtonElement>(null);
   const phone = usePhoneLayout();
   const available = directoryCoreSelection(detail.coreIds, core, detail.defaultCoreId, catalog.data);
   const selectedCore = available.coreId;
   const loadingCapability = targetContentLoading(catalog.data, selectedCore, detail.runtimeConfig);
-  const controlGuide = resolveControlGuide(catalog.data, {
-    coreId: selectedCore,
-    platformId: detail.game.platformId,
-    runtimeConfig: detail.runtimeConfig,
-  });
-  const deviceSummary = controlGuideDeviceLabels(controlGuide).join(" · ");
+  const {
+    controlGuide,
+    inputSchema,
+    effectiveInput,
+    canEditInput,
+    effectiveGuide,
+    deviceSummary,
+  } = useDetailInputControls(catalog.data, detail, selectedCore, phone);
   const coreLabel = formatCoreLabel(catalog, selectedCore);
   const platformName = resolvePlatformDisplayName(catalog.data, detail.game.platformId);
   const latest = review ? undefined : detail.saves.find((save) => save.restorable);
@@ -121,15 +224,22 @@ function DetailLaunchContent({
     </LaunchButton>
   ) : null;
   const controlSheet = (
-    <ControlGuideSheet
-      open={controlsOpen}
-      onClose={() => setControlsOpen(false)}
-      guide={controlGuide}
-      coreName={coreLabel}
+    <DetailControlSheets
+      controlsOpen={controlsOpen}
+      mappingOpen={mappingOpen}
+      onCloseControls={() => setControlsOpen(false)}
+      onOpenMapping={() => { setControlsOpen(false); setMappingOpen(true); }}
+      onCloseMapping={() => setMappingOpen(false)}
+      effectiveGuide={effectiveGuide}
+      coreLabel={coreLabel}
       platformName={platformName}
-      placement={phone ? "bottom" : "right"}
-      defaultDevice={phone ? "touch" : "keyboard"}
-      returnFocusRef={controlsTriggerRef}
+      phone={phone}
+      controlsTriggerRef={controlsTriggerRef}
+      canEditInput={canEditInput}
+      inputSchema={inputSchema}
+      effectiveInput={effectiveInput}
+      selectedCore={selectedCore}
+      detail={detail}
     />
   );
   if (phone) {
@@ -159,6 +269,7 @@ function DetailLaunchContent({
         deviceSummary={deviceSummary}
         hasControls={Boolean(controlGuide)}
         onOpenControls={() => setControlsOpen(true)}
+        onOpenInputMapping={canEditInput ? () => setMappingOpen(true) : undefined}
         controlsTriggerRef={controlsTriggerRef}
         coreField={coreField}
         loadingField={loadingField}
@@ -249,13 +360,14 @@ function detailLaunchTone(
 }
 
 function DesktopDetailLaunch({
-  coreLabel, loadingLabel, deviceSummary, hasControls, onOpenControls, controlsTriggerRef, coreField, loadingField, resume, start, hostMultiplayer, hint, hintTone,
+  coreLabel, loadingLabel, deviceSummary, hasControls, onOpenControls, onOpenInputMapping, controlsTriggerRef, coreField, loadingField, resume, start, hostMultiplayer, hint, hintTone,
 }: {
   coreLabel: string;
   loadingLabel: string;
   deviceSummary: string;
   hasControls: boolean;
   onOpenControls: () => void;
+  onOpenInputMapping?: () => void;
   controlsTriggerRef: RefObject<HTMLButtonElement | null>;
   coreField: ReactNode;
   loadingField: ReactNode;
@@ -306,6 +418,16 @@ function DesktopDetailLaunch({
               >
                 <AppIcon name="keyboard" />
                 按键说明
+              </button>
+            ) : null}
+            {onOpenInputMapping ? (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={onOpenInputMapping}
+              >
+                <AppIcon name="gamepad-2" />
+                自定义按键
               </button>
             ) : null}
             <button type="button" className="button secondary" onClick={() => setOptions(true)}>

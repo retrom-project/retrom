@@ -23,6 +23,7 @@ import (
 	"retrom/internal/service/favorites"
 	"retrom/internal/service/files"
 	"retrom/internal/service/home"
+	"retrom/internal/service/inputprofiles"
 	"retrom/internal/service/library"
 	"retrom/internal/service/recent"
 	"retrom/internal/service/rooms"
@@ -145,30 +146,7 @@ func run(ctx context.Context) error {
 	background.Add(1)
 	go func() { defer background.Done(); scanService.RunUploadCleanup(ctx) }()
 	defer func() { stop(); background.Wait() }()
-	transport := &httpapi.Server{
-		Accounts: service, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
-		CookieName: "retrom_session",
-		Runtime:    runtime, Storage: managed, Sources: storage.Sources{},
-		WebRoot:   environment("RETROM_WEB_ROOT", "web"),
-		Directory: &directory.Service{Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now},
-		Library: &library.Service{
-			Repository: repository, Storage: managed, Runtime: runtime,
-			ValidateConfig: runtime.Validate, Now: time.Now,
-		},
-		Tags: &tags.Service{
-			Repository: repository,
-			Now:        time.Now,
-		},
-		Favorites: &favorites.Service{
-			Repository: repository,
-			Now:        time.Now,
-		},
-
-		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
-		Bios:  &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
-		Scans: scanService,
-		Home:  &home.Service{Repository: repository, Saves: saveService},
-	}
+	transport := buildTransport(repository, service, managed, runtime, runService, roomService, saveService, scanService)
 	defer func() { stop(); scanService.Wait() }()
 	cleaner := &files.Service{Repository: repository, Storage: managed, Now: time.Now, Grace: 24 * time.Hour}
 	drained := make(chan struct{})
@@ -184,6 +162,38 @@ func run(ctx context.Context) error {
 		ReadTimeout: 10 * time.Minute, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second,
 	}
 	return serve(ctx, server)
+}
+
+func buildTransport(
+	repository *persistence.Repository,
+	accountService *accounts.Service,
+	managed *storage.Store,
+	runtime *runtimeclient.Client,
+	runService *runs.Service,
+	roomService *rooms.Service,
+	saveService *saves.Service,
+	scanService *scans.Service,
+) *httpapi.Server {
+	return &httpapi.Server{
+		Accounts: accountService, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
+		CookieName: "retrom_session",
+		Runtime:    runtime, Storage: managed, Sources: storage.Sources{},
+		WebRoot:   environment("RETROM_WEB_ROOT", "web"),
+		Directory: &directory.Service{Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now},
+		Library: &library.Service{
+			Repository: repository, Storage: managed, Runtime: runtime,
+			ValidateConfig: runtime.Validate, Now: time.Now,
+		},
+		Tags:      &tags.Service{Repository: repository, Now: time.Now},
+		Favorites: &favorites.Service{Repository: repository, Now: time.Now},
+		InputProfiles: &inputprofiles.Service{
+			Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now,
+		},
+		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
+		Bios:  &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
+		Scans: scanService,
+		Home:  &home.Service{Repository: repository, Saves: saveService},
+	}
 }
 
 func serve(ctx context.Context, server *http.Server) error {

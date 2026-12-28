@@ -20,21 +20,46 @@ export type RoomSocketState = {
   setRoom: (room: Schema<"Room">) => void;
 };
 
+type SocketDataState = {
+  ownerRoomId: string | null;
+  room: Schema<"Room"> | null;
+  iceConfig: Schema<"RoomIceConfig"> | null;
+  connected: boolean;
+  reconnecting: boolean;
+  closedReason: string | null;
+};
+
+const EMPTY_SOCKET_STATE: SocketDataState = {
+  ownerRoomId: null,
+  room: null,
+  iceConfig: null,
+  connected: false,
+  reconnecting: false,
+  closedReason: null,
+};
+
 export function useRoomSocket(
   roomId: string | null,
   onSignal: (message: RoomWSMessage) => void,
 ): RoomSocketState {
-  const [room, setRoomState] = useState<Schema<"Room"> | null>(null);
-  const [iceConfig, setIceConfig] = useState<Schema<"RoomIceConfig"> | null>(null);
-  const [connected, setConnected] = useState(false);
-  const [reconnecting, setReconnecting] = useState(false);
-  const [closedReason, setClosedReason] = useState<string | null>(null);
+  const [state, setState] = useState<SocketDataState>(EMPTY_SOCKET_STATE);
 
   const socketRef = useRef<WebSocket | null>(null);
   const onSignalRef = useRef(onSignal);
   useEffect(() => {
     onSignalRef.current = onSignal;
   }, [onSignal]);
+
+  const patchForRoom = useCallback(
+    (targetRoomId: string, patch: Partial<Omit<SocketDataState, "ownerRoomId">>) => {
+      setState((prev) =>
+        prev.ownerRoomId === targetRoomId
+          ? { ...prev, ...patch }
+          : { ...EMPTY_SOCKET_STATE, ownerRoomId: targetRoomId, ...patch },
+      );
+    },
+    [],
+  );
 
   const sendSignal = useCallback((message: RoomWSMessage): boolean => {
     const ws = socketRef.current;
@@ -55,12 +80,22 @@ export function useRoomSocket(
           params: { path: { roomId } },
         }),
       );
-      setIceConfig(next);
+      patchForRoom(roomId, { iceConfig: next });
       return next;
     } catch {
       return null;
     }
-  }, [roomId]);
+  }, [roomId, patchForRoom]);
+
+  const setRoom = useCallback(
+    (nextRoom: Schema<"Room">) => {
+      if (!roomId) {
+        return;
+      }
+      patchForRoom(roomId, { room: nextRoom });
+    },
+    [roomId, patchForRoom],
+  );
 
   useEffect(() => {
     if (!roomId) {
@@ -86,7 +121,7 @@ export function useRoomSocket(
       if (disposed) {
         return;
       }
-      setReconnecting(true);
+      patchForRoom(roomId, { reconnecting: true });
       const delay = backoffMs;
       backoffMs = Math.min(MAX_RECONNECT_MS, backoffMs * 2);
       reconnectTimer = window.setTimeout(() => void startSession(), delay);
@@ -105,8 +140,7 @@ export function useRoomSocket(
           return;
         }
         backoffMs = INITIAL_RECONNECT_MS;
-        setConnected(true);
-        setReconnecting(false);
+        patchForRoom(roomId, { connected: true, reconnecting: false });
         heartbeatTimer = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "ping" }));
@@ -125,16 +159,14 @@ export function useRoomSocket(
           return;
         }
         if (parsed.type === "room_snapshot") {
-          if (parsed.room) {
-            setRoomState(parsed.room);
-          }
-          if (parsed.iceConfig) {
-            setIceConfig(parsed.iceConfig);
-          }
+          patchForRoom(roomId, {
+            ...(parsed.room ? { room: parsed.room } : {}),
+            ...(parsed.iceConfig ? { iceConfig: parsed.iceConfig } : {}),
+          });
         } else if (parsed.type === "room_updated" && parsed.room) {
-          setRoomState(parsed.room);
+          patchForRoom(roomId, { room: parsed.room });
         } else if (parsed.type === "room_closed") {
-          setClosedReason(parsed.reason ?? "ROOM_CLOSED");
+          patchForRoom(roomId, { closedReason: parsed.reason ?? "ROOM_CLOSED" });
         }
         onSignalRef.current(parsed);
       });
@@ -147,12 +179,15 @@ export function useRoomSocket(
         if (disposed) {
           return;
         }
-        setConnected(false);
         if (TERMINAL_CLOSE_CODES.has(event.code)) {
-          setReconnecting(false);
-          setClosedReason(event.reason || "ROOM_CLOSED");
+          patchForRoom(roomId, {
+            connected: false,
+            reconnecting: false,
+            closedReason: event.reason || "ROOM_CLOSED",
+          });
           return;
         }
+        patchForRoom(roomId, { connected: false });
         scheduleReconnect();
       });
     };
@@ -166,14 +201,15 @@ export function useRoomSocket(
         return;
       }
       if (probe.kind === "closed") {
-        setConnected(false);
-        setReconnecting(false);
-        setClosedReason(probe.reason);
+        patchForRoom(roomId, {
+          connected: false,
+          reconnecting: false,
+          closedReason: probe.reason,
+        });
         return;
       }
       if (probe.kind === "open") {
-        setClosedReason(null);
-        setRoomState(probe.room);
+        patchForRoom(roomId, { closedReason: null, room: probe.room });
         openWebSocket();
         return;
       }
@@ -189,21 +225,20 @@ export function useRoomSocket(
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         ws.close(1000, "CLIENT_UNMOUNT");
       }
-      setConnected(false);
-      setReconnecting(false);
-      setClosedReason(null);
+      setState((prev) => (prev.ownerRoomId === roomId ? EMPTY_SOCKET_STATE : prev));
     };
-  }, [roomId]);
+  }, [roomId, patchForRoom]);
 
+  const active = Boolean(roomId) && state.ownerRoomId === roomId;
   return {
-    room,
-    iceConfig,
-    connected,
-    reconnecting,
-    closedReason,
+    room: active ? state.room : null,
+    iceConfig: active ? state.iceConfig : null,
+    connected: active && state.connected,
+    reconnecting: active && state.reconnecting,
+    closedReason: active ? state.closedReason : null,
     sendSignal,
     refreshIceConfig,
-    setRoom: setRoomState,
+    setRoom,
   };
 }
 

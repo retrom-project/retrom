@@ -1,6 +1,8 @@
 import type {
   LaunchEnvelopeV1,
   RuntimeHostV1,
+  RuntimeInputMappingV1,
+  RuntimePortRoutingV1,
   RuntimeWebResourceV1,
 } from "./contract";
 import { prepareIsolatedFrame } from "./isolated-frame";
@@ -18,6 +20,10 @@ export function createRuntimeHost(
   localRestore: Uint8Array | null = null,
   contentLoading: ContentLoading = "ON_DEMAND",
   storageOwner?: string,
+  inputOptions?: {
+    inputMapping?: RuntimeInputMappingV1 | null;
+    portRouting?: RuntimePortRoutingV1 | null;
+  },
 ): RuntimeHostV1 {
   const frames = new Set<HTMLIFrameElement>();
   signal.addEventListener(
@@ -40,6 +46,8 @@ export function createRuntimeHost(
     touchGamepadEnabled: readTouchGamepadPreference(envelope.runtime.coreId),
     touchStickMode: readTouchStickPreference(envelope.runtime.coreId),
     ...(renderResolution ? { renderResolution } : {}),
+    ...(inputOptions?.inputMapping ? { inputMapping: inputOptions.inputMapping } : {}),
+    ...(inputOptions?.portRouting ? { portRouting: inputOptions.portRouting } : {}),
     contentLoading:
       envelope.runtime.capabilities.contentLoading === "PRELOAD_ONLY"
         ? "PRELOAD"

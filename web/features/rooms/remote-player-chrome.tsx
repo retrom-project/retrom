@@ -14,11 +14,14 @@ export function RemotePlayerBar({
   controlsAvailable,
   controlsOpen,
   controlsButtonRef,
+  inputMappingAvailable,
+  inputMappingOpen,
   touchAvailable,
   touchEnabled,
   onBack,
   onQuickJoin,
   onToggleControls,
+  onToggleInputMapping,
   onToggleTouch,
   onToggleStats,
   onToggleMute,
@@ -34,11 +37,14 @@ export function RemotePlayerBar({
   controlsAvailable: boolean;
   controlsOpen: boolean;
   controlsButtonRef: RefObject<HTMLButtonElement | null>;
+  inputMappingAvailable?: boolean;
+  inputMappingOpen?: boolean;
   touchAvailable: boolean;
   touchEnabled: boolean;
   onBack: () => void;
   onQuickJoin: () => void;
   onToggleControls: () => void;
+  onToggleInputMapping?: () => void;
   onToggleTouch: () => void;
   onToggleStats: () => void;
   onToggleMute: () => void;
@@ -78,6 +84,17 @@ export function RemotePlayerBar({
           >
             <AppIcon name="keyboard" />
             <span className="remote-btn-label">按键说明</span>
+          </button>
+        ) : null}
+        {inputMappingAvailable && onToggleInputMapping ? (
+          <button
+            className="button secondary"
+            aria-pressed={Boolean(inputMappingOpen)}
+            onClick={onToggleInputMapping}
+            aria-label="按键设置"
+          >
+            <AppIcon name="settings" />
+            <span className="remote-btn-label">按键设置</span>
           </button>
         ) : null}
         {touchAvailable ? (

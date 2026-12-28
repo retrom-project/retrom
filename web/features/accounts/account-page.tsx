@@ -6,6 +6,7 @@ import { PageHeader, StatusBadge } from "@/components/ui";
 import { PwaSettings } from "@/features/pwa/pwa-controls";
 import { BrowserStorageSettings } from "./browser-storage-settings";
 import { PasswordDialog } from "./password-dialog";
+import { AccountInputProfilesPanel } from "@/features/input-profiles/account-input-profiles-panel";
 export function AccountPage() {
   const { context } = useAuth();
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -59,6 +60,7 @@ export function AccountPage() {
         <PwaSettings />
       </div>
       <ContentPreferencesPanel />
+      <AccountInputProfilesPanel />
       <BrowserStorageSettings />
       {passwordOpen ? <PasswordDialog onClose={() => setPasswordOpen(false)} /> : null}
     </>

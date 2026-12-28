@@ -273,6 +273,15 @@
     },
     "/api/v1/runtime/providers": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1providers"
+    },
+    "/api/v1/input-profiles": {
+      "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles"
+    },
+    "/api/v1/input-profiles/effective": {
+      "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles~1effective"
+    },
+    "/api/v1/input-profiles/{scope}/{scopeKey}": {
+      "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles~1{scope}~1{scopeKey}"
     }
   },
   "components": {
@@ -673,6 +682,39 @@
       },
       "UploadGameTranslationMultipartBody": {
         "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
+      },
+      "GamepadSource": {
+        "$ref": "./components/common.yaml#/components/schemas/GamepadSource"
+      },
+      "PortInputBindings": {
+        "$ref": "./components/common.yaml#/components/schemas/PortInputBindings"
+      },
+      "InputProfileBindings": {
+        "$ref": "./components/common.yaml#/components/schemas/InputProfileBindings"
+      },
+      "InputActionSpec": {
+        "$ref": "./components/common.yaml#/components/schemas/InputActionSpec"
+      },
+      "InputSchemaVariant": {
+        "$ref": "./components/common.yaml#/components/schemas/InputSchemaVariant"
+      },
+      "InputSchema": {
+        "$ref": "./components/common.yaml#/components/schemas/InputSchema"
+      },
+      "InputProfileScope": {
+        "$ref": "./components/common.yaml#/components/schemas/InputProfileScope"
+      },
+      "UserInputProfile": {
+        "$ref": "./components/common.yaml#/components/schemas/UserInputProfile"
+      },
+      "UserInputProfileList": {
+        "$ref": "./components/common.yaml#/components/schemas/UserInputProfileList"
+      },
+      "EffectiveInputProfiles": {
+        "$ref": "./components/common.yaml#/components/schemas/EffectiveInputProfiles"
+      },
+      "UpsertUserInputProfileRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/UpsertUserInputProfileRequest"
       }
     }
   }

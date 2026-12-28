@@ -9,6 +9,7 @@ import type {
   RuntimeEventV1,
   RuntimeFailureV1,
   RuntimeFinalSnapshotV1,
+  RuntimeInputMappingV1,
   RuntimeStateV1,
   RuntimeStartupTaskV1,
   RuntimeStartupInteractionV1,
@@ -38,9 +39,14 @@ export function usePlayerSession(
   onBeforeUnmount: () => Promise<void>,
   startAllowed = true,
   restartKey = 0,
+  initialInputMapping: RuntimeInputMappingV1 | null = null,
 ) {
   const mount = useRef<HTMLDivElement>(null);
   const runtime = useRef<PlayerRuntimeV1 | null>(null);
+  const initialInputMappingRef = useRef<RuntimeInputMappingV1 | null>(initialInputMapping);
+  useEffect(() => {
+    initialInputMappingRef.current = initialInputMapping;
+  }, [initialInputMapping]);
   const callbacks = useRef({ onNativeChange, onExit, onUnmountSnapshot, onBeforeUnmount });
   useEffect(() => {
     callbacks.current = { onNativeChange, onExit, onUnmountSnapshot, onBeforeUnmount };
@@ -141,27 +147,11 @@ export function usePlayerSession(
         transfer.reset();
         const providerTask: RuntimeStartupTaskV1 = { id: "host:provider-module", kind: "PROVIDER_MODULE", state: "RUNNING", progress: null };
         setTasks(timeline.receive(providerTask));
-        const original = validateLaunchEnvelopeBoundary(run.envelope);
-        const envelope: LaunchEnvelopeV1 = restore
-          ? {
-              ...original,
-              restore: {
-                kind: "LOCAL",
-                format: restore.checkpoint.format,
-                sha256: await hash(restore.checkpoint.bytes),
-                sizeBytes: restore.checkpoint.bytes.length,
-              },
-            }
-          : original;
+        const envelope = await prepareSessionEnvelope(run.envelope, restore);
+        const inputOptions = initialInputMappingRef.current ? { inputMapping: initialInputMappingRef.current } : undefined;
         instance = await loadProviderRuntime(
           envelope,
-          createRuntimeHost(
-            envelope,
-            controller.signal,
-            restore?.checkpoint.bytes ?? null,
-            contentLoading,
-            userId,
-          ),
+          createRuntimeHost(envelope, controller.signal, restore?.checkpoint.bytes ?? null, contentLoading, userId, inputOptions),
         );
         if (controller.signal.aborted || !permitted()) {
           await instance.exit();
@@ -276,6 +266,23 @@ function createStartupTransferController(
     },
   };
 }
+async function prepareSessionEnvelope(
+  rawEnvelope: unknown,
+  restore: RuntimeFinalSnapshotV1 | null,
+): Promise<LaunchEnvelopeV1> {
+  const original = validateLaunchEnvelopeBoundary(rawEnvelope);
+  if (!restore) { return original; }
+  return {
+    ...original,
+    restore: {
+      kind: "LOCAL",
+      format: restore.checkpoint.format,
+      sha256: await hash(restore.checkpoint.bytes),
+      sizeBytes: restore.checkpoint.bytes.length,
+    },
+  };
+}
+
 async function hash(bytes: Uint8Array) {
   const digest = await crypto.subtle.digest(
     "SHA-256",

@@ -52,6 +52,28 @@ function BindingGroupCard({
   );
 }
 
+function ControlGuideSummaryHeader({
+  summary,
+  onCustomize,
+}: {
+  summary: string;
+  onCustomize?: () => void;
+}) {
+  return (
+    <div className={styles.summaryRow}>
+      <p className={styles.summary}>
+        <ControlRichText text={summary} compact />
+      </p>
+      {onCustomize ? (
+        <button type="button" className="button secondary" onClick={onCustomize}>
+          <AppIcon name="settings" />
+          自定义按键
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function ControlGuideSheet({
   open,
   onClose,
@@ -61,6 +83,7 @@ export function ControlGuideSheet({
   placement = "right",
   defaultDevice = "keyboard",
   returnFocusRef,
+  onCustomize,
 }: {
   open: boolean;
   onClose: () => void;
@@ -70,6 +93,7 @@ export function ControlGuideSheet({
   placement?: ResponsiveSheetPlacement;
   defaultDevice?: Device;
   returnFocusRef?: RefObject<HTMLElement | null>;
+  onCustomize?: () => void;
 }) {
   const baseId = useId();
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
@@ -110,9 +134,7 @@ export function ControlGuideSheet({
       returnFocusRef={returnFocusRef}
     >
       <div className={styles.body}>
-        <p className={styles.summary}>
-          <ControlRichText text={guide.summary} compact />
-        </p>
+        <ControlGuideSummaryHeader summary={guide.summary} onCustomize={onCustomize} />
         {guide.schemes.length > 1 ? (
           <div className={styles.tabs} role="tablist" aria-label="操作方式">
             {guide.schemes.map((scheme, index) => {
