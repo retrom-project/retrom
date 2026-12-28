@@ -27,11 +27,13 @@ type ControlConfig = {
 };
 export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, onMenu: () => void, onPause: () => void, options: ControlConfig) {
   const config = useRef({ onMenu, onPause, ...options });
+  const focusObserved = useRef(false);
   useLayoutEffect(() => { config.current = { onMenu, onPause, ...options }; }, [onMenu, onPause, options]);
   useEffect(() => {
     const instance = runtime.current;
     if (instance && ["RUNNING", "PAUSED"].includes(instance.getState())) {
-      applyFilter(instance, getActiveImmersiveGamepadIndex(), options.suppressInput, config.current.onFailure);
+      const suppressed = options.suppressInput || isDocumentSuspended(focusObserved.current);
+      applyFilter(instance, getActiveImmersiveGamepadIndex(), suppressed, config.current.onFailure);
     }
   }, [runtime, options.suppressInput, options.state]);
   useEffect(() => {
@@ -45,6 +47,7 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
       if (!keyboardOwnedByOverlay(event, config.current)) { handleKeyboard(event, runtime.current, config.current); }
     }
     const unsubscribe = browserGamepadSource.subscribe((frame) => {
+      if (!frame.suspended) { focusObserved.current = true; }
       const instance = runtime.current;
       const current = config.current;
       const active = isActiveRuntime(instance);
@@ -73,6 +76,12 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
       window.removeEventListener("keydown", keyboard, true);
     };
   }, [runtime]);
+}
+
+function isDocumentSuspended(focusObserved: boolean) {
+  if (typeof document === "undefined") { return false; }
+  if (document.visibilityState !== "visible") { return true; }
+  return focusObserved && typeof document.hasFocus === "function" && !document.hasFocus();
 }
 
 function isActiveRuntime(instance: PlayerRuntimeV1 | null): instance is PlayerRuntimeV1 {

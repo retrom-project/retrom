@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { decodeRemoteInputPacket, INPUT_MSG_RELEASE } from "./protocol";
 import { RemoteInputSampler, resolveKeyboardButtonMap } from "./remote-input-sampler";
 
@@ -90,6 +90,70 @@ describe("RemoteInputSampler sequence monotonicity", () => {
       expect(decodeRemoteInputPacket(packets[packets.length - 1]!)!.type).toBe(INPUT_MSG_RELEASE);
       sampler.stop();
     } finally {
+      Object.defineProperty(navigator, "getGamepads", {
+        configurable: true,
+        value: originalGetGamepads,
+      });
+    }
+  });
+
+  it("ignores physical gamepads while blurred or unfocused and resumes when focus returns", () => {
+    vi.useFakeTimers();
+    const packets: ArrayBuffer[] = [];
+    const originalGetGamepads = navigator.getGamepads;
+    let hasFocus = true;
+    const hasFocusSpy = vi.spyOn(document, "hasFocus").mockImplementation(() => hasFocus);
+    let button0Pressed = true;
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [
+        {
+          id: "Guest Pad",
+          index: 0,
+          connected: true,
+          mapping: "standard",
+          timestamp: 1,
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            pressed: i === 0 && button0Pressed,
+            touched: i === 0 && button0Pressed,
+            value: i === 0 && button0Pressed ? 1 : 0,
+          })),
+        },
+      ],
+    });
+    try {
+      const sampler = new RemoteInputSampler((bytes) => packets.push(bytes));
+      sampler.start();
+      vi.advanceTimersByTime(16);
+      expect(decodeRemoteInputPacket(packets.at(-1)!)?.state.buttonsMask).toBe(1);
+
+      // Losing window focus releases input and prevents gamepad polling while unfocused.
+      hasFocus = false;
+      window.dispatchEvent(new Event("blur"));
+      expect(decodeRemoteInputPacket(packets.at(-1)!)?.type).toBe(INPUT_MSG_RELEASE);
+      const countAtBlur = packets.length;
+      vi.advanceTimersByTime(200);
+      for (const packet of packets.slice(countAtBlur)) {
+        expect(decodeRemoteInputPacket(packet)?.state.buttonsMask).toBe(0);
+      }
+
+      // Regaining focus resumes gamepad polling.
+      hasFocus = true;
+      window.dispatchEvent(new Event("focus"));
+      vi.advanceTimersByTime(16);
+      expect(decodeRemoteInputPacket(packets.at(-1)!)?.state.buttonsMask).toBe(1);
+
+      // Losing hasFocus without blur also releases and suppresses gamepad polling.
+      hasFocus = false;
+      vi.advanceTimersByTime(16);
+      expect(decodeRemoteInputPacket(packets.at(-1)!)?.state.buttonsMask).toBe(0);
+
+      button0Pressed = false;
+      sampler.stop();
+    } finally {
+      hasFocusSpy.mockRestore();
+      vi.useRealTimers();
       Object.defineProperty(navigator, "getGamepads", {
         configurable: true,
         value: originalGetGamepads,

@@ -117,6 +117,8 @@ export class RemoteInputSampler {
   private lastAxes: [number, number, number, number] = [0, 0, 0, 0];
   private lastSentAt = 0;
   private suppressed = false;
+  private blurred = false;
+  private everFocused = false;
 
   constructor(
     private readonly sendPacket: (bytes: ArrayBuffer) => void,
@@ -154,9 +156,12 @@ export class RemoteInputSampler {
     if (this.timer !== null) {
       return;
     }
+    this.blurred = typeof document !== "undefined" && Boolean(document.hidden);
+    this.everFocused = typeof document !== "undefined" && typeof document.hasFocus === "function" && document.hasFocus();
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
+    window.addEventListener("focus", this.onFocus);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     this.timer = window.setInterval(this.tick, SAMPLE_INTERVAL_MS);
   }
@@ -169,9 +174,12 @@ export class RemoteInputSampler {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
+    window.removeEventListener("focus", this.onFocus);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     this.pressedKeys.clear();
     this.virtualMask = 0;
+    this.blurred = false;
+    this.everFocused = false;
     this.emitRelease();
   }
 
@@ -224,16 +232,42 @@ export class RemoteInputSampler {
   };
 
   private readonly onBlur = () => {
+    this.blurred = true;
     this.pressedKeys.clear();
     this.virtualMask = 0;
     this.emitRelease();
   };
 
+  private readonly onFocus = () => {
+    this.everFocused = true;
+    this.blurred = false;
+  };
+
   private readonly onVisibilityChange = () => {
     if (document.hidden) {
       this.onBlur();
+    } else if (typeof document.hasFocus === "function" && document.hasFocus()) {
+      this.onFocus();
     }
   };
+
+  private isGamepadActive(): boolean {
+    if (typeof document === "undefined") {
+      return !this.blurred;
+    }
+    if (document.hidden || document.visibilityState === "hidden") {
+      return false;
+    }
+    if (typeof document.hasFocus === "function" && document.hasFocus()) {
+      this.everFocused = true;
+      this.blurred = false;
+      return true;
+    }
+    if (this.everFocused) {
+      return false;
+    }
+    return !this.blurred;
+  }
 
   private readonly tick = () => {
     if (this.suppressed) {
@@ -301,6 +335,9 @@ export class RemoteInputSampler {
   }
 
   private sampleGamepads(mask: number, axes: [number, number, number, number]): number {
+    if (!this.isGamepadActive()) {
+      return mask;
+    }
     const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
     const pad = Array.from(pads).find((item): item is Gamepad => Boolean(item?.connected));
     if (!pad) { return mask; }

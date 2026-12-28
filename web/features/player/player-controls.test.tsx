@@ -117,3 +117,49 @@ it("sends B to the active nested editor dialog without closing the whole player 
   expect(innerCancel).toHaveBeenCalledOnce();
   expect(outerCancel).not.toHaveBeenCalled();
 });
+
+it("keeps gamepad input suppressed while unfocused even when runtime state or overlay props update", () => {
+  const instance = runtimeFixture();
+  vi.spyOn(instance, "getCapabilities").mockReturnValue({ ...instance.getCapabilities(), inputFilter: true });
+  vi.spyOn(instance, "getInputCapabilities").mockReturnValue({ hostShortcuts: ["MENU"] });
+  const filter = vi.spyOn(instance, "setInputFilter");
+  let focused = true;
+  const hasFocusSpy = vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+  try {
+    const runtime = { current: instance };
+    const { rerender } = renderHook(
+      ({ suppressInput, state }: { suppressInput: boolean; state: string }) =>
+        usePlayerControls(runtime, vi.fn(), vi.fn(), {
+          suppressInput,
+          state,
+          menuOpen: false,
+          immersive: false,
+          dialogOpen: false,
+          onCancel: vi.fn(),
+          onFailure: vi.fn(),
+        }),
+      { initialProps: { suppressInput: false, state: "RUNNING" } },
+    );
+
+    // Observe focused frame first.
+    act(() => frameListener(frame(false, 100)));
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: false });
+
+    // Switch focus to another window (e.g. 2P guest tab): frame.suspended arrives.
+    focused = false;
+    act(() => frameListener({ nowMs: 116, suspended: true, gamepads: [] }));
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: true });
+
+    // Overlay/state change while still unfocused must NOT lift suppression.
+    rerender({ suppressInput: true, state: "RUNNING" });
+    rerender({ suppressInput: false, state: "RUNNING" });
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: true });
+
+    // Focus returns: suppression lifts immediately.
+    focused = true;
+    act(() => frameListener(frame(false, 200)));
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: false });
+  } finally {
+    hasFocusSpy.mockRestore();
+  }
+});

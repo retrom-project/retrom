@@ -30,15 +30,19 @@ function snapshot(gamepad: Gamepad): GamepadSnapshot {
 export class BrowserGamepadSource implements GamepadFrameSource {
   private listeners = new Set<GamepadFrameListener>();
   private animationFrame: number | null = null;
+  private suspended = false;
 
   subscribe(listener: GamepadFrameListener) {
     this.listeners.add(listener);
     if (this.listeners.size === 1) {
+      this.suspended = false;
       document.addEventListener("visibilitychange", this.visibilityChanged);
       window.addEventListener("blur", this.windowBlurred);
       window.addEventListener("gamepadconnected", this.connectionChanged);
       window.addEventListener("gamepaddisconnected", this.connectionChanged);
       this.schedule();
+    } else if (this.suspended) {
+      listener({ gamepads: [], nowMs: performance.now(), suspended: true });
     }
     return () => {
       this.listeners.delete(listener);
@@ -51,10 +55,14 @@ export class BrowserGamepadSource implements GamepadFrameSource {
   private readonly tick = (nowMs: number) => {
     this.animationFrame = null;
     if (document.visibilityState === "visible" && document.hasFocus()) {
+      this.suspended = false;
       const gamepads = Array.from(navigator.getGamepads?.() ?? [])
         .filter((value): value is Gamepad => value !== null)
         .map(snapshot);
       this.emit({ gamepads, nowMs, suspended: false });
+    } else if (!this.suspended) {
+      this.suspended = true;
+      this.emit({ gamepads: [], nowMs, suspended: true });
     }
     this.schedule();
   };
@@ -69,6 +77,10 @@ export class BrowserGamepadSource implements GamepadFrameSource {
   private readonly connectionChanged = () => this.schedule();
 
   private emitSuspended() {
+    if (this.suspended) {
+      return;
+    }
+    this.suspended = true;
     this.emit({ gamepads: [], nowMs: performance.now(), suspended: true });
   }
 
@@ -89,6 +101,7 @@ export class BrowserGamepadSource implements GamepadFrameSource {
       window.cancelAnimationFrame(this.animationFrame);
     }
     this.animationFrame = null;
+    this.suspended = false;
     document.removeEventListener("visibilitychange", this.visibilityChanged);
     window.removeEventListener("blur", this.windowBlurred);
     window.removeEventListener("gamepadconnected", this.connectionChanged);

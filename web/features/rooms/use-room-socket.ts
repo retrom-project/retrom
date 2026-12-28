@@ -189,6 +189,8 @@ export function useRoomSocket(
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
         ws.close(1000, "CLIENT_UNMOUNT");
       }
+      setRoomState(null);
+      setIceConfig(null);
       setConnected(false);
       setReconnecting(false);
       setClosedReason(null);
@@ -196,11 +198,11 @@ export function useRoomSocket(
   }, [roomId]);
 
   return {
-    room,
-    iceConfig,
-    connected,
-    reconnecting,
-    closedReason,
+    room: roomId ? room : null,
+    iceConfig: roomId ? iceConfig : null,
+    connected: Boolean(roomId) && connected,
+    reconnecting: Boolean(roomId) && reconnecting,
+    closedReason: roomId ? closedReason : null,
     sendSignal,
     refreshIceConfig,
     setRoom: setRoomState,
