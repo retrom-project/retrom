@@ -213,18 +213,6 @@ export function BackupRepairTab({
 
   return (
     <div className="backup-stack">
-      <BackupTaskPanel
-        task={status.task}
-        expectedKind="repair"
-        onCancel={onCancelTask}
-        cancelling={busyAction === "cancel"}
-        onDismiss={onDismissTask}
-        dismissing={busyAction === "dismiss"}
-        renderFailureAction={(issue) => (
-          <ResolveIssueButtons issue={issue} disabled={busyAction !== ""} onResolve={onResolveIssue} />
-        )}
-      />
-
       <section className="panel">
         <div className="panel-head">
           <div>
@@ -258,6 +246,18 @@ export function BackupRepairTab({
           ) : null}
         </div>
       </section>
+
+      <BackupTaskPanel
+        task={status.task}
+        expectedKind="repair"
+        onCancel={onCancelTask}
+        cancelling={busyAction === "cancel"}
+        onDismiss={onDismissTask}
+        dismissing={busyAction === "dismiss"}
+        renderFailureAction={(issue) => (
+          <ResolveIssueButtons issue={issue} disabled={busyAction !== ""} onResolve={onResolveIssue} />
+        )}
+      />
 
       {status.enabled ? (
         <BackupGCPanel

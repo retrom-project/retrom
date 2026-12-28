@@ -188,6 +188,7 @@ export function useBackupManager() {
     startRepair: () =>
       void withBusy("repair", "启动本地修复任务失败。", async () => {
         result(await api.POST("/api/v1/admin/backup/repair/start", { body: { verifySha256 } }));
+        setVerifyResult(null);
         notify({ tone: "good", message: "已启动本地文件 S3 补齐任务。" });
         triggerReload();
       }),

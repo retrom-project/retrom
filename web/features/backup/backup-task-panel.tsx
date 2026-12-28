@@ -1,6 +1,8 @@
 "use client";
 import { FeedbackBanner, StatusBadge } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
+import { formatTime } from "@/lib/format-time";
+import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
 import {
   type BackupTaskIssue,
   type BackupTaskState,
@@ -85,6 +87,14 @@ function taskProgressPercent(task: BackupTaskState): number {
   return percentOf(doneItems, task.totalItems);
 }
 
+function formatTaskProgressMeta(task: BackupTaskState, pct: number): string {
+  if (task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0) {
+    return "100% · 无需下载";
+  }
+  const speedText = task.status === "running" ? ` · ${formatSpeed(task.bytesPerSecond)}` : "";
+  return `${pct}% · ${formatBytes(task.processedBytes)} / ${formatBytes(task.totalBytes)}${speedText}`;
+}
+
 export function BackupTaskPanel({
   task,
   expectedKind,
@@ -102,18 +112,16 @@ export function BackupTaskPanel({
   dismissing: boolean;
   renderFailureAction?: (issue: BackupTaskIssue) => React.ReactNode;
 }) {
+  const timeZone = useBrowserTimeZone();
   if (task.status === "idle" || (task.kind && task.kind !== expectedKind)) {
     return null;
   }
   const badge = taskStatusLabel(task.status);
   const pct = taskProgressPercent(task);
-  const noTransferNeeded = task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0;
   const title = expectedKind === "restore" ? "游戏库重建进度" : "本地文件修复进度";
-  const speedText = task.status === "running" ? ` · ${formatSpeed(task.bytesPerSecond)}` : "";
   const chunkText = task.totalChunks > 0 ? `（分块 ${task.currentChunk}/${task.totalChunks}）` : "";
-  const progressMeta = noTransferNeeded
-    ? "100% · 无需下载"
-    : `${pct}% · ${formatBytes(task.processedBytes)} / ${formatBytes(task.totalBytes)}${speedText}`;
+  const finishedText = task.finishedAtMs ? ` · 结束于 ${formatTime(task.finishedAtMs, timeZone, "full")}` : "";
+  const progressMeta = formatTaskProgressMeta(task, pct);
 
   return (
     <section className="panel" aria-label="任务进度">
@@ -122,7 +130,7 @@ export function BackupTaskPanel({
           <h2>{title}</h2>
           <p>
             已完成 {task.completedItems} · 跳过 {task.skippedItems} · 告警 {task.warningItems} · 失败{" "}
-            {task.failedItems} / 共 {task.totalItems} 项
+            {task.failedItems} / 共 {task.totalItems} 项{finishedText}
           </p>
         </div>
         <div className="backup-actions-row">
