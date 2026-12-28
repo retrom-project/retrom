@@ -75,6 +75,8 @@ type providerCompressFixture struct {
 	mjsSHA       string
 	dataBytes    []byte
 	dataSHA      string
+	archiveBytes []byte
+	archiveSHA   string
 	randomBytes  []byte
 	randomSHA    string
 	devWasmBytes []byte
@@ -93,7 +95,8 @@ func newProviderCompressFixture(t *testing.T) providerCompressFixture {
 	soBytes := append([]byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}, bytes.Repeat([]byte("scummvm-plugin-side-module----"), 1024)...)
 	datBytes := append([]byte("<?xml version=\"1.0\"?>\n<datafile>"), bytes.Repeat([]byte("<game name=\"demo\"/>"), 512)...)
 	mjsBytes := bytes.Repeat([]byte("export const providerModule = 'retrom-runtime';\n"), 180)
-	dataBytes := bytes.Repeat([]byte("7z\xbc\xaf'\x1ccompressed-archive-placeholder"), 256)
+	dataBytes := bytes.Repeat([]byte("emscripten-memfs-data-bundle-payload"), 256)
+	archiveBytes := bytes.Repeat([]byte("7z\xbc\xaf'\x1ccompressed-archive-placeholder"), 256)
 	randomBytes := incompressibleBytes(8192)
 	devWasmBytes := append([]byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}, bytes.Repeat([]byte("dev-candidate-mame-wasm-bytes-"), 1024)...)
 
@@ -103,7 +106,8 @@ func newProviderCompressFixture(t *testing.T) providerCompressFixture {
 		"assets/arcade.dat":                 datBytes,
 		"client.mjs":                        mjsBytes,
 		"assets/core.data":                  dataBytes,
-		"assets/random.dat":                 randomBytes,
+		"assets/core.7z":                    archiveBytes,
+		"assets/random.data":                randomBytes,
 	}
 	allowed := make(map[string]bool, len(assets))
 	digests := make(map[string]string, len(assets))
@@ -161,8 +165,10 @@ func newProviderCompressFixture(t *testing.T) providerCompressFixture {
 		mjsSHA:       digests["client.mjs"],
 		dataBytes:    dataBytes,
 		dataSHA:      digests["assets/core.data"],
+		archiveBytes: archiveBytes,
+		archiveSHA:   digests["assets/core.7z"],
 		randomBytes:  randomBytes,
-		randomSHA:    digests["assets/random.dat"],
+		randomSHA:    digests["assets/random.data"],
 		devWasmBytes: devWasmBytes,
 		devWasmSHA:   devWasmSHA,
 	}
@@ -453,7 +459,7 @@ func assertProviderMediaTypes(t *testing.T, f providerCompressFixture) {
 		t.Fatalf("client.mjs decoded mismatch: err=%v", err)
 	}
 
-	for _, asset := range []string{"assets/scummvm/plugins/libdemo.so", "assets/arcade.dat"} {
+	for _, asset := range []string{"assets/scummvm/plugins/libdemo.so", "assets/arcade.dat", "assets/core.data"} {
 		raw := f.request(t, http.MethodGet, asset, nil)
 		gz := f.request(t, http.MethodGet, asset, map[string]string{"Accept-Encoding": "gzip"})
 		if gz.Code != http.StatusOK || gz.Header().Get("Content-Encoding") != "gzip" ||
@@ -466,16 +472,16 @@ func assertProviderMediaTypes(t *testing.T, f providerCompressFixture) {
 
 func assertProviderSkippedAssets(t *testing.T, f providerCompressFixture) {
 	t.Helper()
-	dataResp := f.request(t, http.MethodGet, "assets/core.data", map[string]string{"Accept-Encoding": "br, gzip"})
-	if dataResp.Code != http.StatusOK || dataResp.Header().Get("Content-Encoding") != "" ||
-		dataResp.Header().Get("Vary") != "" || !bytes.Equal(dataResp.Body.Bytes(), f.dataBytes) {
-		t.Fatalf(".data should not be compressed: status=%d headers=%v", dataResp.Code, dataResp.Header())
+	archiveResp := f.request(t, http.MethodGet, "assets/core.7z", map[string]string{"Accept-Encoding": "br, gzip"})
+	if archiveResp.Code != http.StatusOK || archiveResp.Header().Get("Content-Encoding") != "" ||
+		archiveResp.Header().Get("Vary") != "" || !bytes.Equal(archiveResp.Body.Bytes(), f.archiveBytes) {
+		t.Fatalf(".7z should not be compressed: status=%d headers=%v", archiveResp.Code, archiveResp.Header())
 	}
 
-	randomResp := f.request(t, http.MethodGet, "assets/random.dat", map[string]string{"Accept-Encoding": "br"})
+	randomResp := f.request(t, http.MethodGet, "assets/random.data", map[string]string{"Accept-Encoding": "br"})
 	if randomResp.Code != http.StatusOK || randomResp.Header().Get("Content-Encoding") != "" ||
 		randomResp.Header().Get("Vary") != "Accept-Encoding" || !bytes.Equal(randomResp.Body.Bytes(), f.randomBytes) {
-		t.Fatalf("incompressible .dat should serve identity: status=%d headers=%v", randomResp.Code, randomResp.Header())
+		t.Fatalf("incompressible .data should serve identity: status=%d headers=%v", randomResp.Code, randomResp.Header())
 	}
 	skipPath := filepath.Join(f.providerRoot, providersync.CompressedDirName, providersync.EncodingBrotli, f.randomSHA+".skip")
 	if _, statErr := os.Stat(skipPath); statErr != nil {
