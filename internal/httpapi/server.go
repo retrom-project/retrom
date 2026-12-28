@@ -23,6 +23,7 @@ import (
 	"retrom/internal/service/directory"
 	"retrom/internal/service/favorites"
 	"retrom/internal/service/home"
+	"retrom/internal/service/inputprofiles"
 	"retrom/internal/service/library"
 	"retrom/internal/service/recent"
 	"retrom/internal/service/rooms"
@@ -40,6 +41,7 @@ type (
 		Tags               *tags.Service
 		Library            *library.Service
 		Favorites          *favorites.Service
+		InputProfiles      *inputprofiles.Service
 		Recent             *recent.Service
 		Runs               *runs.Service
 		Rooms              *rooms.Service

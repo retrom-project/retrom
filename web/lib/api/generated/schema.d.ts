@@ -1413,6 +1413,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/input-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListInputProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/input-profiles/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetEffectiveInputProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/input-profiles/{scope}/{scopeKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpsertInputProfile"];
+        post?: never;
+        delete: operations["DeleteInputProfile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2089,6 +2137,7 @@ export interface components {
                 extensions: string[];
             };
             controlGuide?: components["schemas"]["ControlGuide"];
+            inputSchema?: components["schemas"]["InputSchema"];
             remoteKeyMap?: {
                 [key: string]: number;
             };
@@ -2499,6 +2548,80 @@ export interface components {
             activate?: boolean;
             /** Format: binary */
             file: string;
+        };
+        GamepadSource: {
+            /** @enum {string} */
+            kind: "button" | "axis";
+            index: number;
+            /** @enum {integer} */
+            dir?: -1 | 1;
+        };
+        PortInputBindings: {
+            keyboard?: {
+                [key: string]: string[];
+            };
+            gamepad?: {
+                [key: string]: components["schemas"]["GamepadSource"][];
+            };
+        };
+        InputProfileBindings: {
+            ports: {
+                [key: string]: components["schemas"]["PortInputBindings"];
+            };
+        };
+        InputActionSpec: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            group: "direction" | "action" | "shoulder" | "system" | "analog";
+            note?: string;
+        };
+        InputSchemaVariant: {
+            /** @enum {string} */
+            mode: "STANDARD_PAD" | "RAW_KEYBOARD_WITH_PAD" | "GAMEPAD_ONLY";
+            maxLocalPorts: number;
+            actions: components["schemas"]["InputActionSpec"][];
+            defaults: components["schemas"]["InputProfileBindings"];
+        };
+        InputSchema: {
+            /** @enum {string} */
+            mode: "STANDARD_PAD" | "RAW_KEYBOARD_WITH_PAD" | "GAMEPAD_ONLY";
+            maxLocalPorts: number;
+            actions: components["schemas"]["InputActionSpec"][];
+            defaults: components["schemas"]["InputProfileBindings"];
+            byPlatform?: {
+                [key: string]: components["schemas"]["InputSchemaVariant"];
+            };
+        };
+        /** @enum {string} */
+        InputProfileScope: "global" | "core" | "game";
+        UserInputProfile: {
+            /** Format: uuid */
+            id: string;
+            scope: components["schemas"]["InputProfileScope"];
+            scopeKey: string;
+            bindings: components["schemas"]["InputProfileBindings"];
+            /** Format: int64 */
+            version: number;
+            /** Format: int64 */
+            createdAtMs: number;
+            /** Format: int64 */
+            updatedAtMs: number;
+            gameTitle?: string;
+            coreName?: string;
+        };
+        UserInputProfileList: {
+            items: components["schemas"]["UserInputProfile"][];
+        };
+        EffectiveInputProfiles: {
+            global?: components["schemas"]["UserInputProfile"];
+            core?: components["schemas"]["UserInputProfile"];
+            game?: components["schemas"]["UserInputProfile"];
+        };
+        UpsertUserInputProfileRequest: {
+            bindings: components["schemas"]["InputProfileBindings"];
+            /** Format: int64 */
+            expectedVersion?: number;
         };
     };
     responses: never;
@@ -10810,6 +10933,207 @@ export interface operations {
             };
             /** @description Request failed */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ListInputProfiles: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["InputProfileScope"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInputProfileList"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    GetEffectiveInputProfiles: {
+        parameters: {
+            query: {
+                coreId: string;
+                gameId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveInputProfiles"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    UpsertInputProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: components["schemas"]["InputProfileScope"];
+                scopeKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertUserInputProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInputProfile"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DeleteInputProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: components["schemas"]["InputProfileScope"];
+                scopeKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
