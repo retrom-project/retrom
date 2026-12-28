@@ -29,6 +29,18 @@ func TestSnapshotObjectKeyFormatAndParse(t *testing.T) {
 
 func TestSnapshotWriterReaderRoundTripAndKeyMismatch(t *testing.T) {
 	master := testMasterKey(t)
+	header, wire := buildSampleSnapshot(t, master)
+
+	wrongKey := append([]byte(nil), master...)
+	wrongKey[0] ^= 0x01
+	if _, err := OpenSnapshotReader(bytes.NewReader(wire), wrongKey); !errors.Is(err, ErrKeyMismatch) {
+		t.Fatalf("expected ErrKeyMismatch, got %v", err)
+	}
+	verifySampleSnapshot(t, master, header, wire)
+}
+
+func buildSampleSnapshot(t *testing.T, master []byte) (model.SnapshotHeader, []byte) {
+	t.Helper()
 	var buf bytes.Buffer
 	writer, err := NewSnapshotWriter(&buf, master)
 	if err != nil {
@@ -65,15 +77,12 @@ func TestSnapshotWriterReaderRoundTripAndKeyMismatch(t *testing.T) {
 	if err != nil || size != int64(buf.Len()) {
 		t.Fatalf("close snapshot writer: size=%d buf=%d err=%v", size, buf.Len(), err)
 	}
+	return header, buf.Bytes()
+}
 
-	// Wrong key must fail fast with ErrKeyMismatch.
-	wrongKey := append([]byte(nil), master...)
-	wrongKey[0] ^= 0x01
-	if _, err = OpenSnapshotReader(bytes.NewReader(buf.Bytes()), wrongKey); !errors.Is(err, ErrKeyMismatch) {
-		t.Fatalf("expected ErrKeyMismatch, got %v", err)
-	}
-
-	reader, err := OpenSnapshotReader(bytes.NewReader(buf.Bytes()), master)
+func verifySampleSnapshot(t *testing.T, master []byte, header model.SnapshotHeader, wire []byte) {
+	t.Helper()
+	reader, err := OpenSnapshotReader(bytes.NewReader(wire), master)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -162,15 +162,11 @@ func (m *Manager) attachRestorableFlags(ctx context.Context, broken []model.Back
 }
 
 // StartRepair asynchronously restores all missing or corrupted local library files from S3.
-func (m *Manager) StartRepair(verifySHA256 bool) error {
+func (m *Manager) StartRepair(ctx context.Context, verifySHA256 bool) error {
 	if !m.Enabled() {
 		return fmt.Errorf("start repair: %w", ErrBackupDisabled)
 	}
-	parent := m.BaseCtx
-	if parent == nil {
-		parent = context.Background()
-	}
-	runCtx, cancel := context.WithCancel(parent)
+	runCtx, cancel := m.detachedTaskContext(ctx)
 	if err := m.beginTask(model.BackupTaskKindRepair, cancel); err != nil {
 		cancel()
 		return err
@@ -259,13 +255,24 @@ func (m *Manager) collectAllBrokenForRepair(ctx context.Context, root *os.Root,
 	return all, totalBytes, nil
 }
 
+func (m *Manager) lookupSyncedBackupObject(ctx context.Context, storageKey string) (model.BackupObject, bool) {
+	obj, err := m.Repository.GetBackupObject(ctx, storageKey)
+	if err != nil {
+		return model.BackupObject{}, false
+	}
+	if obj.Status != model.BackupStatusSynced || obj.UploadedChunks != obj.ChunkCount {
+		return model.BackupObject{}, false
+	}
+	return obj, true
+}
+
 func (m *Manager) repairOneItem(ctx context.Context, item model.BackupRepairMissingItem) error {
 	m.updateTask(func(s *model.BackupTaskState) {
 		s.CurrentItem = item.DisplayName
 		s.CurrentFile = item.StorageKey
 	})
-	obj, err := m.Repository.GetBackupObject(ctx, item.StorageKey)
-	if err != nil || obj.Status != model.BackupStatusSynced || obj.UploadedChunks != obj.ChunkCount {
+	obj, ok := m.lookupSyncedBackupObject(ctx, item.StorageKey)
+	if !ok {
 		m.appendTaskFailure(model.BackupTaskIssue{
 			Category: item.Category, ItemID: item.OwnerID, DisplayName: item.DisplayName,
 			StorageKey: item.StorageKey, SourceTable: item.SourceTable, RowID: item.RowID,
@@ -304,17 +311,21 @@ func (m *Manager) repairOneItem(ctx context.Context, item model.BackupRepairMiss
 		})
 		return nil
 	}
-	if err = m.Storage.PublishAtKey(tempKey, item.StorageKey); err != nil {
+	m.publishRepairedItem(item, tempKey)
+	return nil
+}
+
+func (m *Manager) publishRepairedItem(item model.BackupRepairMissingItem, tempKey string) {
+	if pubErr := m.Storage.PublishAtKey(tempKey, item.StorageKey); pubErr != nil {
 		_ = m.Storage.Remove(tempKey)
 		m.appendTaskFailure(model.BackupTaskIssue{
 			Category: item.Category, ItemID: item.OwnerID, DisplayName: item.DisplayName,
 			StorageKey: item.StorageKey, SourceTable: item.SourceTable, RowID: item.RowID,
-			Reason: "publish_failed", Detail: err.Error(),
+			Reason: "publish_failed", Detail: pubErr.Error(),
 		})
-		return nil
+		return
 	}
 	m.updateTask(func(s *model.BackupTaskState) { s.CompletedItems++ })
-	return nil
 }
 
 // ResolveRepairIssues applies explicit admin remediation actions for unrecoverable missing files.

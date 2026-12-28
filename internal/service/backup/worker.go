@@ -213,8 +213,11 @@ func (m *Manager) uploadPending(ctx context.Context) error {
 		concurrency = defaultConcurrency
 	}
 	for {
-		if ctx.Err() != nil || m.isTaskRunning() {
+		if m.isTaskRunning() {
 			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("upload pending cancelled: %w", err)
 		}
 		batch, err := m.Repository.ListRunnableBackupObjects(ctx, m.Now().UnixMilli(), uploadBatchSize)
 		if err != nil {
@@ -299,9 +302,27 @@ func (m *Manager) uploadOneObject(ctx context.Context, obj model.BackupObject) e
 	if err = m.Repository.UpdateBackupObjectUploading(ctx, obj.StorageKey, now); err != nil {
 		return fmt.Errorf("mark uploading %s: %w", obj.StorageKey, err)
 	}
-	existingChunks, err := m.Repository.ListBackupObjectChunks(ctx, obj.StorageKey)
+	doneChunks, uploadedBytes, err := m.loadUploadedChunks(ctx, obj.StorageKey)
 	if err != nil {
-		return fmt.Errorf("load existing chunks %s: %w", obj.StorageKey, err)
+		return err
+	}
+	m.registerActiveUpload(obj, uploadedBytes)
+	defer m.unregisterActiveUpload(obj.StorageKey)
+
+	if err = m.uploadRemainingChunks(ctx, file, obj, dek, doneChunks, uploadedBytes); err != nil {
+		return err
+	}
+	if err = m.Repository.MarkBackupObjectSynced(ctx, obj.StorageKey, obj.ChunkCount, m.Now().UnixMilli()); err != nil {
+		return fmt.Errorf("mark synced %s: %w", obj.StorageKey, err)
+	}
+	return nil
+}
+
+func (m *Manager) loadUploadedChunks(ctx context.Context, storageKey string,
+) (map[int64]model.BackupObjectChunk, int64, error) {
+	existingChunks, err := m.Repository.ListBackupObjectChunks(ctx, storageKey)
+	if err != nil {
+		return nil, 0, fmt.Errorf("load existing chunks %s: %w", storageKey, err)
 	}
 	doneChunks := make(map[int64]model.BackupObjectChunk, len(existingChunks))
 	var alreadyUploadedBytes int64
@@ -309,34 +330,29 @@ func (m *Manager) uploadOneObject(ctx context.Context, obj model.BackupObject) e
 		doneChunks[c.ChunkIndex] = c
 		alreadyUploadedBytes += c.PlainSizeBytes
 	}
+	return doneChunks, alreadyUploadedBytes, nil
+}
 
-	m.registerActiveUpload(obj, alreadyUploadedBytes)
-	defer m.unregisterActiveUpload(obj.StorageKey)
-
-	uploadedBytes := alreadyUploadedBytes
+func (m *Manager) uploadRemainingChunks(ctx context.Context, file *os.File, obj model.BackupObject,
+	dek []byte, doneChunks map[int64]model.BackupObjectChunk, uploadedBytes int64,
+) error {
 	for idx := int64(0); idx < obj.ChunkCount; idx++ {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("upload cancelled: %w", err)
 		}
 		if _, exists := doneChunks[idx]; exists {
 			continue
 		}
 		offset := idx * obj.ChunkSizeBytes
-		plainLen := min(obj.ChunkSizeBytes, obj.PlainSizeBytes-offset)
-		if plainLen < 0 {
-			plainLen = 0
-		}
+		plainLen := max(min(obj.ChunkSizeBytes, obj.PlainSizeBytes-offset), 0)
 		chunk, chunkErr := m.uploadChunk(ctx, file, obj, dek, idx, offset, plainLen, uploadedBytes)
 		if chunkErr != nil {
 			return chunkErr
 		}
-		if err = m.Repository.UpsertBackupObjectChunk(ctx, chunk); err != nil {
+		if err := m.Repository.UpsertBackupObjectChunk(ctx, chunk); err != nil {
 			return fmt.Errorf("record chunk %d for %s: %w", idx, obj.StorageKey, err)
 		}
 		uploadedBytes += plainLen
-	}
-	if err = m.Repository.MarkBackupObjectSynced(ctx, obj.StorageKey, obj.ChunkCount, m.Now().UnixMilli()); err != nil {
-		return fmt.Errorf("mark synced %s: %w", obj.StorageKey, err)
 	}
 	return nil
 }
@@ -345,7 +361,10 @@ func (m *Manager) handleMissingLocalFile(ctx context.Context, storageKey string,
 	if errors.Is(openErr, os.ErrNotExist) {
 		owned, ownErr := m.Repository.LibraryOwnsActiveFile(ctx, storageKey)
 		if ownErr == nil && !owned {
-			return m.Repository.MarkBackupObjectDeleted(ctx, storageKey, m.Now().UnixMilli())
+			if err := m.Repository.MarkBackupObjectDeleted(ctx, storageKey, m.Now().UnixMilli()); err != nil {
+				return fmt.Errorf("mark missing local file deleted %s: %w", storageKey, err)
+			}
+			return nil
 		}
 	}
 	return fmt.Errorf("open local managed file %s: %w", storageKey, openErr)
@@ -453,7 +472,13 @@ func (r *uploadProgressReader) Read(p []byte) (int, error) {
 		r.total += int64(n)
 		r.onBytesDelta(r.total)
 	}
-	return n, err
+	if errors.Is(err, io.EOF) {
+		return n, io.EOF
+	}
+	if err != nil {
+		return n, fmt.Errorf("read upload chunk pipe: %w", err)
+	}
+	return n, nil
 }
 
 func computeChunkCount(sizeBytes, chunkSizeBytes int64) int64 {

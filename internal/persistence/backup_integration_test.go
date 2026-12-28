@@ -16,66 +16,55 @@ import (
 func TestBackupObjectsChunksAndRestoreBundlePersistence(t *testing.T) {
 	repo := testsupport.Database(t)
 	assertSchemaPolicy(t, repo)
-	ctx := t.Context()
 
-	dirID := uuid.NewString()
-	tagID := uuid.NewString()
-	biosID := uuid.NewString()
-	gameID := uuid.NewString()
-	fileID := uuid.NewString()
-	mediaID := uuid.NewString()
-	transID := uuid.NewString()
-	adminID := uuid.NewString()
 	now := int64(1700000000000)
+	dirID, tagID, biosID, adminID := restoreTestCatalogPrimitives(t, repo, now)
+	gameID, mediaID := restoreTestGameBundle(t, repo, dirID, tagID, adminID, now)
+	assertFingerprintAndResolve(t, repo, biosID, gameID, mediaID, now)
+}
 
-	skipped, err := repo.RestoreDirectory(ctx, model.SnapshotDirectory{
+func makeSyncedBackupFixture(key, table, owner, name string, size, now int64,
+) (model.BackupObject, []model.BackupObjectChunk) {
+	obj := model.BackupObject{
+		StorageKey: key, SourceTable: table, OwnerID: owner, DisplayName: name,
+		PlainSizeBytes: size, PlainSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ChunkSizeBytes: 128 * 1024 * 1024, ChunkCount: 1, UploadedChunks: 1,
+		EncryptionScheme: model.BackupEncryptionSchemeV1, KeyID: "0123456789abcdef",
+		WrappedDEK: make([]byte, 60), RemotePrefix: "retrom/blobs/aa/" + uuid.NewString(),
+		Status: model.BackupStatusSynced, CreatedAtMs: now, UpdatedAtMs: now,
+	}
+	chunk := model.BackupObjectChunk{
+		StorageKey: key, ChunkIndex: 0, PlainOffset: 0, PlainSizeBytes: size,
+		PlainSHA256: obj.PlainSHA256, CipherSizeBytes: size + 42, CipherSHA256: obj.PlainSHA256,
+		RemoteKey: obj.RemotePrefix + "/00000", RemoteETag: "etag1", CreatedAtMs: now,
+	}
+	return obj, []model.BackupObjectChunk{chunk}
+}
+
+func restoreTestCatalogPrimitives(t *testing.T, repo *persistence.Repository, now int64,
+) (string, string, string, string) {
+	t.Helper()
+	ctx := t.Context()
+	dirID, tagID, biosID, adminID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	dir := model.SnapshotDirectory{
 		ID: dirID, PlatformID: "nes", Name: "NES", Slug: "nes",
 		DefaultCoreID: "fceumm", Enabled: true, Version: 1,
 		CreatedAtMs: now, UpdatedAtMs: now, Cores: []string{"fceumm", "nestopia"},
-	})
-	if err != nil || skipped {
+	}
+	if skipped, err := repo.RestoreDirectory(ctx, dir); err != nil || skipped {
 		t.Fatalf("restore directory: skipped=%v err=%v", skipped, err)
 	}
-	skippedAgain, err := repo.RestoreDirectory(ctx, model.SnapshotDirectory{
-		ID: dirID, PlatformID: "nes", Name: "NES", Slug: "nes",
-		DefaultCoreID: "fceumm", Enabled: true, Version: 1,
-		CreatedAtMs: now, UpdatedAtMs: now, Cores: []string{"fceumm"},
-	})
-	if err != nil || !skippedAgain {
-		t.Fatalf("expected idempotent directory skip: skipped=%v err=%v", skippedAgain, err)
+	if skipped, err := repo.RestoreDirectory(ctx, dir); err != nil || !skipped {
+		t.Fatalf("expected idempotent directory skip: skipped=%v err=%v", skipped, err)
 	}
-
 	mappedTag, tagSkipped, err := repo.RestoreTag(ctx, model.SnapshotTag{
-		ID: tagID, Name: "Action", NameKey: "action", NSFW: false,
-		Version: 1, CreatedAtMs: now, UpdatedAtMs: now,
+		ID: tagID, Name: "Action", NameKey: "action", Version: 1, CreatedAtMs: now, UpdatedAtMs: now,
 	}, adminID)
 	if err != nil || tagSkipped || mappedTag != tagID {
 		t.Fatalf("restore tag: mapped=%q skipped=%v err=%v", mappedTag, tagSkipped, err)
 	}
-
 	biosKey := "bios/" + biosID + "/" + uuid.NewString()
-	fileKey := "games/" + gameID + "/" + uuid.NewString()
-	mediaKey := "games/" + gameID + "/" + uuid.NewString()
-	transKey := "games/" + gameID + "/" + uuid.NewString()
-
-	mkBackup := func(key, table, owner, name string, size int64) (model.BackupObject, []model.BackupObjectChunk) {
-		obj := model.BackupObject{
-			StorageKey: key, SourceTable: table, OwnerID: owner, DisplayName: name,
-			PlainSizeBytes: size, PlainSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-			ChunkSizeBytes: 128 * 1024 * 1024, ChunkCount: 1, UploadedChunks: 1,
-			EncryptionScheme: model.BackupEncryptionSchemeV1, KeyID: "0123456789abcdef",
-			WrappedDEK: make([]byte, 60), RemotePrefix: "retrom/blobs/aa/" + uuid.NewString(),
-			Status: model.BackupStatusSynced, CreatedAtMs: now, UpdatedAtMs: now,
-		}
-		chunk := model.BackupObjectChunk{
-			StorageKey: key, ChunkIndex: 0, PlainOffset: 0, PlainSizeBytes: size,
-			PlainSHA256: obj.PlainSHA256, CipherSizeBytes: size + 42, CipherSHA256: obj.PlainSHA256,
-			RemoteKey: obj.RemotePrefix + "/00000", RemoteETag: "etag1", CreatedAtMs: now,
-		}
-		return obj, []model.BackupObjectChunk{chunk}
-	}
-
-	biosBackup, biosChunks := mkBackup(biosKey, "bios_file_tab", biosID, "nes.bios", 1024)
+	biosBackup, biosChunks := makeSyncedBackupFixture(biosKey, "bios_file_tab", biosID, "nes.bios", 1024, now)
 	if err = repo.RestoreBIOS(ctx, model.SnapshotBIOS{
 		ID: biosID, RequirementKey: "nes.bios", OriginalFilename: "disksys.rom",
 		StorageKey: biosKey, SizeBytes: 1024, SHA256: biosBackup.PlainSHA256,
@@ -83,18 +72,26 @@ func TestBackupObjectsChunksAndRestoreBundlePersistence(t *testing.T) {
 	}, biosBackup, biosChunks); err != nil {
 		t.Fatalf("restore bios: %v", err)
 	}
+	return dirID, tagID, biosID, adminID
+}
 
-	fb, fc := mkBackup(fileKey, "game_file_tab", gameID, "Test / game.zip", 4096)
-	mb, mc := mkBackup(mediaKey, "game_media_tab", gameID, "Test / cover", 512)
-	tb, tc := mkBackup(transKey, "game_translation_tab", gameID, "Test / zh", 256)
+func restoreTestGameBundle(t *testing.T, repo *persistence.Repository, dirID, tagID, adminID string, now int64,
+) (string, string) {
+	t.Helper()
+	gameID, fileID, mediaID, transID := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	fileKey := "games/" + gameID + "/" + uuid.NewString()
+	mediaKey := "games/" + gameID + "/" + uuid.NewString()
+	transKey := "games/" + gameID + "/" + uuid.NewString()
+	fb, fc := makeSyncedBackupFixture(fileKey, "game_file_tab", gameID, "Test / game.zip", 4096, now)
+	mb, mc := makeSyncedBackupFixture(mediaKey, "game_media_tab", gameID, "Test / cover", 512, now)
+	tb, tc := makeSyncedBackupFixture(transKey, "game_translation_tab", gameID, "Test / zh", 256, now)
 
-	if err = repo.RestoreGameBundle(ctx, persistence.RestoreGameBundleInput{
+	if err := repo.RestoreGameBundle(t.Context(), persistence.RestoreGameBundleInput{
 		Game: model.SnapshotGame{
 			ID: gameID, PlatformInstanceID: dirID, Title: "Test Game", TitleInitial: "T",
 			ContentHash: "hash1", RuntimeConfigJSON: json.RawMessage(`{"kind":"rom"}`),
 			Source: "scan", Status: "published", Version: 1,
-			CreatedAtMs: now, UpdatedAtMs: now,
-			TitleSortName: "", TitleSortKey: "T|Test Game", TitleOrderVersion: 1,
+			CreatedAtMs: now, UpdatedAtMs: now, TitleSortKey: "T|Test Game", TitleOrderVersion: 1,
 		},
 		TagIDs: []string{tagID},
 		Files: []model.SnapshotGameFile{{
@@ -103,7 +100,10 @@ func TestBackupObjectsChunksAndRestoreBundlePersistence(t *testing.T) {
 			ExtInfo: json.RawMessage(`{}`), CreatedAtMs: now, UpdatedAtMs: now,
 		}},
 		MembersByFile: map[string][]model.SnapshotGameMember{
-			fileID: {{LogicalPath: "index.json", DataOffset: 64, SizeBytes: 128, SHA256: fb.PlainSHA256, MediaType: "application/json"}},
+			fileID: {{
+				LogicalPath: "index.json", DataOffset: 64, SizeBytes: 128,
+				SHA256: fb.PlainSHA256, MediaType: "application/json",
+			}},
 		},
 		Media: []model.SnapshotGameMedia{{
 			ID: mediaID, GameID: gameID, Kind: "cover", Ordinal: 0,
@@ -115,30 +115,31 @@ func TestBackupObjectsChunksAndRestoreBundlePersistence(t *testing.T) {
 			StorageKey: transKey, SizeBytes: 256, SHA256: tb.PlainSHA256,
 			Enabled: true, Version: 1, CreatedAtMs: now, UpdatedAtMs: now,
 		}},
-		Backups: []model.BackupObject{fb, mb, tb},
-		ChunksByKey: map[string][]model.BackupObjectChunk{
-			fileKey: fc, mediaKey: mc, transKey: tc,
-		},
+		Backups:     []model.BackupObject{fb, mb, tb},
+		ChunksByKey: map[string][]model.BackupObjectChunk{fileKey: fc, mediaKey: mc, transKey: tc},
 		AdminUserID: adminID,
 		NowMs:       now,
 	}); err != nil {
 		t.Fatalf("restore game bundle: %v", err)
 	}
+	return gameID, mediaID
+}
 
+func assertFingerprintAndResolve(t *testing.T, repo *persistence.Repository, _, gameID, mediaID string, now int64) {
+	t.Helper()
+	ctx := t.Context()
 	fp1, counts, err := repo.LibraryStateFingerprint(ctx)
 	if err != nil {
 		t.Fatalf("fingerprint: %v", err)
 	}
-	if fp1 == "" || counts.Directories != 1 || counts.Tags != 1 || counts.BIOS != 1 || counts.Games != 1 || counts.Files != 4 {
+	if fp1 == "" || counts.Directories != 1 || counts.Tags != 1 || counts.BIOS != 1 ||
+		counts.Games != 1 || counts.Files != 4 {
 		t.Fatalf("unexpected counts=%+v fp=%q", counts, fp1)
 	}
-
 	summary, err := repo.BackupStatusSummary(ctx)
 	if err != nil || summary.Synced.Count != 4 || summary.Synced.Bytes != 1024+4096+512+256 {
 		t.Fatalf("unexpected summary=%+v err=%v", summary, err)
 	}
-
-	// Resolving media ref deletes media and changes library fingerprint.
 	if err = repo.ResolveBrokenLibraryRef(ctx, model.BackupResolveAction{
 		SourceTable: "game_media_tab", RowID: mediaID, OwnerID: gameID, Action: "delete_ref",
 	}, now+1000); err != nil {
@@ -146,6 +147,6 @@ func TestBackupObjectsChunksAndRestoreBundlePersistence(t *testing.T) {
 	}
 	fp2, counts2, err := repo.LibraryStateFingerprint(ctx)
 	if err != nil || fp2 == fp1 || counts2.Files != 3 {
-		t.Fatalf("expected fingerprint change after media deletion: fp1=%q fp2=%q counts2=%+v err=%v", fp1, fp2, counts2, err)
+		t.Fatalf("expected fingerprint change: fp1=%q fp2=%q counts2=%+v err=%v", fp1, fp2, counts2, err)
 	}
 }

@@ -26,6 +26,7 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
+	s.notifyBackup()
 	return respond(w, result)
 }
 
@@ -34,7 +35,12 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return err
 	}
-	return noContent(w, s.Library.RemoveMedia(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"), version))
+	if err = s.Library.RemoveMedia(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"), version); err != nil {
+		return wrap(err)
+	}
+	s.notifyBackup()
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (s *Server) replaceContent(w http.ResponseWriter, r *http.Request, p model.Principal) error {

@@ -65,43 +65,43 @@ func TestEncryptDecryptChunkSizesAndIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sizes := []int{0, 1, 17, FrameSize - 1, FrameSize, FrameSize + 1, FrameSize*3 + 123}
-	for _, size := range sizes {
-		plain := make([]byte, size)
-		for i := range plain {
-			plain[i] = byte((i*31 + 7) & 0xff)
-		}
-		expectedSize, err := EncryptedBlobSize(int64(size))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var cipherBuf bytes.Buffer
-		plainSHA, writtenCipher, cipherSHA, err := EncryptChunk(&cipherBuf, bytes.NewReader(plain), dek, 4, int64(size))
-		if err != nil {
-			t.Fatalf("size=%d encrypt: %v", size, err)
-		}
-		if writtenCipher != expectedSize || int64(cipherBuf.Len()) != expectedSize {
-			t.Fatalf("size=%d expected cipher len %d got %d", size, expectedSize, writtenCipher)
-		}
-		wantPlain := sha256.Sum256(plain)
-		wantCipher := sha256.Sum256(cipherBuf.Bytes())
-		if plainSHA != hex.EncodeToString(wantPlain[:]) || cipherSHA != hex.EncodeToString(wantCipher[:]) {
-			t.Fatalf("size=%d digest mismatch", size)
-		}
-		var decrypted bytes.Buffer
-		plainOut, decSHA, err := DecryptChunk(&decrypted, bytes.NewReader(cipherBuf.Bytes()), dek, 4)
-		if err != nil || plainOut != int64(size) || decSHA != plainSHA || !bytes.Equal(decrypted.Bytes(), plain) {
-			t.Fatalf("size=%d decrypt failed: len=%d err=%v", size, plainOut, err)
-		}
-		// Streaming reader path
-		reader, err := NewDecryptReader(bytes.NewReader(cipherBuf.Bytes()), dek, 4)
-		if err != nil {
-			t.Fatalf("size=%d new decrypt reader: %v", size, err)
-		}
-		readAll, err := io.ReadAll(reader)
-		if err != nil || !bytes.Equal(readAll, plain) {
-			t.Fatalf("size=%d stream reader mismatch: err=%v", size, err)
-		}
+	for _, size := range []int{0, 1, 17, FrameSize - 1, FrameSize, FrameSize + 1, FrameSize*3 + 123} {
+		assertChunkRoundTrip(t, dek, size)
+	}
+}
+
+func assertChunkRoundTrip(t *testing.T, dek []byte, size int) {
+	t.Helper()
+	plain := make([]byte, size)
+	for i := range plain {
+		plain[i] = byte((i*31 + 7) & 0xff)
+	}
+	expectedSize, err := EncryptedBlobSize(int64(size))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cipherBuf bytes.Buffer
+	plainSHA, writtenCipher, cipherSHA, err := EncryptChunk(&cipherBuf, bytes.NewReader(plain), dek, 4, int64(size))
+	if err != nil || writtenCipher != expectedSize || int64(cipherBuf.Len()) != expectedSize {
+		t.Fatalf("size=%d encrypt: len=%d want=%d err=%v", size, writtenCipher, expectedSize, err)
+	}
+	wantPlain := sha256.Sum256(plain)
+	wantCipher := sha256.Sum256(cipherBuf.Bytes())
+	if plainSHA != hex.EncodeToString(wantPlain[:]) || cipherSHA != hex.EncodeToString(wantCipher[:]) {
+		t.Fatalf("size=%d digest mismatch", size)
+	}
+	var decrypted bytes.Buffer
+	plainOut, decSHA, err := DecryptChunk(&decrypted, bytes.NewReader(cipherBuf.Bytes()), dek, 4)
+	if err != nil || plainOut != int64(size) || decSHA != plainSHA || !bytes.Equal(decrypted.Bytes(), plain) {
+		t.Fatalf("size=%d decrypt failed: len=%d err=%v", size, plainOut, err)
+	}
+	reader, err := NewDecryptReader(bytes.NewReader(cipherBuf.Bytes()), dek, 4)
+	if err != nil {
+		t.Fatalf("size=%d new decrypt reader: %v", size, err)
+	}
+	readAll, err := io.ReadAll(reader)
+	if err != nil || !bytes.Equal(readAll, plain) {
+		t.Fatalf("size=%d stream reader mismatch: err=%v", size, err)
 	}
 }
 

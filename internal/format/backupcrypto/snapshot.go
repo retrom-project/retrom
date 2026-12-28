@@ -246,25 +246,32 @@ func (r *SnapshotReader) Next() (string, []byte, error) {
 		return "", nil, fmt.Errorf("decode snapshot record envelope: %w", ErrInvalidFormat)
 	}
 	if envelope.Type == "trailer" {
-		var trailer model.SnapshotTrailer
-		if err := json.Unmarshal(raw, &trailer); err != nil {
-			return "", nil, fmt.Errorf("decode snapshot trailer: %w", ErrInvalidFormat)
+		if err := r.consumeTrailer(raw); err != nil {
+			return "", nil, err
 		}
-		if trailer.RecordCount != r.recordCount {
-			return "", nil, fmt.Errorf("trailer count %d != read %d: %w",
-				trailer.RecordCount, r.recordCount, ErrSnapshotMismatch)
-		}
-		if r.scanner.Scan() {
-			return "", nil, ErrTrailingBytes
-		}
-		if err := r.scanner.Err(); err != nil {
-			return "", nil, fmt.Errorf("verify snapshot stream end: %w", err)
-		}
-		r.sawTrailer = true
 		return "", nil, io.EOF
 	}
 	r.recordCount++
 	return envelope.Type, raw, nil
+}
+
+func (r *SnapshotReader) consumeTrailer(raw []byte) error {
+	var trailer model.SnapshotTrailer
+	if err := json.Unmarshal(raw, &trailer); err != nil {
+		return fmt.Errorf("decode snapshot trailer: %w", ErrInvalidFormat)
+	}
+	if trailer.RecordCount != r.recordCount {
+		return fmt.Errorf("trailer count %d != read %d: %w",
+			trailer.RecordCount, r.recordCount, ErrSnapshotMismatch)
+	}
+	if r.scanner.Scan() {
+		return ErrTrailingBytes
+	}
+	if err := r.scanner.Err(); err != nil {
+		return fmt.Errorf("verify snapshot stream end: %w", err)
+	}
+	r.sawTrailer = true
+	return nil
 }
 
 // Close closes the underlying gzip reader.

@@ -47,18 +47,18 @@ type Manager struct {
 
 	notifyCh chan struct{}
 
-	mu                sync.Mutex
-	activeUploads     map[string]*model.BackupActiveUpload
-	lastSyncError     string
-	latestSnapshot    *model.BackupSnapshotMeta
-	latestSnapshotFP  string
-	snapshotCacheAt   time.Time
-	cachedSnapshots   []model.BackupSnapshotMeta
-	task              model.BackupTaskState
-	taskCancel        context.CancelFunc
-	uploadedPreviews  map[string]uploadedPreviewEntry
-	syncInProgress    bool
-	backgroundWg      sync.WaitGroup
+	mu               sync.Mutex
+	activeUploads    map[string]*model.BackupActiveUpload
+	lastSyncError    string
+	latestSnapshot   *model.BackupSnapshotMeta
+	latestSnapshotFP string
+	snapshotCacheAt  time.Time
+	cachedSnapshots  []model.BackupSnapshotMeta
+	task             model.BackupTaskState
+	taskCancel       context.CancelFunc
+	uploadedPreviews map[string]uploadedPreviewEntry
+	syncInProgress   bool
+	backgroundWg     sync.WaitGroup
 }
 
 type uploadedPreviewEntry struct {
@@ -241,6 +241,21 @@ func (m *Manager) isTaskRunning() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.task.Status == model.BackupTaskStateRunning
+}
+
+// detachedTaskContext derives a cancellable context that survives HTTP request completion
+// while still canceling if the service BaseCtx shuts down.
+func (m *Manager) detachedTaskContext(reqCtx context.Context) (context.Context, context.CancelFunc) {
+	base := context.WithoutCancel(reqCtx)
+	runCtx, cancel := context.WithCancel(base)
+	if m.BaseCtx != nil {
+		stop := context.AfterFunc(m.BaseCtx, cancel)
+		return runCtx, func() {
+			stop()
+			cancel()
+		}
+	}
+	return runCtx, cancel
 }
 
 func (m *Manager) beginTask(kind string, cancel context.CancelFunc) error {

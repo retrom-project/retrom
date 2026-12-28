@@ -155,7 +155,7 @@ func (m *Manager) writeEncryptedSnapshotFile(ctx context.Context, targetAbs, sna
 	})
 	if exportErr != nil {
 		writer.Abort(exportErr)
-		return "", 0, exportErr
+		return "", 0, fmt.Errorf("export snapshot data: %w", exportErr)
 	}
 	cipherBytes, _, closeErr := writer.Close()
 	if closeErr != nil {
@@ -349,13 +349,7 @@ func exportPackageMembers(ctx context.Context, tx *persistence.Repository,
 		}
 		out := make([]model.SnapshotGameMember, len(members))
 		for i, item := range members {
-			out[i] = model.SnapshotGameMember{
-				LogicalPath: item.LogicalPath,
-				DataOffset:  item.DataOffset,
-				SizeBytes:   item.SizeBytes,
-				SHA256:      item.SHA256,
-				MediaType:   item.MediaType,
-			}
+			out[i] = model.SnapshotGameMember(item)
 		}
 		rec := model.SnapshotGameMembersRecord{
 			Type:       "game_members",
@@ -420,26 +414,15 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 	if m.Config.SnapshotIntervalDays <= 0 || m.isTaskRunning() {
 		return nil
 	}
-	summary, err := m.Repository.BackupStatusSummary(ctx)
-	if err != nil {
-		return fmt.Errorf("check backup summary before auto snapshot: %w", err)
-	}
-	if summary.Pending.Count > 0 || summary.Uploading.Count > 0 || summary.Failed.Count > 0 {
-		return nil
-	}
-	currentFP, counts, err := m.Repository.LibraryStateFingerprint(ctx)
-	if err != nil {
-		return fmt.Errorf("check library fingerprint before auto snapshot: %w", err)
-	}
-	if counts.Directories == 0 && counts.Tags == 0 && counts.BIOS == 0 && counts.Games == 0 {
-		return nil
+	currentFP, ready, err := m.autoSnapshotCandidateFingerprint(ctx)
+	if err != nil || !ready {
+		return err
 	}
 	snaps, err := m.ListSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
 	if len(snaps) == 0 {
-		// Create initial baseline snapshot immediately once all files are synced.
 		_, err = m.CreateSnapshot(ctx)
 		return err
 	}
@@ -449,14 +432,27 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 		return nil
 	}
 	latestFP, err := m.getLatestSnapshotFingerprint(ctx, latest)
-	if err != nil {
+	if err != nil || latestFP == currentFP {
 		return err
-	}
-	if latestFP == currentFP {
-		return nil
 	}
 	_, err = m.CreateSnapshot(ctx)
 	return err
+}
+
+func (m *Manager) autoSnapshotCandidateFingerprint(ctx context.Context) (string, bool, error) {
+	summary, err := m.Repository.BackupStatusSummary(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("check backup summary before auto snapshot: %w", err)
+	}
+	if summary.Pending.Count > 0 || summary.Uploading.Count > 0 || summary.Failed.Count > 0 {
+		return "", false, nil
+	}
+	currentFP, counts, err := m.Repository.LibraryStateFingerprint(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("check library fingerprint before auto snapshot: %w", err)
+	}
+	empty := counts.Directories == 0 && counts.Tags == 0 && counts.BIOS == 0 && counts.Games == 0
+	return currentFP, !empty, nil
 }
 
 func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, latest model.BackupSnapshotMeta) (string, error) {

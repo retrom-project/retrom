@@ -30,11 +30,17 @@ func (s *Server) uploadBios(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
+	s.notifyBackup()
 	return respond(w, value)
 }
 
 func (s *Server) deleteBios(w http.ResponseWriter, r *http.Request, p model.Principal) error {
-	return noContent(w, s.Bios.Delete(r.Context(), p, r.PathValue("requirementKey")))
+	if err := s.Bios.Delete(r.Context(), p, r.PathValue("requirementKey")); err != nil {
+		return wrap(err)
+	}
+	s.notifyBackup()
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (s *Server) sourceDirectories(w http.ResponseWriter, r *http.Request, _ model.Principal) error {

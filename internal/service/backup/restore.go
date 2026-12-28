@@ -113,7 +113,14 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
 		return 0, fmt.Errorf("read cancelled: %w", err)
 	}
-	return c.r.Read(p)
+	n, err := c.r.Read(p)
+	if errors.Is(err, io.EOF) {
+		return n, io.EOF
+	}
+	if err != nil {
+		return n, fmt.Errorf("read backup stream: %w", err)
+	}
+	return n, nil
 }
 
 func (m *Manager) inspectSnapshotStream(ctx context.Context, src io.Reader,
@@ -245,11 +252,7 @@ func (m *Manager) StartRestore(ctx context.Context, adminUserID, snapshotID, upl
 	if err != nil {
 		return err
 	}
-	parent := m.BaseCtx
-	if parent == nil {
-		parent = context.Background()
-	}
-	runCtx, cancel := context.WithCancel(parent)
+	runCtx, cancel := m.detachedTaskContext(ctx)
 	if err = m.beginTask(model.BackupTaskKindRestore, cancel); err != nil {
 		cancel()
 		cleanupTemp()
@@ -407,11 +410,9 @@ func (m *Manager) executeRestoreFromTempFile(ctx context.Context, adminUserID, t
 		if err = flushPendingGame(); err != nil {
 			return err
 		}
-		nextPending, dispatchErr := m.dispatchRestoreRecord(ctx, adminUserID, kind, raw, tagMap)
-		if dispatchErr != nil {
-			return dispatchErr
+		if err = m.dispatchRestoreRecord(ctx, adminUserID, kind, raw, tagMap, &pendingGame); err != nil {
+			return err
 		}
-		pendingGame = nextPending
 	}
 	if _, err = m.Repository.RefreshTitleOrder(ctx); err != nil {
 		slog.Warn("refresh title order after restore", "error", err)
@@ -435,26 +436,27 @@ func appendGameMembers(pending *pendingGameBundle, raw []byte) error {
 }
 
 func (m *Manager) dispatchRestoreRecord(ctx context.Context, adminUserID, kind string,
-	raw []byte, tagMap map[string]string,
-) (*pendingGameBundle, error) {
+	raw []byte, tagMap map[string]string, pendingGame **pendingGameBundle,
+) error {
 	switch kind {
 	case "directory":
-		return nil, m.restoreDirectoryRecord(ctx, raw)
+		return m.restoreDirectoryRecord(ctx, raw)
 	case "tag":
-		return nil, m.restoreTagRecord(ctx, adminUserID, raw, tagMap)
+		return m.restoreTagRecord(ctx, adminUserID, raw, tagMap)
 	case "bios":
-		return nil, m.restoreBIOSRecord(ctx, raw)
+		return m.restoreBIOSRecord(ctx, raw)
 	case "game":
 		var rec model.SnapshotGameRecord
 		if err := json.Unmarshal(raw, &rec); err != nil {
-			return nil, fmt.Errorf("decode game record: %w", err)
+			return fmt.Errorf("decode game record: %w", err)
 		}
-		return &pendingGameBundle{
+		*pendingGame = &pendingGameBundle{
 			record:        rec,
 			membersByFile: make(map[string][]model.SnapshotGameMember),
-		}, nil
+		}
+		return nil
 	default:
-		return nil, nil
+		return nil
 	}
 }
 
@@ -464,13 +466,18 @@ func (m *Manager) restoreDirectoryRecord(ctx context.Context, raw []byte) error 
 		return fmt.Errorf("decode directory record: %w", err)
 	}
 	m.updateTask(func(s *model.BackupTaskState) { s.CurrentItem = "目录: " + rec.Directory.Name; s.CurrentFile = "" })
-	skipped, err := m.Repository.RestoreDirectory(ctx, rec.Directory)
+	m.applyRestoreDirectory(ctx, rec.Directory)
+	return nil
+}
+
+func (m *Manager) applyRestoreDirectory(ctx context.Context, dir model.SnapshotDirectory) {
+	skipped, err := m.Repository.RestoreDirectory(ctx, dir)
 	if err != nil {
 		m.appendTaskFailure(model.BackupTaskIssue{
-			Category: "directory", ItemID: rec.Directory.ID, DisplayName: rec.Directory.Name,
+			Category: "directory", ItemID: dir.ID, DisplayName: dir.Name,
 			Reason: "db_conflict", Detail: err.Error(),
 		})
-		return nil
+		return
 	}
 	m.updateTask(func(s *model.BackupTaskState) {
 		if skipped {
@@ -479,7 +486,6 @@ func (m *Manager) restoreDirectoryRecord(ctx context.Context, raw []byte) error 
 			s.CompletedItems++
 		}
 	})
-	return nil
 }
 
 func (m *Manager) restoreTagRecord(ctx context.Context, adminUserID string, raw []byte,
@@ -489,15 +495,22 @@ func (m *Manager) restoreTagRecord(ctx context.Context, adminUserID string, raw 
 	if err := json.Unmarshal(raw, &rec); err != nil {
 		return fmt.Errorf("decode tag record: %w", err)
 	}
-	mappedID, skipped, err := m.Repository.RestoreTag(ctx, rec.Tag, adminUserID)
+	m.applyRestoreTag(ctx, adminUserID, rec.Tag, tagMap)
+	return nil
+}
+
+func (m *Manager) applyRestoreTag(ctx context.Context, adminUserID string,
+	tag model.SnapshotTag, tagMap map[string]string,
+) {
+	mappedID, skipped, err := m.Repository.RestoreTag(ctx, tag, adminUserID)
 	if err != nil {
 		m.appendTaskFailure(model.BackupTaskIssue{
-			Category: "tag", ItemID: rec.Tag.ID, DisplayName: rec.Tag.Name,
+			Category: "tag", ItemID: tag.ID, DisplayName: tag.Name,
 			Reason: "db_conflict", Detail: err.Error(),
 		})
-		return nil
+		return
 	}
-	tagMap[rec.Tag.ID] = mappedID
+	tagMap[tag.ID] = mappedID
 	m.updateTask(func(s *model.BackupTaskState) {
 		if skipped {
 			s.SkippedItems++
@@ -505,7 +518,6 @@ func (m *Manager) restoreTagRecord(ctx context.Context, adminUserID string, raw 
 			s.CompletedItems++
 		}
 	})
-	return nil
 }
 
 func (m *Manager) restoreBIOSRecord(ctx context.Context, raw []byte) error {
@@ -538,31 +550,37 @@ func (m *Manager) restoreBIOSRecord(ctx context.Context, raw []byte) error {
 		})
 		return nil
 	}
-	if err = m.Storage.PublishAtKey(tempKey, rec.BIOS.StorageKey); err != nil {
-		_ = m.Storage.Remove(tempKey)
-		m.appendTaskFailure(model.BackupTaskIssue{
-			Category: "bios", ItemID: rec.BIOS.ID, DisplayName: label,
-			StorageKey: rec.BIOS.StorageKey, SourceTable: "bios_file_tab", RowID: rec.BIOS.ID,
-			Reason: "publish_failed", Detail: err.Error(),
-		})
-		return nil
-	}
 	backupObj, chunks, convErr := m.snapshotRefToModel(rec.Backup)
 	if convErr != nil {
-		_ = m.Storage.Remove(rec.BIOS.StorageKey)
+		_ = m.Storage.Remove(tempKey)
 		return convErr
 	}
-	if err = m.Repository.RestoreBIOS(ctx, rec.BIOS, backupObj, chunks); err != nil {
-		_ = m.Storage.Remove(rec.BIOS.StorageKey)
+	m.publishAndCommitBIOS(ctx, rec.BIOS, label, tempKey, backupObj, chunks)
+	return nil
+}
+
+func (m *Manager) publishAndCommitBIOS(ctx context.Context, bios model.SnapshotBIOS, label, tempKey string,
+	backupObj model.BackupObject, chunks []model.BackupObjectChunk,
+) {
+	if pubErr := m.Storage.PublishAtKey(tempKey, bios.StorageKey); pubErr != nil {
+		_ = m.Storage.Remove(tempKey)
 		m.appendTaskFailure(model.BackupTaskIssue{
-			Category: "bios", ItemID: rec.BIOS.ID, DisplayName: label,
-			StorageKey: rec.BIOS.StorageKey, SourceTable: "bios_file_tab", RowID: rec.BIOS.ID,
-			Reason: "db_write_failed", Detail: err.Error(),
+			Category: "bios", ItemID: bios.ID, DisplayName: label,
+			StorageKey: bios.StorageKey, SourceTable: "bios_file_tab", RowID: bios.ID,
+			Reason: "publish_failed", Detail: pubErr.Error(),
 		})
-		return nil
+		return
+	}
+	if dbErr := m.Repository.RestoreBIOS(ctx, bios, backupObj, chunks); dbErr != nil {
+		_ = m.Storage.Remove(bios.StorageKey)
+		m.appendTaskFailure(model.BackupTaskIssue{
+			Category: "bios", ItemID: bios.ID, DisplayName: label,
+			StorageKey: bios.StorageKey, SourceTable: "bios_file_tab", RowID: bios.ID,
+			Reason: "db_write_failed", Detail: dbErr.Error(),
+		})
+		return
 	}
 	m.updateTask(func(s *model.BackupTaskState) { s.CompletedItems++ })
-	return nil
 }
 
 type stagedFile struct {
@@ -618,8 +636,15 @@ func (m *Manager) restoreOneGame(ctx context.Context, adminUserID string, bundle
 	}
 
 	// 2. Download media & translations (optionally skippable).
-	keptMedia, okMedia, err := m.stageOptionalMedia(ctx, g, bundle.record.Media,
-		backupByKey, skipMissingAttachments, &staged)
+	keptMedia, okMedia, err := stageOptionalAssets(ctx, m, bundle.record.Media,
+		backupByKey, skipMissingAttachments, &staged,
+		func(item model.SnapshotGameMedia) (string, model.BackupTaskIssue) {
+			return item.StorageKey, model.BackupTaskIssue{
+				Category: "media", ItemID: g.ID, DisplayName: g.Title + " / " + item.Kind,
+				StorageKey: item.StorageKey, SourceTable: "game_media_tab", RowID: item.ID,
+				Reason: "attachment_missing",
+			}
+		})
 	if err != nil {
 		cleanupStaged()
 		return err
@@ -628,8 +653,15 @@ func (m *Manager) restoreOneGame(ctx context.Context, adminUserID string, bundle
 		cleanupStaged()
 		return nil
 	}
-	keptTrans, okTrans, err := m.stageOptionalTranslations(ctx, g, bundle.record.Translations,
-		backupByKey, skipMissingAttachments, &staged)
+	keptTrans, okTrans, err := stageOptionalAssets(ctx, m, bundle.record.Translations,
+		backupByKey, skipMissingAttachments, &staged,
+		func(item model.SnapshotGameTranslation) (string, model.BackupTaskIssue) {
+			return item.StorageKey, model.BackupTaskIssue{
+				Category: "translation", ItemID: g.ID, DisplayName: g.Title + " / " + item.Name,
+				StorageKey: item.StorageKey, SourceTable: "game_translation_tab", RowID: item.ID,
+				Reason: "attachment_missing",
+			}
+		})
 	if err != nil {
 		cleanupStaged()
 		return err
@@ -657,51 +689,19 @@ func (m *Manager) stageGameAsset(ctx context.Context, backupByKey map[string]mod
 	return stagedFile{tempKey: tempKey, storageKey: storageKey, ref: ref}, nil
 }
 
-func (m *Manager) stageOptionalMedia(ctx context.Context, g model.SnapshotGame,
-	media []model.SnapshotGameMedia, backupByKey map[string]model.SnapshotBackupRef,
-	skipMissing bool, staged *[]stagedFile,
-) ([]model.SnapshotGameMedia, bool, error) {
-	kept := make([]model.SnapshotGameMedia, 0, len(media))
-	for _, item := range media {
-		sf, err := m.stageGameAsset(ctx, backupByKey, item.StorageKey)
+func stageOptionalAssets[T any](ctx context.Context, m *Manager, items []T,
+	backupByKey map[string]model.SnapshotBackupRef, skipMissing bool, staged *[]stagedFile,
+	describe func(T) (string, model.BackupTaskIssue),
+) ([]T, bool, error) {
+	kept := make([]T, 0, len(items))
+	for _, item := range items {
+		storageKey, issue := describe(item)
+		sf, err := m.stageGameAsset(ctx, backupByKey, storageKey)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, false, err
 			}
-			issue := model.BackupTaskIssue{
-				Category: "media", ItemID: g.ID, DisplayName: g.Title + " / " + item.Kind,
-				StorageKey: item.StorageKey, SourceTable: "game_media_tab", RowID: item.ID,
-				Reason: "attachment_missing", Detail: err.Error(),
-			}
-			if skipMissing {
-				m.appendTaskWarning(issue)
-				continue
-			}
-			m.appendTaskFailure(issue)
-			return nil, false, nil
-		}
-		*staged = append(*staged, sf)
-		kept = append(kept, item)
-	}
-	return kept, true, nil
-}
-
-func (m *Manager) stageOptionalTranslations(ctx context.Context, g model.SnapshotGame,
-	translations []model.SnapshotGameTranslation, backupByKey map[string]model.SnapshotBackupRef,
-	skipMissing bool, staged *[]stagedFile,
-) ([]model.SnapshotGameTranslation, bool, error) {
-	kept := make([]model.SnapshotGameTranslation, 0, len(translations))
-	for _, item := range translations {
-		sf, err := m.stageGameAsset(ctx, backupByKey, item.StorageKey)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, false, err
-			}
-			issue := model.BackupTaskIssue{
-				Category: "translation", ItemID: g.ID, DisplayName: g.Title + " / " + item.Name,
-				StorageKey: item.StorageKey, SourceTable: "game_translation_tab", RowID: item.ID,
-				Reason: "attachment_missing", Detail: err.Error(),
-			}
+			issue.Detail = err.Error()
 			if skipMissing {
 				m.appendTaskWarning(issue)
 				continue
@@ -719,6 +719,28 @@ func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID 
 	bundle *pendingGameBundle, tagMap map[string]string, staged []stagedFile,
 	keptMedia []model.SnapshotGameMedia, keptTrans []model.SnapshotGameTranslation,
 ) error {
+	backups := make([]model.BackupObject, 0, len(staged))
+	chunksByKey := make(map[string][]model.BackupObjectChunk, len(staged))
+	for _, sf := range staged {
+		obj, chunks, err := m.snapshotRefToModel(sf.ref)
+		if err != nil {
+			for _, s := range staged {
+				_ = m.Storage.Remove(s.tempKey)
+			}
+			return err
+		}
+		backups = append(backups, obj)
+		chunksByKey[obj.StorageKey] = chunks
+	}
+	m.applyPublishAndCommitGame(ctx, adminUserID, bundle, tagMap, staged, keptMedia, keptTrans, backups, chunksByKey)
+	return nil
+}
+
+func (m *Manager) applyPublishAndCommitGame(ctx context.Context, adminUserID string,
+	bundle *pendingGameBundle, tagMap map[string]string, staged []stagedFile,
+	keptMedia []model.SnapshotGameMedia, keptTrans []model.SnapshotGameTranslation,
+	backups []model.BackupObject, chunksByKey map[string][]model.BackupObjectChunk,
+) {
 	g := bundle.record.Game
 	published := make([]string, 0, len(staged))
 	rollbackFiles := func() {
@@ -730,27 +752,15 @@ func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID 
 		}
 	}
 	for _, sf := range staged {
-		if err := m.Storage.PublishAtKey(sf.tempKey, sf.storageKey); err != nil {
+		if pubErr := m.Storage.PublishAtKey(sf.tempKey, sf.storageKey); pubErr != nil {
 			rollbackFiles()
 			m.appendTaskFailure(model.BackupTaskIssue{
 				Category: "game", ItemID: g.ID, DisplayName: g.Title,
-				StorageKey: sf.storageKey, Reason: "publish_failed", Detail: err.Error(),
+				StorageKey: sf.storageKey, Reason: "publish_failed", Detail: pubErr.Error(),
 			})
-			return nil
+			return
 		}
 		published = append(published, sf.storageKey)
-	}
-
-	backups := make([]model.BackupObject, 0, len(staged))
-	chunksByKey := make(map[string][]model.BackupObjectChunk, len(staged))
-	for _, sf := range staged {
-		obj, chunks, err := m.snapshotRefToModel(sf.ref)
-		if err != nil {
-			rollbackFiles()
-			return err
-		}
-		backups = append(backups, obj)
-		chunksByKey[obj.StorageKey] = chunks
 	}
 	mappedTags := make([]string, 0, len(bundle.record.TagIDs))
 	for _, tid := range bundle.record.TagIDs {
@@ -760,7 +770,7 @@ func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID 
 			mappedTags = append(mappedTags, tid)
 		}
 	}
-	err := m.Repository.RestoreGameBundle(ctx, persistence.RestoreGameBundleInput{
+	dbErr := m.Repository.RestoreGameBundle(ctx, persistence.RestoreGameBundleInput{
 		Game:          g,
 		TagIDs:        mappedTags,
 		Files:         bundle.record.Files,
@@ -772,32 +782,29 @@ func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID 
 		AdminUserID:   adminUserID,
 		NowMs:         m.Now().UnixMilli(),
 	})
-	if err != nil {
+	if dbErr != nil {
 		rollbackFiles()
 		m.appendTaskFailure(model.BackupTaskIssue{
 			Category: "game", ItemID: g.ID, DisplayName: g.Title,
-			Reason: "db_write_failed", Detail: err.Error(),
+			Reason: "db_write_failed", Detail: dbErr.Error(),
 		})
-		return nil
+		return
 	}
 	m.updateTask(func(s *model.BackupTaskState) { s.CompletedItems++ })
-	return nil
 }
 
-// downloadBackupRefToTemp fetches all encrypted chunks from S3, verifies every AEAD frame,
-// per-chunk SHA-256, and full-file SHA-256 + byte length, and fsyncs the result in work/temporary/.
-func (m *Manager) downloadBackupRefToTemp(ctx context.Context, ref model.SnapshotBackupRef) (string, error) {
+func (m *Manager) prepareDownloadRef(ref model.SnapshotBackupRef) ([]byte, []model.BackupObjectChunk, error) {
 	if ref.KeyID != m.Config.KeyID {
-		return "", fmt.Errorf("backup key %s != configured %s: %w",
+		return nil, nil, fmt.Errorf("backup key %s != configured %s: %w",
 			ref.KeyID, m.Config.KeyID, backupcrypto.ErrKeyMismatch)
 	}
 	wrapped, err := base64.StdEncoding.DecodeString(ref.WrappedDEK)
 	if err != nil {
-		return "", fmt.Errorf("decode wrapped DEK: %w", err)
+		return nil, nil, fmt.Errorf("decode wrapped DEK: %w", err)
 	}
 	dek, err := backupcrypto.UnwrapDEK(m.Config.MasterKey, wrapped)
 	if err != nil {
-		return "", fmt.Errorf("unwrap DEK for %s: %w", ref.StorageKey, err)
+		return nil, nil, fmt.Errorf("unwrap DEK for %s: %w", ref.StorageKey, err)
 	}
 	chunks := append([]model.BackupObjectChunk{}, ref.Chunks...)
 	slices.SortFunc(chunks, func(a, b model.BackupObjectChunk) int {
@@ -810,10 +817,25 @@ func (m *Manager) downloadBackupRefToTemp(ctx context.Context, ref model.Snapsho
 		return 0
 	})
 	if int64(len(chunks)) != ref.ChunkCount {
-		return "", fmt.Errorf("chunk count %d != %d for %s: %w",
+		return nil, nil, fmt.Errorf("chunk count %d != %d for %s: %w",
 			len(chunks), ref.ChunkCount, ref.StorageKey, ErrSnapshotCorrupt)
 	}
+	for idx, chunk := range chunks {
+		if chunk.ChunkIndex != int64(idx) {
+			return nil, nil, fmt.Errorf("non-contiguous chunk index %d for %s: %w",
+				chunk.ChunkIndex, ref.StorageKey, ErrSnapshotCorrupt)
+		}
+	}
+	return dek, chunks, nil
+}
 
+// downloadBackupRefToTemp fetches all encrypted chunks from S3, verifies every AEAD frame,
+// per-chunk SHA-256, and full-file SHA-256 + byte length, and fsyncs the result in work/temporary/.
+func (m *Manager) downloadBackupRefToTemp(ctx context.Context, ref model.SnapshotBackupRef) (string, error) {
+	dek, chunks, err := m.prepareDownloadRef(ref)
+	if err != nil {
+		return "", err
+	}
 	tempKey, tempAbs, err := m.Storage.TemporaryPath()
 	if err != nil {
 		return "", fmt.Errorf("allocate temp restore file: %w", err)
@@ -823,49 +845,46 @@ func (m *Manager) downloadBackupRefToTemp(ctx context.Context, ref model.Snapsho
 		_ = m.Storage.Remove(tempKey)
 		return "", fmt.Errorf("create temp restore file: %w", err)
 	}
-	cleanup := func() {
+	if err = m.streamChunksToFile(ctx, out, ref, dek, chunks); err != nil {
 		closeFile(out)
 		_ = m.Storage.Remove(tempKey)
-	}
-
-	wholeHash := sha256.New()
-	var totalPlain int64
-	for idx, chunk := range chunks {
-		if chunk.ChunkIndex != int64(idx) {
-			cleanup()
-			return "", fmt.Errorf("non-contiguous chunk index %d for %s: %w",
-				chunk.ChunkIndex, ref.StorageKey, ErrSnapshotCorrupt)
-		}
-		m.updateTask(func(s *model.BackupTaskState) {
-			s.CurrentChunk = chunk.ChunkIndex + 1
-			s.TotalChunks = ref.ChunkCount
-		})
-		written, chunkErr := m.downloadOneChunk(ctx, out, wholeHash, dek, chunk)
-		if chunkErr != nil {
-			cleanup()
-			return "", chunkErr
-		}
-		totalPlain += written
-		m.recordTaskProcessedBytes(written)
-	}
-	if totalPlain != ref.PlainSizeBytes {
-		cleanup()
-		return "", fmt.Errorf("restored size %d != expected %d for %s: %w",
-			totalPlain, ref.PlainSizeBytes, ref.StorageKey, ErrSnapshotCorrupt)
-	}
-	if ref.PlainSHA256 != "" && hex.EncodeToString(wholeHash.Sum(nil)) != ref.PlainSHA256 {
-		cleanup()
-		return "", fmt.Errorf("restored sha256 mismatch for %s: %w", ref.StorageKey, ErrSnapshotCorrupt)
-	}
-	if err = out.Sync(); err != nil {
-		cleanup()
-		return "", fmt.Errorf("sync temp restore file: %w", err)
+		return "", err
 	}
 	if err = out.Close(); err != nil {
 		_ = m.Storage.Remove(tempKey)
 		return "", fmt.Errorf("close temp restore file: %w", err)
 	}
 	return tempKey, nil
+}
+
+func (m *Manager) streamChunksToFile(ctx context.Context, out *os.File, ref model.SnapshotBackupRef,
+	dek []byte, chunks []model.BackupObjectChunk,
+) error {
+	wholeHash := sha256.New()
+	var totalPlain int64
+	for _, chunk := range chunks {
+		m.updateTask(func(s *model.BackupTaskState) {
+			s.CurrentChunk = chunk.ChunkIndex + 1
+			s.TotalChunks = ref.ChunkCount
+		})
+		written, chunkErr := m.downloadOneChunk(ctx, out, wholeHash, dek, chunk)
+		if chunkErr != nil {
+			return chunkErr
+		}
+		totalPlain += written
+		m.recordTaskProcessedBytes(written)
+	}
+	if totalPlain != ref.PlainSizeBytes {
+		return fmt.Errorf("restored size %d != expected %d for %s: %w",
+			totalPlain, ref.PlainSizeBytes, ref.StorageKey, ErrSnapshotCorrupt)
+	}
+	if ref.PlainSHA256 != "" && hex.EncodeToString(wholeHash.Sum(nil)) != ref.PlainSHA256 {
+		return fmt.Errorf("restored sha256 mismatch for %s: %w", ref.StorageKey, ErrSnapshotCorrupt)
+	}
+	if err := out.Sync(); err != nil {
+		return fmt.Errorf("sync temp restore file: %w", err)
+	}
+	return nil
 }
 
 func (m *Manager) downloadOneChunk(ctx context.Context, out io.Writer, wholeHash io.Writer,
@@ -949,5 +968,9 @@ func gameRecordTotalBytes(rec model.SnapshotGameRecord) int64 {
 // openSnapshotReaderFromBody constructs a SnapshotReader after InspectSnapshotEnvelope has
 // already consumed the 77-byte RTMSNP01 header from src.
 func openSnapshotReaderFromBody(src io.Reader, keyID string, dek []byte) (*backupcrypto.SnapshotReader, error) {
-	return backupcrypto.OpenSnapshotReaderAfterHeader(src, keyID, dek)
+	reader, err := backupcrypto.OpenSnapshotReaderAfterHeader(src, keyID, dek)
+	if err != nil {
+		return nil, fmt.Errorf("open snapshot body: %w", err)
+	}
+	return reader, nil
 }

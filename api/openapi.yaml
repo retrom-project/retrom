@@ -273,6 +273,45 @@
     },
     "/api/v1/runtime/providers": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1providers"
+    },
+    "/api/v1/admin/backup/status": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1status"
+    },
+    "/api/v1/admin/backup/objects": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1objects"
+    },
+    "/api/v1/admin/backup/sync": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1sync"
+    },
+    "/api/v1/admin/backup/snapshots": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1snapshots"
+    },
+    "/api/v1/admin/backup/snapshots/{snapshotId}/download": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1snapshots~1{snapshotId}~1download"
+    },
+    "/api/v1/admin/backup/gc": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1gc"
+    },
+    "/api/v1/admin/backup/restore/preview": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1preview"
+    },
+    "/api/v1/admin/backup/restore/preview-upload": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1preview-upload"
+    },
+    "/api/v1/admin/backup/restore/start": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1start"
+    },
+    "/api/v1/admin/backup/repair/verify": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1repair~1verify"
+    },
+    "/api/v1/admin/backup/repair/start": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1repair~1start"
+    },
+    "/api/v1/admin/backup/repair/resolve": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1repair~1resolve"
+    },
+    "/api/v1/admin/backup/task/cancel": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1cancel"
     }
   },
   "components": {
@@ -673,6 +712,84 @@
       },
       "UploadGameTranslationMultipartBody": {
         "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
+      },
+      "BackupStatusBucket": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusBucket"
+      },
+      "BackupStatusSummary": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusSummary"
+      },
+      "BackupActiveUpload": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupActiveUpload"
+      },
+      "BackupSnapshotMeta": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotMeta"
+      },
+      "BackupSnapshotList": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotList"
+      },
+      "BackupTaskIssue": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskIssue"
+      },
+      "BackupTaskState": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskState"
+      },
+      "BackupStatusResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusResponse"
+      },
+      "BackupObject": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupObject"
+      },
+      "BackupObjectPage": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupObjectPage"
+      },
+      "BackupSyncRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncRequest"
+      },
+      "BackupSyncResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncResponse"
+      },
+      "BackupGCRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupGCRequest"
+      },
+      "BackupGCResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupGCResult"
+      },
+      "BackupSnapshotCounts": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotCounts"
+      },
+      "BackupRestorePreviewRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestorePreviewRequest"
+      },
+      "BackupSnapshotUploadMultipartBody": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotUploadMultipartBody"
+      },
+      "BackupRestorePreview": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestorePreview"
+      },
+      "BackupRestoreStartRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestoreStartRequest"
+      },
+      "BackupRepairRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRepairRequest"
+      },
+      "BackupRepairMissingItem": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRepairMissingItem"
+      },
+      "BackupRepairVerifyResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRepairVerifyResult"
+      },
+      "BackupResolveAction": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupResolveAction"
+      },
+      "BackupResolveRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupResolveRequest"
+      },
+      "BackupResolveResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupResolveResult"
+      },
+      "BackupTaskCancelResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskCancelResponse"
       }
     }
   }
