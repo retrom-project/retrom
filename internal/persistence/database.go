@@ -94,6 +94,29 @@ func (r *Repository) Transaction(ctx context.Context, operation func(*Repository
 	return nil
 }
 
+// ReadOnlyTransaction executes operation in a REPEATABLE READ READ ONLY transaction so multi-page
+// snapshot exports observe one consistent database point in time.
+func (r *Repository) ReadOnlyTransaction(ctx context.Context, operation func(*Repository) error) error {
+	if r.pool == nil {
+		return operation(r)
+	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return fmt.Errorf("begin read-only transaction: %w", err)
+	}
+	defer rollback(ctx, tx)
+	if err = operation(&Repository{db: tx}); err != nil {
+		return err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit read-only transaction: %w", err)
+	}
+	return nil
+}
+
 func rollback(ctx context.Context, tx pgx.Tx) {
 	err := tx.Rollback(ctx)
 	if err != nil && !errors.Is(err, pgx.ErrTxClosed) {
