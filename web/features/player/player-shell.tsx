@@ -188,7 +188,7 @@ function PlayerContent({
     if (orientation.blocked) { return; }
     orientationPause.manualPause();
     const instance = readyRuntime(runtime.current);
-    if (!instance) {
+    if (!instance || !instance.getCapabilities().pause) {
       return;
     }
     if (instance.getState() === "PAUSED") {

@@ -66,3 +66,18 @@ it("does not resume after leaving during an unfinished orientation pause", async
   await paused; await resumed;
   expect(instance.resume).not.toHaveBeenCalled();
 });
+
+it("skips pause and resume without error when the runtime does not support pausing", async () => {
+  const instance = runtime();
+  instance.getCapabilities = () => ({...runtimeFixture().getCapabilities(), pause: false});
+  instance.pause = vi.fn(async () => {throw new Error("PLAYER_RUNTIME_CAPABILITY_UNSUPPORTED");});
+  instance.resume = vi.fn(async () => {throw new Error("PLAYER_RUNTIME_CAPABILITY_UNSUPPORTED");});
+  const onError = vi.fn();
+  const gate = new OrientationPauseGate(instance, onError);
+  await gate.update(true, false);
+  await gate.update(true, true);
+  await gate.update(false, true);
+  expect(instance.pause).not.toHaveBeenCalled();
+  expect(instance.resume).not.toHaveBeenCalled();
+  expect(onError).not.toHaveBeenCalled();
+});
