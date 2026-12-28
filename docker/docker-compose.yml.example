@@ -72,6 +72,7 @@ services:
       # RETROM_BACKUP_S3_FORCE_PATH_STYLE: "false"
       # RETROM_BACKUP_ENCRYPTION_KEY: "" # 32-byte key: 64 hex chars or base64:<value>
       # RETROM_BACKUP_CHUNK_SIZE_MIB: "128"
+      # RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC: "1" # 上传总限速（MiB/s），默认 1，0 表示不限速
       # RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS: "7"
       # RETROM_BACKUP_SNAPSHOT_KEEP: "10"
       # RETROM_BACKUP_GC_GRACE_DAYS: "30"

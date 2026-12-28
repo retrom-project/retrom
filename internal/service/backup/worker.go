@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	reconcilePageSize = 500
-	uploadBatchSize   = 64
-	maxBackoffDelay   = time.Hour
+	reconcilePageSize     = 500
+	uploadBatchSize       = 64
+	maxBackoffDelay       = time.Hour
+	defaultNotifyDebounce = 5 * time.Second
 )
 
 // Run executes the background sidecar backup loop until ctx is cancelled.
@@ -40,15 +41,43 @@ func (m *Manager) Run(ctx context.Context) {
 	if err := m.RunSyncCycle(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("initial S3 backup sync cycle failed", "error", err)
 	}
+	for m.waitForNextCycle(ctx, ticker) {
+		if err := m.RunSyncCycle(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("S3 backup sync cycle failed", "error", err)
+		}
+	}
+}
+
+func (m *Manager) waitForNextCycle(ctx context.Context, ticker *time.Ticker) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-ticker.C:
+		return true
+	case <-m.immediateCh:
+		return true
+	case <-m.notifyCh:
+		return m.waitDebounceWindow(ctx)
+	}
+}
+
+func (m *Manager) waitDebounceWindow(ctx context.Context) bool {
+	delay := m.NotifyDebounce
+	if delay <= 0 {
+		delay = defaultNotifyDebounce
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return
-		case <-ticker.C:
+			return false
+		case <-m.immediateCh:
+			return true
+		case <-timer.C:
+			return true
 		case <-m.notifyCh:
-		}
-		if err := m.RunSyncCycle(ctx); err != nil && ctx.Err() == nil {
-			slog.Error("S3 backup sync cycle failed", "error", err)
+			// Absorb additional burst events within the active collect window.
 		}
 	}
 }
@@ -394,7 +423,7 @@ func (m *Manager) uploadChunk(ctx context.Context, file *os.File, obj model.Back
 	}()
 
 	tracked := &uploadProgressReader{
-		reader:       pr,
+		reader:       m.wrapUploadReader(ctx, pr),
 		onBytesDelta: func(delta int64) { m.advanceActiveUpload(obj.StorageKey, chunkIndex, baseUploaded, delta) },
 	}
 	etag, putErr := m.Remote.PutObject(ctx, remoteKey, tracked, cipherSize)

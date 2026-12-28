@@ -114,7 +114,7 @@ func (m *Manager) CreateSnapshot(ctx context.Context) (model.BackupSnapshotMeta,
 	}
 	defer closeFile(file)
 
-	if _, err = m.Remote.PutObject(ctx, objectKey, file, cipherBytes); err != nil {
+	if _, err = m.Remote.PutObject(ctx, objectKey, m.wrapUploadReader(ctx, file), cipherBytes); err != nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("upload snapshot %s: %w", objectKey, err)
 	}
 	meta := model.BackupSnapshotMeta{

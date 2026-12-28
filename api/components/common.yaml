@@ -4399,7 +4399,7 @@
         "type": "object",
         "required": [
           "enabled", "endpoint", "region", "bucket", "prefix", "keyId",
-          "chunkSizeBytes", "syncIntervalSeconds", "concurrency",
+          "chunkSizeBytes", "syncIntervalSeconds", "concurrency", "uploadRateLimitBytesPerSec",
           "snapshotIntervalDays", "snapshotKeep", "gcGraceDays",
           "summary", "activeUploads", "latestSnapshot", "lastSyncError", "task"
         ],
@@ -4413,6 +4413,7 @@
           "chunkSizeBytes": { "type": "integer", "format": "int64" },
           "syncIntervalSeconds": { "type": "integer", "format": "int64" },
           "concurrency": { "type": "integer" },
+          "uploadRateLimitBytesPerSec": { "type": "integer", "format": "int64" },
           "snapshotIntervalDays": { "type": "integer" },
           "snapshotKeep": { "type": "integer" },
           "gcGraceDays": { "type": "integer" },

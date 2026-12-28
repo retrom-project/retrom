@@ -21,6 +21,7 @@ const enabledStatus = {
   chunkSizeBytes: 134217728,
   syncIntervalSeconds: 300,
   concurrency: 2,
+  uploadRateLimitBytesPerSec: 1048576,
   snapshotIntervalDays: 7,
   snapshotKeep: 10,
   gcGraceDays: 30,
@@ -165,6 +166,7 @@ describe("BackupManager", () => {
     renderManager();
     expect(await screen.findByText("Chrono Adventure / game.bin")).toBeInTheDocument();
     expect(screen.getByText(/仅展示最新 2000 条记录/)).toBeInTheDocument();
+    expect(screen.getByText(/限速 1 MiB\/s/)).toBeInTheDocument();
     expect(screen.getByText("0123456789abcdef")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "本地校验与修复" })).not.toBeInTheDocument();
 

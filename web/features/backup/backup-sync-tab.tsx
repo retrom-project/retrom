@@ -19,6 +19,7 @@ const ENV_HINTS: Array<[string, string]> = [
   ["RETROM_BACKUP_S3_ACCESS_KEY_ID / SECRET_ACCESS_KEY", "必填，对象存储访问凭据"],
   ["RETROM_BACKUP_ENCRYPTION_KEY", "必填，32 字节主加密密钥（64 位 hex 或 base64:...）"],
   ["RETROM_BACKUP_CHUNK_SIZE_MIB", "可选，默认 128 MiB（范围 16–512）"],
+  ["RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC", "可选，上传总限速（MiB/s），默认 1（0 表示不限速）"],
   ["RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS", "可选，自动全量快照周期，默认 7 天（0 为仅手动）"],
 ];
 
@@ -293,6 +294,9 @@ export function BackupSyncTab({
   const allSynced = backlogCount === 0 && status.summary.failed.count === 0;
   const actionsDisabled = busyAction !== "" || status.task.status === "running";
   const snapPeriod = status.snapshotIntervalDays > 0 ? `每 ${status.snapshotIntervalDays} 天` : "仅手动";
+  const uploadLimitText = status.uploadRateLimitBytesPerSec > 0
+    ? `限速 ${Math.round(status.uploadRateLimitBytesPerSec / (1024 * 1024))} MiB/s`
+    : "不限速";
   const latestSnapText = status.latestSnapshot
     ? `${formatTime(status.latestSnapshot.createdAtMs, timeZone, "compact")} (${formatBytes(status.latestSnapshot.sizeBytes)})`
     : "暂无快照";
@@ -341,7 +345,7 @@ export function BackupSyncTab({
           <div className="backup-meta-grid">
             <div className="backup-meta-item"><span>存储桶 / 前缀</span><strong>{status.bucket} / {status.prefix}</strong></div>
             <div className="backup-meta-item"><span>加密密钥指纹 (Key ID)</span><strong>{status.keyId}</strong></div>
-            <div className="backup-meta-item"><span>分块大小 / 并发</span><strong>{Math.round(status.chunkSizeBytes / (1024 * 1024))} MiB · {status.concurrency} 并发</strong></div>
+            <div className="backup-meta-item"><span>分块 / 并发 / 上传限速</span><strong>{Math.round(status.chunkSizeBytes / (1024 * 1024))} MiB · {status.concurrency} 并发 · {uploadLimitText}</strong></div>
             <div className="backup-meta-item"><span>自动快照周期 / 保留</span><strong>{snapPeriod} · 保留 {status.snapshotKeep} 份</strong></div>
             <div className="backup-meta-item"><span>最新全量快照</span><strong>{latestSnapText}</strong></div>
           </div>

@@ -2776,6 +2776,8 @@ export interface components {
             /** Format: int64 */
             syncIntervalSeconds: number;
             concurrency: number;
+            /** Format: int64 */
+            uploadRateLimitBytesPerSec: number;
             snapshotIntervalDays: number;
             snapshotKeep: number;
             gcGraceDays: number;

@@ -22,7 +22,7 @@
 | RETROM_BACKUP_S3_ENDPOINT / REGION / PREFIX / FORCE_PATH_STYLE | S3 兼容服务端点、Region（默认 `auto`）、对象前缀（默认 `retrom`）与 Path-Style 开关 |
 | RETROM_BACKUP_S3_ACCESS_KEY_ID / SECRET_ACCESS_KEY | S3 访问凭据（启用备份时必填） |
 | RETROM_BACKUP_ENCRYPTION_KEY | 32 字节主加密密钥（64 位 hex 或 `base64:...`，启用备份时必填，不落库） |
-| RETROM_BACKUP_CHUNK_SIZE_MIB / CONCURRENCY / SYNC_INTERVAL_SECONDS | 分块上限（默认 `128` MiB）、并发度（默认 `2`）与巡检周期（默认 `300` 秒） |
+| RETROM_BACKUP_CHUNK_SIZE_MIB / CONCURRENCY / UPLOAD_LIMIT_MIB_PER_SEC / SYNC_INTERVAL_SECONDS | 分块上限（默认 `128` MiB）、并发度（默认 `2`）、上传总限速（默认 `1` MiB/s，`0` 表示不限速）与巡检周期（默认 `300` 秒，事件唤醒带 5 秒防抖合并） |
 | RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS / SNAPSHOT_KEEP / GC_GRACE_DAYS | 自动全量快照周期（默认 `7` 天，`0` 为仅手动）、保留份数（默认 `10`）与远端 GC 宽限天数（默认 `30`） |
 
 本地独立运行端口需要给 Web 进程传入同一 `RETROM_RPG_RUNTIME_ORIGIN_TEMPLATE`。页面 CSP 仅追加该配置中明确的 `http://{runId}.<域名>.localhost:<端口>` 来源，支持隔离验收分配的随机端口；外部 HTTP 域名和无效模板不扩大许可范围。标准 PFB 的 localhost:3000 与生产 HTTPS 来源继续适用。

@@ -22,6 +22,8 @@ const (
 	defaultConcurrency          = 2
 	minConcurrency              = 1
 	maxConcurrency              = 8
+	defaultUploadLimitMiBPerSec = 1
+	maxUploadLimitMiBPerSec     = 10240
 	defaultSnapshotIntervalDays = 7
 	maxSnapshotIntervalDays     = 365
 	defaultSnapshotKeep         = 10
@@ -62,6 +64,11 @@ func ConfigFromEnv(lookup func(string) string) (model.BackupConfig, error) {
 	if err != nil {
 		return model.BackupConfig{}, err
 	}
+	uploadLimitMiB, err := parseIntRange(lookup, "RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC",
+		defaultUploadLimitMiBPerSec, 0, maxUploadLimitMiBPerSec)
+	if err != nil {
+		return model.BackupConfig{}, err
+	}
 	snapDays, err := parseIntRange(lookup, "RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS",
 		defaultSnapshotIntervalDays, 0, maxSnapshotIntervalDays)
 	if err != nil {
@@ -90,22 +97,23 @@ func ConfigFromEnv(lookup func(string) string) (model.BackupConfig, error) {
 		prefix = defaultPrefix
 	}
 	return model.BackupConfig{
-		Enabled:              true,
-		Endpoint:             strings.TrimSpace(lookup("RETROM_BACKUP_S3_ENDPOINT")),
-		Region:               region,
-		Bucket:               bucket,
-		AccessKeyID:          accessKey,
-		SecretAccessKey:      secretKey,
-		Prefix:               prefix,
-		ForcePathStyle:       forcePathStyle,
-		MasterKey:            masterKey,
-		KeyID:                backupcrypto.KeyID(masterKey),
-		ChunkSizeBytes:       int64(chunkMiB) * 1024 * 1024,
-		SyncInterval:         time.Duration(syncSecs) * time.Second,
-		Concurrency:          concurrency,
-		SnapshotIntervalDays: snapDays,
-		SnapshotKeep:         snapKeep,
-		GCGraceDays:          gcDays,
+		Enabled:                    true,
+		Endpoint:                   strings.TrimSpace(lookup("RETROM_BACKUP_S3_ENDPOINT")),
+		Region:                     region,
+		Bucket:                     bucket,
+		AccessKeyID:                accessKey,
+		SecretAccessKey:            secretKey,
+		Prefix:                     prefix,
+		ForcePathStyle:             forcePathStyle,
+		MasterKey:                  masterKey,
+		KeyID:                      backupcrypto.KeyID(masterKey),
+		ChunkSizeBytes:             int64(chunkMiB) * 1024 * 1024,
+		SyncInterval:               time.Duration(syncSecs) * time.Second,
+		Concurrency:                concurrency,
+		UploadRateLimitBytesPerSec: int64(uploadLimitMiB) * 1024 * 1024,
+		SnapshotIntervalDays:       snapDays,
+		SnapshotKeep:               snapKeep,
+		GCGraceDays:                gcDays,
 	}, nil
 }
 

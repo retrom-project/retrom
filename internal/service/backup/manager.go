@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -45,8 +46,11 @@ type Manager struct {
 	Now            func() time.Time
 	BaseCtx        context.Context
 	RetryBaseDelay time.Duration
+	NotifyDebounce time.Duration
 
-	notifyCh chan struct{}
+	notifyCh      chan struct{}
+	immediateCh   chan struct{}
+	uploadLimiter *uploadRateLimiter
 
 	mu                sync.Mutex
 	activeUploads     map[string]*model.BackupActiveUpload
@@ -85,6 +89,8 @@ func NewManager(cfg model.BackupConfig, repo *persistence.Repository, store *sto
 		Remote:           remote,
 		Now:              now,
 		notifyCh:         make(chan struct{}, 1),
+		immediateCh:      make(chan struct{}, 1),
+		uploadLimiter:    newUploadRateLimiter(cfg.UploadRateLimitBytesPerSec),
 		activeUploads:    make(map[string]*model.BackupActiveUpload),
 		uploadedPreviews: make(map[string]uploadedPreviewEntry),
 		task: model.BackupTaskState{
@@ -107,7 +113,7 @@ func (m *Manager) Wait() {
 	m.backgroundWg.Wait()
 }
 
-// Notify wakes the background backup sync loop without blocking callers.
+// Notify wakes the background backup sync loop (debounced to coalesce burst library changes).
 func (m *Manager) Notify() {
 	if !m.Enabled() {
 		return
@@ -116,6 +122,24 @@ func (m *Manager) Notify() {
 	case m.notifyCh <- struct{}{}:
 	default:
 	}
+}
+
+// NotifyImmediate wakes the background backup sync loop immediately without debounce delay.
+func (m *Manager) NotifyImmediate() {
+	if !m.Enabled() {
+		return
+	}
+	select {
+	case m.immediateCh <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) wrapUploadReader(ctx context.Context, r io.Reader) io.Reader {
+	if m == nil || m.uploadLimiter == nil {
+		return r
+	}
+	return &rateLimitedReader{ctx: ctx, reader: r, limiter: m.uploadLimiter}
 }
 
 // Status returns sanitized configuration, object summary counts, live uploads, latest snapshot, and task state.
@@ -162,23 +186,24 @@ func (m *Manager) Status(ctx context.Context) (model.BackupStatusResponse, error
 	m.mu.Unlock()
 
 	return model.BackupStatusResponse{
-		Enabled:              m.Enabled(),
-		Endpoint:             m.Config.Endpoint,
-		Region:               m.Config.Region,
-		Bucket:               m.Config.Bucket,
-		Prefix:               m.Config.Prefix,
-		KeyID:                m.Config.KeyID,
-		ChunkSizeBytes:       m.Config.ChunkSizeBytes,
-		SyncIntervalSeconds:  int64(m.Config.SyncInterval / time.Second),
-		Concurrency:          m.Config.Concurrency,
-		SnapshotIntervalDays: m.Config.SnapshotIntervalDays,
-		SnapshotKeep:         m.Config.SnapshotKeep,
-		GCGraceDays:          m.Config.GCGraceDays,
-		Summary:              summary,
-		ActiveUploads:        active,
-		LatestSnapshot:       latest,
-		LastSyncError:        lastErr,
-		Task:                 taskCopy,
+		Enabled:                    m.Enabled(),
+		Endpoint:                   m.Config.Endpoint,
+		Region:                     m.Config.Region,
+		Bucket:                     m.Config.Bucket,
+		Prefix:                     m.Config.Prefix,
+		KeyID:                      m.Config.KeyID,
+		ChunkSizeBytes:             m.Config.ChunkSizeBytes,
+		SyncIntervalSeconds:        int64(m.Config.SyncInterval / time.Second),
+		Concurrency:                m.Config.Concurrency,
+		UploadRateLimitBytesPerSec: m.Config.UploadRateLimitBytesPerSec,
+		SnapshotIntervalDays:       m.Config.SnapshotIntervalDays,
+		SnapshotKeep:               m.Config.SnapshotKeep,
+		GCGraceDays:                m.Config.GCGraceDays,
+		Summary:                    summary,
+		ActiveUploads:              active,
+		LatestSnapshot:             latest,
+		LastSyncError:              lastErr,
+		Task:                       taskCopy,
 	}, nil
 }
 
@@ -226,7 +251,7 @@ func (m *Manager) TriggerSync(ctx context.Context, retryFailed bool) (int64, err
 			return 0, fmt.Errorf("reset failed backup objects: %w", err)
 		}
 	}
-	m.Notify()
+	m.NotifyImmediate()
 	return reset, nil
 }
 

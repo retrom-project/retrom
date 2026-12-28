@@ -43,22 +43,23 @@ type BackupFileRef struct {
 
 // BackupConfig configures optional S3 sidecar backup and restore.
 type BackupConfig struct {
-	Enabled              bool
-	Endpoint             string
-	Region               string
-	Bucket               string
-	AccessKeyID          string
-	SecretAccessKey      string
-	Prefix               string
-	ForcePathStyle       bool
-	MasterKey            []byte
-	KeyID                string
-	ChunkSizeBytes       int64
-	SyncInterval         time.Duration
-	Concurrency          int
-	SnapshotIntervalDays int
-	SnapshotKeep         int
-	GCGraceDays          int
+	Enabled                    bool
+	Endpoint                   string
+	Region                     string
+	Bucket                     string
+	AccessKeyID                string
+	SecretAccessKey            string
+	Prefix                     string
+	ForcePathStyle             bool
+	MasterKey                  []byte
+	KeyID                      string
+	ChunkSizeBytes             int64
+	SyncInterval               time.Duration
+	Concurrency                int
+	UploadRateLimitBytesPerSec int64
+	SnapshotIntervalDays       int
+	SnapshotKeep               int
+	GCGraceDays                int
 }
 
 type BackupObject struct {
@@ -194,23 +195,24 @@ type BackupTaskRecord struct {
 }
 
 type BackupStatusResponse struct {
-	Enabled              bool                 `json:"enabled"`
-	Endpoint             string               `json:"endpoint"`
-	Region               string               `json:"region"`
-	Bucket               string               `json:"bucket"`
-	Prefix               string               `json:"prefix"`
-	KeyID                string               `json:"keyId"`
-	ChunkSizeBytes       int64                `json:"chunkSizeBytes"`
-	SyncIntervalSeconds  int64                `json:"syncIntervalSeconds"`
-	Concurrency          int                  `json:"concurrency"`
-	SnapshotIntervalDays int                  `json:"snapshotIntervalDays"`
-	SnapshotKeep         int                  `json:"snapshotKeep"`
-	GCGraceDays          int                  `json:"gcGraceDays"`
-	Summary              BackupStatusSummary  `json:"summary"`
-	ActiveUploads        []BackupActiveUpload `json:"activeUploads"`
-	LatestSnapshot       *BackupSnapshotMeta  `json:"latestSnapshot"`
-	LastSyncError        string               `json:"lastSyncError"`
-	Task                 BackupTaskState      `json:"task"`
+	Enabled                    bool                 `json:"enabled"`
+	Endpoint                   string               `json:"endpoint"`
+	Region                     string               `json:"region"`
+	Bucket                     string               `json:"bucket"`
+	Prefix                     string               `json:"prefix"`
+	KeyID                      string               `json:"keyId"`
+	ChunkSizeBytes             int64                `json:"chunkSizeBytes"`
+	SyncIntervalSeconds        int64                `json:"syncIntervalSeconds"`
+	Concurrency                int                  `json:"concurrency"`
+	UploadRateLimitBytesPerSec int64                `json:"uploadRateLimitBytesPerSec"`
+	SnapshotIntervalDays       int                  `json:"snapshotIntervalDays"`
+	SnapshotKeep               int                  `json:"snapshotKeep"`
+	GCGraceDays                int                  `json:"gcGraceDays"`
+	Summary                    BackupStatusSummary  `json:"summary"`
+	ActiveUploads              []BackupActiveUpload `json:"activeUploads"`
+	LatestSnapshot             *BackupSnapshotMeta  `json:"latestSnapshot"`
+	LastSyncError              string               `json:"lastSyncError"`
+	Task                       BackupTaskState      `json:"task"`
 }
 
 type BackupRestorePreview struct {
