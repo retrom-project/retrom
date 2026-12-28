@@ -50,6 +50,7 @@ type Props = {
   onRenderingMode: (mode: VideoRenderingMode) => void;
   onRenderResolution?: (mode: RenderResolutionMode) => void;
   onMute: () => void;
+  onCustomControls?: () => void;
 };
 
 function useSettingsNavigation({onOpenPanel, onClose}: Pick<Props, "onOpenPanel" | "onClose">) {
@@ -127,11 +128,11 @@ function AudioSetting({capabilities, volume, muted, onVolume, onMute, busy}: Pro
 }
 
 type Navigation = ReturnType<typeof useSettingsNavigation>;
-function NativeOptions({mobile, capabilities, navigation, advanced, onAdvanced}: Pick<Props, "mobile" | "capabilities"> & {navigation: Navigation; advanced: boolean; onAdvanced: () => void}) {
+function NativeOptions({mobile, capabilities, navigation, advanced, onAdvanced, onCustomControls}: Pick<Props, "mobile" | "capabilities" | "onCustomControls"> & {navigation: Navigation; advanced: boolean; onAdvanced: () => void}) {
   const connected = useSyncExternalStore(subscribeGamepads, gamepadConnected, () => false);
   if (!capabilities.nativeSettings) {return null;}
   const {busy, navigate} = navigation;
-  const controls = !mobile || (connected && capabilities.standardGamepad);
+  const controls = !mobile && (Boolean(onCustomControls) || (connected && capabilities.standardGamepad));
   return <div className="player-emulator-advanced">
     {mobile ? <button className="player-settings-advanced-toggle" type="button" disabled={busy} aria-expanded={advanced} aria-controls="player-native-options" onClick={onAdvanced}>
       <AppIcon name="settings" />
@@ -139,7 +140,13 @@ function NativeOptions({mobile, capabilities, navigation, advanced, onAdvanced}:
       <AppIcon name="chevron-down" className={`player-settings-chevron${advanced ? " is-open" : ""}`} />
     </button> : null}
     {!mobile || advanced ? <div className="player-emulator-group" id="player-native-options">
-      {controls ? <button type="button" data-native-panel="controls" disabled={busy} onClick={() => void navigate("controls")}><AppIcon name="gamepad" /><span>控制</span></button> : null}
+      {controls ? <button type="button" data-native-panel="controls" disabled={busy} onClick={() => {
+        if (onCustomControls) {
+          void navigate("close").then(() => onCustomControls());
+        } else {
+          void navigate("controls");
+        }
+      }}><AppIcon name="gamepad" /><span>控制</span></button> : null}
       <button type="button" data-native-panel="display" disabled={busy} onClick={() => void navigate("display")}><AppIcon name="maximize" /><span>显示</span></button>
       <button type="button" data-native-panel="core" disabled={busy} onClick={() => void navigate("core")}><AppIcon name="chip" /><span>Core 设置</span></button>
     </div> : null}
@@ -178,7 +185,7 @@ export function PlayerEmulatorSettings(props: Props) {
       </header> : null}
       <PictureSetting {...props} busy={busy} />
       <AudioSetting {...props} busy={busy} />
-      <NativeOptions mobile={mobile} capabilities={capabilities} navigation={navigation} advanced={advanced} onAdvanced={() => setAdvanced((value) => !value)} />
+      <NativeOptions mobile={mobile} capabilities={capabilities} navigation={navigation} advanced={advanced} onAdvanced={() => setAdvanced((value) => !value)} onCustomControls={props.onCustomControls} />
       {!mobile ? <button className="player-settings-dismiss" type="button" disabled={busy} aria-label="收起" onClick={() => void navigate("close")}><AppIcon name="x" /><span>收起</span></button> : null}
     </section>
   </>;

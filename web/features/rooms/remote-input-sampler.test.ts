@@ -46,4 +46,54 @@ describe("RemoteInputSampler sequence monotonicity", () => {
     expect(decoded[1].type).toBe(INPUT_MSG_RELEASE);
     expect(decoded[2].state.buttonsMask).toBe(2);
   });
+
+  it("remaps guest keyboard buttons, keyboard axes, and physical gamepad sources via portMapping", () => {
+    const packets: ArrayBuffer[] = [];
+    const originalGetGamepads = navigator.getGamepads;
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [
+        {
+          id: "Guest Pad",
+          index: 0,
+          connected: true,
+          mapping: "standard",
+          timestamp: 1,
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            pressed: i === 2,
+            touched: i === 2,
+            value: i === 2 ? 1 : 0,
+          })),
+        },
+      ],
+    });
+    try {
+      const sampler = new RemoteInputSampler((bytes) => packets.push(bytes), {
+        portMapping: {
+          keyboard: { south: ["KeyP"], lstick_up: ["KeyU"] },
+          gamepad: { east: [{ kind: "button", index: 2 }] },
+        },
+      });
+      sampler.start();
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP", key: "p", cancelable: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyU", key: "u", cancelable: true }));
+      // Trigger immediate sample
+      sampler.setVirtualButton(8, true);
+      const latest = decodeRemoteInputPacket(packets[packets.length - 1]!)!;
+      // bit 0 (south from KeyP) | bit 1 (east from gamepad button 2) | bit 8 (virtual select)
+      expect(latest.state.buttonsMask & ((1 << 0) | (1 << 1) | (1 << 8))).toBe((1 << 0) | (1 << 1) | (1 << 8));
+      expect(latest.state.axes[1]).toBeCloseTo(-1, 2);
+
+      // Hot reload emits release packet and switches mapping
+      sampler.setPortMapping({ keyboard: { north: ["KeyO"] } });
+      expect(decodeRemoteInputPacket(packets[packets.length - 1]!)!.type).toBe(INPUT_MSG_RELEASE);
+      sampler.stop();
+    } finally {
+      Object.defineProperty(navigator, "getGamepads", {
+        configurable: true,
+        value: originalGetGamepads,
+      });
+    }
+  });
 });

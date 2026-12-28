@@ -14,18 +14,18 @@ function fixture() {
   const emit = (shortcut: "MENU" | "PAUSE") => act(() => { for (const listener of listeners) { listener({ type: "HOST_SHORTCUT", shortcut }); } });
   return { instance, policy, options, emit, listeners };
 }
-it("configures standard shortcuts, dispatches public events and clears policy for overlays", () => {
+it("configures menu shortcut only, ignores pause shortcut and clears policy for overlays", () => {
   const f = fixture();
   const { rerender, unmount } = renderHook((props) => useRuntimeShortcuts(props), { initialProps: f.options });
-  expect(f.policy).toHaveBeenLastCalledWith({ menu: "Escape", pause: true });
+  expect(f.policy).toHaveBeenLastCalledWith({ menu: "Escape", pause: false });
   f.emit("MENU"); f.emit("PAUSE");
   expect(f.options.onMenu).toHaveBeenCalledOnce();
-  expect(f.options.onPause).toHaveBeenCalledOnce();
+  expect(f.options.onPause).not.toHaveBeenCalled();
   rerender({ ...f.options, suppressed: true });
   expect(f.policy).toHaveBeenLastCalledWith(null);
   f.emit("MENU"); f.emit("PAUSE");
   expect(f.options.onMenu).toHaveBeenCalledOnce();
-  expect(f.options.onPause).toHaveBeenCalledOnce();
+  expect(f.options.onPause).not.toHaveBeenCalled();
   unmount();
   expect(f.listeners.size).toBe(0);
 });

@@ -29,6 +29,7 @@ type Props = {
   open: boolean;
   onClosePanel: () => void;
   onRoomClosed: () => void;
+  onRemotePortsChange?: (ports: number[]) => void;
 };
 
 export function usePlayerHostRoom(
@@ -70,7 +71,7 @@ export function usePlayerHostRoom(
 }
 
 export function HostRoomBridge(props: Props) {
-  const { roomId, currentUserId, runtime, runtimeState, videoMode, open, onClosePanel, onRoomClosed } = props;
+  const { roomId, currentUserId, runtime, runtimeState, videoMode, open, onClosePanel, onRoomClosed, onRemotePortsChange } = props;
   const pixelated = videoMode === "pixel" || videoMode === "sharp-bilinear";
   const [peers, setPeers] = useState<HostPeerDiagnostics[]>([]);
   const [bitratePreset, setBitratePreset] = useState<BitratePreset>("standard");
@@ -109,7 +110,22 @@ export function HostRoomBridge(props: Props) {
     if (socket.room) {
       managerRef.current?.updateRoom(socket.room);
     }
-  }, [socket.room]);
+    if (!onRemotePortsChange) { return; }
+    if (!roomId || !socket.room) {
+      onRemotePortsChange([]);
+      return;
+    }
+    const remote = new Set<number>();
+    for (const seat of socket.room.seats.ports) {
+      if (seat.userId && seat.userId !== currentUserId) {
+        remote.add(seat.port);
+      }
+    }
+    if (socket.room.seats.p1HandoffUserId && socket.room.seats.p1HandoffUserId !== currentUserId) {
+      remote.add(0);
+    }
+    onRemotePortsChange([...remote].sort((a, b) => a - b));
+  }, [roomId, socket.room, currentUserId, onRemotePortsChange]);
 
   useEffect(() => {
     latestPixelatedRef.current = pixelated;

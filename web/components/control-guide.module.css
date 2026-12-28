@@ -4,6 +4,11 @@
   align-content: start;
 }
 
+.summaryRow {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .summary {
   margin: 0;
   padding: var(--space-3) var(--space-4);

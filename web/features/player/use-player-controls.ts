@@ -172,9 +172,6 @@ function handleKeyboard(
   if (event.key === "Escape" && shortcuts.includes("MENU")) {
     event.preventDefault();
     config.onMenu();
-  } else if ((event.key === "Pause" || event.code === "KeyP") && shortcuts.includes("PAUSE")) {
-    event.preventDefault();
-    config.onPause();
   } else if (config.menuOpen) {
     const action = menuKeys[event.key];
     if (action) {

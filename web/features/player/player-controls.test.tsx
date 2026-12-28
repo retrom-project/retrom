@@ -43,17 +43,18 @@ it.each([false, true])("keeps a standalone Select press in game input without op
   expect(browserGamepadSource.subscribe).toHaveBeenCalledOnce();
 });
 
-it("keeps the ordinary keyboard menu and pause shortcuts", () => {
+it("keeps Escape for the menu shortcut and leaves KeyP and Pause free for game bindings", () => {
   const instance = runtimeFixture();
-  vi.spyOn(instance, "getInputCapabilities").mockReturnValue({ hostShortcuts: ["MENU", "PAUSE"] });
+  vi.spyOn(instance, "getInputCapabilities").mockReturnValue({ hostShortcuts: ["MENU"] });
   const menu = vi.fn(), pause = vi.fn();
   renderHook(() => usePlayerControls({ current: instance }, menu, pause, {
     suppressInput: false, menuOpen: false, immersive: false, dialogOpen: false, onCancel: vi.fn(), onFailure: vi.fn(),
   }));
   fireEvent.keyDown(window, { key: "Escape" });
   fireEvent.keyDown(window, { code: "KeyP", key: "p" });
+  fireEvent.keyDown(window, { code: "Pause", key: "Pause" });
   expect(menu).toHaveBeenCalledOnce();
-  expect(pause).toHaveBeenCalledOnce();
+  expect(pause).not.toHaveBeenCalled();
 });
 
 function frame(menuPressed: boolean, nowMs: number) {

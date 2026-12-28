@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
-import { ControlGuideSheet } from "@/components/control-guide-sheet";
 import { resolveControlGuide, resolveRemoteKeyMap } from "@/lib/control-guide";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
+import { useInputProfileEditable } from "@/features/input-profiles/use-input-editable";
+import type { RuntimePortInputMappingV1 } from "@/features/input-profiles/types";
+import { RemoteControlSheets, useGuestInputConfig } from "./remote-control-sheets";
 import { useResource } from "@/lib/use-resource";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { useToast } from "@/components/toast-provider";
@@ -36,6 +38,8 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
+  const inputEditable = useInputProfileEditable();
   const { coarsePointer, touchEnabled, toggleTouch } = useGuestTouchPreference();
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
@@ -47,6 +51,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
 
   const socket = useRoomSocket(roomId, handleSignal);
   const derived = deriveGuestRoomState(socket, catalog.data, userId, mediaState, rttMs);
+  const guestInput = useGuestInputConfig(catalog.data, socket.room, derived.isHost, inputEditable);
   useWakeLock(!socket.closedReason && !derived.isHost && mediaState === "connected");
 
   useEffect(() => {
@@ -76,11 +81,12 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     }
   }, [socket, derived.isHost]);
 
-  const inputSuppressed = panelOpen || controlsOpen;
+  const inputSuppressed = panelOpen || controlsOpen || mappingOpen;
   const setVirtualButton = useRemoteInputSampler(managerRef, {
     enabled: derived.isSeatedGuest,
     suppressed: inputSuppressed,
     remoteKeyMap: derived.remoteKeyMap,
+    portMapping: guestInput.portMapping,
   });
 
   const streamStats = useGuestStreamStats(managerRef, statsOpen && !derived.isHost, videoControls);
@@ -105,11 +111,14 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         controlsAvailable={derived.controlsAvailable}
         controlsOpen={controlsOpen}
         controlsButtonRef={controlsButtonRef}
+        inputMappingAvailable={guestInput.canEdit}
+        inputMappingOpen={mappingOpen}
         touchAvailable={coarsePointer && derived.isSeatedGuest}
         touchEnabled={touchEnabled}
         onBack={() => router.push("/rooms")}
         onQuickJoin={() => void joinSeat()}
         onToggleControls={() => { setControlsOpen((prev) => !prev); blurActiveButton(); }}
+        onToggleInputMapping={() => { setControlsOpen(false); setMappingOpen((prev) => !prev); blurActiveButton(); }}
         onToggleTouch={() => { toggleTouch(); blurActiveButton(); }}
         onToggleStats={() => { setStatsOpen((prev) => !prev); blurActiveButton(); }}
         onToggleMute={() => { videoControls.toggleMute(); blurActiveButton(); }}
@@ -170,13 +179,18 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         />
       </div>
 
-      <ControlGuideSheet
-        open={controlsOpen}
-        onClose={() => setControlsOpen(false)}
+      <RemoteControlSheets
+        controlsOpen={controlsOpen}
+        mappingOpen={mappingOpen}
+        coarsePointer={coarsePointer}
+        controlsButtonRef={controlsButtonRef}
         guide={derived.guide}
         coreName={derived.coreName}
-        defaultDevice={coarsePointer ? "touch" : "keyboard"}
-        returnFocusRef={controlsButtonRef}
+        room={socket.room}
+        guestInput={guestInput}
+        onCloseControls={() => setControlsOpen(false)}
+        onOpenMapping={() => { setControlsOpen(false); setMappingOpen(true); }}
+        onCloseMapping={() => setMappingOpen(false)}
       />
 
       <RemoteRoomPanelModal
@@ -344,12 +358,14 @@ function useRemoteInputSampler(
     enabled: boolean;
     suppressed: boolean;
     remoteKeyMap?: Readonly<Record<string, number>>;
+    portMapping?: RuntimePortInputMappingV1 | null;
   },
 ) {
-  const { enabled, suppressed, remoteKeyMap } = options;
+  const { enabled, suppressed, remoteKeyMap, portMapping = null } = options;
   const samplerRef = useRef<RemoteInputSampler | null>(null);
   const seqRef = useRef(0);
   const suppressedRef = useRef(suppressed);
+  const portMappingRef = useRef<RuntimePortInputMappingV1 | null>(portMapping);
 
   useEffect(() => {
     if (!enabled) {
@@ -362,7 +378,7 @@ function useRemoteInputSampler(
     }
     const sampler = new RemoteInputSampler(
       (bytes) => { managerRef.current?.sendInputPacket(bytes); },
-      { remoteKeyMap, initialSeq: seqRef.current },
+      { remoteKeyMap, portMapping: portMappingRef.current, initialSeq: seqRef.current },
     );
     sampler.setSuppressed(suppressedRef.current);
     sampler.start();
@@ -373,6 +389,11 @@ function useRemoteInputSampler(
       samplerRef.current = null;
     };
   }, [enabled, remoteKeyMap, managerRef]);
+
+  useEffect(() => {
+    portMappingRef.current = portMapping;
+    samplerRef.current?.setPortMapping(portMapping);
+  }, [portMapping]);
 
   useEffect(() => {
     suppressedRef.current = suppressed;

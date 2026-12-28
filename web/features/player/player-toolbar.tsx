@@ -32,6 +32,7 @@ type Props = {
   onSave: () => void;
   onExit: () => void;
   onControls?: () => void;
+  onInputMapping?: () => void;
   onSettings: () => void;
   onSurfaceClick?: () => void;
   onGameEditor?: () => void;
@@ -88,6 +89,7 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       {onUseCover ? <button role="menuitem" aria-label="选用当前截图为封面" disabled={controls.coverDisabled} onClick={onUseCover}><AppIcon name="library" /><span>选用当前截图为封面</span></button> : null}
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
       {props.onControls ? <button role="menuitem" aria-label="按键说明" onClick={props.onControls}><AppIcon name="keyboard" /><span>按键说明</span></button> : null}
+      {props.onInputMapping ? <button role="menuitem" aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
       <PlayerFullscreenControl menu onError={onControlError} />
