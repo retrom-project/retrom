@@ -186,6 +186,12 @@ func OpenSnapshotReader(src io.Reader, masterKey []byte) (*SnapshotReader, error
 	if err != nil {
 		return nil, err
 	}
+	return OpenSnapshotReaderAfterHeader(src, keyID, dek)
+}
+
+// OpenSnapshotReaderAfterHeader opens the encrypted gzip NDJSON body after ReadSnapshotHeader
+// has already consumed the 77-byte envelope header and unwrapped dek.
+func OpenSnapshotReaderAfterHeader(src io.Reader, keyID string, dek []byte) (*SnapshotReader, error) {
 	decReader, err := NewDecryptReader(src, dek, 0)
 	if err != nil {
 		return nil, err
