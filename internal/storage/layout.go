@@ -83,7 +83,7 @@ func resolvePath(key string) (string, error) {
 	switch top {
 	case "games", "saves", "bios":
 		return managedZone + "/" + key, nil
-	case "temporary", "runs":
+	case "temporary", "runs", "backup-restore":
 		return workZone + "/" + key, nil
 	case "thumbnails", "translations":
 		return cacheZone + "/" + key, nil

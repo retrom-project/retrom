@@ -48,6 +48,7 @@ func (s *Server) uploadTranslation(w http.ResponseWriter, r *http.Request, p mod
 	if err != nil {
 		return wrap(err)
 	}
+	s.notifyBackup()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	return respond(w, result)
@@ -89,9 +90,14 @@ func (s *Server) downloadTranslation(w http.ResponseWriter, r *http.Request, p m
 }
 
 func (s *Server) deleteTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {
-	return noContent(w, s.Library.DeleteTranslation(
+	if err := s.Library.DeleteTranslation(
 		r.Context(), p, r.PathValue("gameId"), r.PathValue("translationId"),
-	))
+	); err != nil {
+		return wrap(err)
+	}
+	s.notifyBackup()
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (s *Server) serveCompressedDownloadJSON(

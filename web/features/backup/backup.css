@@ -1,0 +1,209 @@
+.backup-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.backup-stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.backup-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.backup-meta-item {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.backup-meta-item span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+}
+
+.backup-meta-item strong {
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.backup-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.backup-upload-list {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.backup-progress-card {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.backup-progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.backup-progress-head strong {
+  color: var(--ink);
+  font-size: var(--text-body);
+}
+
+.backup-progress-meta {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-family: var(--font-mono);
+}
+
+.backup-progress-track {
+  width: 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--navy-950);
+}
+
+.backup-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--purple);
+  transition: width 0.25s ease;
+}
+
+.backup-progress-fill.is-good {
+  background: var(--cyan);
+}
+
+.backup-progress-fill.is-warn {
+  background: var(--amber);
+}
+
+.backup-progress-fill.is-bad {
+  background: var(--danger);
+}
+
+.backup-mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.backup-error-text {
+  color: var(--danger);
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.backup-nowrap {
+  white-space: nowrap;
+}
+
+.backup-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.backup-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.backup-issues-list {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.backup-issue-row {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.backup-issue-main {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.backup-issue-main strong {
+  color: var(--ink);
+  font-size: var(--text-small);
+}
+
+.backup-env-table {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  text-align: left;
+  width: min(680px, 100%);
+}
+
+.backup-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  font-size: var(--text-caption);
+}
+
+.backup-env-row code {
+  color: var(--purple-dark);
+  font-family: var(--font-mono);
+}
+
+.backup-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}

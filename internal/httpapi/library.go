@@ -76,7 +76,12 @@ func (s *Server) deleteGame(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return err
 	}
-	return noContent(w, s.Library.Delete(r.Context(), p, r.PathValue("gameId"), gameStatus(r), version))
+	if err = s.Library.Delete(r.Context(), p, r.PathValue("gameId"), gameStatus(r), version); err != nil {
+		return wrap(err)
+	}
+	s.notifyBackup()
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 func (s *Server) approve(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -88,6 +93,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, p model.Princip
 	if err != nil {
 		return wrap(err)
 	}
+	s.notifyBackup()
 	return respond(w, item)
 }
 

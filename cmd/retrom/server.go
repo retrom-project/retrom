@@ -16,8 +16,10 @@ import (
 	"retrom/internal/authn"
 	"retrom/internal/httpapi"
 	"retrom/internal/persistence"
+	"retrom/internal/remotestore"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
 	"retrom/internal/service/favorites"
@@ -126,27 +128,20 @@ func run(ctx context.Context) error {
 	var background sync.WaitGroup
 	background.Add(1)
 	go func() { defer background.Done(); roomService.RunCleanup(ctx) }()
-	if err = repository.InterruptScans(ctx, time.Now().UnixMilli()); err != nil {
-		return fmt.Errorf("interrupt old scans: %w", err)
-	}
-	uploads, err := storage.OpenUploads(dataRoot + "/work/uploads")
+	scanService, err := openScanService(ctx, dataRoot, repository, runtime, managed, redisClient)
 	if err != nil {
-		return fmt.Errorf("initialize upload staging: %w", err)
-	}
-	scanService := &scans.Service{
-		Repository: repository,
-		Runtime:    runtime,
-		Storage:    managed,
-		Sources:    storage.Sources{},
-		Uploads:    uploads,
-		Redis:      redisClient,
-		Now:        time.Now,
-		Context:    ctx,
+		return err
 	}
 	background.Add(1)
 	go func() { defer background.Done(); scanService.RunUploadCleanup(ctx) }()
-	defer func() { stop(); background.Wait() }()
-	transport := buildTransport(repository, service, managed, runtime, runService, roomService, saveService, scanService)
+	backupManager, err := startBackupManager(ctx, &background, repository, managed, scanService)
+	if err != nil {
+		return err
+	}
+	defer func() { stop(); background.Wait(); backupManager.Wait() }()
+	transport := buildTransport(
+		repository, service, managed, runtime, runService, roomService, saveService, scanService, backupManager,
+	)
 	defer func() { stop(); scanService.Wait() }()
 	cleaner := &files.Service{Repository: repository, Storage: managed, Now: time.Now, Grace: 24 * time.Hour}
 	drained := make(chan struct{})
@@ -173,6 +168,7 @@ func buildTransport(
 	roomService *rooms.Service,
 	saveService *saves.Service,
 	scanService *scans.Service,
+	backupManager *backup.Manager,
 ) *httpapi.Server {
 	return &httpapi.Server{
 		Accounts: accountService, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
@@ -190,9 +186,10 @@ func buildTransport(
 			Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now,
 		},
 		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
-		Bios:  &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
-		Scans: scanService,
-		Home:  &home.Service{Repository: repository, Saves: saveService},
+		Bios:   &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
+		Scans:  scanService,
+		Backup: backupManager,
+		Home:   &home.Service{Repository: repository, Saves: saveService},
 	}
 }
 
@@ -261,4 +258,70 @@ func openRepository(ctx context.Context) (*persistence.Repository, error) {
 		slog.Info("Title order refreshed", "games", refreshed)
 	}
 	return repository, nil
+}
+
+func openScanService(ctx context.Context, dataRoot string, repository *persistence.Repository,
+	runtime *runtimeclient.Client, managed *storage.Store, redisClient scans.Temporary,
+) (*scans.Service, error) {
+	if err := repository.InterruptScans(ctx, time.Now().UnixMilli()); err != nil {
+		return nil, fmt.Errorf("interrupt old scans: %w", err)
+	}
+	uploads, err := storage.OpenUploads(dataRoot + "/work/uploads")
+	if err != nil {
+		return nil, fmt.Errorf("initialize upload staging: %w", err)
+	}
+	return &scans.Service{
+		Repository: repository,
+		Runtime:    runtime,
+		Storage:    managed,
+		Sources:    storage.Sources{},
+		Uploads:    uploads,
+		Redis:      redisClient,
+		Now:        time.Now,
+		Context:    ctx,
+	}, nil
+}
+
+func startBackupManager(ctx context.Context, background *sync.WaitGroup,
+	repo *persistence.Repository, managed *storage.Store, scanService *scans.Service,
+) (*backup.Manager, error) {
+	mgr, err := openBackupManager(ctx, repo, managed)
+	if err != nil {
+		return nil, err
+	}
+	scanService.OnLibraryChange = mgr.Notify
+	if mgr.Enabled() {
+		background.Add(1)
+		go func() { defer background.Done(); mgr.Run(ctx) }()
+	}
+	return mgr, nil
+}
+
+func openBackupManager(ctx context.Context, repo *persistence.Repository, managed *storage.Store,
+) (*backup.Manager, error) {
+	cfg, err := backup.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("initialize S3 backup config: %w", err)
+	}
+	var remote remotestore.Store
+	if cfg.Enabled {
+		remote, err = remotestore.NewS3(remotestore.S3Config{
+			Endpoint:        cfg.Endpoint,
+			Region:          cfg.Region,
+			Bucket:          cfg.Bucket,
+			AccessKeyID:     cfg.AccessKeyID,
+			SecretAccessKey: cfg.SecretAccessKey,
+			ForcePathStyle:  cfg.ForcePathStyle,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("initialize S3 backup store: %w", err)
+		}
+		slog.Info("S3 sidecar backup enabled", "bucket", cfg.Bucket, "prefix", cfg.Prefix, "keyId", cfg.KeyID)
+	}
+	mgr := backup.NewManager(cfg, repo, managed, remote, time.Now)
+	mgr.BaseCtx = ctx
+	if err = mgr.RecoverPersistedTask(ctx); err != nil {
+		return nil, fmt.Errorf("recover persisted backup task: %w", err)
+	}
+	return mgr, nil
 }

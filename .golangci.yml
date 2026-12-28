@@ -83,6 +83,7 @@ linters:
             - "${base-path}/internal/storage/**.go"
             - "${base-path}/internal/temporary/**.go"
             - "${base-path}/internal/runtimeclient/**.go"
+            - "${base-path}/internal/remotestore/**.go"
             - "!$test"
           deny:
             - pkg: retrom/internal/service

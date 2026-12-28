@@ -23,17 +23,18 @@ import (
 const ContentPreparationTimeout = 90 * time.Minute
 
 type Service struct {
-	Repository *persistence.Repository
-	Runtime    *runtimeclient.Client
-	Storage    *storage.Store
-	Sources    storage.Sources
-	Uploads    storage.Uploads
-	Redis      Temporary
-	Now        func() time.Time
-	Context    context.Context
-	mutex      sync.Mutex
-	cancel     map[string]context.CancelFunc
-	workers    sync.WaitGroup
+	Repository      *persistence.Repository
+	Runtime         *runtimeclient.Client
+	Storage         *storage.Store
+	Sources         storage.Sources
+	Uploads         storage.Uploads
+	Redis           Temporary
+	Now             func() time.Time
+	Context         context.Context
+	OnLibraryChange func()
+	mutex           sync.Mutex
+	cancel          map[string]context.CancelFunc
+	workers         sync.WaitGroup
 
 	uploadState  uploads
 	replacements replacements

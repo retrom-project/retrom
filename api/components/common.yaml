@@ -4284,6 +4284,311 @@
           }
         }
       },
+      "BackupStatusBucket": {
+        "type": "object",
+        "required": ["count", "bytes"],
+        "properties": {
+          "count": { "type": "integer", "format": "int64" },
+          "bytes": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupStatusSummary": {
+        "type": "object",
+        "required": ["pending", "uploading", "synced", "failed", "deleted"],
+        "properties": {
+          "pending": { "$ref": "#/components/schemas/BackupStatusBucket" },
+          "uploading": { "$ref": "#/components/schemas/BackupStatusBucket" },
+          "synced": { "$ref": "#/components/schemas/BackupStatusBucket" },
+          "failed": { "$ref": "#/components/schemas/BackupStatusBucket" },
+          "deleted": { "$ref": "#/components/schemas/BackupStatusBucket" }
+        }
+      },
+      "BackupActiveUpload": {
+        "type": "object",
+        "required": [
+          "storageKey", "sourceTable", "ownerId", "displayName",
+          "plainSizeBytes", "uploadedBytes", "chunkIndex", "chunkCount",
+          "bytesPerSecond", "startedAtMs"
+        ],
+        "properties": {
+          "storageKey": { "type": "string" },
+          "sourceTable": { "type": "string" },
+          "ownerId": { "type": "string" },
+          "displayName": { "type": "string" },
+          "plainSizeBytes": { "type": "integer", "format": "int64" },
+          "uploadedBytes": { "type": "integer", "format": "int64" },
+          "chunkIndex": { "type": "integer", "format": "int64" },
+          "chunkCount": { "type": "integer", "format": "int64" },
+          "bytesPerSecond": { "type": "integer", "format": "int64" },
+          "startedAtMs": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupSnapshotMeta": {
+        "type": "object",
+        "required": ["snapshotId", "objectKey", "createdAtMs", "sizeBytes"],
+        "properties": {
+          "snapshotId": { "type": "string" },
+          "objectKey": { "type": "string" },
+          "createdAtMs": { "type": "integer", "format": "int64" },
+          "sizeBytes": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupSnapshotList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BackupSnapshotMeta" }
+          }
+        }
+      },
+      "BackupTaskIssue": {
+        "type": "object",
+        "required": ["category", "itemId", "displayName", "reason", "detail"],
+        "properties": {
+          "category": { "type": "string" },
+          "itemId": { "type": "string" },
+          "displayName": { "type": "string" },
+          "storageKey": { "type": "string" },
+          "sourceTable": { "type": "string" },
+          "rowId": { "type": "string" },
+          "reason": { "type": "string" },
+          "detail": { "type": "string" }
+        }
+      },
+      "BackupTaskState": {
+        "type": "object",
+        "required": [
+          "kind", "status", "startedAtMs", "updatedAtMs", "finishedAtMs",
+          "totalItems", "completedItems", "skippedItems", "warningItems", "failedItems",
+          "totalBytes", "processedBytes", "bytesPerSecond",
+          "currentItem", "currentFile", "currentChunk", "totalChunks",
+          "warnings", "failures", "lastError"
+        ],
+        "properties": {
+          "kind": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["idle", "running", "completed", "completed_with_issues", "failed", "cancelled"]
+          },
+          "startedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "updatedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "finishedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "totalItems": { "type": "integer", "format": "int64" },
+          "completedItems": { "type": "integer", "format": "int64" },
+          "skippedItems": { "type": "integer", "format": "int64" },
+          "warningItems": { "type": "integer", "format": "int64" },
+          "failedItems": { "type": "integer", "format": "int64" },
+          "totalBytes": { "type": "integer", "format": "int64" },
+          "processedBytes": { "type": "integer", "format": "int64" },
+          "bytesPerSecond": { "type": "integer", "format": "int64" },
+          "currentItem": { "type": "string" },
+          "currentFile": { "type": "string" },
+          "currentChunk": { "type": "integer", "format": "int64" },
+          "totalChunks": { "type": "integer", "format": "int64" },
+          "warnings": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BackupTaskIssue" }
+          },
+          "failures": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BackupTaskIssue" }
+          },
+          "lastError": { "type": "string" }
+        }
+      },
+      "BackupStatusResponse": {
+        "type": "object",
+        "required": [
+          "enabled", "endpoint", "region", "bucket", "prefix", "keyId",
+          "chunkSizeBytes", "syncIntervalSeconds", "concurrency", "uploadRateLimitBytesPerSec",
+          "snapshotIntervalDays", "snapshotKeep", "gcGraceDays",
+          "summary", "activeUploads", "latestSnapshot", "lastSyncError", "task"
+        ],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "endpoint": { "type": "string" },
+          "region": { "type": "string" },
+          "bucket": { "type": "string" },
+          "prefix": { "type": "string" },
+          "keyId": { "type": "string" },
+          "chunkSizeBytes": { "type": "integer", "format": "int64" },
+          "syncIntervalSeconds": { "type": "integer", "format": "int64" },
+          "concurrency": { "type": "integer" },
+          "uploadRateLimitBytesPerSec": { "type": "integer", "format": "int64" },
+          "snapshotIntervalDays": { "type": "integer" },
+          "snapshotKeep": { "type": "integer" },
+          "gcGraceDays": { "type": "integer" },
+          "summary": { "$ref": "#/components/schemas/BackupStatusSummary" },
+          "activeUploads": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BackupActiveUpload" }
+          },
+          "latestSnapshot": {
+            "allOf": [{ "$ref": "#/components/schemas/BackupSnapshotMeta" }],
+            "nullable": true
+          },
+          "lastSyncError": { "type": "string" },
+          "task": { "$ref": "#/components/schemas/BackupTaskState" }
+        }
+      },
+      "BackupObject": {
+        "type": "object",
+        "required": [
+          "storageKey", "sourceTable", "ownerId", "displayName",
+          "plainSizeBytes", "plainSha256", "chunkSizeBytes", "chunkCount", "uploadedChunks",
+          "encryptionScheme", "keyId", "remotePrefix", "status",
+          "attemptCount", "nextRetryAtMs", "lastError",
+          "syncedAtMs", "deletedAtMs", "createdAtMs", "updatedAtMs"
+        ],
+        "properties": {
+          "storageKey": { "type": "string" },
+          "sourceTable": { "type": "string" },
+          "ownerId": { "type": "string" },
+          "displayName": { "type": "string" },
+          "plainSizeBytes": { "type": "integer", "format": "int64" },
+          "plainSha256": { "type": "string" },
+          "chunkSizeBytes": { "type": "integer", "format": "int64" },
+          "chunkCount": { "type": "integer", "format": "int64" },
+          "uploadedChunks": { "type": "integer", "format": "int64" },
+          "encryptionScheme": { "type": "string" },
+          "keyId": { "type": "string" },
+          "remotePrefix": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "uploading", "synced", "failed", "deleted"]
+          },
+          "attemptCount": { "type": "integer", "format": "int64" },
+          "nextRetryAtMs": { "type": "integer", "format": "int64" },
+          "lastError": { "type": "string" },
+          "syncedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "deletedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "createdAtMs": { "type": "integer", "format": "int64" },
+          "updatedAtMs": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupObjectPage": {
+        "type": "object",
+        "required": ["items", "total", "limit", "offset", "truncated"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/BackupObject" }
+          },
+          "total": { "type": "integer", "format": "int64" },
+          "limit": { "type": "integer" },
+          "offset": { "type": "integer" },
+          "truncated": { "type": "boolean" }
+        }
+      },
+      "BackupSyncRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "retryFailed": { "type": "boolean" }
+        }
+      },
+      "BackupSyncResponse": {
+        "type": "object",
+        "required": ["queued", "resetFailed"],
+        "properties": {
+          "queued": { "type": "boolean" },
+          "resetFailed": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupGCRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dryRun"],
+        "properties": {
+          "dryRun": { "type": "boolean" }
+        }
+      },
+      "BackupGCResult": {
+        "type": "object",
+        "required": [
+          "dryRun", "inspectedSnapshots", "protectedObjects", "candidateObjects",
+          "deletedObjects", "deletedChunks", "reclaimedBytes"
+        ],
+        "properties": {
+          "dryRun": { "type": "boolean" },
+          "inspectedSnapshots": { "type": "integer", "format": "int64" },
+          "protectedObjects": { "type": "integer", "format": "int64" },
+          "candidateObjects": { "type": "integer", "format": "int64" },
+          "deletedObjects": { "type": "integer", "format": "int64" },
+          "deletedChunks": { "type": "integer", "format": "int64" },
+          "reclaimedBytes": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupSnapshotCounts": {
+        "type": "object",
+        "required": ["directories", "tags", "bios", "games", "files", "totalBytes"],
+        "properties": {
+          "directories": { "type": "integer", "format": "int64" },
+          "tags": { "type": "integer", "format": "int64" },
+          "bios": { "type": "integer", "format": "int64" },
+          "games": { "type": "integer", "format": "int64" },
+          "files": { "type": "integer", "format": "int64" },
+          "totalBytes": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupRestorePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["snapshotId"],
+        "properties": {
+          "snapshotId": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      },
+      "BackupSnapshotUploadMultipartBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file"],
+        "properties": {
+          "file": { "type": "string", "format": "binary" }
+        }
+      },
+      "BackupRestorePreview": {
+        "type": "object",
+        "required": [
+          "source", "snapshotId", "createdAtMs", "keyId", "keyMatches", "counts",
+          "existingDirectories", "existingTags", "existingBios", "existingGames",
+          "requiredBytes", "availableBytes", "sufficientDiskSpace"
+        ],
+        "properties": {
+          "source": { "type": "string", "enum": ["s3", "upload"] },
+          "snapshotId": { "type": "string" },
+          "uploadToken": { "type": "string" },
+          "createdAtMs": { "type": "integer", "format": "int64" },
+          "keyId": { "type": "string" },
+          "keyMatches": { "type": "boolean" },
+          "counts": { "$ref": "#/components/schemas/BackupSnapshotCounts" },
+          "existingDirectories": { "type": "integer", "format": "int64" },
+          "existingTags": { "type": "integer", "format": "int64" },
+          "existingBios": { "type": "integer", "format": "int64" },
+          "existingGames": { "type": "integer", "format": "int64" },
+          "requiredBytes": { "type": "integer", "format": "int64" },
+          "availableBytes": { "type": "integer", "format": "int64" },
+          "sufficientDiskSpace": { "type": "boolean" }
+        }
+      },
+      "BackupRestoreStartRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "snapshotId": { "type": "string", "maxLength": 64 },
+          "uploadToken": { "type": "string", "maxLength": 64 },
+          "skipMissingAttachments": { "type": "boolean" }
+        }
+      },
+      "BackupTaskCancelResponse": {
+        "type": "object",
+        "required": ["cancelled"],
+        "properties": {
+          "cancelled": { "type": "boolean" }
+        }
+      },
       "GamepadSource": {
         "type": "object",
         "additionalProperties": false,

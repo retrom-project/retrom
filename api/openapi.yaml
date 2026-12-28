@@ -274,6 +274,39 @@
     "/api/v1/runtime/providers": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1providers"
     },
+    "/api/v1/admin/backup/status": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1status"
+    },
+    "/api/v1/admin/backup/objects": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1objects"
+    },
+    "/api/v1/admin/backup/sync": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1sync"
+    },
+    "/api/v1/admin/backup/snapshots": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1snapshots"
+    },
+    "/api/v1/admin/backup/snapshots/{snapshotId}/download": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1snapshots~1{snapshotId}~1download"
+    },
+    "/api/v1/admin/backup/gc": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1gc"
+    },
+    "/api/v1/admin/backup/restore/preview": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1preview"
+    },
+    "/api/v1/admin/backup/restore/preview-upload": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1preview-upload"
+    },
+    "/api/v1/admin/backup/restore/start": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1restore~1start"
+    },
+    "/api/v1/admin/backup/task/cancel": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1cancel"
+    },
+    "/api/v1/admin/backup/task/dismiss": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1dismiss"
+    },
     "/api/v1/input-profiles": {
       "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles"
     },
@@ -682,6 +715,66 @@
       },
       "UploadGameTranslationMultipartBody": {
         "$ref": "./components/common.yaml#/components/schemas/UploadGameTranslationMultipartBody"
+      },
+      "BackupStatusBucket": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusBucket"
+      },
+      "BackupStatusSummary": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusSummary"
+      },
+      "BackupActiveUpload": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupActiveUpload"
+      },
+      "BackupSnapshotMeta": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotMeta"
+      },
+      "BackupSnapshotList": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotList"
+      },
+      "BackupTaskIssue": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskIssue"
+      },
+      "BackupTaskState": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskState"
+      },
+      "BackupStatusResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupStatusResponse"
+      },
+      "BackupObject": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupObject"
+      },
+      "BackupObjectPage": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupObjectPage"
+      },
+      "BackupSyncRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncRequest"
+      },
+      "BackupSyncResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncResponse"
+      },
+      "BackupGCRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupGCRequest"
+      },
+      "BackupGCResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupGCResult"
+      },
+      "BackupSnapshotCounts": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotCounts"
+      },
+      "BackupRestorePreviewRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestorePreviewRequest"
+      },
+      "BackupSnapshotUploadMultipartBody": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotUploadMultipartBody"
+      },
+      "BackupRestorePreview": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestorePreview"
+      },
+      "BackupRestoreStartRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupRestoreStartRequest"
+      },
+      "BackupTaskCancelResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupTaskCancelResponse"
       },
       "GamepadSource": {
         "$ref": "./components/common.yaml#/components/schemas/GamepadSource"

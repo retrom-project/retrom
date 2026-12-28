@@ -13,7 +13,11 @@ func (s *Service) confirmCommit(ctx context.Context, scan *model.Scan, next mode
 	err error,
 ) error {
 	if err == nil {
+		imported := next.ImportedCount > scan.ImportedCount
 		*scan = next
+		if imported && s.OnLibraryChange != nil {
+			s.OnLibraryChange()
+		}
 		return nil
 	}
 	if !errors.Is(err, persistence.ErrCommitUncertain) {

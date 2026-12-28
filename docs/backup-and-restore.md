@@ -255,7 +255,7 @@ docker compose --env-file .env ps
 
 ### 6.2 理解 `retrom backup verify` 与巡检建议
 
-`retrom backup verify` 会分页遍历 PostgreSQL 四张持久业务表（`game_file_tab`、`game_media_tab`、`bios_file_tab`、`save_tab`，含历史 `origin_info` 与存档截图）的所有活动记录，校验持久文件完整性并输出 JSON 报告；发现任何异常时返回**非零退出码**。
+`retrom backup verify` 会分页遍历 PostgreSQL 五张持久业务表（`game_file_tab`、`game_media_tab`、`bios_file_tab`、`save_tab`、`game_translation_tab`，含历史 `origin_info` 与存档截图）的所有活动记录，校验持久文件完整性并输出 JSON 报告；发现任何异常时返回**非零退出码**。
 
 | 校验模式 | 命令 | 校验内容 | 推荐执行频率 |
 | --- | --- | --- | --- |
@@ -287,3 +287,19 @@ docker compose --env-file .env up -d retrom retrom-web
 ```
 
 迁移完成后确认 `data/managed/` 下只剩 `bios/`、`games/`、`saves/`，即可按本文第 3 节启用不停机一致性备份流程。
+
+---
+
+## 8. 内建 S3 旁路加密分块备份与一键重建（纯游戏库资产）
+
+如果希望免去宿主机外部 `cron` / Restic / `pg_dump` 运维脚本，且灾备场景只需保留**公共游戏库资产**（目录、核心列表、共享标签、BIOS、游戏元数据、ROM/项目包、封面/视频媒体与译文；不含用户账号、会话、存档、收藏、最近游玩及联机房间），可启用内建 S3 旁路备份：
+
+- **零侵入主链路**：未设置 `RETROM_BACKUP_S3_BUCKET` 时完全静默关闭；启用后所有游玩与读写仍只消费本地 `managed/` 磁盘与 PostgreSQL。
+- **本地流式分块加密**：按 `RETROM_BACKUP_CHUNK_SIZE_MIB`（默认 `128 MiB`）切块，采用信封加密 + AES-256-GCM 64 KiB 分帧流式加密后上传至匿名随机路径（`<prefix>/blobs/<ab>/<uuid>/<chunk>`），零本地密文临时文件、支持块级断点续传并防远端误扫。
+- **周期性独立全量快照**：所有活跃游戏库文件同步完成后，后端按 `RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS`（默认 `7` 天；首次同步完成立即拍首份基线；`0` 为仅手动）将 9 张游戏库事实表与分块映射导出为加密 `.retrom-snap` 全量清单上传至 `<prefix>/snapshots/`（默认保留最近 `10` 份；`project_package` 的派生索引表 `game_file_member_tab` 不写入快照，而是在恢复落盘 ZIP 时本地自动重建）。**每份快照都是 100% 完整独立个体**，恢复时任选一份即可重建。
+- **管理后台 `/admin/backup`**：
+  - **同步状态**：查看已同步/待同步/同步中/失败/待清理统计、实时上传进度条与同步明细表（为保证十万级文件规模下的查询性能，明细表按最近更新时间最多展示最新 `2,000` 条记录，支持按状态、资产类型与关键字过滤），支持手动触发同步、重试失败项、立即生成快照；
+  - **快照与重建**：下载加密快照留底，或在全新空库通过 `/setup` 创建首个管理员后直接从 S3 快照（或本地上传 `.retrom-snap`）预检（按尚未入库的剩余体积校验磁盘空间）并**按游戏原子重建**（支持勾选跳过缺失封面/译文，不留悬空脏引用）；同时提供受全量保留快照保护的保守远端 GC；
+  - **TB 级长任务断点续传与重启自动续跑**：重建任务在 `backup_task_tab` 持久化状态并在 `work/backup-restore/<jobId>/` 保存加密快照副本与按分块位图记录的 `WriteAt` 断点文件（并发分块下载 + 瞬时网络错误自动退避重试，无需 2 倍合并空间）。关闭浏览器不影响后台运行；后端优雅重启或容器重建后会自动从上次已完成的分块继续恢复，无需重下已完成数据。任务结束后可在页面点击「关闭提示」清除终态面板。
+
+必需环境变量见 [账号、配置与部署](backend-api-and-operations.md) 及 [Compose 示例](../docker/docker-compose.yml.example)；切记妥善离线保管 **S3 凭据** 与 **32 字节主加密密钥 `RETROM_BACKUP_ENCRYPTION_KEY`**（主密钥丢失将无法解密远端数据）。

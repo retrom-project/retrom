@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"retrom/internal/authn"
+	"retrom/internal/format/backupcrypto"
 	"retrom/internal/model"
 	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
 	"retrom/internal/service/favorites"
@@ -49,6 +51,7 @@ type (
 		Home               *home.Service
 		Bios               *bios.Service
 		Scans              *scans.Service
+		Backup             *backup.Manager
 		Runtime            *runtimeclient.Client
 		Storage            *storage.Store
 		Sources            storage.Sources
@@ -221,6 +224,28 @@ var errorResponses = []struct {
 	{model.ErrUploadOffset, 409, "UPLOAD_OFFSET_CONFLICT", "Upload offset changed; read the received bytes and resume"},
 	{model.ErrUploadLimit, 409, "UPLOAD_LIMIT", "Too many uploads are in progress"},
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
+	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
+	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore or repair task is running"},
+	{
+		backup.ErrSnapshotNotReady, 409, "BACKUP_SNAPSHOT_NOT_READY",
+		"Wait until all active library files are synced before creating a snapshot",
+	},
+	{
+		backup.ErrGCAborted, 409, "BACKUP_GC_ABORTED",
+		"Remote GC aborted because an existing snapshot could not be verified",
+	},
+	{backup.ErrSnapshotCorrupt, 400, "INVALID_INPUT", "Snapshot file is invalid or corrupted"},
+	{
+		backupcrypto.ErrKeyMismatch, 400, "BACKUP_KEY_MISMATCH",
+		"Backup encryption key does not match the snapshot",
+	},
+	{backupcrypto.ErrInvalidKey, 400, "INVALID_INPUT", "Backup encryption key is invalid"},
+	{backupcrypto.ErrInvalidFormat, 400, "INVALID_INPUT", "Backup snapshot format is invalid"},
+	{backupcrypto.ErrAuthFailed, 400, "INVALID_INPUT", "Backup decryption authentication failed"},
+	{backupcrypto.ErrTruncatedInput, 400, "INVALID_INPUT", "Backup stream is truncated"},
+	{backupcrypto.ErrTrailingBytes, 400, "INVALID_INPUT", "Backup stream has unexpected trailing bytes"},
+	{backupcrypto.ErrMissingTrailer, 400, "INVALID_INPUT", "Backup snapshot is incomplete"},
+	{backupcrypto.ErrSnapshotMismatch, 400, "INVALID_INPUT", "Backup snapshot record count mismatch"},
 }
 
 func writeError(w http.ResponseWriter, err error) {
