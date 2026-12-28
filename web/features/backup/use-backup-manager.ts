@@ -221,5 +221,13 @@ export function useBackupManager() {
         notify({ tone: "warn", message: "已请求取消当前后台任务。" });
         triggerReload();
       }),
+    dismissTask: () =>
+      void withBusy("dismiss", "关闭任务提示失败。", async () => {
+        const res = await api.POST("/api/v1/admin/backup/task/dismiss");
+        if (res.error) {
+          throw new Error(res.error.message || "关闭任务提示失败。");
+        }
+        triggerReload();
+      }),
   };
 }

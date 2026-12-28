@@ -4,11 +4,13 @@ package backup_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -473,5 +475,175 @@ func assertResolveAndSecretRedaction(t *testing.T, srcMgr *backup.Manager, srcSt
 	rawJSON, _ := json.Marshal(status)
 	if strings.Contains(string(rawJSON), "00112233445566778899") {
 		t.Fatal("master encryption key leaked in status response")
+	}
+}
+
+type interceptingStore struct {
+	base            remotestore.Store
+	mu              sync.Mutex
+	getCounts       map[string]int
+	failOnceKeys    map[string]bool
+	interruptOnKey  string
+	onInterrupt     func()
+	interruptedOnce bool
+}
+
+func (s *interceptingStore) PutObject(ctx context.Context, key string, body io.Reader, size int64) (string, error) {
+	return s.base.PutObject(ctx, key, body, size)
+}
+
+func (s *interceptingStore) HeadObject(ctx context.Context, key string) (remotestore.ObjectInfo, error) {
+	return s.base.HeadObject(ctx, key)
+}
+
+func (s *interceptingStore) DeleteObject(ctx context.Context, key string) error {
+	return s.base.DeleteObject(ctx, key)
+}
+
+func (s *interceptingStore) ListObjects(ctx context.Context, prefix string) ([]remotestore.ObjectInfo, error) {
+	return s.base.ListObjects(ctx, prefix)
+}
+
+func (s *interceptingStore) GetObject(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	s.mu.Lock()
+	if s.getCounts == nil {
+		s.getCounts = make(map[string]int)
+	}
+	s.getCounts[key]++
+	if s.failOnceKeys[key] {
+		delete(s.failOnceKeys, key)
+		s.mu.Unlock()
+		return nil, 0, errors.New("transient S3 503 slow down")
+	}
+	if s.interruptOnKey != "" && key == s.interruptOnKey && !s.interruptedOnce {
+		s.interruptedOnce = true
+		cb := s.onInterrupt
+		s.mu.Unlock()
+		if cb != nil {
+			cb()
+		}
+		return nil, 0, context.Canceled
+	}
+	s.mu.Unlock()
+	return s.base.GetObject(ctx, key)
+}
+
+func (s *interceptingStore) count(key string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.getCounts[key]
+}
+
+func TestS3RestoreRestartAutoResumeChunkLevelAndRetry(t *testing.T) {
+	ctx := t.Context()
+	srcRepo := testsupport.Database(t)
+	srcStore, err := storage.Open(t.TempDir())
+	mustNoErr(t, err)
+	defer func() { _ = srcStore.Close() }()
+
+	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time { return now }
+	seeded := seedLibrary(t, srcRepo, srcStore, now)
+	remote := remotestore.NewMemory()
+	// 256 KiB chunk size -> 600 KiB rom1 splits into 3 chunks (0, 1, 2).
+	cfg := testBackupConfig(256 * 1024)
+	cfg.Concurrency = 1 // Deterministic chunk order for interruption test on chunk 1 after chunk 0 succeeds.
+	srcMgr := backup.NewManager(cfg, srcRepo, srcStore, remote, nowFn)
+	mustNoErr(t, srcMgr.RunSyncCycle(ctx))
+
+	snaps, err := srcMgr.ListSnapshots(ctx, true)
+	if err != nil || len(snaps) != 1 {
+		t.Fatalf("expected 1 snapshot, got %d err=%v", len(snaps), err)
+	}
+	romChunks, err := srcRepo.ListBackupObjectChunks(ctx, seeded.game1Key)
+	if err != nil || len(romChunks) != 3 {
+		t.Fatalf("expected 3 chunks for rom1, got %d err=%v", len(romChunks), err)
+	}
+
+	dstRepo := testsupport.Database(t)
+	dstDir := t.TempDir()
+	dstStore, err := storage.Open(dstDir)
+	mustNoErr(t, err)
+	defer func() { _ = dstStore.Close() }()
+
+	// Phase 1: Start restore on mgrA; fail chunk 0 once (tests transient retry), then simulate
+	// graceful backend shutdown (cancel baseA) when chunk 1 is requested.
+	baseA, cancelBaseA := context.WithCancel(ctx)
+	defer cancelBaseA()
+	storeA := &interceptingStore{
+		base:           remote,
+		failOnceKeys:   map[string]bool{romChunks[0].RemoteKey: true},
+		interruptOnKey: romChunks[1].RemoteKey,
+		onInterrupt:    cancelBaseA,
+	}
+	mgrA := backup.NewManager(cfg, dstRepo, dstStore, storeA, nowFn)
+	mgrA.BaseCtx = baseA
+	mgrA.RetryBaseDelay = time.Millisecond
+	mustNoErr(t, mgrA.StartRestore(ctx, uuid.NewString(), snaps[0].SnapshotID, "", true))
+	mgrA.Wait()
+
+	// Verify shutdown kept task status=running in backup_task_tab and chunk 0 succeeded after retry.
+	rec, found, err := dstRepo.LoadBackupTask(ctx)
+	if err != nil || !found || rec.State.Status != model.BackupTaskStateRunning {
+		t.Fatalf("expected persisted running task after shutdown, found=%v rec=%+v err=%v", found, rec, err)
+	}
+	if storeA.count(romChunks[0].RemoteKey) != 2 {
+		t.Fatalf("expected 2 gets (1 transient fail + 1 retry) for chunk 0, got %d",
+			storeA.count(romChunks[0].RemoteKey))
+	}
+
+	// Phase 2: Fresh Manager B simulates backend restart with concurrency=2 and calls RecoverPersistedTask.
+	assertAutoResumeAndDismiss(t, cfg, remote, dstRepo, dstStore, nowFn, seeded, snaps[0], romChunks)
+}
+
+func assertAutoResumeAndDismiss(t *testing.T, cfg model.BackupConfig, remote *remotestore.MemoryStore,
+	dstRepo *persistence.Repository, dstStore *storage.Store, nowFn func() time.Time,
+	seeded seededLibrary, snap model.BackupSnapshotMeta, romChunks []model.BackupObjectChunk,
+) {
+	t.Helper()
+	ctx := t.Context()
+	cfgB := cfg
+	cfgB.Concurrency = 2
+	storeB := &interceptingStore{base: remote}
+	mgrB := backup.NewManager(cfgB, dstRepo, dstStore, storeB, nowFn)
+	mgrB.BaseCtx = ctx
+	mgrB.RetryBaseDelay = time.Millisecond
+	mustNoErr(t, mgrB.RecoverPersistedTask(ctx))
+	mgrB.Wait()
+
+	statusB, err := mgrB.Status(ctx)
+	mustNoErr(t, err)
+	if statusB.Task.Status != model.BackupTaskStateCompleted || statusB.Task.FailedItems != 0 {
+		t.Fatalf("expected auto-resumed restore to complete cleanly, got %+v", statusB.Task)
+	}
+	if storeB.count(romChunks[0].RemoteKey) != 0 {
+		t.Fatalf("chunk 0 should have been reused from disk checkpoint, got %d S3 fetches",
+			storeB.count(romChunks[0].RemoteKey))
+	}
+	if storeB.count(romChunks[1].RemoteKey) != 1 || storeB.count(romChunks[2].RemoteKey) != 1 {
+		t.Fatalf("expected chunks 1 and 2 fetched once on resume, got c1=%d c2=%d",
+			storeB.count(romChunks[1].RemoteKey), storeB.count(romChunks[2].RemoteKey))
+	}
+	gotFile, err := dstStore.Read(seeded.game1Key)
+	mustNoErr(t, err)
+	gotBytes, _ := io.ReadAll(gotFile)
+	_ = gotFile.Close()
+	if !bytes.Equal(gotBytes, seeded.rom1Bytes) {
+		t.Fatal("auto-resumed rom1 bytes mismatch")
+	}
+
+	previewAfter, err := mgrB.PreviewRestoreFromS3(ctx, snap.SnapshotID)
+	mustNoErr(t, err)
+	if previewAfter.RequiredBytes != 0 || previewAfter.ExistingGames != 2 || previewAfter.ExistingBIOS != 1 {
+		t.Fatalf("expected 0 required bytes after full restore, got %+v", previewAfter)
+	}
+
+	mustNoErr(t, mgrB.DismissTask(ctx))
+	mgrC := backup.NewManager(cfgB, dstRepo, dstStore, storeB, nowFn)
+	mustNoErr(t, mgrC.RecoverPersistedTask(ctx))
+	statusC, err := mgrC.Status(ctx)
+	mustNoErr(t, err)
+	if statusC.Task.Status != model.BackupTaskStateIdle {
+		t.Fatalf("expected idle task after dismiss + restart, got %+v", statusC.Task)
 	}
 }

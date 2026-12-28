@@ -269,3 +269,15 @@ func (s *Server) cancelBackupTask(w http.ResponseWriter, _ *http.Request, _ mode
 	cancelled := s.Backup.CancelTask()
 	return respond(w, map[string]bool{"cancelled": cancelled})
 }
+
+func (s *Server) dismissBackupTask(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
+	if s.Backup == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	}
+	if err := s.Backup.DismissTask(r.Context()); err != nil {
+		return wrap(err)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}

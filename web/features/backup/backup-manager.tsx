@@ -86,6 +86,7 @@ export function BackupManager() {
               onSkipMissingChange={vm.setSkipMissingAttachments}
               onStartRestore={vm.startRestore}
               onCancelTask={vm.cancelTask}
+              onDismissTask={vm.dismissTask}
             />
           ) : (
             <BackupRepairTab
@@ -100,6 +101,7 @@ export function BackupManager() {
               onResolveIssue={vm.resolveIssue}
               onRunGC={vm.runGC}
               onCancelTask={vm.cancelTask}
+              onDismissTask={vm.dismissTask}
             />
           )}
         </>

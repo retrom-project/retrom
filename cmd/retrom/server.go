@@ -307,5 +307,8 @@ func openBackupManager(ctx context.Context, repo *persistence.Repository, manage
 	}
 	mgr := backup.NewManager(cfg, repo, managed, remote, time.Now)
 	mgr.BaseCtx = ctx
+	if err = mgr.RecoverPersistedTask(ctx); err != nil {
+		return nil, fmt.Errorf("recover persisted backup task: %w", err)
+	}
 	return mgr, nil
 }

@@ -312,6 +312,9 @@
     },
     "/api/v1/admin/backup/task/cancel": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1cancel"
+    },
+    "/api/v1/admin/backup/task/dismiss": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1dismiss"
     }
   },
   "components": {

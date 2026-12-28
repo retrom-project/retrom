@@ -181,15 +181,23 @@ describe("BackupManager", () => {
     });
   });
 
-  it("shows a clear 100% no-op summary when repair completes with zero missing files", async () => {
+  it("shows a clear 100% no-op summary when repair completes with zero missing files and allows dismissing it", async () => {
+    let dismissed = false;
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+        const method = input instanceof Request ? input.method : init?.method;
+        if (url.includes("/api/v1/admin/backup/task/dismiss") && method === "POST") {
+          dismissed = true;
+          return new Response(null, { status: 204 });
+        }
         if (url.includes("/api/v1/admin/backup/status")) {
           return Response.json({
             ...enabledStatus,
-            task: { ...enabledStatus.task, kind: "repair", status: "completed" },
+            task: dismissed
+              ? enabledStatus.task
+              : { ...enabledStatus.task, kind: "repair", status: "completed" },
           });
         }
         return Response.json({ total: 0, limit: 30, offset: 0, items: [] });
@@ -200,5 +208,10 @@ describe("BackupManager", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "本地校验与修复" }));
     expect(await screen.findByText("未发现缺失或损坏的本地文件，无需从 S3 修复")).toBeInTheDocument();
     expect(screen.getByText("100% · 无需下载")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "关闭提示" }));
+    await waitFor(() => {
+      expect(screen.queryByText("未发现缺失或损坏的本地文件，无需从 S3 修复")).not.toBeInTheDocument();
+    });
   });
 });

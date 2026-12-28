@@ -173,6 +173,19 @@ type BackupTaskState struct {
 	LastError      string            `json:"lastError"`
 }
 
+// BackupTaskRecord is the persisted form of BackupTaskState stored in backup_task_tab so
+// multi-terabyte restore/repair tasks survive backend restarts and auto-resume cleanly.
+type BackupTaskRecord struct {
+	JobID                  string
+	Source                 string
+	SnapshotID             string
+	SnapshotFileKey        string
+	AdminUserID            string
+	SkipMissingAttachments bool
+	VerifySHA256           bool
+	State                  BackupTaskState
+}
+
 type BackupStatusResponse struct {
 	Enabled              bool                 `json:"enabled"`
 	Endpoint             string               `json:"endpoint"`

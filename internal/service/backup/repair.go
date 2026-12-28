@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/google/uuid"
+
 	"retrom/internal/model"
 )
 
@@ -166,8 +168,14 @@ func (m *Manager) StartRepair(ctx context.Context, verifySHA256 bool) error {
 	if !m.Enabled() {
 		return fmt.Errorf("start repair: %w", ErrBackupDisabled)
 	}
+	jobID := uuid.NewString()
 	runCtx, cancel := m.detachedTaskContext(ctx)
-	if err := m.beginTask(model.BackupTaskKindRepair, cancel); err != nil {
+	rec := model.BackupTaskRecord{
+		JobID:        jobID,
+		VerifySHA256: verifySHA256,
+		State:        model.BackupTaskState{Kind: model.BackupTaskKindRepair},
+	}
+	if err := m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
 		cancel()
 		return err
 	}
@@ -175,7 +183,7 @@ func (m *Manager) StartRepair(ctx context.Context, verifySHA256 bool) error {
 	go func() {
 		defer m.backgroundWg.Done()
 		defer cancel()
-		err := m.executeRepair(runCtx, verifySHA256)
+		err := m.executeRepair(runCtx, jobID, verifySHA256)
 		m.finishTask(runCtx, err)
 	}()
 	return nil
@@ -186,12 +194,18 @@ func (m *Manager) RunRepairSync(ctx context.Context, verifySHA256 bool) (model.B
 	if !m.Enabled() {
 		return model.BackupTaskState{}, fmt.Errorf("sync repair: %w", ErrBackupDisabled)
 	}
+	jobID := uuid.NewString()
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if err := m.beginTask(model.BackupTaskKindRepair, cancel); err != nil {
+	rec := model.BackupTaskRecord{
+		JobID:        jobID,
+		VerifySHA256: verifySHA256,
+		State:        model.BackupTaskState{Kind: model.BackupTaskKindRepair},
+	}
+	if err := m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
 		return model.BackupTaskState{}, err
 	}
-	execErr := m.executeRepair(runCtx, verifySHA256)
+	execErr := m.executeRepair(runCtx, jobID, verifySHA256)
 	m.finishTask(runCtx, execErr)
 	m.mu.Lock()
 	state := cloneTaskState(m.task)
@@ -199,7 +213,7 @@ func (m *Manager) RunRepairSync(ctx context.Context, verifySHA256 bool) (model.B
 	return state, execErr
 }
 
-func (m *Manager) executeRepair(ctx context.Context, verifySHA256 bool) error {
+func (m *Manager) executeRepair(ctx context.Context, jobID string, verifySHA256 bool) error {
 	root, err := os.OpenRoot(m.Storage.ManagedRoot())
 	if err != nil {
 		return fmt.Errorf("open managed root for repair: %w", err)
@@ -210,15 +224,18 @@ func (m *Manager) executeRepair(ctx context.Context, verifySHA256 bool) error {
 	if err != nil {
 		return err
 	}
-	m.updateTask(func(s *model.BackupTaskState) {
+	m.updateTaskAndPersist(ctx, func(s *model.BackupTaskState) {
 		s.TotalItems = int64(len(allBroken))
 		s.TotalBytes = totalBytes
-	})
+		s.CompletedItems = 0
+		s.SkippedItems = 0
+		s.ProcessedBytes = 0
+	}, true)
 	for _, item := range allBroken {
 		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("repair cancelled: %w", err)
 		}
-		if err = m.repairOneItem(ctx, item); err != nil {
+		if err = m.repairOneItem(ctx, jobID, item); err != nil {
 			return err
 		}
 	}
@@ -266,14 +283,14 @@ func (m *Manager) lookupSyncedBackupObject(ctx context.Context, storageKey strin
 	return obj, true
 }
 
-func (m *Manager) repairOneItem(ctx context.Context, item model.BackupRepairMissingItem) error {
+func (m *Manager) repairOneItem(ctx context.Context, jobID string, item model.BackupRepairMissingItem) error {
 	m.updateTask(func(s *model.BackupTaskState) {
 		s.CurrentItem = item.DisplayName
 		s.CurrentFile = item.StorageKey
 	})
 	obj, ok := m.lookupSyncedBackupObject(ctx, item.StorageKey)
 	if !ok {
-		m.appendTaskFailure(model.BackupTaskIssue{
+		m.appendTaskFailure(ctx, model.BackupTaskIssue{
 			Category: item.Category, ItemID: item.OwnerID, DisplayName: item.DisplayName,
 			StorageKey: item.StorageKey, SourceTable: item.SourceTable, RowID: item.RowID,
 			Reason: "no_synced_backup", Detail: "S3 备份表中无完整已同步记录",
@@ -299,33 +316,34 @@ func (m *Manager) repairOneItem(ctx context.Context, item model.BackupRepairMiss
 		RemotePrefix:     obj.RemotePrefix,
 		Chunks:           chunks,
 	}
-	tempKey, dlErr := m.downloadBackupRefToTemp(ctx, ref)
+	staged, dlErr := m.downloadBackupRefToStage(ctx, jobID, ref)
 	if dlErr != nil {
-		if ctx.Err() != nil {
+		if m.isCancelled(ctx, dlErr) {
 			return dlErr
 		}
-		m.appendTaskFailure(model.BackupTaskIssue{
+		m.appendTaskFailure(ctx, model.BackupTaskIssue{
 			Category: item.Category, ItemID: item.OwnerID, DisplayName: item.DisplayName,
 			StorageKey: item.StorageKey, SourceTable: item.SourceTable, RowID: item.RowID,
 			Reason: "download_failed", Detail: dlErr.Error(),
 		})
 		return nil
 	}
-	m.publishRepairedItem(item, tempKey)
+	m.publishRepairedItem(ctx, item, staged)
 	return nil
 }
 
-func (m *Manager) publishRepairedItem(item model.BackupRepairMissingItem, tempKey string) {
-	if pubErr := m.Storage.PublishAtKey(tempKey, item.StorageKey); pubErr != nil {
-		_ = m.Storage.Remove(tempKey)
-		m.appendTaskFailure(model.BackupTaskIssue{
+func (m *Manager) publishRepairedItem(ctx context.Context, item model.BackupRepairMissingItem, staged stagedDownload) {
+	if pubErr := m.Storage.PublishAtKey(staged.stageKey, item.StorageKey); pubErr != nil {
+		_ = os.RemoveAll(staged.stageDir)
+		m.appendTaskFailure(ctx, model.BackupTaskIssue{
 			Category: item.Category, ItemID: item.OwnerID, DisplayName: item.DisplayName,
 			StorageKey: item.StorageKey, SourceTable: item.SourceTable, RowID: item.RowID,
 			Reason: "publish_failed", Detail: pubErr.Error(),
 		})
 		return
 	}
-	m.updateTask(func(s *model.BackupTaskState) { s.CompletedItems++ })
+	_ = os.RemoveAll(staged.stageDir)
+	m.updateTaskAndPersist(ctx, func(s *model.BackupTaskState) { s.CompletedItems++ }, true)
 }
 
 // ResolveRepairIssues applies explicit admin remediation actions for unrecoverable missing files.

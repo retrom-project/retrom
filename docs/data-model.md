@@ -1,6 +1,6 @@
 # 数据模型
 
-目标 schema 由 migrations 按编号顺序叠加得到：001_schema.sql 是完整基线（含项目包成员表、标题字母序列和活动槽列），后续变化从 002 起追加。新库和既有库执行同一序列，新库不跳过后续 migration。已发布的 migration 文件固化不再修改，schema 变化只能追加新编号文件。迁移不读取或重打包游戏字节。应用数据库包含以下24张业务表和schema_migrations_tab技术账本，没有FK、CHECK、用户TRIGGER、VIEW、materialized VIEW、DOMAIN或业务函数，也没有 partial index（索引不带 WHERE 谓词，新增状态值不需要重建索引）。
+目标 schema 由 migrations 按编号顺序叠加得到：001_schema.sql 是完整基线（含项目包成员表、标题字母序列和活动槽列），后续变化从 002 起追加。新库和既有库执行同一序列，新库不跳过后续 migration。已发布的 migration 文件固化不再修改，schema 变化只能追加新编号文件。迁移不读取或重打包游戏字节。应用数据库包含以下25张业务表和schema_migrations_tab技术账本，没有FK、CHECK、用户TRIGGER、VIEW、materialized VIEW、DOMAIN或业务函数，也没有 partial index（索引不带 WHERE 谓词，新增状态值不需要重建索引）。
 
 `migrations.All()` 自动嵌入并按文件名排列全部顶层 SQL，要求 `NNN_lowercase.sql` 从 001 连续、唯一且非空；启动时在同一加锁事务内逐项应用，已登记的 ID 跳过。新库集成测试核对每个嵌入 ID 已登记，账本数量随实际序列变化。
 
@@ -34,6 +34,7 @@
 | game_translation_tab | 管理员上传的视觉小说译文 JSON 记录、条目计数与全站启用槽（game_id/enabled_slot 唯一生效约束） |
 | backup_object_tab | S3 旁路加密分块备份的对象事实映射（`storage_key`、分块进度、信封密钥、`remote_prefix` 与状态，仅覆盖公共游戏库资产） |
 | backup_object_chunk_tab | S3 旁路备份的分块远端对象键、明文/密文偏移、大小、SHA-256 与 ETag（支持块级断点续传） |
+| backup_task_tab | S3 重建/本地修复长任务的持久化状态与告警/失败快照（支持进程重启自动续跑及管理员关闭终态提示） |
 
 ID使用规范小写UUID字符串并以TEXT存储，HTTP UUID参数和领域写入统一校验；关系保留明确user_id。时间为Unix毫秒BIGINT。TEXT索引比原生UUID占用更大；规模验收测实际索引和计划，不以类型决定容量。目录与核心关系不由migration/启动seed生成。
 

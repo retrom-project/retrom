@@ -38,27 +38,33 @@ var libraryBackupTables = []string{
 
 // Manager coordinates S3 sidecar backup sync, periodic encrypted snapshots, GC, restore, and repair.
 type Manager struct {
-	Config     model.BackupConfig
-	Repository *persistence.Repository
-	Storage    *storage.Store
-	Remote     remotestore.Store
-	Now        func() time.Time
-	BaseCtx    context.Context
+	Config         model.BackupConfig
+	Repository     *persistence.Repository
+	Storage        *storage.Store
+	Remote         remotestore.Store
+	Now            func() time.Time
+	BaseCtx        context.Context
+	RetryBaseDelay time.Duration
 
 	notifyCh chan struct{}
 
-	mu               sync.Mutex
-	activeUploads    map[string]*model.BackupActiveUpload
-	lastSyncError    string
-	latestSnapshot   *model.BackupSnapshotMeta
-	latestSnapshotFP string
-	snapshotCacheAt  time.Time
-	cachedSnapshots  []model.BackupSnapshotMeta
-	task             model.BackupTaskState
-	taskCancel       context.CancelFunc
-	uploadedPreviews map[string]uploadedPreviewEntry
-	syncInProgress   bool
-	backgroundWg     sync.WaitGroup
+	mu                sync.Mutex
+	activeUploads     map[string]*model.BackupActiveUpload
+	lastSyncError     string
+	latestSnapshot    *model.BackupSnapshotMeta
+	latestSnapshotFP  string
+	snapshotCacheAt   time.Time
+	cachedSnapshots   []model.BackupSnapshotMeta
+	task              model.BackupTaskState
+	taskRecord        model.BackupTaskRecord
+	taskCancel        context.CancelFunc
+	taskUserCancelled bool
+	sessionStartMs    int64
+	sessionDownloaded int64
+	lastPersistAt     time.Time
+	uploadedPreviews  map[string]uploadedPreviewEntry
+	syncInProgress    bool
+	backgroundWg      sync.WaitGroup
 }
 
 type uploadedPreviewEntry struct {
@@ -229,6 +235,9 @@ func (m *Manager) CancelTask() bool {
 	m.mu.Lock()
 	cancel := m.taskCancel
 	running := m.task.Status == model.BackupTaskStateRunning
+	if running {
+		m.taskUserCancelled = true
+	}
 	m.mu.Unlock()
 	if !running || cancel == nil {
 		return false
@@ -241,6 +250,12 @@ func (m *Manager) isTaskRunning() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.task.Status == model.BackupTaskStateRunning
+}
+
+func (m *Manager) isCancelled(ctx context.Context, err error) bool {
+	return ctx.Err() != nil ||
+		(m.BaseCtx != nil && m.BaseCtx.Err() != nil) ||
+		errors.Is(err, context.Canceled)
 }
 
 // detachedTaskContext derives a cancellable context that survives HTTP request completion
@@ -258,73 +273,57 @@ func (m *Manager) detachedTaskContext(reqCtx context.Context) (context.Context, 
 	return runCtx, cancel
 }
 
-func (m *Manager) beginTask(kind string, cancel context.CancelFunc) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.task.Status == model.BackupTaskStateRunning {
-		return fmt.Errorf("start %s task: %w", kind, ErrBackupBusy)
-	}
-	now := m.Now().UnixMilli()
-	m.task = model.BackupTaskState{
-		Kind:        kind,
-		Status:      model.BackupTaskStateRunning,
-		StartedAtMs: &now,
-		UpdatedAtMs: &now,
-		Warnings:    []model.BackupTaskIssue{},
-		Failures:    []model.BackupTaskIssue{},
-	}
-	m.taskCancel = cancel
-	return nil
-}
-
 func (m *Manager) updateTask(fn func(state *model.BackupTaskState)) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	now := m.Now().UnixMilli()
 	m.task.UpdatedAtMs = &now
 	fn(&m.task)
+	m.mu.Unlock()
 }
 
-func (m *Manager) appendTaskWarning(issue model.BackupTaskIssue) {
-	m.updateTask(func(s *model.BackupTaskState) {
-		s.WarningItems++
-		if len(s.Warnings) < maxTaskIssuesStored {
-			s.Warnings = append(s.Warnings, issue)
-		}
-	})
+func (m *Manager) updateTaskAndPersist(ctx context.Context, fn func(state *model.BackupTaskState), force bool) {
+	m.updateTask(fn)
+	m.persistTaskSnapshot(ctx, force)
 }
 
-func (m *Manager) appendTaskFailure(issue model.BackupTaskIssue) {
-	m.updateTask(func(s *model.BackupTaskState) {
-		s.FailedItems++
-		if len(s.Failures) < maxTaskIssuesStored {
-			s.Failures = append(s.Failures, issue)
-		}
-	})
+func (m *Manager) appendTaskWarning(ctx context.Context, issue model.BackupTaskIssue) {
+	m.updateTaskAndPersist(ctx, func(s *model.BackupTaskState) {
+		upsertTaskIssue(&s.Warnings, &s.WarningItems, issue)
+	}, true)
 }
 
-func (m *Manager) finishTask(ctx context.Context, fatalErr error) {
+func (m *Manager) appendTaskFailure(ctx context.Context, issue model.BackupTaskIssue) {
+	m.updateTaskAndPersist(ctx, func(s *model.BackupTaskState) {
+		upsertTaskIssue(&s.Failures, &s.FailedItems, issue)
+	}, true)
+}
+
+func (m *Manager) recordTaskSkippedBytes(ctx context.Context, delta int64) {
+	if delta <= 0 {
+		return
+	}
+	m.updateTaskAndPersist(ctx, func(s *model.BackupTaskState) {
+		s.ProcessedBytes += delta
+	}, false)
+}
+
+func (m *Manager) recordTaskDownloadedBytes(ctx context.Context, delta int64) {
+	if delta <= 0 {
+		return
+	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	now := m.Now().UnixMilli()
 	m.task.UpdatedAtMs = &now
-	m.task.FinishedAtMs = &now
-	m.task.BytesPerSecond = 0
-	m.taskCancel = nil
-	switch {
-	case fatalErr != nil && (errors.Is(fatalErr, context.Canceled) || ctx.Err() != nil):
-		m.task.Status = model.BackupTaskStateCancelled
-		m.task.LastError = "cancelled"
-	case fatalErr != nil:
-		m.task.Status = model.BackupTaskStateFailed
-		m.task.LastError = fatalErr.Error()
-	case m.task.FailedItems > 0 || m.task.WarningItems > 0:
-		m.task.Status = model.BackupTaskStateCompletedWithIssues
-		m.task.LastError = ""
-	default:
-		m.task.Status = model.BackupTaskStateCompleted
-		m.task.LastError = ""
+	m.task.ProcessedBytes += delta
+	m.sessionDownloaded += delta
+	if m.sessionStartMs > 0 {
+		elapsed := now - m.sessionStartMs
+		if elapsed > 0 {
+			m.task.BytesPerSecond = (m.sessionDownloaded * 1000) / elapsed
+		}
 	}
+	m.mu.Unlock()
+	m.persistTaskSnapshot(ctx, false)
 }
 
 func (m *Manager) setLastSyncError(err error) {

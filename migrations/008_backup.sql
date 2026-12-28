@@ -38,3 +38,33 @@ CREATE TABLE backup_object_chunk_tab (
  created_at_ms BIGINT NOT NULL,
  PRIMARY KEY(storage_key, chunk_index)
 );
+
+CREATE TABLE backup_task_tab (
+ slot TEXT PRIMARY KEY,
+ job_id TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ status TEXT NOT NULL,
+ source TEXT NOT NULL,
+ snapshot_id TEXT NOT NULL,
+ snapshot_file_key TEXT NOT NULL,
+ admin_user_id TEXT NOT NULL,
+ skip_missing_attachments BOOLEAN NOT NULL,
+ verify_sha256 BOOLEAN NOT NULL,
+ started_at_ms BIGINT,
+ updated_at_ms BIGINT,
+ finished_at_ms BIGINT,
+ total_items BIGINT NOT NULL,
+ completed_items BIGINT NOT NULL,
+ skipped_items BIGINT NOT NULL,
+ warning_items BIGINT NOT NULL,
+ failed_items BIGINT NOT NULL,
+ total_bytes BIGINT NOT NULL,
+ processed_bytes BIGINT NOT NULL,
+ current_item TEXT NOT NULL,
+ current_file TEXT NOT NULL,
+ current_chunk BIGINT NOT NULL,
+ total_chunks BIGINT NOT NULL,
+ warnings_json TEXT NOT NULL,
+ failures_json TEXT NOT NULL,
+ last_error TEXT NOT NULL
+);

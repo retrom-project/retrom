@@ -109,6 +109,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"POST /api/v1/admin/backup/repair/start", s.startBackupRepair, true},
 		{"POST /api/v1/admin/backup/repair/resolve", s.resolveBackupRepairIssues, true},
 		{"POST /api/v1/admin/backup/task/cancel", s.cancelBackupTask, true},
+		{"POST /api/v1/admin/backup/task/dismiss", s.dismissBackupTask, true},
 		{"GET /api/v1/admin/source-directories", s.sourceDirectories, true},
 		{"GET /api/v1/admin/account-links", s.links, true},
 		{"POST /api/v1/admin/invitations", s.invitation, true},

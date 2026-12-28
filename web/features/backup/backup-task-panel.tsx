@@ -90,12 +90,16 @@ export function BackupTaskPanel({
   expectedKind,
   onCancel,
   cancelling,
+  onDismiss,
+  dismissing,
   renderFailureAction,
 }: {
   task: BackupTaskState;
   expectedKind: "restore" | "repair";
   onCancel: () => void;
   cancelling: boolean;
+  onDismiss: () => void;
+  dismissing: boolean;
   renderFailureAction?: (issue: BackupTaskIssue) => React.ReactNode;
 }) {
   if (task.status === "idle" || (task.kind && task.kind !== expectedKind)) {
@@ -127,7 +131,11 @@ export function BackupTaskPanel({
             <button className="button danger" type="button" disabled={cancelling} onClick={onCancel}>
               {cancelling ? "正在取消…" : "取消任务"}
             </button>
-          ) : null}
+          ) : (
+            <button className="button secondary" type="button" disabled={dismissing} onClick={onDismiss}>
+              {dismissing ? "关闭中…" : "关闭提示"}
+            </button>
+          )}
         </div>
       </div>
       <div className="panel-body backup-stack">

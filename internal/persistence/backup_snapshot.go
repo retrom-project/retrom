@@ -338,41 +338,89 @@ func (r *Repository) snapshotGameTranslations(ctx context.Context, gameID string
 	return items, failure("iterate snapshot game translations", rows.Err())
 }
 
-// SnapshotExistingCounts counts how many snapshot asset IDs already exist in this database.
-func (r *Repository) SnapshotExistingCounts(ctx context.Context,
-	dirIDs, tagIDs, biosIDs, gameIDs []string,
-) (int64, int64, int64, int64, error) {
-	var dirs, tags, bios, games int64
+// SnapshotExistingAssets identifies which snapshot directories, tags, BIOS files, and games
+// already exist in this database so restore previews calculate remaining disk space accurately.
+type SnapshotExistingAssets struct {
+	Directories int64
+	Tags        int64
+	BIOSIDs     map[string]struct{}
+	BIOSReqKeys map[string]struct{}
+	GameIDs     map[string]struct{}
+}
+
+func (r *Repository) SnapshotExistingAssetSets(ctx context.Context,
+	dirIDs, tagIDs, biosIDs, biosReqKeys, gameIDs []string,
+) (SnapshotExistingAssets, error) {
+	res := SnapshotExistingAssets{
+		BIOSIDs:     make(map[string]struct{}),
+		BIOSReqKeys: make(map[string]struct{}),
+		GameIDs:     make(map[string]struct{}),
+	}
+	var err error
 	if len(dirIDs) > 0 {
-		var err error
-		dirs, err = r.Count(ctx, `SELECT count(*) FROM platform_instance_tab WHERE id=ANY($1::text[])`, dirIDs)
+		res.Directories, err = r.Count(ctx, `SELECT count(*) FROM platform_instance_tab WHERE id=ANY($1::text[])`, dirIDs)
 		if err != nil {
-			return 0, 0, 0, 0, err
+			return res, err
 		}
 	}
 	if len(tagIDs) > 0 {
-		var err error
-		tags, err = r.Count(ctx, `SELECT count(*) FROM tag_tab WHERE id=ANY($1::text[]) AND status='active'`, tagIDs)
+		res.Tags, err = r.Count(ctx, `SELECT count(*) FROM tag_tab WHERE id=ANY($1::text[]) AND status='active'`, tagIDs)
 		if err != nil {
-			return 0, 0, 0, 0, err
+			return res, err
 		}
 	}
-	if len(biosIDs) > 0 {
-		var err error
-		bios, err = r.Count(ctx, `SELECT count(*) FROM bios_file_tab WHERE id=ANY($1::text[]) AND status='active'`, biosIDs)
-		if err != nil {
-			return 0, 0, 0, 0, err
-		}
+	if err = r.loadExistingBIOSSets(ctx, biosIDs, biosReqKeys, &res); err != nil {
+		return res, err
 	}
-	if len(gameIDs) > 0 {
-		var err error
-		games, err = r.Count(ctx, `SELECT count(*) FROM game_tab
+	if err = r.loadExistingGameSet(ctx, gameIDs, &res); err != nil {
+		return res, err
+	}
+	return res, nil
+}
+
+func (r *Repository) loadExistingBIOSSets(ctx context.Context,
+	biosIDs, biosReqKeys []string, res *SnapshotExistingAssets,
+) error {
+	if len(biosIDs) == 0 && len(biosReqKeys) == 0 {
+		return nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT id,requirement_key FROM bios_file_tab
+ WHERE status='active' AND (id=ANY($1::text[]) OR requirement_key=ANY($2::text[]))`, biosIDs, biosReqKeys)
+	if err != nil {
+		return failure("query existing bios for preview", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, reqKey string
+		if err = rows.Scan(&id, &reqKey); err != nil {
+			return failure("scan existing bios for preview", err)
+		}
+		res.BIOSIDs[id] = struct{}{}
+		res.BIOSReqKeys[reqKey] = struct{}{}
+	}
+	return failure("iterate existing bios for preview", rows.Err())
+}
+
+func (r *Repository) loadExistingGameSet(ctx context.Context,
+	gameIDs []string, res *SnapshotExistingAssets,
+) error {
+	if len(gameIDs) == 0 {
+		return nil
+	}
+	rows, err := r.db.Query(ctx, `SELECT id FROM game_tab
  WHERE id=ANY($1::text[]) AND status IN ('pending_review','published')`, gameIDs)
-		if err != nil {
-			return 0, 0, 0, 0, err
-		}
+	if err != nil {
+		return failure("query existing games for preview", err)
 	}
-	return dirs, tags, bios, games, nil
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return failure("scan existing game for preview", err)
+		}
+		res.GameIDs[id] = struct{}{}
+	}
+	return failure("iterate existing games for preview", rows.Err())
 }
 
 // RestoreDirectory inserts a directory and its core list idempotently.

@@ -261,6 +261,22 @@ func assertUploadPreviewAndRestore(t *testing.T, remote remotestore.Store, gameK
 	if _, err = dst.store.Read(gameKey); err != nil {
 		t.Fatalf("expected restored ROM file on dst.store: %v", err)
 	}
+	assertTaskDismissEndpoint(t, dst)
+}
+
+func assertTaskDismissEndpoint(t *testing.T, dst backupHTTPFixture) {
+	t.Helper()
+	dismissRec := doBackupReq(t, dst.handler, http.MethodPost, "/api/v1/admin/backup/task/dismiss",
+		dst.adminTok, "", nil)
+	if dismissRec.Code != 204 {
+		t.Fatalf("task/dismiss=%d body=%s", dismissRec.Code, dismissRec.Body.String())
+	}
+	afterDismiss := doBackupReq(t, dst.handler, http.MethodGet, "/api/v1/admin/backup/status", dst.adminTok, "", nil)
+	var afterStatus model.BackupStatusResponse
+	if err := json.Unmarshal(afterDismiss.Body.Bytes(), &afterStatus); err != nil ||
+		afterStatus.Task.Status != model.BackupTaskStateIdle {
+		t.Fatalf("expected idle task after dismiss, got %+v err=%v", afterStatus.Task, err)
+	}
 }
 
 func assertLocalRepairAndGC(t *testing.T, src backupHTTPFixture) {

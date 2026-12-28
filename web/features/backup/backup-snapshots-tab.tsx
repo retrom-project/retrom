@@ -103,6 +103,7 @@ export function BackupSnapshotsTab({
   onSkipMissingChange,
   onStartRestore,
   onCancelTask,
+  onDismissTask,
 }: {
   status: BackupStatusResponse;
   snapshots: BackupSnapshotMeta[];
@@ -117,6 +118,7 @@ export function BackupSnapshotsTab({
   onSkipMissingChange: (value: boolean) => void;
   onStartRestore: () => void;
   onCancelTask: () => void;
+  onDismissTask: () => void;
 }) {
   const timeZone = useBrowserTimeZone();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,6 +141,8 @@ export function BackupSnapshotsTab({
         expectedKind="restore"
         onCancel={onCancelTask}
         cancelling={busyAction === "cancel"}
+        onDismiss={onDismissTask}
+        dismissing={busyAction === "dismiss"}
       />
 
       <section className="panel">

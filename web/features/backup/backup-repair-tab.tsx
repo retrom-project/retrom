@@ -193,6 +193,7 @@ export function BackupRepairTab({
   onResolveIssue,
   onRunGC,
   onCancelTask,
+  onDismissTask,
 }: {
   status: BackupStatusResponse;
   verifySha256: boolean;
@@ -205,6 +206,7 @@ export function BackupRepairTab({
   onResolveIssue: (action: BackupResolveAction) => void;
   onRunGC: (dryRun: boolean) => void;
   onCancelTask: () => void;
+  onDismissTask: () => void;
 }) {
   const taskRunning = status.task.status === "running";
   const disabled = busyAction !== "" || taskRunning;
@@ -216,6 +218,8 @@ export function BackupRepairTab({
         expectedKind="repair"
         onCancel={onCancelTask}
         cancelling={busyAction === "cancel"}
+        onDismiss={onDismissTask}
+        dismissing={busyAction === "dismiss"}
         renderFailureAction={(issue) => (
           <ResolveIssueButtons issue={issue} disabled={busyAction !== ""} onResolve={onResolveIssue} />
         )}
