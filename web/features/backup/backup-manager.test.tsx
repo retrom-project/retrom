@@ -180,4 +180,25 @@ describe("BackupManager", () => {
       expect(screen.getByText(/全部 2 个活跃游戏库文件均完好无损/)).toBeInTheDocument();
     });
   });
+
+  it("shows a clear 100% no-op summary when repair completes with zero missing files", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+        if (url.includes("/api/v1/admin/backup/status")) {
+          return Response.json({
+            ...enabledStatus,
+            task: { ...enabledStatus.task, kind: "repair", status: "completed" },
+          });
+        }
+        return Response.json({ total: 0, limit: 30, offset: 0, items: [] });
+      }),
+    );
+
+    renderManager();
+    fireEvent.click(await screen.findByRole("tab", { name: "本地校验与修复" }));
+    expect(await screen.findByText("未发现缺失或损坏的本地文件，无需从 S3 修复")).toBeInTheDocument();
+    expect(screen.getByText("100% · 无需下载")).toBeInTheDocument();
+  });
 });

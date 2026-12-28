@@ -225,7 +225,7 @@ export function BackupRepairTab({
         <div className="panel-head">
           <div>
             <h2>本地受管文件完整性校验与 S3 补齐</h2>
-            <p>当数据库完好但本地磁盘文件丢失或损坏时，可扫描并从 S3 加密备份自动补齐至 managed 目录。</p>
+            <p>依据当前数据库中的活跃游戏库记录核对 managed 目录；如遇到全新空库恢复，请前往「快照与重建」选择 S3 全量快照重建。</p>
           </div>
           <div className="backup-actions-row">
             <button className="button secondary" type="button" disabled={disabled} onClick={onVerifyLocal}>

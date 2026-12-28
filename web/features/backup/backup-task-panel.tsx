@@ -53,6 +53,38 @@ function BackupIssuesSection({
   );
 }
 
+function taskHeadline(task: BackupTaskState, expectedKind: "restore" | "repair"): string {
+  if (task.currentItem) {
+    return task.currentItem;
+  }
+  if (task.status === "running") {
+    return "正在准备…";
+  }
+  if (task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0) {
+    return expectedKind === "repair"
+      ? "未发现缺失或损坏的本地文件，无需从 S3 修复"
+      : "没有需要写入的新资产，重建已完成";
+  }
+  if (task.status === "completed") {
+    return expectedKind === "repair" ? "本地文件修复已完成" : "游戏库重建已完成";
+  }
+  if (task.status === "completed_with_issues") {
+    return "任务已完成，存在告警或失败项请查看下方明细";
+  }
+  return "任务已结束";
+}
+
+function taskProgressPercent(task: BackupTaskState): number {
+  if (task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0) {
+    return 100;
+  }
+  if (task.totalBytes > 0) {
+    return percentOf(task.processedBytes, task.totalBytes);
+  }
+  const doneItems = task.completedItems + task.skippedItems + task.failedItems;
+  return percentOf(doneItems, task.totalItems);
+}
+
 export function BackupTaskPanel({
   task,
   expectedKind,
@@ -70,13 +102,14 @@ export function BackupTaskPanel({
     return null;
   }
   const badge = taskStatusLabel(task.status);
-  const doneItems = task.completedItems + task.skippedItems + task.failedItems;
-  const pct = task.totalBytes > 0
-    ? percentOf(task.processedBytes, task.totalBytes)
-    : percentOf(doneItems, task.totalItems);
+  const pct = taskProgressPercent(task);
+  const noTransferNeeded = task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0;
   const title = expectedKind === "restore" ? "游戏库重建进度" : "本地文件修复进度";
   const speedText = task.status === "running" ? ` · ${formatSpeed(task.bytesPerSecond)}` : "";
   const chunkText = task.totalChunks > 0 ? `（分块 ${task.currentChunk}/${task.totalChunks}）` : "";
+  const progressMeta = noTransferNeeded
+    ? "100% · 无需下载"
+    : `${pct}% · ${formatBytes(task.processedBytes)} / ${formatBytes(task.totalBytes)}${speedText}`;
 
   return (
     <section className="panel" aria-label="任务进度">
@@ -100,10 +133,8 @@ export function BackupTaskPanel({
       <div className="panel-body backup-stack">
         <div className="backup-progress-card">
           <div className="backup-progress-head">
-            <strong>{task.currentItem || (task.status === "running" ? "正在准备…" : "任务已结束")}</strong>
-            <span className="backup-progress-meta">
-              {pct}% · {formatBytes(task.processedBytes)} / {formatBytes(task.totalBytes)}{speedText}
-            </span>
+            <strong>{taskHeadline(task, expectedKind)}</strong>
+            <span className="backup-progress-meta">{progressMeta}</span>
           </div>
           <div className="backup-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <div className={progressFillClass(task.status)} style={{ width: `${pct}%` }} />
