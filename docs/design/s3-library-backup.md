@@ -1,6 +1,6 @@
 # Retrom S3 旁路加密分块备份与一键重建设计方案
 
-> 状态：待评审（Design Review）  
+> 状态：已实施（Implemented & Verified）  
 > 目标仓库：`retrom`（PFB 分支：`codex/s3-backup`）  
 > 关联既有文档：[备份与恢复指南](../backup-and-restore.md) · [受管文件与数据库](../storage-and-database.md) · [数据模型](../data-model.md) · [账号、配置与部署](../backend-api-and-operations.md)
 
