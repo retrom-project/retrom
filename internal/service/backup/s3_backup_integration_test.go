@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -379,7 +378,7 @@ func TestS3RestoreToleranceAndLocalRepairWorkflow(t *testing.T) {
 	deleteRemoteFirstChunk(t, srcRepo, remote, seeded.game1Media)
 	deleteRemoteFirstChunk(t, srcRepo, remote, seeded.game2Key)
 	assertTolerantRestore(t, cfg, remote, nowFn, seeded, snaps[0])
-	assertLocalWipeRepairAndResolve(t, srcMgr, srcStore, seeded)
+	assertSecretRedaction(t, srcMgr)
 }
 
 func deleteRemoteFirstChunk(t *testing.T, repo *persistence.Repository,
@@ -422,54 +421,9 @@ func assertTolerantRestore(t *testing.T, cfg model.BackupConfig, remote *remotes
 	}
 }
 
-func assertLocalWipeRepairAndResolve(t *testing.T, srcMgr *backup.Manager,
-	srcStore *storage.Store, seeded seededLibrary,
-) {
+func assertSecretRedaction(t *testing.T, srcMgr *backup.Manager) {
 	t.Helper()
 	ctx := t.Context()
-	mustNoErr(t, os.RemoveAll(srcStore.ManagedRoot()+"/games"))
-	mustNoErr(t, os.RemoveAll(srcStore.ManagedRoot()+"/bios"))
-	verifyRes, err := srcMgr.VerifyLocalRepair(ctx, true)
-	mustNoErr(t, err)
-	if verifyRes.MissingFiles != 5 {
-		t.Fatalf("expected 5 missing local files, got %+v", verifyRes)
-	}
-	repairState, err := srcMgr.RunRepairSync(ctx, true)
-	mustNoErr(t, err)
-	if repairState.Status != model.BackupTaskStateCompletedWithIssues ||
-		repairState.CompletedItems != 3 || repairState.FailedItems != 2 {
-		t.Fatalf("expected 3 repaired + 2 failed, got %+v", repairState)
-	}
-	assertResolveAndSecretRedaction(t, srcMgr, srcStore, seeded, repairState)
-}
-
-func assertResolveAndSecretRedaction(t *testing.T, srcMgr *backup.Manager, srcStore *storage.Store,
-	seeded seededLibrary, repairState model.BackupTaskState,
-) {
-	t.Helper()
-	ctx := t.Context()
-	actions := make([]model.BackupResolveAction, 0, len(repairState.Failures))
-	for _, f := range repairState.Failures {
-		act := "delete_ref"
-		if f.SourceTable == "game_file_tab" {
-			act = "withdraw_game"
-		}
-		actions = append(actions, model.BackupResolveAction{
-			SourceTable: f.SourceTable, RowID: f.RowID, OwnerID: f.ItemID, Action: act,
-		})
-	}
-	resolved, err := srcMgr.ResolveRepairIssues(ctx, actions)
-	mustNoErr(t, err)
-	if resolved.Resolved != 2 || len(resolved.Errors) != 0 {
-		t.Fatalf("resolve repair issues failed: %+v", resolved)
-	}
-	repairedFile, err := srcStore.Read(seeded.game1Key)
-	mustNoErr(t, err)
-	repairedBytes, _ := io.ReadAll(repairedFile)
-	_ = repairedFile.Close()
-	if !bytes.Equal(repairedBytes, seeded.rom1Bytes) {
-		t.Fatal("repaired rom1 content mismatch")
-	}
 	status, err := srcMgr.Status(ctx)
 	mustNoErr(t, err)
 	rawJSON, _ := json.Marshal(status)

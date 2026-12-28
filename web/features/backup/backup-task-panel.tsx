@@ -23,12 +23,10 @@ function BackupIssuesSection({
   title,
   issues,
   isError,
-  renderAction,
 }: {
   title: string;
   issues: BackupTaskIssue[];
   isError: boolean;
-  renderAction?: (issue: BackupTaskIssue) => React.ReactNode;
 }) {
   if (issues.length === 0) {
     return null;
@@ -47,7 +45,6 @@ function BackupIssuesSection({
                 {issue.reason} · {issue.detail}
               </span>
             </div>
-            {renderAction ? renderAction(issue) : null}
           </div>
         ))}
       </div>
@@ -55,7 +52,7 @@ function BackupIssuesSection({
   );
 }
 
-function taskHeadline(task: BackupTaskState, expectedKind: "restore" | "repair"): string {
+function taskHeadline(task: BackupTaskState): string {
   if (task.currentItem) {
     return task.currentItem;
   }
@@ -63,15 +60,13 @@ function taskHeadline(task: BackupTaskState, expectedKind: "restore" | "repair")
     return "正在准备…";
   }
   if (task.status === "completed" && task.totalItems === 0 && task.totalBytes === 0) {
-    return expectedKind === "repair"
-      ? "未发现缺失或损坏的本地文件，无需从 S3 修复"
-      : "没有需要写入的新资产，重建已完成";
+    return "没有需要写入的新资产，重建已完成";
   }
   if (task.status === "completed") {
-    return expectedKind === "repair" ? "本地文件修复已完成" : "游戏库重建已完成";
+    return "游戏库重建已完成";
   }
   if (task.status === "completed_with_issues") {
-    return "任务已完成，存在告警或失败项请查看下方明细";
+    return "重建已完成，存在告警或失败项请查看下方明细";
   }
   return "任务已结束";
 }
@@ -97,28 +92,23 @@ function formatTaskProgressMeta(task: BackupTaskState, pct: number): string {
 
 export function BackupTaskPanel({
   task,
-  expectedKind,
   onCancel,
   cancelling,
   onDismiss,
   dismissing,
-  renderFailureAction,
 }: {
   task: BackupTaskState;
-  expectedKind: "restore" | "repair";
   onCancel: () => void;
   cancelling: boolean;
   onDismiss: () => void;
   dismissing: boolean;
-  renderFailureAction?: (issue: BackupTaskIssue) => React.ReactNode;
 }) {
   const timeZone = useBrowserTimeZone();
-  if (task.status === "idle" || (task.kind && task.kind !== expectedKind)) {
+  if (task.status === "idle") {
     return null;
   }
   const badge = taskStatusLabel(task.status);
   const pct = taskProgressPercent(task);
-  const title = expectedKind === "restore" ? "游戏库重建进度" : "本地文件修复进度";
   const chunkText = task.totalChunks > 0 ? `（分块 ${task.currentChunk}/${task.totalChunks}）` : "";
   const finishedText = task.finishedAtMs ? ` · 结束于 ${formatTime(task.finishedAtMs, timeZone, "full")}` : "";
   const progressMeta = formatTaskProgressMeta(task, pct);
@@ -127,7 +117,7 @@ export function BackupTaskPanel({
     <section className="panel" aria-label="任务进度">
       <div className="panel-head">
         <div>
-          <h2>{title}</h2>
+          <h2>游戏库重建进度</h2>
           <p>
             已完成 {task.completedItems} · 跳过 {task.skippedItems} · 告警 {task.warningItems} · 失败{" "}
             {task.failedItems} / 共 {task.totalItems} 项{finishedText}
@@ -149,7 +139,7 @@ export function BackupTaskPanel({
       <div className="panel-body backup-stack">
         <div className="backup-progress-card">
           <div className="backup-progress-head">
-            <strong>{taskHeadline(task, expectedKind)}</strong>
+            <strong>{taskHeadline(task)}</strong>
             <span className="backup-progress-meta">{progressMeta}</span>
           </div>
           <div className="backup-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -168,10 +158,9 @@ export function BackupTaskPanel({
           isError={false}
         />
         <BackupIssuesSection
-          title="失败项（可重试、忽略或按需清理失效引用）"
+          title="失败项（未写入脏记录，排查远端对象后可重新执行重建无缝续传）"
           issues={task.failures}
           isError={true}
-          renderAction={renderFailureAction}
         />
       </div>
     </section>

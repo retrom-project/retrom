@@ -9,7 +9,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -172,7 +171,7 @@ func TestBackupHTTPAuthDisabledAndEndToEndFlow(t *testing.T) {
 	assertBackupAuthBoundaries(t, src)
 	downloaded := assertSyncSnapshotAndDownload(t, src)
 	assertUploadPreviewAndRestore(t, remote, src.gameKey, downloaded)
-	assertLocalRepairAndGC(t, src)
+	assertRemoteGCAndObjectWindow(t, src)
 	assertDisabledBackupEndpoints(t)
 }
 
@@ -203,8 +202,9 @@ func assertSyncSnapshotAndDownload(t *testing.T, src backupHTTPFixture) []byte {
 	}
 	objRec := doBackupReq(t, src.handler, http.MethodGet, "/api/v1/admin/backup/objects?status=synced&limit=10",
 		src.adminTok, "", nil)
-	var objPage model.Page[model.BackupObject]
-	if objRec.Code != 200 || json.Unmarshal(objRec.Body.Bytes(), &objPage) != nil || objPage.Total != 1 {
+	var objPage model.BackupObjectPage
+	if objRec.Code != 200 || json.Unmarshal(objRec.Body.Bytes(), &objPage) != nil ||
+		objPage.Total != 1 || objPage.Truncated {
 		t.Fatalf("unexpected objects=%d page=%+v", objRec.Code, objPage)
 	}
 	createSnapRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/snapshots",
@@ -279,31 +279,17 @@ func assertTaskDismissEndpoint(t *testing.T, dst backupHTTPFixture) {
 	}
 }
 
-func assertLocalRepairAndGC(t *testing.T, src backupHTTPFixture) {
+func assertRemoteGCAndObjectWindow(t *testing.T, src backupHTTPFixture) {
 	t.Helper()
-	if err := os.RemoveAll(src.store.ManagedRoot() + "/games"); err != nil {
-		t.Fatal(err)
-	}
-	verifyRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/repair/verify",
-		src.adminTok, "application/json", strings.NewReader(`{"verifySha256":true}`))
-	var verifyRes model.BackupRepairVerifyResult
-	if verifyRec.Code != 200 || json.Unmarshal(verifyRec.Body.Bytes(), &verifyRes) != nil ||
-		verifyRes.MissingFiles != 1 {
-		t.Fatalf("unexpected repair/verify=%d res=%+v", verifyRec.Code, verifyRes)
-	}
-	repairRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/repair/start",
-		src.adminTok, "application/json", strings.NewReader(`{"verifySha256":true}`))
-	if repairRec.Code != 202 {
-		t.Fatalf("repair/start=%d body=%s", repairRec.Code, repairRec.Body.String())
-	}
-	src.mgr.Wait()
-	if _, err := src.store.Read(src.gameKey); err != nil {
-		t.Fatalf("expected repaired ROM back on source store: %v", err)
-	}
 	gcRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/gc",
 		src.adminTok, "application/json", strings.NewReader(`{"dryRun":true}`))
 	if gcRec.Code != 200 {
 		t.Fatalf("gc=%d body=%s", gcRec.Code, gcRec.Body.String())
+	}
+	overCap := doBackupReq(t, src.handler, http.MethodGet, "/api/v1/admin/backup/objects?offset=2000&limit=30",
+		src.adminTok, "", nil)
+	if overCap.Code != 400 {
+		t.Fatalf("expected 400 for offset >= 2000, got %d body=%s", overCap.Code, overCap.Body.String())
 	}
 }
 

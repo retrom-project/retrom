@@ -100,8 +100,6 @@ func (m *Manager) launchResumedTask(ctx context.Context, rec model.BackupTaskRec
 		switch rec.State.Kind {
 		case model.BackupTaskKindRestore:
 			execErr = m.resumeRestoreJob(runCtx, rec)
-		case model.BackupTaskKindRepair:
-			execErr = m.executeRepair(runCtx, rec.JobID, rec.VerifySHA256)
 		default:
 			execErr = fmt.Errorf("unknown backup task kind %q: %w", rec.State.Kind, model.ErrInvalid)
 		}

@@ -16,7 +16,6 @@ const (
 	BackupStatusDeleted   = "deleted"
 
 	BackupTaskKindRestore = "restore"
-	BackupTaskKindRepair  = "repair"
 
 	BackupTaskStateIdle                = "idle"
 	BackupTaskStateRunning             = "running"
@@ -26,6 +25,7 @@ const (
 	BackupTaskStateCancelled           = "cancelled"
 
 	MaxBackupSnapshotUploadBytes int64 = 256 * 1024 * 1024
+	MaxBackupObjectsWindow             = 2000
 )
 
 // BackupFileRef describes an active durable payload referenced by PostgreSQL.
@@ -106,6 +106,14 @@ type BackupObjectQuery struct {
 	Offset      int
 }
 
+type BackupObjectPage struct {
+	Items     []BackupObject `json:"items"`
+	Total     int64          `json:"total"`
+	Limit     int            `json:"limit"`
+	Offset    int            `json:"offset"`
+	Truncated bool           `json:"truncated"`
+}
+
 type BackupStatusBucket struct {
 	Count int64 `json:"count"`
 	Bytes int64 `json:"bytes"`
@@ -182,7 +190,6 @@ type BackupTaskRecord struct {
 	SnapshotFileKey        string
 	AdminUserID            string
 	SkipMissingAttachments bool
-	VerifySHA256           bool
 	State                  BackupTaskState
 }
 
@@ -221,42 +228,6 @@ type BackupRestorePreview struct {
 	RequiredBytes       int64          `json:"requiredBytes"`
 	AvailableBytes      int64          `json:"availableBytes"`
 	SufficientDiskSpace bool           `json:"sufficientDiskSpace"`
-}
-
-type BackupRepairMissingItem struct {
-	Category    string `json:"category"`
-	SourceTable string `json:"sourceTable"`
-	RowID       string `json:"rowId"`
-	OwnerID     string `json:"ownerId"`
-	DisplayName string `json:"displayName"`
-	StorageKey  string `json:"storageKey"`
-	SizeBytes   int64  `json:"sizeBytes"`
-	Reason      string `json:"reason"`
-	Restorable  bool   `json:"restorable"`
-}
-
-type BackupRepairVerifyResult struct {
-	VerifySHA256    bool                      `json:"verifySha256"`
-	CheckedFiles    int64                     `json:"checkedFiles"`
-	HealthyFiles    int64                     `json:"healthyFiles"`
-	MissingFiles    int64                     `json:"missingFiles"`
-	CorruptedFiles  int64                     `json:"corruptedFiles"`
-	RestorableFiles int64                     `json:"restorableFiles"`
-	MissingBytes    int64                     `json:"missingBytes"`
-	Items           []BackupRepairMissingItem `json:"items"`
-	Truncated       bool                      `json:"truncated"`
-}
-
-type BackupResolveAction struct {
-	SourceTable string `json:"sourceTable"`
-	RowID       string `json:"rowId"`
-	OwnerID     string `json:"ownerId"`
-	Action      string `json:"action"` // delete_ref | withdraw_game | delete_game
-}
-
-type BackupResolveResult struct {
-	Resolved int64    `json:"resolved"`
-	Errors   []string `json:"errors"`
 }
 
 type BackupGCResult struct {

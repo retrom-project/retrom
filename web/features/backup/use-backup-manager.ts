@@ -6,8 +6,6 @@ import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type {
   BackupGCResult,
   BackupObjectPage,
-  BackupRepairVerifyResult,
-  BackupResolveAction,
   BackupRestorePreview,
   BackupSnapshotMeta,
   BackupStatusResponse,
@@ -33,6 +31,14 @@ async function fetchObjectsPage(
   return result(await api.GET("/api/v1/admin/backup/objects", { params: { query } }));
 }
 
+function summarySignature(status: BackupStatusResponse | null): string {
+  if (!status?.enabled) {
+    return "";
+  }
+  const s = status.summary;
+  return `${s.synced.count}:${s.pending.count}:${s.uploading.count}:${s.failed.count}:${s.deleted.count}`;
+}
+
 export function useBackupManager() {
   const { notify } = useToast();
   const [activeTab, setActiveTab] = useState<BackupTabKey>("sync");
@@ -50,16 +56,17 @@ export function useBackupManager() {
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
   const [preview, setPreview] = useState<BackupRestorePreview | null>(null);
   const [skipMissingAttachments, setSkipMissingAttachments] = useState(true);
-
-  const [verifySha256, setVerifySha256] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<BackupRepairVerifyResult | null>(null);
   const [gcResult, setGCResult] = useState<BackupGCResult | null>(null);
   const [busyAction, setBusyAction] = useState("");
-  const [refreshTick, setRefreshTick] = useState(0);
+  const [statusTick, setStatusTick] = useState(0);
+  const [manualTick, setManualTick] = useState(0);
 
   const triggerReload = useCallback(() => {
-    setRefreshTick((tick) => tick + 1);
+    setStatusTick((tick) => tick + 1);
+    setManualTick((tick) => tick + 1);
   }, []);
+
+  const summaryKey = summarySignature(status);
 
   useEffect(() => {
     let active = true;
@@ -72,8 +79,10 @@ export function useBackupManager() {
       }
     })();
     return () => { active = false; };
-  }, [refreshTick]);
+  }, [statusTick]);
 
+  // Decoupled from the 2-second status poll: refresh object rows only on filter/page change,
+  // manual action, or when summary counts actually change (prevents hammering 100k+ tables).
   useEffect(() => {
     if (!status?.enabled || activeTab !== "sync") { return undefined; }
     let active = true;
@@ -89,7 +98,7 @@ export function useBackupManager() {
       }
     })();
     return () => { active = false; };
-  }, [status?.enabled, activeTab, statusFilter, tableFilter, debouncedSearch, offset, refreshTick, notify]);
+  }, [status?.enabled, activeTab, statusFilter, tableFilter, debouncedSearch, offset, summaryKey, manualTick, notify]);
 
   useEffect(() => {
     if (!status?.enabled || activeTab !== "snapshots") { return undefined; }
@@ -106,7 +115,7 @@ export function useBackupManager() {
       }
     })();
     return () => { active = false; };
-  }, [status?.enabled, activeTab, refreshTick, notify]);
+  }, [status?.enabled, activeTab, manualTick, notify]);
 
   const shouldPoll = Boolean(
     status?.enabled &&
@@ -117,9 +126,9 @@ export function useBackupManager() {
 
   useEffect(() => {
     if (!shouldPoll) { return undefined; }
-    const timer = window.setInterval(triggerReload, 2000);
+    const timer = window.setInterval(() => setStatusTick((tick) => tick + 1), 2000);
     return () => window.clearInterval(timer);
-  }, [shouldPoll, triggerReload]);
+  }, [shouldPoll]);
 
   async function withBusy(key: string, fallbackErr: string, fn: () => Promise<void>) {
     setBusyAction(key);
@@ -139,7 +148,7 @@ export function useBackupManager() {
     setTableFilter: (val: string) => { setOffset(0); setTableFilter(val); },
     setSearchQuery: (val: string) => { setOffset(0); setSearchQuery(val); },
     snapshots, snapshotsLoading, preview, skipMissingAttachments, setSkipMissingAttachments,
-    verifySha256, setVerifySha256, verifyResult, gcResult, busyAction, triggerReload,
+    gcResult, busyAction, triggerReload,
     runSync: (retryFailed: boolean) =>
       void withBusy(retryFailed ? "retry" : "sync", "触发同步失败。", async () => {
         const res = result(await api.POST("/api/v1/admin/backup/sync", { body: { retryFailed } }));
@@ -181,29 +190,6 @@ export function useBackupManager() {
         triggerReload();
       });
     },
-    verifyLocal: () =>
-      void withBusy("verify", "校验本地文件失败。", async () => {
-        setVerifyResult(result(await api.POST("/api/v1/admin/backup/repair/verify", { body: { verifySha256 } })));
-      }),
-    startRepair: () =>
-      void withBusy("repair", "启动本地修复任务失败。", async () => {
-        result(await api.POST("/api/v1/admin/backup/repair/start", { body: { verifySha256 } }));
-        setVerifyResult(null);
-        notify({ tone: "good", message: "已启动本地文件 S3 补齐任务。" });
-        triggerReload();
-      }),
-    resolveIssue: (action: BackupResolveAction) =>
-      void withBusy("resolve", "清理失效引用失败。", async () => {
-        const res = result(await api.POST("/api/v1/admin/backup/repair/resolve", { body: { actions: [action] } }));
-        notify({
-          tone: res.errors.length > 0 ? "warn" : "good",
-          message: res.errors.length > 0 ? `处理部分失败：${res.errors[0]}` : "已清理对应失效数据库引用。",
-        });
-        if (verifyResult) {
-          setVerifyResult(result(await api.POST("/api/v1/admin/backup/repair/verify", { body: { verifySha256 } })));
-        }
-        triggerReload();
-      }),
     runGC: (dryRun: boolean) =>
       void withBusy(dryRun ? "gc-dry" : "gc-exec", "执行远端 GC 失败。", async () => {
         const res = result(await api.POST("/api/v1/admin/backup/gc", { body: { dryRun } }));

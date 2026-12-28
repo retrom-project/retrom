@@ -113,6 +113,7 @@ function BackupObjectsTable({
   onPageChange: (nextOffset: number) => void;
 }) {
   const totalObjects = objects?.total ?? 0;
+  const truncated = Boolean(objects?.truncated);
   const items = objects?.items ?? [];
 
   return (
@@ -120,7 +121,11 @@ function BackupObjectsTable({
       <div className="panel-head">
         <div>
           <h2>文件同步明细表</h2>
-          <p>共 {totalObjects} 条备份映射记录</p>
+          <p>
+            {truncated
+              ? `仅展示最新 ${totalObjects} 条记录（超过上限，请通过搜索或状态/类型筛选缩小范围）`
+              : `共 ${totalObjects} 条备份映射记录`}
+          </p>
         </div>
       </div>
       <div className="panel-body">

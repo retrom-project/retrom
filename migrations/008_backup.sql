@@ -24,6 +24,9 @@ CREATE TABLE backup_object_tab (
 CREATE INDEX backup_object_status_idx ON backup_object_tab(status, next_retry_at_ms, updated_at_ms, storage_key);
 CREATE INDEX backup_object_owner_idx ON backup_object_tab(source_table, owner_id);
 CREATE INDEX backup_object_updated_idx ON backup_object_tab(updated_at_ms DESC, storage_key);
+CREATE INDEX backup_object_status_updated_idx ON backup_object_tab(status, updated_at_ms DESC, storage_key);
+CREATE INDEX backup_object_source_updated_idx ON backup_object_tab(source_table, updated_at_ms DESC, storage_key);
+CREATE INDEX backup_object_status_source_updated_idx ON backup_object_tab(status, source_table, updated_at_ms DESC, storage_key);
 
 CREATE TABLE backup_object_chunk_tab (
  storage_key TEXT NOT NULL,
@@ -49,7 +52,6 @@ CREATE TABLE backup_task_tab (
  snapshot_file_key TEXT NOT NULL,
  admin_user_id TEXT NOT NULL,
  skip_missing_attachments BOOLEAN NOT NULL,
- verify_sha256 BOOLEAN NOT NULL,
  started_at_ms BIGINT,
  updated_at_ms BIGINT,
  finished_at_ms BIGINT,

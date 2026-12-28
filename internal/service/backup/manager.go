@@ -182,33 +182,33 @@ func (m *Manager) Status(ctx context.Context) (model.BackupStatusResponse, error
 	}, nil
 }
 
-// ListObjects returns a paginated admin table view of backup_object_tab.
+// ListObjects returns a paginated admin table view of backup_object_tab (capped at the latest 2,000 rows).
 func (m *Manager) ListObjects(ctx context.Context, q model.BackupObjectQuery,
-) (model.Page[model.BackupObject], error) {
+) (model.BackupObjectPage, error) {
 	if !m.Enabled() {
-		return model.Page[model.BackupObject]{
+		return model.BackupObjectPage{
 			Items:  []model.BackupObject{},
 			Limit:  q.Limit,
 			Offset: q.Offset,
 		}, nil
 	}
-	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 {
-		return model.Page[model.BackupObject]{}, model.ErrInvalid
+	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset >= model.MaxBackupObjectsWindow {
+		return model.BackupObjectPage{}, model.ErrInvalid
 	}
 	if q.Status != "" && !model.OneOf(q.Status,
 		model.BackupStatusPending, model.BackupStatusUploading,
 		model.BackupStatusSynced, model.BackupStatusFailed, model.BackupStatusDeleted,
 	) {
-		return model.Page[model.BackupObject]{}, model.ErrInvalid
+		return model.BackupObjectPage{}, model.ErrInvalid
 	}
 	if q.SourceTable != "" && !model.OneOf(q.SourceTable,
 		"game_file_tab", "game_media_tab", "bios_file_tab", "game_translation_tab",
 	) {
-		return model.Page[model.BackupObject]{}, model.ErrInvalid
+		return model.BackupObjectPage{}, model.ErrInvalid
 	}
 	page, err := m.Repository.ListBackupObjects(ctx, q)
 	if err != nil {
-		return model.Page[model.BackupObject]{}, fmt.Errorf("list backup objects: %w", err)
+		return model.BackupObjectPage{}, fmt.Errorf("list backup objects: %w", err)
 	}
 	return page, nil
 }

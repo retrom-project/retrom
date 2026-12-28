@@ -333,20 +333,31 @@ func (r *Repository) BackupStatusSummary(ctx context.Context) (model.BackupStatu
 }
 
 func (r *Repository) ListBackupObjects(ctx context.Context, q model.BackupObjectQuery,
-) (model.Page[model.BackupObject], error) {
-	page := model.Page[model.BackupObject]{Offset: q.Offset, Limit: q.Limit, Items: []model.BackupObject{}}
-	filter := ` FROM backup_object_tab
- WHERE ($1='' OR status=$1)
- AND ($2='' OR source_table=$2)
- AND ($3='' OR display_name ILIKE '%'||$3||'%' ESCAPE '\' OR storage_key ILIKE '%'||$3||'%' ESCAPE '\')`
-	args := []any{q.Status, q.SourceTable, escapeLike(strings.TrimSpace(q.Search))}
-	total, err := r.Count(ctx, "SELECT count(*)"+filter, args...)
+) (model.BackupObjectPage, error) {
+	page := model.BackupObjectPage{Offset: q.Offset, Limit: q.Limit, Items: []model.BackupObject{}}
+	if q.Offset < 0 || q.Offset >= model.MaxBackupObjectsWindow || q.Limit < 1 {
+		return page, model.ErrInvalid
+	}
+	whereSQL, args := buildBackupObjectsWhere(q)
+	// Bounded count stops at MaxBackupObjectsWindow+1 rows so 100k+ tables never full-count.
+	countSQL := fmt.Sprintf("SELECT count(*) FROM (SELECT 1 FROM backup_object_tab%s LIMIT %d) bounded",
+		whereSQL, model.MaxBackupObjectsWindow+1)
+	boundedCount, err := r.Count(ctx, countSQL, args...)
 	if err != nil {
 		return page, err
 	}
-	page.Total = total
-	query := `SELECT ` + backupObjectColumns + filter + ` ORDER BY updated_at_ms DESC,storage_key LIMIT $4 OFFSET $5`
-	rows, err := r.db.Query(ctx, query, append(args, q.Limit, q.Offset)...)
+	if boundedCount > model.MaxBackupObjectsWindow {
+		page.Total = model.MaxBackupObjectsWindow
+		page.Truncated = true
+	} else {
+		page.Total = boundedCount
+	}
+	effectiveLimit := min(q.Limit, model.MaxBackupObjectsWindow-q.Offset)
+	limitIdx := len(args) + 1
+	offsetIdx := len(args) + 2
+	query := fmt.Sprintf("SELECT %s FROM backup_object_tab%s ORDER BY updated_at_ms DESC,storage_key LIMIT $%d OFFSET $%d",
+		backupObjectColumns, whereSQL, limitIdx, offsetIdx)
+	rows, err := r.db.Query(ctx, query, append(args, effectiveLimit, q.Offset)...)
 	if err != nil {
 		return page, failure("list backup objects", err)
 	}
@@ -357,6 +368,29 @@ func (r *Repository) ListBackupObjects(ctx context.Context, q model.BackupObject
 	}
 	page.Items = items
 	return page, nil
+}
+
+func buildBackupObjectsWhere(q model.BackupObjectQuery) (string, []any) {
+	clauses := make([]string, 0, 3)
+	args := make([]any, 0, 3)
+	if q.Status != "" {
+		args = append(args, q.Status)
+		clauses = append(clauses, fmt.Sprintf("status=$%d", len(args)))
+	}
+	if q.SourceTable != "" {
+		args = append(args, q.SourceTable)
+		clauses = append(clauses, fmt.Sprintf("source_table=$%d", len(args)))
+	}
+	if search := escapeLike(strings.TrimSpace(q.Search)); search != "" {
+		args = append(args, "%"+search+"%")
+		idx := len(args)
+		clauses = append(clauses, fmt.Sprintf(
+			"(display_name ILIKE $%d ESCAPE '\\' OR storage_key ILIKE $%d ESCAPE '\\')", idx, idx))
+	}
+	if len(clauses) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), args
 }
 
 func (r *Repository) ListGCCandidateBackupObjects(ctx context.Context, deletedBeforeMs int64,
@@ -428,82 +462,6 @@ ON CONFLICT (storage_key) DO UPDATE SET
 			chunk.RemoteKey, chunk.RemoteETag, obj.UpdatedAtMs); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// ResolveBrokenLibraryRef applies an explicit admin remediation for an unrecoverable missing local file.
-func (r *Repository) ResolveBrokenLibraryRef(ctx context.Context,
-	action model.BackupResolveAction, now int64,
-) error {
-	return r.Transaction(ctx, func(tx *Repository) error {
-		switch action.Action {
-		case "delete_ref":
-			return tx.resolveDeleteRef(ctx, action.SourceTable, action.RowID, now)
-		case "withdraw_game":
-			return tx.resolveWithdrawGame(ctx, action.OwnerID, now)
-		case "delete_game":
-			return tx.resolveDeleteGame(ctx, action.OwnerID, now)
-		default:
-			return model.ErrInvalid
-		}
-	})
-}
-
-func (r *Repository) resolveDeleteRef(ctx context.Context, table, rowID string, now int64) error {
-	if !model.UUID(rowID) {
-		return model.ErrInvalid
-	}
-	var query string
-	switch table {
-	case "game_media_tab":
-		query = `UPDATE game_media_tab SET status='deleted',active_slot=NULL,updated_at_ms=$2
- WHERE id=$1 AND status='active'`
-	case "bios_file_tab":
-		query = `UPDATE bios_file_tab SET status='deleted',active_slot=NULL,updated_at_ms=$2
- WHERE id=$1 AND status='active'`
-	case "game_translation_tab":
-		query = `UPDATE game_translation_tab SET status='deleted',enabled_slot=NULL,
- version=version+1,updated_at_ms=$2 WHERE id=$1 AND status='active'`
-	default:
-		return model.ErrInvalid
-	}
-	tag, err := r.db.Exec(ctx, query, rowID, now)
-	if err != nil {
-		return failure("resolve delete ref "+table, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return model.ErrNotFound
-	}
-	return nil
-}
-
-func (r *Repository) resolveWithdrawGame(ctx context.Context, gameID string, now int64) error {
-	if !model.UUID(gameID) {
-		return model.ErrInvalid
-	}
-	tag, err := r.db.Exec(ctx, `UPDATE game_tab SET status='pending_review',version=version+1,updated_at_ms=$2
- WHERE id=$1 AND status='published'`, gameID, now)
-	if err != nil {
-		return failure("resolve withdraw game", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return model.ErrNotFound
-	}
-	return nil
-}
-
-func (r *Repository) resolveDeleteGame(ctx context.Context, gameID string, now int64) error {
-	if !model.UUID(gameID) {
-		return model.ErrInvalid
-	}
-	tag, err := r.db.Exec(ctx, `UPDATE game_tab SET status='deleted',deleted_at_ms=$2,
- version=version+1,updated_at_ms=$2 WHERE id=$1 AND status IN ('pending_review','published')`, gameID, now)
-	if err != nil {
-		return failure("resolve delete game", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return model.ErrNotFound
 	}
 	return nil
 }

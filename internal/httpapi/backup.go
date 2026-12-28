@@ -59,7 +59,7 @@ func parseBackupObjectQuery(r *http.Request) (model.BackupObjectQuery, error) {
 		}
 		q.Offset = parsed
 	}
-	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 ||
+	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset >= model.MaxBackupObjectsWindow ||
 		!model.BoundedText(q.Search, 240) {
 		return q, model.ErrInvalid
 	}
@@ -212,57 +212,6 @@ func (s *Server) startBackupRestore(w http.ResponseWriter, r *http.Request, p mo
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	return respond(w, status.Task)
-}
-
-func (s *Server) verifyBackupLocalFiles(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	var input struct {
-		VerifySHA256 bool `json:"verifySha256"`
-	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if err := decode(r, &input); err != nil {
-			return err
-		}
-	}
-	result, err := s.Backup.VerifyLocalRepair(r.Context(), input.VerifySHA256)
-	if err != nil {
-		return wrap(err)
-	}
-	return respond(w, result)
-}
-
-func (s *Server) startBackupRepair(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	var input struct {
-		VerifySHA256 bool `json:"verifySha256"`
-	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if err := decode(r, &input); err != nil {
-			return err
-		}
-	}
-	if err := s.Backup.StartRepair(r.Context(), input.VerifySHA256); err != nil {
-		return wrap(err)
-	}
-	status, err := s.Backup.Status(r.Context())
-	if err != nil {
-		return wrap(err)
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	return respond(w, status.Task)
-}
-
-func (s *Server) resolveBackupRepairIssues(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
-	var input struct {
-		Actions []model.BackupResolveAction `json:"actions"`
-	}
-	if err := decode(r, &input); err != nil {
-		return err
-	}
-	result, err := s.Backup.ResolveRepairIssues(r.Context(), input.Actions)
-	if err != nil {
-		return wrap(err)
-	}
-	return respond(w, result)
 }
 
 func (s *Server) cancelBackupTask(w http.ResponseWriter, _ *http.Request, _ model.Principal) error {

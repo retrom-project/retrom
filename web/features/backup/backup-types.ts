@@ -10,12 +10,9 @@ export type BackupSnapshotMeta = components["schemas"]["BackupSnapshotMeta"];
 export type BackupTaskState = components["schemas"]["BackupTaskState"];
 export type BackupTaskIssue = components["schemas"]["BackupTaskIssue"];
 export type BackupRestorePreview = components["schemas"]["BackupRestorePreview"];
-export type BackupRepairVerifyResult = components["schemas"]["BackupRepairVerifyResult"];
-export type BackupRepairMissingItem = components["schemas"]["BackupRepairMissingItem"];
 export type BackupGCResult = components["schemas"]["BackupGCResult"];
-export type BackupResolveAction = components["schemas"]["BackupResolveAction"];
 
-export type BackupTabKey = "sync" | "snapshots" | "repair";
+export type BackupTabKey = "sync" | "snapshots";
 
 export function objectStatusLabel(status: BackupObject["status"]): {
   label: string;
@@ -66,19 +63,6 @@ export function categoryLabel(category: string): string {
       return "汉化译文";
     default:
       return category;
-  }
-}
-
-export function repairReasonLabel(reason: string): string {
-  switch (reason) {
-    case "missing":
-      return "文件缺失";
-    case "corrupted":
-      return "校验损坏";
-    case "size_mismatch":
-      return "大小不符";
-    default:
-      return reason;
   }
 }
 

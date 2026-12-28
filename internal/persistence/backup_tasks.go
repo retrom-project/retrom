@@ -19,7 +19,7 @@ func (r *Repository) LoadBackupTask(ctx context.Context) (model.BackupTaskRecord
 	var warningsJSON, failuresJSON string
 	err := r.db.QueryRow(ctx, `SELECT
  job_id,kind,status,source,snapshot_id,snapshot_file_key,admin_user_id,
- skip_missing_attachments,verify_sha256,
+ skip_missing_attachments,
  started_at_ms,updated_at_ms,finished_at_ms,
  total_items,completed_items,skipped_items,warning_items,failed_items,
  total_bytes,processed_bytes,current_item,current_file,current_chunk,total_chunks,
@@ -27,7 +27,7 @@ func (r *Repository) LoadBackupTask(ctx context.Context) (model.BackupTaskRecord
  FROM backup_task_tab WHERE slot=$1`, activeBackupTaskSlot).Scan(
 		&rec.JobID, &rec.State.Kind, &rec.State.Status, &rec.Source,
 		&rec.SnapshotID, &rec.SnapshotFileKey, &rec.AdminUserID,
-		&rec.SkipMissingAttachments, &rec.VerifySHA256,
+		&rec.SkipMissingAttachments,
 		&rec.State.StartedAtMs, &rec.State.UpdatedAtMs, &rec.State.FinishedAtMs,
 		&rec.State.TotalItems, &rec.State.CompletedItems, &rec.State.SkippedItems,
 		&rec.State.WarningItems, &rec.State.FailedItems,
@@ -59,13 +59,13 @@ func (r *Repository) SaveBackupTask(ctx context.Context, rec model.BackupTaskRec
 	}
 	return r.Execute(ctx, `INSERT INTO backup_task_tab (
  slot,job_id,kind,status,source,snapshot_id,snapshot_file_key,admin_user_id,
- skip_missing_attachments,verify_sha256,
+ skip_missing_attachments,
  started_at_ms,updated_at_ms,finished_at_ms,
  total_items,completed_items,skipped_items,warning_items,failed_items,
  total_bytes,processed_bytes,current_item,current_file,current_chunk,total_chunks,
  warnings_json,failures_json,last_error
 ) VALUES (
- $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27
+ $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26
 ) ON CONFLICT (slot) DO UPDATE SET
  job_id=EXCLUDED.job_id,
  kind=EXCLUDED.kind,
@@ -75,7 +75,6 @@ func (r *Repository) SaveBackupTask(ctx context.Context, rec model.BackupTaskRec
  snapshot_file_key=EXCLUDED.snapshot_file_key,
  admin_user_id=EXCLUDED.admin_user_id,
  skip_missing_attachments=EXCLUDED.skip_missing_attachments,
- verify_sha256=EXCLUDED.verify_sha256,
  started_at_ms=EXCLUDED.started_at_ms,
  updated_at_ms=EXCLUDED.updated_at_ms,
  finished_at_ms=EXCLUDED.finished_at_ms,
@@ -95,7 +94,7 @@ func (r *Repository) SaveBackupTask(ctx context.Context, rec model.BackupTaskRec
  last_error=EXCLUDED.last_error`,
 		activeBackupTaskSlot, rec.JobID, rec.State.Kind, rec.State.Status, rec.Source,
 		rec.SnapshotID, rec.SnapshotFileKey, rec.AdminUserID,
-		rec.SkipMissingAttachments, rec.VerifySHA256,
+		rec.SkipMissingAttachments,
 		rec.State.StartedAtMs, rec.State.UpdatedAtMs, rec.State.FinishedAtMs,
 		rec.State.TotalItems, rec.State.CompletedItems, rec.State.SkippedItems,
 		rec.State.WarningItems, rec.State.FailedItems,

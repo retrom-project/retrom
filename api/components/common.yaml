@@ -4466,7 +4466,7 @@
       },
       "BackupObjectPage": {
         "type": "object",
-        "required": ["items", "total", "limit", "offset"],
+        "required": ["items", "total", "limit", "offset", "truncated"],
         "properties": {
           "items": {
             "type": "array",
@@ -4474,7 +4474,8 @@
           },
           "total": { "type": "integer", "format": "int64" },
           "limit": { "type": "integer" },
-          "offset": { "type": "integer" }
+          "offset": { "type": "integer" },
+          "truncated": { "type": "boolean" }
         }
       },
       "BackupSyncRequest": {
@@ -4575,93 +4576,6 @@
           "snapshotId": { "type": "string", "maxLength": 64 },
           "uploadToken": { "type": "string", "maxLength": 64 },
           "skipMissingAttachments": { "type": "boolean" }
-        }
-      },
-      "BackupRepairRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "verifySha256": { "type": "boolean" }
-        }
-      },
-      "BackupRepairMissingItem": {
-        "type": "object",
-        "required": [
-          "category", "sourceTable", "rowId", "ownerId",
-          "displayName", "storageKey", "sizeBytes", "reason", "restorable"
-        ],
-        "properties": {
-          "category": { "type": "string" },
-          "sourceTable": { "type": "string" },
-          "rowId": { "type": "string" },
-          "ownerId": { "type": "string" },
-          "displayName": { "type": "string" },
-          "storageKey": { "type": "string" },
-          "sizeBytes": { "type": "integer", "format": "int64" },
-          "reason": { "type": "string" },
-          "restorable": { "type": "boolean" }
-        }
-      },
-      "BackupRepairVerifyResult": {
-        "type": "object",
-        "required": [
-          "verifySha256", "checkedFiles", "healthyFiles", "missingFiles",
-          "corruptedFiles", "restorableFiles", "missingBytes", "items", "truncated"
-        ],
-        "properties": {
-          "verifySha256": { "type": "boolean" },
-          "checkedFiles": { "type": "integer", "format": "int64" },
-          "healthyFiles": { "type": "integer", "format": "int64" },
-          "missingFiles": { "type": "integer", "format": "int64" },
-          "corruptedFiles": { "type": "integer", "format": "int64" },
-          "restorableFiles": { "type": "integer", "format": "int64" },
-          "missingBytes": { "type": "integer", "format": "int64" },
-          "items": {
-            "type": "array",
-            "items": { "$ref": "#/components/schemas/BackupRepairMissingItem" }
-          },
-          "truncated": { "type": "boolean" }
-        }
-      },
-      "BackupResolveAction": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["sourceTable", "rowId", "ownerId", "action"],
-        "properties": {
-          "sourceTable": {
-            "type": "string",
-            "enum": ["game_file_tab", "game_media_tab", "bios_file_tab", "game_translation_tab"]
-          },
-          "rowId": { "type": "string", "format": "uuid" },
-          "ownerId": { "type": "string", "format": "uuid" },
-          "action": {
-            "type": "string",
-            "enum": ["delete_ref", "withdraw_game", "delete_game"]
-          }
-        }
-      },
-      "BackupResolveRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["actions"],
-        "properties": {
-          "actions": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 200,
-            "items": { "$ref": "#/components/schemas/BackupResolveAction" }
-          }
-        }
-      },
-      "BackupResolveResult": {
-        "type": "object",
-        "required": ["resolved", "errors"],
-        "properties": {
-          "resolved": { "type": "integer", "format": "int64" },
-          "errors": {
-            "type": "array",
-            "items": { "type": "string" }
-          }
         }
       },
       "BackupTaskCancelResponse": {

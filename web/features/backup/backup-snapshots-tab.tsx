@@ -6,10 +6,58 @@ import { formatTime } from "@/lib/format-time";
 import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
 import { BackupTaskPanel } from "./backup-task-panel";
 import type {
+  BackupGCResult,
   BackupRestorePreview,
   BackupSnapshotMeta,
   BackupStatusResponse,
 } from "./backup-types";
+
+function BackupGCPanel({
+  gcGraceDays,
+  gcResult,
+  busyAction,
+  taskRunning,
+  onRunGC,
+}: {
+  gcGraceDays: number;
+  gcResult: BackupGCResult | null;
+  busyAction: string;
+  taskRunning: boolean;
+  onRunGC: (dryRun: boolean) => void;
+}) {
+  const disabled = busyAction !== "" || taskRunning;
+  const canExecute = !disabled && Boolean(gcResult && gcResult.candidateObjects > 0);
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>远端 S3 过期分块清理（GC）</h2>
+          <p>
+            仅清理已删除且超过 {gcGraceDays} 天宽限期、同时不被上方 S3 任何现存快照引用的旧分块。
+            若任一保留快照校验异常，清理将自动中止以保护历史备份。
+          </p>
+        </div>
+        <div className="backup-actions-row">
+          <button className="button secondary" type="button" disabled={disabled} onClick={() => onRunGC(true)}>
+            {busyAction === "gc-dry" ? "计算中…" : "预检可释放空间"}
+          </button>
+          <button className="button danger" type="button" disabled={!canExecute} onClick={() => onRunGC(false)}>
+            {busyAction === "gc-exec" ? "清理中…" : "确认执行远端清理"}
+          </button>
+        </div>
+      </div>
+      {gcResult ? (
+        <div className="panel-body">
+          <FeedbackBanner tone={gcResult.dryRun ? "info" : "good"}>
+            {gcResult.dryRun
+              ? `预检完成：已校验 ${gcResult.inspectedSnapshots} 份保留快照（保护 ${gcResult.protectedObjects} 个远端对象），可安全回收 ${gcResult.candidateObjects} 个过期对象（预计释放 ${formatBytes(gcResult.reclaimedBytes)}）。`
+              : `清理完成：已删除 ${gcResult.deletedObjects} 个对象（${gcResult.deletedChunks} 个分块），释放 ${formatBytes(gcResult.reclaimedBytes)}。`}
+          </FeedbackBanner>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 function RestorePreviewPanel({
   preview,
@@ -94,6 +142,7 @@ export function BackupSnapshotsTab({
   snapshots,
   snapshotsLoading,
   preview,
+  gcResult,
   skipMissingAttachments,
   busyAction,
   onRefreshSnapshots,
@@ -102,6 +151,7 @@ export function BackupSnapshotsTab({
   onPreviewUpload,
   onSkipMissingChange,
   onStartRestore,
+  onRunGC,
   onCancelTask,
   onDismissTask,
 }: {
@@ -109,6 +159,7 @@ export function BackupSnapshotsTab({
   snapshots: BackupSnapshotMeta[];
   snapshotsLoading: boolean;
   preview: BackupRestorePreview | null;
+  gcResult: BackupGCResult | null;
   skipMissingAttachments: boolean;
   busyAction: string;
   onRefreshSnapshots: () => void;
@@ -117,6 +168,7 @@ export function BackupSnapshotsTab({
   onPreviewUpload: (file: File) => void;
   onSkipMissingChange: (value: boolean) => void;
   onStartRestore: () => void;
+  onRunGC: (dryRun: boolean) => void;
   onCancelTask: () => void;
   onDismissTask: () => void;
 }) {
@@ -132,13 +184,13 @@ export function BackupSnapshotsTab({
     );
   }
 
-  const actionsDisabled = busyAction !== "" || status.task.status === "running";
+  const taskRunning = status.task.status === "running";
+  const actionsDisabled = busyAction !== "" || taskRunning;
 
   return (
     <div className="backup-stack">
       <BackupTaskPanel
         task={status.task}
-        expectedKind="restore"
         onCancel={onCancelTask}
         cancelling={busyAction === "cancel"}
         onDismiss={onDismissTask}
@@ -244,6 +296,14 @@ export function BackupSnapshotsTab({
           onStartRestore={onStartRestore}
         />
       ) : null}
+
+      <BackupGCPanel
+        gcGraceDays={status.gcGraceDays}
+        gcResult={gcResult}
+        busyAction={busyAction}
+        taskRunning={taskRunning}
+        onRunGC={onRunGC}
+      />
     </div>
   );
 }

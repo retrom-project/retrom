@@ -2,14 +2,12 @@
 import { PageHeader } from "@/components/ui";
 import { BackupSyncTab } from "./backup-sync-tab";
 import { BackupSnapshotsTab } from "./backup-snapshots-tab";
-import { BackupRepairTab } from "./backup-repair-tab";
 import { BACKUP_PAGE_LIMIT, useBackupManager } from "./use-backup-manager";
 import type { BackupTabKey } from "./backup-types";
 
 const TABS: Array<[BackupTabKey, string]> = [
   ["sync", "同步状态"],
   ["snapshots", "快照与重建"],
-  ["repair", "本地校验与修复"],
 ];
 
 export function BackupManager() {
@@ -19,7 +17,7 @@ export function BackupManager() {
     <div className="page-layout">
       <PageHeader
         title="数据备份"
-        description="旁路加密分块同步公共游戏库资产至 S3，按周期生成全量独立快照，并支持空库一键重建与本地缺损补齐。"
+        description="旁路加密分块同步公共游戏库资产至 S3，按周期生成全量独立快照，并支持空库一键重建与断点续传。"
       />
 
       {vm.statusError ? (
@@ -71,12 +69,13 @@ export function BackupManager() {
               onRetryFailed={() => vm.runSync(true)}
               onCreateSnapshot={vm.createSnapshot}
             />
-          ) : vm.activeTab === "snapshots" ? (
+          ) : (
             <BackupSnapshotsTab
               status={vm.status}
               snapshots={vm.snapshots}
               snapshotsLoading={vm.snapshotsLoading}
               preview={vm.preview}
+              gcResult={vm.gcResult}
               skipMissingAttachments={vm.skipMissingAttachments}
               busyAction={vm.busyAction}
               onRefreshSnapshots={vm.triggerReload}
@@ -85,20 +84,6 @@ export function BackupManager() {
               onPreviewUpload={vm.previewUpload}
               onSkipMissingChange={vm.setSkipMissingAttachments}
               onStartRestore={vm.startRestore}
-              onCancelTask={vm.cancelTask}
-              onDismissTask={vm.dismissTask}
-            />
-          ) : (
-            <BackupRepairTab
-              status={vm.status}
-              verifySha256={vm.verifySha256}
-              verifyResult={vm.verifyResult}
-              gcResult={vm.gcResult}
-              busyAction={vm.busyAction}
-              onVerifySha256Change={vm.setVerifySha256}
-              onVerifyLocal={vm.verifyLocal}
-              onStartRepair={vm.startRepair}
-              onResolveIssue={vm.resolveIssue}
               onRunGC={vm.runGC}
               onCancelTask={vm.cancelTask}
               onDismissTask={vm.dismissTask}

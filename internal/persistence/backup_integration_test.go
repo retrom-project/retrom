@@ -4,6 +4,7 @@ package persistence_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -125,7 +126,7 @@ func restoreTestGameBundle(t *testing.T, repo *persistence.Repository, dirID, ta
 	return gameID, mediaID
 }
 
-func assertFingerprintAndResolve(t *testing.T, repo *persistence.Repository, _, gameID, mediaID string, now int64) {
+func assertFingerprintAndResolve(t *testing.T, repo *persistence.Repository, _, _, mediaID string, now int64) {
 	t.Helper()
 	ctx := t.Context()
 	fp1, counts, err := repo.LibraryStateFingerprint(ctx)
@@ -140,13 +141,45 @@ func assertFingerprintAndResolve(t *testing.T, repo *persistence.Repository, _, 
 	if err != nil || summary.Synced.Count != 4 || summary.Synced.Bytes != 1024+4096+512+256 {
 		t.Fatalf("unexpected summary=%+v err=%v", summary, err)
 	}
-	if err = repo.ResolveBrokenLibraryRef(ctx, model.BackupResolveAction{
-		SourceTable: "game_media_tab", RowID: mediaID, OwnerID: gameID, Action: "delete_ref",
-	}, now+1000); err != nil {
-		t.Fatalf("resolve media ref: %v", err)
+	if err = repo.Execute(ctx, `UPDATE game_media_tab SET status='deleted',active_slot=NULL,updated_at_ms=$2
+ WHERE id=$1 AND status='active'`, mediaID, now+1000); err != nil {
+		t.Fatalf("soft-delete media ref: %v", err)
 	}
 	fp2, counts2, err := repo.LibraryStateFingerprint(ctx)
 	if err != nil || fp2 == fp1 || counts2.Files != 3 {
 		t.Fatalf("expected fingerprint change: fp1=%q fp2=%q counts2=%+v err=%v", fp1, fp2, counts2, err)
+	}
+}
+
+func TestListBackupObjectsCapsWindowAt2000(t *testing.T) {
+	ctx := t.Context()
+	repo := testsupport.Database(t)
+	if err := repo.Execute(ctx, `INSERT INTO backup_object_tab (
+ storage_key,source_table,owner_id,display_name,plain_size_bytes,plain_sha256,
+ chunk_size_bytes,chunk_count,uploaded_chunks,encryption_scheme,key_id,wrapped_dek,
+ remote_prefix,status,attempt_count,next_retry_at_ms,last_error,synced_at_ms,deleted_at_ms,
+ created_at_ms,updated_at_ms
+) SELECT
+ 'games/00000000-0000-0000-0000-000000000001/'||lpad(g::text,12,'0'),
+ 'game_file_tab','00000000-0000-0000-0000-000000000001','Game '||g,1024,'sha',
+ 134217728,1,1,'aes256gcm-stream-v1','0123456789abcdef',E'\\x01','retrom/blobs/aa/'||g,
+ 'synced',0,0,'',1700000000000+g,NULL,1700000000000+g,1700000000000+g
+ FROM generate_series(1, 2005) AS g`); err != nil {
+		t.Fatalf("seed 2005 backup objects: %v", err)
+	}
+	firstPage, err := repo.ListBackupObjects(ctx, model.BackupObjectQuery{
+		Status: model.BackupStatusSynced, SourceTable: "game_file_tab", Limit: 30, Offset: 0,
+	})
+	if err != nil || firstPage.Total != 2000 || !firstPage.Truncated || len(firstPage.Items) != 30 {
+		t.Fatalf("unexpected first page: total=%d truncated=%v len=%d err=%v",
+			firstPage.Total, firstPage.Truncated, len(firstPage.Items), err)
+	}
+	lastPage, err := repo.ListBackupObjects(ctx, model.BackupObjectQuery{Limit: 30, Offset: 1990})
+	if err != nil || lastPage.Total != 2000 || !lastPage.Truncated || len(lastPage.Items) != 10 {
+		t.Fatalf("expected last window page clamped to 10 items, got len=%d total=%d err=%v",
+			len(lastPage.Items), lastPage.Total, err)
+	}
+	if _, err = repo.ListBackupObjects(ctx, model.BackupObjectQuery{Limit: 30, Offset: 2000}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for offset=2000, got %v", err)
 	}
 }

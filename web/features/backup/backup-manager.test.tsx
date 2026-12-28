@@ -87,7 +87,7 @@ describe("BackupManager", () => {
     expect(screen.getByText("RETROM_BACKUP_S3_BUCKET")).toBeInTheDocument();
   });
 
-  it("renders sync summary, object table, snapshot preview, and local repair tabs", async () => {
+  it("renders sync summary, 2000-row truncated notice, snapshot preview, and GC panel", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -97,9 +97,10 @@ describe("BackupManager", () => {
         }
         if (url.includes("/api/v1/admin/backup/objects")) {
           return Response.json({
-            total: 1,
+            total: 2000,
             limit: 30,
             offset: 0,
+            truncated: true,
             items: [
               {
                 storageKey: "games/g1/f1",
@@ -146,17 +147,15 @@ describe("BackupManager", () => {
             sufficientDiskSpace: true,
           });
         }
-        if (url.includes("/api/v1/admin/backup/repair/verify")) {
+        if (url.includes("/api/v1/admin/backup/gc")) {
           return Response.json({
-            verifySha256: false,
-            checkedFiles: 2,
-            healthyFiles: 2,
-            missingFiles: 0,
-            corruptedFiles: 0,
-            restorableFiles: 0,
-            missingBytes: 0,
-            items: [],
-            truncated: false,
+            dryRun: true,
+            inspectedSnapshots: 1,
+            protectedObjects: 2,
+            candidateObjects: 1,
+            deletedObjects: 0,
+            deletedChunks: 0,
+            reclaimedBytes: 1024,
           });
         }
         return Response.json({}, { status: 404 });
@@ -165,7 +164,9 @@ describe("BackupManager", () => {
 
     renderManager();
     expect(await screen.findByText("Chrono Adventure / game.bin")).toBeInTheDocument();
+    expect(screen.getByText(/仅展示最新 2000 条记录/)).toBeInTheDocument();
     expect(screen.getByText("0123456789abcdef")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "本地校验与修复" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "快照与重建" }));
     expect(await screen.findByText(enabledStatus.latestSnapshot.snapshotId)).toBeInTheDocument();
@@ -174,14 +175,13 @@ describe("BackupManager", () => {
     expect(await screen.findByText("重建预检报告")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "确认开始重建游戏库" })).toBeEnabled();
 
-    fireEvent.click(screen.getByRole("tab", { name: "本地校验与修复" }));
-    fireEvent.click(screen.getByRole("button", { name: "扫描本地完整性" }));
+    fireEvent.click(screen.getByRole("button", { name: "预检可释放空间" }));
     await waitFor(() => {
-      expect(screen.getByText(/全部 2 个活跃游戏库文件均完好无损/)).toBeInTheDocument();
+      expect(screen.getByText(/可安全回收 1 个过期对象/)).toBeInTheDocument();
     });
   });
 
-  it("shows a clear 100% no-op summary when repair completes with zero missing files and allows dismissing it", async () => {
+  it("shows a clear 100% no-op summary when restore completes with zero new items and allows dismissing it", async () => {
     let dismissed = false;
     vi.stubGlobal(
       "fetch",
@@ -197,21 +197,24 @@ describe("BackupManager", () => {
             ...enabledStatus,
             task: dismissed
               ? enabledStatus.task
-              : { ...enabledStatus.task, kind: "repair", status: "completed" },
+              : { ...enabledStatus.task, kind: "restore", status: "completed" },
           });
         }
-        return Response.json({ total: 0, limit: 30, offset: 0, items: [] });
+        if (url.includes("/api/v1/admin/backup/snapshots")) {
+          return Response.json({ items: [enabledStatus.latestSnapshot] });
+        }
+        return Response.json({ total: 0, limit: 30, offset: 0, truncated: false, items: [] });
       }),
     );
 
     renderManager();
-    fireEvent.click(await screen.findByRole("tab", { name: "本地校验与修复" }));
-    expect(await screen.findByText("未发现缺失或损坏的本地文件，无需从 S3 修复")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("tab", { name: "快照与重建" }));
+    expect(await screen.findByText("没有需要写入的新资产，重建已完成")).toBeInTheDocument();
     expect(screen.getByText("100% · 无需下载")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "关闭提示" }));
     await waitFor(() => {
-      expect(screen.queryByText("未发现缺失或损坏的本地文件，无需从 S3 修复")).not.toBeInTheDocument();
+      expect(screen.queryByText("没有需要写入的新资产，重建已完成")).not.toBeInTheDocument();
     });
   });
 });
