@@ -64,16 +64,22 @@ export function PlayerToolbar({ moreButtonRef, ...props }: Props) {
         {!mobile ? <button className="player-control player-debug-control" aria-pressed={props.debugOpen} onClick={props.onDebug}><AppIcon name="chip" />调试信息</button> : null}
         <button className="player-control player-save-button player-context-action is-primary" disabled={controls.saveDisabled} onClick={onSave}><AppIcon name="save" />{envelope.runtime.checkpoint?.semantics === "GAME_SAVE" ? "同步存档" : mobile ? "保存" : "创建存档"}</button>
         <ToolbarPauseControl state={state} disabled={controls.pauseDisabled} desktopPointer={!!props.desktopPointer} onPause={onPause} />
-        {!props.desktopPointer && props.touchGamepad ? <button className="player-control is-icon is-toggle" aria-label={props.touchGamepad.enabled ? "隐藏虚拟手柄" : "显示虚拟手柄"}
-          title={props.touchGamepad.enabled ? "隐藏虚拟手柄" : "显示虚拟手柄"} aria-pressed={props.touchGamepad.enabled} disabled={!controls.ready}
-          onClick={() => {void props.touchGamepad?.toggle();}}><AppIcon name={props.touchGamepad.enabled ? "gamepad-2" : "gamepad-2-off"} /></button> : null}
+        {!props.desktopPointer && props.touchGamepad ? <ToolbarTouchGamepad touchGamepad={props.touchGamepad} ready={controls.ready} /> : null}
         <div className="player-menu-wrap">
-          <button ref={moreButtonRef} id="player-more-button" className="player-control is-icon" aria-label="更多操作" aria-haspopup="menu" aria-expanded={props.menu} onClick={props.onMenu}><AppIcon name="more" /></button>
+          <button ref={moreButtonRef} id="player-more-button" className="player-control is-icon" data-player-no-pause={props.roomActive ? "" : undefined} aria-label="更多操作" aria-haspopup="menu" aria-expanded={props.menu} onClick={props.onMenu}><AppIcon name="more" /></button>
           {props.menu ? <PlayerMenu {...props} controls={controls} /> : null}
         </div>
       </div>
     </header>
   </>;
+}
+function ToolbarTouchGamepad({ touchGamepad, ready }: { touchGamepad: NonNullable<Props["touchGamepad"]>; ready: boolean }) {
+  const label = touchGamepad.enabled ? "隐藏虚拟手柄" : "显示虚拟手柄";
+  return (
+    <button className="player-control is-icon is-toggle" aria-label={label} title={label} aria-pressed={touchGamepad.enabled} disabled={!ready} onClick={() => { void touchGamepad.toggle(); }}>
+      <AppIcon name={touchGamepad.enabled ? "gamepad-2" : "gamepad-2-off"} />
+    </button>
+  );
 }
 function ToolbarPauseControl({state, disabled, desktopPointer, onPause}: {state: RuntimeStateV1; disabled: boolean; desktopPointer: boolean; onPause: () => void}) {
   const resume = state === "PAUSED" && !desktopPointer;
@@ -81,15 +87,16 @@ function ToolbarPauseControl({state, disabled, desktopPointer, onPause}: {state:
 }
 function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }) {
   const { controls, onMenu, onSettings, onUseCover, onExit, onControlError } = props;
+  const noPause = props.roomActive ? "" : undefined;
   return <>
-    <button className="player-menu-backdrop" tabIndex={-1} aria-label="关闭更多操作" onClick={props.onSurfaceClick ?? onMenu} />
+    <button className="player-menu-backdrop" tabIndex={-1} data-player-no-pause={noPause} aria-label="关闭更多操作" onClick={props.roomActive ? onMenu : (props.onSurfaceClick ?? onMenu)} />
     <div className="player-menu" role="menu" aria-label="Player 更多操作">
-      <header className="player-menu-head"><div><small>Retrom Player</small><strong>更多操作</strong></div><button aria-label="关闭更多操作" onClick={onMenu}><AppIcon name="x" /></button></header>
+      <header className="player-menu-head"><div><small>Retrom Player</small><strong>更多操作</strong></div><button data-player-no-pause={noPause} aria-label="关闭更多操作" onClick={onMenu}><AppIcon name="x" /></button></header>
       <div className="player-menu-runtime"><i /><span><strong>{playerStatus(props).label}</strong><small>{props.state === "PAUSED" ? "当前已暂停" : props.envelope.session.coreName}</small></span></div>
       {onUseCover ? <button role="menuitem" aria-label="选用当前截图为封面" disabled={controls.coverDisabled} onClick={onUseCover}><AppIcon name="library" /><span>选用当前截图为封面</span></button> : null}
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
       {props.onControls ? <button role="menuitem" aria-label="按键说明" onClick={props.onControls}><AppIcon name="keyboard" /><span>按键说明</span></button> : null}
-      {props.onInputMapping ? <button role="menuitem" aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
+      {props.onInputMapping ? <button role="menuitem" data-player-no-pause={noPause} aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
       <PlayerFullscreenControl menu onError={onControlError} />

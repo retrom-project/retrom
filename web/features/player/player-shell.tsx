@@ -245,6 +245,11 @@ function PlayerContent({
     if (hostRoom.active) { inputProfiles.show(); }
     else { command(surface.pause().then(inputProfiles.show)); }
   }
+  function closeInputMapping() {
+    inputProfiles.close();
+    if (hostRoom.active) { restoreGameFocus(); }
+    else { resumeFromSurface(); }
+  }
   const canEditInput = inputEditable && !immersive && Boolean(inputProfiles.schema);
   useRuntimeShortcuts({ runtime, state, immersive, suppressed: inputSuppressed, onMenu: showMenu, onPause: () => command(pause()), onError: reportError });
   usePlayerControls(runtime, showMenu, () => command(pause()), {
@@ -253,7 +258,7 @@ function PlayerContent({
     menuOpen: immersive ? exit.open : menu,
     immersive,
     dialogOpen: overlays.dialogOpen,
-    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, inputProfiles, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
+    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, inputProfiles: { open: inputProfiles.open, close: closeInputMapping }, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
     onFailure: reportError,
   });
   useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);

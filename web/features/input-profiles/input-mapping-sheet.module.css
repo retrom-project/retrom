@@ -18,6 +18,13 @@
   line-height: 1.55;
 }
 
+.notice svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .notice[data-tone="info"] {
   border-color: var(--cyan-line);
   background: var(--cyan-soft);
@@ -70,6 +77,12 @@
 .segTab:focus-visible {
   outline: 2px solid var(--purple);
   outline-offset: -2px;
+}
+
+.segTab svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .dot {
@@ -135,6 +148,12 @@
   gap: var(--space-2);
   color: var(--ink);
   font-size: var(--text-small);
+}
+
+.routingTitle svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .routingTitle small {
@@ -380,6 +399,12 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--amber);
+}
+
+.conflictHeader svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .conflictHeader h3 {

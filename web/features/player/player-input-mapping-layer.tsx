@@ -136,7 +136,11 @@ export function PlayerSecondaryOverlays({
       {inputProfiles.schema ? (
         <InputMappingSheet
           open={inputProfiles.open}
-          onClose={() => { inputProfiles.close(); restoreGameFocus(); }}
+          onClose={() => {
+            inputProfiles.close();
+            if (hostRoom.active) { restoreGameFocus(); }
+            else { resumeFromSurface(); }
+          }}
           title="自定义按键"
           subtitle={`${controlGuide.coreName} · ${envelope.session.title}`}
           schema={inputProfiles.schema}
