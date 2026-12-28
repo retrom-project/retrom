@@ -37,7 +37,9 @@ export class BrowserGamepadSource implements GamepadFrameSource {
     if (this.listeners.size === 1) {
       this.suspended = false;
       document.addEventListener("visibilitychange", this.visibilityChanged);
+      document.addEventListener("focusin", this.focusChanged);
       window.addEventListener("blur", this.windowBlurred);
+      window.addEventListener("focus", this.focusChanged);
       window.addEventListener("gamepadconnected", this.connectionChanged);
       window.addEventListener("gamepaddisconnected", this.connectionChanged);
       this.schedule();
@@ -55,11 +57,7 @@ export class BrowserGamepadSource implements GamepadFrameSource {
   private readonly tick = (nowMs: number) => {
     this.animationFrame = null;
     if (document.visibilityState === "visible" && document.hasFocus()) {
-      this.suspended = false;
-      const gamepads = Array.from(navigator.getGamepads?.() ?? [])
-        .filter((value): value is Gamepad => value !== null)
-        .map(snapshot);
-      this.emit({ gamepads, nowMs, suspended: false });
+      this.emitActive(nowMs);
     } else if (!this.suspended) {
       this.suspended = true;
       this.emit({ gamepads: [], nowMs, suspended: true });
@@ -70,11 +68,38 @@ export class BrowserGamepadSource implements GamepadFrameSource {
   private readonly visibilityChanged = () => {
     if (document.visibilityState !== "visible") {
       this.emitSuspended();
+    } else {
+      this.resumeIfActive();
     }
   };
 
-  private readonly windowBlurred = () => this.emitSuspended();
+  private readonly windowBlurred = () => {
+    if (
+      document.visibilityState === "visible" &&
+      document.hasFocus() &&
+      document.activeElement?.tagName === "IFRAME"
+    ) {
+      return;
+    }
+    this.emitSuspended();
+  };
+
+  private readonly focusChanged = () => this.resumeIfActive();
   private readonly connectionChanged = () => this.schedule();
+
+  private resumeIfActive() {
+    if (this.suspended && document.visibilityState === "visible" && document.hasFocus()) {
+      this.emitActive(performance.now());
+    }
+  }
+
+  private emitActive(nowMs: number) {
+    this.suspended = false;
+    const gamepads = Array.from(navigator.getGamepads?.() ?? [])
+      .filter((value): value is Gamepad => value !== null)
+      .map(snapshot);
+    this.emit({ gamepads, nowMs, suspended: false });
+  }
 
   private emitSuspended() {
     if (this.suspended) {
@@ -103,7 +128,9 @@ export class BrowserGamepadSource implements GamepadFrameSource {
     this.animationFrame = null;
     this.suspended = false;
     document.removeEventListener("visibilitychange", this.visibilityChanged);
+    document.removeEventListener("focusin", this.focusChanged);
     window.removeEventListener("blur", this.windowBlurred);
+    window.removeEventListener("focus", this.focusChanged);
     window.removeEventListener("gamepadconnected", this.connectionChanged);
     window.removeEventListener("gamepaddisconnected", this.connectionChanged);
   }

@@ -163,3 +163,46 @@ it("keeps gamepad input suppressed while unfocused even when runtime state or ov
     hasFocusSpy.mockRestore();
   }
 });
+
+it("suppresses gamepad input immediately when transitioning MOUNTING -> RUNNING while unfocused from the start", () => {
+  let state: "MOUNTING" | "RUNNING" = "MOUNTING";
+  const instance = runtimeFixture("MOUNTING");
+  vi.spyOn(instance, "getState").mockImplementation(() => state);
+  vi.spyOn(instance, "getCapabilities").mockReturnValue({ ...instance.getCapabilities(), inputFilter: true });
+  vi.spyOn(instance, "getInputCapabilities").mockReturnValue({ hostShortcuts: ["MENU"] });
+  const filter = vi.spyOn(instance, "setInputFilter");
+  let focused = false;
+  const hasFocusSpy = vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+  try {
+    const runtime = { current: instance };
+    const { rerender } = renderHook(
+      ({ nextState }: { nextState: "MOUNTING" | "RUNNING" }) =>
+        usePlayerControls(runtime, vi.fn(), vi.fn(), {
+          suppressInput: false,
+          state: nextState,
+          menuOpen: false,
+          immersive: false,
+          dialogOpen: false,
+          onCancel: vi.fn(),
+          onFailure: vi.fn(),
+        }),
+      { initialProps: { nextState: "MOUNTING" as "MOUNTING" | "RUNNING" } },
+    );
+
+    // Suspended frame arrives while still MOUNTING (dropped because runtime isn't active yet).
+    act(() => frameListener({ nowMs: 16, suspended: true, gamepads: [] }));
+    expect(filter).not.toHaveBeenCalled();
+
+    // Runtime reaches RUNNING while the window has never gained focus (e.g. user is focused on 2P).
+    state = "RUNNING";
+    rerender({ nextState: "RUNNING" });
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: true });
+
+    // Once the user focuses 1P, suppression lifts immediately.
+    focused = true;
+    act(() => frameListener(frame(false, 64)));
+    expect(filter).toHaveBeenLastCalledWith({ activeGamepadIndex: null, suppressInput: false });
+  } finally {
+    hasFocusSpy.mockRestore();
+  }
+});

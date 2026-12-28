@@ -118,7 +118,6 @@ export class RemoteInputSampler {
   private lastSentAt = 0;
   private suppressed = false;
   private blurred = false;
-  private everFocused = false;
 
   constructor(
     private readonly sendPacket: (bytes: ArrayBuffer) => void,
@@ -157,7 +156,6 @@ export class RemoteInputSampler {
       return;
     }
     this.blurred = typeof document !== "undefined" && Boolean(document.hidden);
-    this.everFocused = typeof document !== "undefined" && typeof document.hasFocus === "function" && document.hasFocus();
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("blur", this.onBlur);
@@ -179,7 +177,6 @@ export class RemoteInputSampler {
     this.pressedKeys.clear();
     this.virtualMask = 0;
     this.blurred = false;
-    this.everFocused = false;
     this.emitRelease();
   }
 
@@ -239,7 +236,6 @@ export class RemoteInputSampler {
   };
 
   private readonly onFocus = () => {
-    this.everFocused = true;
     this.blurred = false;
   };
 
@@ -258,13 +254,12 @@ export class RemoteInputSampler {
     if (document.hidden || document.visibilityState === "hidden") {
       return false;
     }
-    if (typeof document.hasFocus === "function" && document.hasFocus()) {
-      this.everFocused = true;
+    if (typeof document.hasFocus === "function") {
+      if (!document.hasFocus()) {
+        return false;
+      }
       this.blurred = false;
       return true;
-    }
-    if (this.everFocused) {
-      return false;
     }
     return !this.blurred;
   }

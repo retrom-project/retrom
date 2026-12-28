@@ -121,4 +121,41 @@ describe("BrowserGamepadSource", () => {
     expect(nextFrames).toEqual([{ gamepads: [], nowMs: 32, suspended: true }]);
     unsubscribe2();
   });
+
+  it("ignores top-window blur when focus moves into a child iframe and resumes synchronously on focus return", () => {
+    const source = new BrowserGamepadSource();
+    const frames: GamepadFrame[] = [];
+    const unsubscribe = source.subscribe((frame) => frames.push(frame));
+
+    const iframe = document.createElement("iframe");
+    document.body.appendChild(iframe);
+    const activeElSpy = vi.spyOn(document, "activeElement", "get").mockReturnValue(iframe);
+    try {
+      flushFrame(16);
+      expect(frames).toHaveLength(1);
+      expect(frames[0]?.suspended).toBe(false);
+
+      // Moving focus into the game iframe fires blur on window while document.hasFocus() remains true.
+      window.dispatchEvent(new Event("blur"));
+      expect(frames).toHaveLength(1);
+
+      // Switching to another OS window flips document.hasFocus() to false.
+      hasFocusValue = false;
+      flushFrame(32);
+      expect(frames).toHaveLength(2);
+      expect(frames[1]?.suspended).toBe(true);
+
+      // Returning focus to the window resumes synchronously via window focus without waiting for rAF.
+      hasFocusValue = true;
+      pads = [mockGamepad(0, true)];
+      window.dispatchEvent(new Event("focus"));
+      expect(frames).toHaveLength(3);
+      expect(frames[2]?.suspended).toBe(false);
+      expect(frames[2]?.gamepads[0]?.buttons[0]?.pressed).toBe(true);
+    } finally {
+      activeElSpy.mockRestore();
+      iframe.remove();
+      unsubscribe();
+    }
+  });
 });

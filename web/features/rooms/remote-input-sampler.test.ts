@@ -50,6 +50,7 @@ describe("RemoteInputSampler sequence monotonicity", () => {
   it("remaps guest keyboard buttons, keyboard axes, and physical gamepad sources via portMapping", () => {
     const packets: ArrayBuffer[] = [];
     const originalGetGamepads = navigator.getGamepads;
+    const hasFocusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(true);
     Object.defineProperty(navigator, "getGamepads", {
       configurable: true,
       value: () => [
@@ -90,6 +91,54 @@ describe("RemoteInputSampler sequence monotonicity", () => {
       expect(decodeRemoteInputPacket(packets[packets.length - 1]!)!.type).toBe(INPUT_MSG_RELEASE);
       sampler.stop();
     } finally {
+      hasFocusSpy.mockRestore();
+      Object.defineProperty(navigator, "getGamepads", {
+        configurable: true,
+        value: originalGetGamepads,
+      });
+    }
+  });
+
+  it("ignores physical gamepads when started while unfocused until focus is gained", () => {
+    vi.useFakeTimers();
+    const packets: ArrayBuffer[] = [];
+    const originalGetGamepads = navigator.getGamepads;
+    let hasFocus = false;
+    const hasFocusSpy = vi.spyOn(document, "hasFocus").mockImplementation(() => hasFocus);
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [
+        {
+          id: "Shared Pad",
+          index: 0,
+          connected: true,
+          mapping: "standard",
+          timestamp: 1,
+          axes: [0, 0, 0, 0],
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            pressed: i === 0 || i === 1,
+            touched: i === 0 || i === 1,
+            value: i === 0 || i === 1 ? 1 : 0,
+          })),
+        },
+      ],
+    });
+    try {
+      const sampler = new RemoteInputSampler((bytes) => packets.push(bytes));
+      sampler.start();
+      vi.advanceTimersByTime(150);
+      for (const packet of packets) {
+        expect(decodeRemoteInputPacket(packet)?.state.buttonsMask).toBe(0);
+      }
+
+      hasFocus = true;
+      vi.advanceTimersByTime(16);
+      expect(decodeRemoteInputPacket(packets.at(-1)!)?.state.buttonsMask).toBe(3);
+
+      sampler.stop();
+    } finally {
+      hasFocusSpy.mockRestore();
+      vi.useRealTimers();
       Object.defineProperty(navigator, "getGamepads", {
         configurable: true,
         value: originalGetGamepads,

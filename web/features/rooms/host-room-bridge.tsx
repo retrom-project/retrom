@@ -32,6 +32,21 @@ type Props = {
   onRemotePortsChange?: (ports: number[]) => void;
 };
 
+function readRoomIdFromUrl(runId: string): string | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (!url.pathname.endsWith(`/play/${encodeURIComponent(runId)}`)) {
+      return undefined;
+    }
+    return url.searchParams.get("roomId") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function syncRoomIdInUrl(nextRoomId: string | null) {
   if (typeof window === "undefined") {
     return;
@@ -61,22 +76,39 @@ async function findOpenRoomForRun(runId: string, gameId: string): Promise<string
   }
 }
 
+async function createOrAttachRoom(runId: string, gameId: string): Promise<string> {
+  try {
+    const created = result(await api.POST("/api/v1/rooms", { body: { runId, visibility: "friends" } }));
+    return created.id;
+  } catch (failure: unknown) {
+    if (failure instanceof ApiError && failure.status === 409) {
+      const existingId = await findOpenRoomForRun(runId, gameId);
+      if (existingId) {
+        return existingId;
+      }
+    }
+    throw failure;
+  }
+}
+
 export function usePlayerHostRoom(
   run: Pick<Schema<"Run">, "id" | "gameId" | "purpose">,
   envelope: LaunchEnvelopeV1,
   initialRoomId: string | undefined,
   reportError: (message: string) => void,
 ) {
-  const [roomId, setRoomId] = useState<string | null>(initialRoomId ?? null);
+  const [roomId, setRoomId] = useState<string | null>(() => initialRoomId ?? readRoomIdFromUrl(run.id) ?? null);
   const [open, setOpen] = useState(Boolean(initialRoomId));
+  const [closedRoomId, setClosedRoomId] = useState<string | null>(null);
   const [prevScope, setPrevScope] = useState({ runId: run.id, initialRoomId });
   if (prevScope.runId !== run.id || prevScope.initialRoomId !== initialRoomId) {
     const runChanged = prevScope.runId !== run.id;
     setPrevScope({ runId: run.id, initialRoomId });
     if (runChanged) {
-      setRoomId(initialRoomId ?? null);
+      setRoomId(initialRoomId ?? readRoomIdFromUrl(run.id) ?? null);
       setOpen(Boolean(initialRoomId));
-    } else if (initialRoomId) {
+      setClosedRoomId(null);
+    } else if (initialRoomId && initialRoomId !== roomId && initialRoomId !== closedRoomId) {
       setRoomId(initialRoomId);
       setOpen(true);
     }
@@ -84,32 +116,58 @@ export function usePlayerHostRoom(
 
   const supported = run.purpose === "play" && Boolean(envelope.runtime.capabilities.multiplayer?.mediaStream);
   const roomIdRef = useRef<string | null>(roomId);
+  const activeRunIdRef = useRef(run.id);
+  const mountedRef = useRef(true);
   const mutationGenRef = useRef(0);
   const creatingRef = useRef(false);
   const recoveryPromiseRef = useRef<Promise<string | null> | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     roomIdRef.current = roomId;
   }, [roomId]);
 
   useEffect(() => {
-    if (!supported || initialRoomId) {
+    if (activeRunIdRef.current !== run.id) {
+      activeRunIdRef.current = run.id;
+      mutationGenRef.current += 1;
+      creatingRef.current = false;
+    }
+  }, [run.id]);
+
+  useEffect(() => {
+    if (!supported || initialRoomId || roomIdRef.current) {
       recoveryPromiseRef.current = null;
       return;
     }
     let cancelled = false;
     const gen = mutationGenRef.current;
+    const targetRunId = run.id;
     const promise = findOpenRoomForRun(run.id, run.gameId);
     recoveryPromiseRef.current = promise;
     void promise.then((foundId) => {
       if (recoveryPromiseRef.current === promise) {
         recoveryPromiseRef.current = null;
       }
-      if (cancelled || !foundId || mutationGenRef.current !== gen || roomIdRef.current) {
+      if (
+        cancelled ||
+        !mountedRef.current ||
+        activeRunIdRef.current !== targetRunId ||
+        !foundId ||
+        mutationGenRef.current !== gen ||
+        roomIdRef.current
+      ) {
         return;
       }
       roomIdRef.current = foundId;
       setRoomId(foundId);
+      setClosedRoomId(null);
       syncRoomIdInUrl(foundId);
     });
     return () => {
@@ -123,6 +181,7 @@ export function usePlayerHostRoom(
   const attachRoom = useCallback((nextRoomId: string, openPanel: boolean) => {
     mutationGenRef.current += 1;
     roomIdRef.current = nextRoomId;
+    setClosedRoomId(null);
     setRoomId(nextRoomId);
     syncRoomIdInUrl(nextRoomId);
     if (openPanel) {
@@ -132,8 +191,12 @@ export function usePlayerHostRoom(
 
   const closePanel = useCallback(() => setOpen(false), []);
   const onRoomClosed = useCallback(() => {
+    const closingId = roomIdRef.current;
     mutationGenRef.current += 1;
     roomIdRef.current = null;
+    if (closingId) {
+      setClosedRoomId(closingId);
+    }
     setOpen(false);
     setRoomId(null);
     syncRoomIdInUrl(null);
@@ -148,24 +211,25 @@ export function usePlayerHostRoom(
       return;
     }
     creatingRef.current = true;
+    const targetRunId = run.id;
     const gen = mutationGenRef.current;
+    const isStillActive = () => mountedRef.current && activeRunIdRef.current === targetRunId;
     try {
       const recovered = recoveryPromiseRef.current ? await recoveryPromiseRef.current : null;
-      if (recovered && mutationGenRef.current === gen) {
-        attachRoom(recovered, true);
+      if (!isStillActive()) {
         return;
       }
-      const created = result(await api.POST("/api/v1/rooms", { body: { runId: run.id, visibility: "friends" } }));
-      attachRoom(created.id, true);
-    } catch (failure: unknown) {
-      if (failure instanceof ApiError && failure.status === 409) {
-        const existingId = await findOpenRoomForRun(run.id, run.gameId);
-        if (existingId) {
-          attachRoom(existingId, true);
-          return;
-        }
+      const nextRoomId =
+        recovered && mutationGenRef.current === gen
+          ? recovered
+          : await createOrAttachRoom(targetRunId, run.gameId);
+      if (isStillActive()) {
+        attachRoom(nextRoomId, true);
       }
-      reportError(failure instanceof Error ? failure.message : "创建联机房间失败。");
+    } catch (failure: unknown) {
+      if (isStillActive()) {
+        reportError(failure instanceof Error ? failure.message : "创建联机房间失败。");
+      }
     } finally {
       creatingRef.current = false;
     }
@@ -191,7 +255,7 @@ export function HostRoomBridge(props: Props) {
   const [statsOpen, setStatsOpen] = useState(false);
   const [streamStats, setStreamStats] = useState<RoomStreamStats[]>([]);
   const managerRef = useRef<RoomHostWebRTCManager | null>(null);
-  const managerRuntimeRef = useRef<PlayerRuntimeV1 | null>(null);
+  const managerScopeRef = useRef<{ roomId: string; runtime: PlayerRuntimeV1 } | null>(null);
   const emuFrameSampleRef = useRef<{ frames: number; atMs: number } | null>(null);
   const pendingConnectRequestsRef = useRef<Map<string, RoomWSMessage>>(new Map());
   const latestRoomRef = useRef<Schema<"Room"> | null>(null);
@@ -257,20 +321,25 @@ export function HostRoomBridge(props: Props) {
       pendingConnectRequestsRef.current.clear();
       managerRef.current?.dispose();
       managerRef.current = null;
-      managerRuntimeRef.current = null;
+      managerScopeRef.current = null;
       return;
     }
     const ready = runtimeState === "RUNNING" || runtimeState === "PAUSED";
     if (!runtime || !ready) {
       return;
     }
-    if (managerRef.current && managerRuntimeRef.current === runtime) {
+    if (
+      managerRef.current &&
+      managerScopeRef.current?.roomId === roomId &&
+      managerScopeRef.current?.runtime === runtime
+    ) {
       return;
     }
     if (managerRef.current) {
+      pendingConnectRequestsRef.current.clear();
       managerRef.current.dispose();
       managerRef.current = null;
-      managerRuntimeRef.current = null;
+      managerScopeRef.current = null;
     }
     let cancelled = false;
     void (async () => {
@@ -294,7 +363,7 @@ export function HostRoomBridge(props: Props) {
           manager.updateRoom(latestRoomRef.current);
         }
         managerRef.current = manager;
-        managerRuntimeRef.current = runtime;
+        managerScopeRef.current = { roomId, runtime };
         const queued = [...pendingConnectRequestsRef.current.values()];
         pendingConnectRequestsRef.current.clear();
         for (const req of queued) {
@@ -315,7 +384,7 @@ export function HostRoomBridge(props: Props) {
       pending.clear();
       managerRef.current?.dispose();
       managerRef.current = null;
-      managerRuntimeRef.current = null;
+      managerScopeRef.current = null;
     };
   }, []);
 
@@ -357,7 +426,7 @@ export function HostRoomBridge(props: Props) {
     }
     managerRef.current?.dispose();
     managerRef.current = null;
-    managerRuntimeRef.current = null;
+    managerScopeRef.current = null;
     onRoomClosed();
   }, [roomId, onRoomClosed]);
 

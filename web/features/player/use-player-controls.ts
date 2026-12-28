@@ -27,19 +27,17 @@ type ControlConfig = {
 };
 export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, onMenu: () => void, onPause: () => void, options: ControlConfig) {
   const config = useRef({ onMenu, onPause, ...options });
-  const focusObserved = useRef(false);
+  const lastFilter = useRef<{ instance: PlayerRuntimeV1 | null; key: string }>({ instance: null, key: "" });
   useLayoutEffect(() => { config.current = { onMenu, onPause, ...options }; }, [onMenu, onPause, options]);
   useEffect(() => {
     const instance = runtime.current;
-    if (instance && ["RUNNING", "PAUSED"].includes(instance.getState())) {
-      const suppressed = options.suppressInput || isDocumentSuspended(focusObserved.current);
-      applyFilter(instance, getActiveImmersiveGamepadIndex(), suppressed, config.current.onFailure);
+    if (isActiveRuntime(instance)) {
+      const suppressed = options.suppressInput || isDocumentSuspended();
+      syncFilter(lastFilter.current, instance, getActiveImmersiveGamepadIndex(), suppressed, config.current.onFailure);
     }
   }, [runtime, options.suppressInput, options.state]);
   useEffect(() => {
     let index = getActiveImmersiveGamepadIndex();
-    let filtered = "";
-    let filteredInstance: PlayerRuntimeV1 | null = null;
     const claim = new GamepadClaimModel();
     const navigation = new NavigationInputModel();
     const chord = new ImmersiveChordDetector();
@@ -47,25 +45,18 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
       if (!keyboardOwnedByOverlay(event, config.current)) { handleKeyboard(event, runtime.current, config.current); }
     }
     const unsubscribe = browserGamepadSource.subscribe((frame) => {
-      if (!frame.suspended) { focusObserved.current = true; }
       const instance = runtime.current;
       const current = config.current;
       const active = isActiveRuntime(instance);
       if (!active && !current.dialogOpen) { return; }
       if (frame.suspended) {
         navigation.reset();
-        filtered = "";
-        if (active) { applyFilter(instance, index, true, current.onFailure); }
+        if (active) { syncFilter(lastFilter.current, instance, index, true, current.onFailure); }
         return;
       }
       index = resolveGamepadIndex(index, frame.gamepads, claim);
       if (active) {
-        const filterKey = `${index}:${current.suppressInput}`;
-        if (instance !== filteredInstance || filterKey !== filtered) {
-          filteredInstance = instance;
-          filtered = filterKey;
-          applyFilter(instance, index, current.suppressInput, current.onFailure);
-        }
+        syncFilter(lastFilter.current, instance, index, current.suppressInput, current.onFailure);
       }
       const gamepad = frame.gamepads.find((item) => item.index === index) ?? null;
       dispatchGamepadFrame({ active, gamepad, nowMs: frame.nowMs, navigation, chord, config: current });
@@ -78,10 +69,26 @@ export function usePlayerControls(runtime: RefObject<PlayerRuntimeV1 | null>, on
   }, [runtime]);
 }
 
-function isDocumentSuspended(focusObserved: boolean) {
+function isDocumentSuspended() {
   if (typeof document === "undefined") { return false; }
   if (document.visibilityState !== "visible") { return true; }
-  return focusObserved && typeof document.hasFocus === "function" && !document.hasFocus();
+  return typeof document.hasFocus === "function" && !document.hasFocus();
+}
+
+function syncFilter(
+  state: { instance: PlayerRuntimeV1 | null; key: string },
+  runtime: PlayerRuntimeV1,
+  index: number | null,
+  suppressInput: boolean,
+  onFailure: (message: string) => void,
+) {
+  const key = `${index}:${suppressInput}`;
+  if (state.instance === runtime && state.key === key) {
+    return;
+  }
+  state.instance = runtime;
+  state.key = key;
+  applyFilter(runtime, index, suppressInput, onFailure);
 }
 
 function isActiveRuntime(instance: PlayerRuntimeV1 | null): instance is PlayerRuntimeV1 {

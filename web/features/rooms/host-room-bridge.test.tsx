@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchEnvelopeV1 } from "@/features/player/runtime/contract";
 import { api } from "@/lib/api/client";
 import { usePlayerHostRoom } from "./host-room-bridge";
+import { useRoomSocket } from "./use-room-socket";
 
 function createEnvelope(mediaStream = true): LaunchEnvelopeV1 {
   const envelope = JSON.parse(
@@ -208,5 +209,89 @@ describe("usePlayerHostRoom", () => {
     expect(result.current.active).toBe(false);
     expect(result.current.roomId).toBeNull();
     expect(window.location.search).toBe("?returnTo=%2F");
+  });
+
+  it("does not reopen a closed panel or re-attach a closed room when initialRoomId later syncs", async () => {
+    vi.spyOn(api, "GET").mockResolvedValue(okResponse({ items: [] }) as never);
+    vi.spyOn(api, "POST").mockResolvedValue(okResponse({ id: "room-new" }) as never);
+
+    const { result, rerender } = renderHook(
+      ({ initialRoomId }: { initialRoomId?: string }) =>
+        usePlayerHostRoom(
+          { id: "run-1", gameId: "game-1", purpose: "play" },
+          createEnvelope(true),
+          initialRoomId,
+          vi.fn(),
+        ),
+      { initialProps: { initialRoomId: undefined as string | undefined } },
+    );
+
+    act(() => {
+      result.current.onRoom?.();
+    });
+    await waitFor(() => expect(result.current.roomId).toBe("room-new"));
+    expect(result.current.open).toBe(true);
+
+    // User closes the panel while staying in the room; a later prop sync with the same roomId keeps it closed.
+    act(() => {
+      result.current.closePanel();
+    });
+    expect(result.current.open).toBe(false);
+    rerender({ initialRoomId: "room-new" });
+    expect(result.current.roomId).toBe("room-new");
+    expect(result.current.open).toBe(false);
+
+    // User closes the room; a stale prop change back to that roomId must not re-attach it.
+    act(() => {
+      result.current.onRoomClosed();
+    });
+    rerender({ initialRoomId: undefined });
+    rerender({ initialRoomId: "room-new" });
+    expect(result.current.active).toBe(false);
+    expect(result.current.roomId).toBeNull();
+  });
+
+  it("reads roomId synchronously from window.location on client remount without flashing inactive", () => {
+    window.history.replaceState(null, "", "/play/run-1?returnTo=%2F&roomId=room-from-url");
+    const getSpy = vi.spyOn(api, "GET").mockResolvedValue(okResponse({ items: [] }) as never);
+
+    const { result } = renderHook(() =>
+      usePlayerHostRoom(
+        { id: "run-1", gameId: "game-1", purpose: "play" },
+        createEnvelope(true),
+        undefined,
+        vi.fn(),
+      ),
+    );
+
+    expect(result.current.active).toBe(true);
+    expect(result.current.roomId).toBe("room-from-url");
+    expect(result.current.open).toBe(false);
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("useRoomSocket", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("does not leak closedReason from a previous room when switching roomId directly", async () => {
+    const getSpy = vi.spyOn(api, "GET")
+      .mockResolvedValueOnce(errorResponse(404, "NOT_FOUND", "closed") as never)
+      .mockImplementationOnce(() => new Promise(() => undefined) as never);
+
+    const { result, rerender } = renderHook(
+      ({ roomId }: { roomId: string | null }) => useRoomSocket(roomId, vi.fn()),
+      { initialProps: { roomId: "room-closed" as string | null } },
+    );
+
+    await waitFor(() => expect(result.current.closedReason).toBe("ROOM_CLOSED"));
+
+    rerender({ roomId: "room-fresh" });
+    expect(result.current.closedReason).toBeNull();
+    expect(result.current.room).toBeNull();
+    expect(getSpy).toHaveBeenCalledTimes(2);
   });
 });
