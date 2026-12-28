@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -59,9 +60,9 @@ func NewS3(cfg S3Config) (*S3Store, error) {
 		Credentials: credentials.NewStaticCredentialsProvider(
 			cfg.AccessKeyID, cfg.SecretAccessKey, "",
 		),
-		HTTPClient:                  httpClient,
-		RequestChecksumCalculation:  aws.RequestChecksumCalculationWhenRequired,
-		ResponseChecksumValidation:  aws.ResponseChecksumValidationWhenRequired,
+		HTTPClient:                 httpClient,
+		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	}
 	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
 		o.UsePathStyle = cfg.ForcePathStyle
@@ -82,7 +83,14 @@ func (s *S3Store) PutObject(ctx context.Context, key string, body io.Reader, siz
 	if size >= 0 {
 		input.ContentLength = aws.Int64(size)
 	}
-	out, err := s.client.PutObject(ctx, input)
+	var opts []func(*s3.Options)
+	if _, seekable := body.(io.ReadSeeker); !seekable {
+		// Non-seekable streams (such as our streaming AES-256-GCM encryption pipe)
+		// cannot be rewound to precompute a SigV4 payload hash; use UNSIGNED-PAYLOAD
+		// with explicit Content-Length, which is standard across S3, R2, MinIO, B2, OSS, and COS.
+		opts = append(opts, s3.WithAPIOptions(v4.SwapComputePayloadSHA256ForUnsignedPayloadMiddleware))
+	}
+	out, err := s.client.PutObject(ctx, input, opts...)
 	if err != nil {
 		return "", fmt.Errorf("s3 put %s: %w", key, err)
 	}

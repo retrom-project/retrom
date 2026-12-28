@@ -19,6 +19,7 @@ import (
 type fakeS3Server struct {
 	mu      sync.Mutex
 	objects map[string][]byte
+	sha256H map[string]string
 	bucket  string
 }
 
@@ -56,6 +57,9 @@ func (f *fakeS3Server) handlePut(w http.ResponseWriter, r *http.Request, key str
 	}
 	f.mu.Lock()
 	f.objects[key] = raw
+	if f.sha256H != nil {
+		f.sha256H[key] = r.Header.Get("X-Amz-Content-Sha256")
+	}
 	f.mu.Unlock()
 	w.Header().Set("ETag", fmt.Sprintf(`"etag-%d"`, len(raw)))
 	w.WriteHeader(http.StatusOK)
@@ -148,7 +152,11 @@ func TestS3StoreRealAWSV2ProtocolRoundTrip(t *testing.T) {
 	if _, err := NewS3(S3Config{}); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("expected ErrInvalidConfig for empty config, got %v", err)
 	}
-	fake := &fakeS3Server{bucket: "retrom-bucket", objects: make(map[string][]byte)}
+	fake := &fakeS3Server{
+		bucket:  "retrom-bucket",
+		objects: make(map[string][]byte),
+		sha256H: make(map[string]string),
+	}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 
@@ -163,19 +171,31 @@ func TestS3StoreRealAWSV2ProtocolRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertS3StoreWriteReadList(t, store)
+	assertS3StoreWriteReadList(t, store, fake)
 	assertS3StoreDeleteAndNotFound(t, store)
 }
 
-func assertS3StoreWriteReadList(t *testing.T, store *S3Store) {
+func assertS3StoreWriteReadList(t *testing.T, store *S3Store, fake *fakeS3Server) {
 	t.Helper()
 	ctx := t.Context()
 	etag, err := store.PutObject(ctx, "retrom/blobs/aa/00000", bytes.NewReader([]byte("chunk-zero")), 10)
 	if err != nil || etag != "etag-10" {
 		t.Fatalf("put chunk 0: etag=%q err=%v", etag, err)
 	}
-	if _, err = store.PutObject(ctx, "retrom/blobs/aa/00001", bytes.NewReader([]byte("chunk-one!!")), 11); err != nil {
-		t.Fatal(err)
+	// Stream chunk 1 through an unseekable io.Pipe to mirror backupcrypto's streaming upload path.
+	pr, pw := io.Pipe()
+	go func() {
+		_, writeErr := pw.Write([]byte("chunk-one!!"))
+		_ = pw.CloseWithError(writeErr)
+	}()
+	if _, err = store.PutObject(ctx, "retrom/blobs/aa/00001", pr, 11); err != nil {
+		t.Fatalf("put streaming non-seekable chunk 1: %v", err)
+	}
+	fake.mu.Lock()
+	streamHeader := fake.sha256H["retrom/blobs/aa/00001"]
+	fake.mu.Unlock()
+	if streamHeader != "UNSIGNED-PAYLOAD" {
+		t.Fatalf("expected UNSIGNED-PAYLOAD for non-seekable stream, got %q", streamHeader)
 	}
 	head, err := store.HeadObject(ctx, "retrom/blobs/aa/00000")
 	if err != nil || head.Size != 10 || head.ETag != "etag-10" {

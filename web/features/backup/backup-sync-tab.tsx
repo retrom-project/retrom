@@ -26,13 +26,22 @@ function SyncStatusBanner({
   lastSyncError,
   allSynced,
   backlogCount,
+  failedCount,
 }: {
   lastSyncError: string;
   allSynced: boolean;
   backlogCount: number;
+  failedCount: number;
 }) {
   if (lastSyncError) {
     return <FeedbackBanner tone="bad">最近同步异常：{lastSyncError}</FeedbackBanner>;
+  }
+  if (failedCount > 0 && backlogCount === 0) {
+    return (
+      <FeedbackBanner tone="bad">
+        有 {failedCount} 个文件同步失败，请查看下方明细表中的错误原因后点击「重试失败项」。
+      </FeedbackBanner>
+    );
   }
   if (allSynced) {
     return (
@@ -318,11 +327,16 @@ export function BackupSyncTab({
           </div>
         </div>
         <div className="panel-body backup-stack">
-          <SyncStatusBanner lastSyncError={status.lastSyncError} allSynced={allSynced} backlogCount={backlogCount} />
+          <SyncStatusBanner
+            lastSyncError={status.lastSyncError}
+            allSynced={allSynced}
+            backlogCount={backlogCount}
+            failedCount={status.summary.failed.count}
+          />
           <div className="backup-meta-grid">
             <div className="backup-meta-item"><span>存储桶 / 前缀</span><strong>{status.bucket} / {status.prefix}</strong></div>
             <div className="backup-meta-item"><span>加密密钥指纹 (Key ID)</span><strong>{status.keyId}</strong></div>
-            <div className="backup-meta-item"><span>分块大小 / 并发</span><strong>{formatBytes(status.chunkSizeBytes)} · {status.concurrency} 并发</strong></div>
+            <div className="backup-meta-item"><span>分块大小 / 并发</span><strong>{Math.round(status.chunkSizeBytes / (1024 * 1024))} MiB · {status.concurrency} 并发</strong></div>
             <div className="backup-meta-item"><span>自动快照周期 / 保留</span><strong>{snapPeriod} · 保留 {status.snapshotKeep} 份</strong></div>
             <div className="backup-meta-item"><span>最新全量快照</span><strong>{latestSnapText}</strong></div>
           </div>

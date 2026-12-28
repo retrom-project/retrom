@@ -69,6 +69,19 @@ export function categoryLabel(category: string): string {
   }
 }
 
+export function repairReasonLabel(reason: string): string {
+  switch (reason) {
+    case "missing":
+      return "文件缺失";
+    case "corrupted":
+      return "校验损坏";
+    case "size_mismatch":
+      return "大小不符";
+    default:
+      return reason;
+  }
+}
+
 export function taskStatusLabel(status: BackupTaskState["status"]): {
   label: string;
   tone: StatusTone;

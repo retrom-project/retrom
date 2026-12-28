@@ -194,20 +194,20 @@ type BackupStatusResponse struct {
 }
 
 type BackupRestorePreview struct {
-	Source               string              `json:"source"`
-	SnapshotID           string              `json:"snapshotId"`
-	UploadToken          string              `json:"uploadToken,omitempty"`
-	CreatedAtMs          int64               `json:"createdAtMs"`
-	KeyID                string              `json:"keyId"`
-	KeyMatches           bool                `json:"keyMatches"`
-	Counts               SnapshotCounts      `json:"counts"`
-	ExistingDirectories  int64               `json:"existingDirectories"`
-	ExistingTags         int64               `json:"existingTags"`
-	ExistingBIOS         int64               `json:"existingBios"`
-	ExistingGames        int64               `json:"existingGames"`
-	RequiredBytes        int64               `json:"requiredBytes"`
-	AvailableBytes       int64               `json:"availableBytes"`
-	SufficientDiskSpace  bool                `json:"sufficientDiskSpace"`
+	Source              string         `json:"source"`
+	SnapshotID          string         `json:"snapshotId"`
+	UploadToken         string         `json:"uploadToken,omitempty"`
+	CreatedAtMs         int64          `json:"createdAtMs"`
+	KeyID               string         `json:"keyId"`
+	KeyMatches          bool           `json:"keyMatches"`
+	Counts              SnapshotCounts `json:"counts"`
+	ExistingDirectories int64          `json:"existingDirectories"`
+	ExistingTags        int64          `json:"existingTags"`
+	ExistingBIOS        int64          `json:"existingBios"`
+	ExistingGames       int64          `json:"existingGames"`
+	RequiredBytes       int64          `json:"requiredBytes"`
+	AvailableBytes      int64          `json:"availableBytes"`
+	SufficientDiskSpace bool           `json:"sufficientDiskSpace"`
 }
 
 type BackupRepairMissingItem struct {

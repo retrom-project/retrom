@@ -120,6 +120,10 @@
   overflow-wrap: anywhere;
 }
 
+.backup-nowrap {
+  white-space: nowrap;
+}
+
 .backup-pager {
   display: flex;
   flex-wrap: wrap;

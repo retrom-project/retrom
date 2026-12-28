@@ -8,7 +8,7 @@ import {
   type BackupResolveAction,
   type BackupStatusResponse,
   type BackupTaskIssue,
-  categoryLabel,
+  repairReasonLabel,
   sourceTableLabel,
 } from "./backup-types";
 
@@ -101,9 +101,9 @@ function VerifyResultSection({
                     <strong>{item.displayName || item.storageKey}</strong>
                     <small className="backup-mono">{item.storageKey}</small>
                   </td>
-                  <td>{categoryLabel(item.category)} ({sourceTableLabel(item.sourceTable)})</td>
-                  <td className="backup-error-text">{item.reason}</td>
-                  <td>
+                  <td className="backup-nowrap">{sourceTableLabel(item.sourceTable)}</td>
+                  <td className="backup-error-text backup-nowrap">{repairReasonLabel(item.reason)}</td>
+                  <td className="backup-nowrap">
                     <StatusBadge tone={item.restorable ? "good" : "warn"}>
                       {item.restorable ? "可从 S3 补齐" : "无已同步备份"}
                     </StatusBadge>
