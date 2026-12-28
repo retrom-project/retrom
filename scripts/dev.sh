@@ -300,6 +300,14 @@ if [[ -z "${RETROM_DATABASE_URL:-}" ]]; then
   postgres_watch_pid=$!
 fi
 
+backup_env_file="$(dirname "$data_root")/backup.env"
+if [[ -f "$backup_env_file" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  source "$backup_env_file"
+  set +a
+fi
+
 process_start_ticks="$(read_start_ticks "$$")"
 setsid env RETROM_MODE="$auth_mode" go run ./cmd/retrom 9>&- &
 backend_pid=$!
