@@ -454,3 +454,36 @@ it("reports real play-mode unmount save failures but ignores post-save exit erro
     window.removeEventListener("retrom:save-failure", onSaveFailure);
   }
 });
+
+it("keeps running state without calling pause when a non-pausable runtime returns to RUNNING while blocked", async () => {
+  let state: RuntimeStateV1 = "CREATED";
+  let receive: (event: RuntimeEventV1) => void = () => undefined;
+  const instance = runtimeFixture("CREATED");
+  instance.getState = () => state;
+  instance.getCapabilities = () => ({ ...runtimeFixture().getCapabilities(), pause: false });
+  instance.subscribe = (listener) => { receive = listener; return () => undefined; };
+  instance.mount = vi.fn(async () => { state = "RUNNING"; });
+  instance.pause = vi.fn(async () => { throw new Error("PLAYER_RUNTIME_CAPABILITY_UNSUPPORTED"); });
+  instance.exit = vi.fn(async () => { state = "EXITED"; });
+  vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
+
+  const props = { run: sessionRun(), userId: "owner-a", onSnapshot: vi.fn(async () => undefined) };
+  const view = render(<Session {...props} startAllowed />);
+  await waitFor(() => expect(instance.mount).toHaveBeenCalledOnce());
+  expect(view.container.textContent).toContain("RUNNING");
+
+  act(() => {
+    state = "CHECKPOINTING";
+    receive({ type: "STATE_CHANGED", previous: "RUNNING", state: "CHECKPOINTING" });
+  });
+  expect(view.container.textContent).toContain("CHECKPOINTING");
+
+  view.rerender(<Session {...props} startAllowed={false} />);
+  act(() => {
+    state = "RUNNING";
+    receive({ type: "STATE_CHANGED", previous: "CHECKPOINTING", state: "RUNNING" });
+  });
+  expect(instance.pause).not.toHaveBeenCalled();
+  expect(view.container.textContent).toContain("RUNNING");
+  view.unmount();
+});

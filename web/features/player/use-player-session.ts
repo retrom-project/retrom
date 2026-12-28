@@ -83,7 +83,10 @@ export function usePlayerSession(
     }
     function receiveStateChanged(nextState: RuntimeStateV1) {
       if (!["CREATED", "MOUNTING"].includes(nextState)) { transfer.reset(); }
-      if (nextState === "RUNNING" && !permitted()) { void instance?.pause(); return; }
+      if (nextState === "RUNNING" && !permitted() && instance?.getCapabilities().pause) {
+        void instance.pause().catch(() => {});
+        return;
+      }
       setState(nextState);
     }
     function receiveLoadTask(task: RuntimeStartupTaskV1) {

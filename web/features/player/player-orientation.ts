@@ -22,7 +22,7 @@ export class OrientationPauseGate {
   update(blocked: boolean, mayResume: boolean) {
     this.blocked = blocked; this.mayResume = mayResume;
     this.queue = this.queue.then(async () => {
-      if (this.stopped) { return; }
+      if (this.stopped || !this.runtime.getCapabilities().pause) { return; }
       if (this.blocked && this.runtime.getState() === "RUNNING") {
         await this.runtime.pause(); this.ownsPause = true;
       }
