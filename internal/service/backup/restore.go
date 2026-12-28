@@ -439,11 +439,6 @@ func copyToNewFile(ctx context.Context, absPath string, src io.Reader) error {
 	return nil
 }
 
-type pendingGameBundle struct {
-	record        model.SnapshotGameRecord
-	membersByFile map[string][]model.SnapshotGameMember
-}
-
 func (m *Manager) executeRestoreFromPersistedFile(ctx context.Context, jobID, adminUserID, snapKey string,
 	skipMissingAttachments bool,
 ) error {
@@ -473,41 +468,18 @@ func (m *Manager) executeRestoreFromPersistedFile(ctx context.Context, jobID, ad
 	}, true)
 
 	tagMap := make(map[string]string)
-	var pendingGame *pendingGameBundle
-
-	flushPendingGame := func() error {
-		if pendingGame == nil {
-			return nil
-		}
-		bundle := pendingGame
-		pendingGame = nil
-		return m.restoreOneGame(ctx, jobID, adminUserID, bundle, tagMap, skipMissingAttachments)
-	}
-
 	for {
 		if err = ctx.Err(); err != nil {
 			return fmt.Errorf("restore cancelled: %w", err)
 		}
 		kind, raw, nextErr := reader.Next()
 		if errors.Is(nextErr, io.EOF) {
-			if err = flushPendingGame(); err != nil {
-				return err
-			}
 			break
 		}
 		if nextErr != nil {
 			return fmt.Errorf("read snapshot stream during restore: %w", nextErr)
 		}
-		if kind == "game_members" {
-			if err = appendGameMembers(pendingGame, raw); err != nil {
-				return err
-			}
-			continue
-		}
-		if err = flushPendingGame(); err != nil {
-			return err
-		}
-		if err = m.dispatchRestoreRecord(ctx, jobID, adminUserID, kind, raw, tagMap, &pendingGame); err != nil {
+		if err = m.dispatchRestoreRecord(ctx, jobID, adminUserID, kind, raw, tagMap, skipMissingAttachments); err != nil {
 			return err
 		}
 	}
@@ -517,23 +489,8 @@ func (m *Manager) executeRestoreFromPersistedFile(ctx context.Context, jobID, ad
 	return nil
 }
 
-func appendGameMembers(pending *pendingGameBundle, raw []byte) error {
-	if pending == nil {
-		return fmt.Errorf("orphan game_members record: %w", ErrSnapshotCorrupt)
-	}
-	var rec model.SnapshotGameMembersRecord
-	if err := json.Unmarshal(raw, &rec); err != nil {
-		return fmt.Errorf("decode game_members record: %w", err)
-	}
-	if rec.GameID != pending.record.Game.ID {
-		return fmt.Errorf("game_members gameId mismatch: %w", ErrSnapshotCorrupt)
-	}
-	pending.membersByFile[rec.GameFileID] = append(pending.membersByFile[rec.GameFileID], rec.Members...)
-	return nil
-}
-
 func (m *Manager) dispatchRestoreRecord(ctx context.Context, jobID, adminUserID, kind string,
-	raw []byte, tagMap map[string]string, pendingGame **pendingGameBundle,
+	raw []byte, tagMap map[string]string, skipMissingAttachments bool,
 ) error {
 	switch kind {
 	case "directory":
@@ -547,11 +504,7 @@ func (m *Manager) dispatchRestoreRecord(ctx context.Context, jobID, adminUserID,
 		if err := json.Unmarshal(raw, &rec); err != nil {
 			return fmt.Errorf("decode game record: %w", err)
 		}
-		*pendingGame = &pendingGameBundle{
-			record:        rec,
-			membersByFile: make(map[string][]model.SnapshotGameMember),
-		}
-		return nil
+		return m.restoreOneGame(ctx, jobID, adminUserID, rec, tagMap, skipMissingAttachments)
 	default:
 		return nil
 	}
@@ -686,10 +639,10 @@ type stagedFile struct {
 	ref        model.SnapshotBackupRef
 }
 
-func (m *Manager) restoreOneGame(ctx context.Context, jobID, adminUserID string, bundle *pendingGameBundle,
+func (m *Manager) restoreOneGame(ctx context.Context, jobID, adminUserID string, rec model.SnapshotGameRecord,
 	tagMap map[string]string, skipMissingAttachments bool,
 ) error {
-	g := bundle.record.Game
+	g := rec.Game
 	m.updateTask(func(s *model.BackupTaskState) { s.CurrentItem = "游戏: " + g.Title; s.CurrentFile = "" })
 	exists, err := m.Repository.GameExistsActive(ctx, g.ID)
 	if err != nil {
@@ -697,41 +650,27 @@ func (m *Manager) restoreOneGame(ctx context.Context, jobID, adminUserID string,
 	}
 	if exists {
 		m.updateTask(func(s *model.BackupTaskState) { s.SkippedItems++ })
-		m.recordTaskSkippedBytes(ctx, gameRecordTotalBytes(bundle.record))
+		m.recordTaskSkippedBytes(ctx, gameRecordTotalBytes(rec))
 		return nil
 	}
-	backupByKey := make(map[string]model.SnapshotBackupRef, len(bundle.record.Backups))
-	for _, b := range bundle.record.Backups {
+	backupByKey := make(map[string]model.SnapshotBackupRef, len(rec.Backups))
+	for _, b := range rec.Backups {
 		backupByKey[b.StorageKey] = b
 	}
 
-	var staged []stagedFile
+	// 1. Download all primary game files (required) and derive project_package member indexes from disk.
+	staged, membersByFile, okFiles, err := m.stageRequiredGameFiles(ctx, jobID, rec, backupByKey)
+	if err != nil || !okFiles {
+		return err
+	}
 	cleanupStaged := func() {
 		for _, sf := range staged {
 			_ = os.RemoveAll(sf.stageDir)
 		}
 	}
 
-	// 1. Download all primary game files (required). Preserve stage checkpoints if cancelled by shutdown.
-	for _, f := range bundle.record.Files {
-		sf, dlErr := m.stageGameAsset(ctx, jobID, backupByKey, f.StorageKey)
-		if dlErr != nil {
-			if m.isCancelled(ctx, dlErr) {
-				return dlErr
-			}
-			cleanupStaged()
-			m.appendTaskFailure(ctx, model.BackupTaskIssue{
-				Category: "game", ItemID: g.ID, DisplayName: g.Title + " / " + f.LogicalKey,
-				StorageKey: f.StorageKey, SourceTable: "game_file_tab", RowID: f.ID,
-				Reason: "download_failed", Detail: dlErr.Error(),
-			})
-			return nil
-		}
-		staged = append(staged, sf)
-	}
-
 	// 2. Download media & translations (optionally skippable).
-	keptMedia, okMedia, err := stageOptionalAssets(ctx, m, jobID, bundle.record.Media,
+	keptMedia, okMedia, err := stageOptionalAssets(ctx, m, jobID, rec.Media,
 		backupByKey, skipMissingAttachments, &staged,
 		func(item model.SnapshotGameMedia) (string, model.BackupTaskIssue) {
 			return item.StorageKey, model.BackupTaskIssue{
@@ -750,7 +689,7 @@ func (m *Manager) restoreOneGame(ctx context.Context, jobID, adminUserID string,
 		cleanupStaged()
 		return nil
 	}
-	keptTrans, okTrans, err := stageOptionalAssets(ctx, m, jobID, bundle.record.Translations,
+	keptTrans, okTrans, err := stageOptionalAssets(ctx, m, jobID, rec.Translations,
 		backupByKey, skipMissingAttachments, &staged,
 		func(item model.SnapshotGameTranslation) (string, model.BackupTaskIssue) {
 			return item.StorageKey, model.BackupTaskIssue{
@@ -770,7 +709,54 @@ func (m *Manager) restoreOneGame(ctx context.Context, jobID, adminUserID string,
 		return nil
 	}
 
-	return m.publishAndCommitRestoredGame(ctx, adminUserID, bundle, tagMap, staged, keptMedia, keptTrans)
+	return m.publishAndCommitRestoredGame(ctx, adminUserID, rec, membersByFile, tagMap, staged, keptMedia, keptTrans)
+}
+
+func (m *Manager) stageRequiredGameFiles(ctx context.Context, jobID string, rec model.SnapshotGameRecord,
+	backupByKey map[string]model.SnapshotBackupRef,
+) ([]stagedFile, map[string][]model.GameFileMember, bool, error) {
+	g := rec.Game
+	staged := make([]stagedFile, 0, len(rec.Files))
+	membersByFile := make(map[string][]model.GameFileMember)
+	cleanupStaged := func() {
+		for _, sf := range staged {
+			_ = os.RemoveAll(sf.stageDir)
+		}
+	}
+	for _, f := range rec.Files {
+		sf, dlErr := m.stageGameAsset(ctx, jobID, backupByKey, f.StorageKey)
+		if dlErr != nil {
+			if m.isCancelled(ctx, dlErr) {
+				return nil, nil, false, dlErr
+			}
+			cleanupStaged()
+			m.appendTaskFailure(ctx, model.BackupTaskIssue{
+				Category: "game", ItemID: g.ID, DisplayName: g.Title + " / " + f.LogicalKey,
+				StorageKey: f.StorageKey, SourceTable: "game_file_tab", RowID: f.ID,
+				Reason: "download_failed", Detail: dlErr.Error(),
+			})
+			return nil, nil, false, nil
+		}
+		staged = append(staged, sf)
+		if f.Role == "project_package" {
+			m.updateTask(func(s *model.BackupTaskState) { s.CurrentFile = f.StorageKey + " (重建包内索引)" })
+			members, idxErr := m.Storage.IndexPackage(ctx, sf.stageKey, f.SizeBytes)
+			if idxErr != nil {
+				if m.isCancelled(ctx, idxErr) {
+					return nil, nil, false, fmt.Errorf("index restored package %s: %w", f.StorageKey, idxErr)
+				}
+				cleanupStaged()
+				m.appendTaskFailure(ctx, model.BackupTaskIssue{
+					Category: "game", ItemID: g.ID, DisplayName: g.Title + " / " + f.LogicalKey,
+					StorageKey: f.StorageKey, SourceTable: "game_file_tab", RowID: f.ID,
+					Reason: "package_index_failed", Detail: idxErr.Error(),
+				})
+				return nil, nil, false, nil
+			}
+			membersByFile[f.ID] = members
+		}
+	}
+	return staged, membersByFile, true, nil
 }
 
 func (m *Manager) stageGameAsset(ctx context.Context, jobID string,
@@ -815,7 +801,8 @@ func stageOptionalAssets[T any](ctx context.Context, m *Manager, jobID string, i
 }
 
 func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID string,
-	bundle *pendingGameBundle, tagMap map[string]string, staged []stagedFile,
+	rec model.SnapshotGameRecord, membersByFile map[string][]model.GameFileMember,
+	tagMap map[string]string, staged []stagedFile,
 	keptMedia []model.SnapshotGameMedia, keptTrans []model.SnapshotGameTranslation,
 ) error {
 	backups := make([]model.BackupObject, 0, len(staged))
@@ -831,16 +818,18 @@ func (m *Manager) publishAndCommitRestoredGame(ctx context.Context, adminUserID 
 		backups = append(backups, obj)
 		chunksByKey[obj.StorageKey] = chunks
 	}
-	m.applyPublishAndCommitGame(ctx, adminUserID, bundle, tagMap, staged, keptMedia, keptTrans, backups, chunksByKey)
+	m.applyPublishAndCommitGame(ctx, adminUserID, rec, membersByFile, tagMap, staged, keptMedia, keptTrans,
+		backups, chunksByKey)
 	return nil
 }
 
 func (m *Manager) applyPublishAndCommitGame(ctx context.Context, adminUserID string,
-	bundle *pendingGameBundle, tagMap map[string]string, staged []stagedFile,
+	rec model.SnapshotGameRecord, membersByFile map[string][]model.GameFileMember,
+	tagMap map[string]string, staged []stagedFile,
 	keptMedia []model.SnapshotGameMedia, keptTrans []model.SnapshotGameTranslation,
 	backups []model.BackupObject, chunksByKey map[string][]model.BackupObjectChunk,
 ) {
-	g := bundle.record.Game
+	g := rec.Game
 	published := make([]string, 0, len(staged))
 	cleanupStages := func() {
 		for _, sf := range staged {
@@ -865,8 +854,8 @@ func (m *Manager) applyPublishAndCommitGame(ctx context.Context, adminUserID str
 		published = append(published, sf.storageKey)
 	}
 	cleanupStages()
-	mappedTags := make([]string, 0, len(bundle.record.TagIDs))
-	for _, tid := range bundle.record.TagIDs {
+	mappedTags := make([]string, 0, len(rec.TagIDs))
+	for _, tid := range rec.TagIDs {
 		if mapped, ok := tagMap[tid]; ok {
 			mappedTags = append(mappedTags, mapped)
 		} else {
@@ -876,8 +865,8 @@ func (m *Manager) applyPublishAndCommitGame(ctx context.Context, adminUserID str
 	dbErr := m.Repository.RestoreGameBundle(ctx, persistence.RestoreGameBundleInput{
 		Game:          g,
 		TagIDs:        mappedTags,
-		Files:         bundle.record.Files,
-		MembersByFile: bundle.membersByFile,
+		Files:         rec.Files,
+		MembersByFile: membersByFile,
 		Media:         keptMedia,
 		Translations:  keptTrans,
 		Backups:       backups,

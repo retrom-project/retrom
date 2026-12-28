@@ -29,7 +29,7 @@ Retrom 当前提供 `retrom backup snapshot`（两遍硬链接）+ `retrom backu
 
 ## 2. 资产范围与表级边界
 
-### 2.1 纳入备份的 10 张表与 4 类受管文件
+### 2.1 纳入备份的 9 张事实表与 4 类受管文件
 
 | 分类 | 数据库表 | 纳入过滤条件 | 关联受管文件（`managed/`） |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ Retrom 当前提供 `retrom backup snapshot`（两遍硬链接）+ `retrom backu
 | 共享标签 | `tag_tab`、`game_tag_tab` | `tag_tab.status = 'active'` 及关联活跃游戏 | 无 |
 | 运行依赖 | `bios_file_tab` | `status = 'active'` | `bios/<bios-file-id>/<uuid>` |
 | 游戏主体 | `game_tab` | `status IN ('pending_review', 'published')` | 无 |
-| 游戏文件 | `game_file_tab`、`game_file_member_tab` | `game_file_tab.status = 'active'`（归属活跃游戏） | `games/<game-id>/<uuid>` |
+| 游戏文件 | `game_file_tab`（`game_file_member_tab` 为派生索引，恢复时基于落盘 ZIP 自动重建） | `game_file_tab.status = 'active'`（归属活跃游戏） | `games/<game-id>/<uuid>` |
 | 媒体资源 | `game_media_tab` | `status = 'active'`（归属活跃游戏） | `games/<game-id>/<uuid>` |
 | 译文包 | `game_translation_tab` | `status = 'active'`（归属活跃游戏） | `games/<game-id>/<uuid>` |
 
@@ -234,21 +234,11 @@ CREATE TABLE backup_object_chunk_tab (
    - `media`：`game_media_tab` 活跃行列表
    - `translations`：`game_translation_tab` 活跃行列表（含 `enabled` 标志）
    - `backups`：上述 `files`、`media`、`translations` 所引用全部 `storage_key` 对应的 `backup_object` 元信息（`wrappedDek` base64、`chunkSizeBytes`、`remotePrefix`、`plainSizeBytes`、`plainSha256`、`encryptionScheme`、`keyId`）及完整 `chunks` 数组
-6. **`game_members` 行**（可选，紧跟在所属 `game` 行之后，每行最多 1000 条成员）：
-   ```json
-   {
-     "type": "game_members",
-     "gameId": "<game-uuid>",
-     "gameFileId": "<file-uuid>",
-     "members": [
-       {"logicalPath": "...", "dataOffset": 64, "sizeBytes": 1234, "sha256": "...", "mediaType": "..."}
-     ]
-   }
-   ```
-7. **尾行 `trailer`**（恰好 1 行，防止被截断的快照被误当完整文件）：
+6. **尾行 `trailer`**（恰好 1 行，防止被截断的快照被误当完整文件）：
    ```json
    {"type": "trailer", "recordCount": 420}
    ```
+   > `game_file_member_tab` 不写入快照，避免高熵子文件 SHA-256 膨胀快照体积；恢复 `role = 'project_package'` 文件时直接扫描落盘的无压缩 ZIP 重建完整成员索引。
 
 ### 6.2 快照一致性保证
 - 生成快照使用单个 `REPEATABLE READ READ ONLY` 数据库事务（符合 `AGENTS.md` 隔离上限）。
@@ -322,8 +312,9 @@ CREATE TABLE backup_object_chunk_tab (
             - `skipMissingAttachments == true`：丢弃该条附属记录，记录到 `warningItems`，游戏其余完好资源照常入库（保证 DB 零悬空引用！）；
             - `skipMissingAttachments == false`：按整款游戏失败处理，清理临时文件不入库。
         - 该游戏所有待发布文件全部校验通过后：
+          - 对 `role = 'project_package'` 的暂存 ZIP 扫描重建 `game_file_member_tab` 索引（校验无压缩 `ZIP_STORE` 布局并计算各子文件偏移、大小、SHA-256 与 MIME）；
           - 依次原子 `PublishAtKey` 到 `managed/games/<game-id>/<uuid>`；
-          - 在**单个短事务**中写入 `game_tab`、`game_file_tab`、`game_file_member_tab`（分批 1000 行 / `CopyFrom`）、`game_media_tab`、`game_tag_tab`、`game_translation_tab`，以及对应的 `backup_object_tab(status='synced')` + `backup_object_chunk_tab`（确保恢复完成后不会触发重复上传！）；
+          - 在**单个短事务**中写入 `game_tab`、`game_file_tab`、`game_file_member_tab`（分批 1000 行 `unnest`）、`game_media_tab`、`game_tag_tab`、`game_translation_tab`，以及对应的 `backup_object_tab(status='synced')` + `backup_object_chunk_tab`（确保恢复完成后不会触发重复上传！）；
           - 若事务提交失败，回滚并清理本次刚发布的本地文件。
      5. **收尾**：运行一次 `RefreshTitleOrder` 校准排序键；任务置为 `completed` / `completed_with_issues` / `cancelled`。
 3. **柔性收尾与重试**：
@@ -419,7 +410,7 @@ CREATE TABLE backup_object_chunk_tab (
 ### 11.1 关键边界保护
 - **单实例并发与退出安全**：服务停止（`SIGTERM`）通过 `ctx` 优雅取消上传/恢复/修复，已落盘的 `backup_object_chunk_tab` 与已提交的游戏全部保留，重启后零重复工作。
 - **防误删双保险**：远端 GC 必须读通当前 S3 全部保留快照，任一快照不可读即中止；本地删除宽限默认 30 天。
-- **单文件超大支持**：分块流式加解密与 `game_members` 分批流式读写，支持单个 64 GiB+ `ZIP_STORE` 项目包与 50,000 成员项目，进程内存占用保持平稳。
+- **单文件超大支持**：分块流式加解密与恢复端基于落盘 ZIP 的本地成员索引重建，支持单个 64 GiB+ `ZIP_STORE` 项目包与十万级成员项目，同时保持整库快照轻量化（免除百万级成员哈希膨胀）。
 - **安全红线**：`RETROM_BACKUP_ENCRYPTION_KEY` 与 S3 `SECRET_ACCESS_KEY` 绝不出现在 API 响应、数据库、快照文件或结构化日志中。
 
 ### 11.2 分阶段实施与验证清单

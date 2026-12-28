@@ -14,7 +14,7 @@ import (
 )
 
 // LibraryStateFingerprint computes a deterministic order-independent digest and counts across
-// the 10 public game-library tables for auto-snapshot change detection.
+// the 9 public game-library tables for auto-snapshot change detection.
 func (r *Repository) LibraryStateFingerprint(ctx context.Context) (string, model.SnapshotCounts, error) {
 	var counts model.SnapshotCounts
 	var dHash, dcHash, tHash, gtHash, bHash, gHash, gfHash, gmHash, gtrHash int64
@@ -539,7 +539,7 @@ type RestoreGameBundleInput struct {
 	Game          model.SnapshotGame
 	TagIDs        []string
 	Files         []model.SnapshotGameFile
-	MembersByFile map[string][]model.SnapshotGameMember
+	MembersByFile map[string][]model.GameFileMember
 	Media         []model.SnapshotGameMedia
 	Translations  []model.SnapshotGameTranslation
 	Backups       []model.BackupObject
@@ -587,7 +587,7 @@ func (r *Repository) insertRestoredGame(ctx context.Context, g model.SnapshotGam
 }
 
 func (r *Repository) insertRestoredGameFiles(ctx context.Context, files []model.SnapshotGameFile,
-	membersByFile map[string][]model.SnapshotGameMember,
+	membersByFile map[string][]model.GameFileMember,
 ) error {
 	for _, f := range files {
 		var packageSlot any
@@ -607,37 +607,16 @@ func (r *Repository) insertRestoredGameFiles(ctx context.Context, files []model.
 			return err
 		}
 		if f.Role == "project_package" {
-			if err := r.insertSnapshotMembers(ctx, f.ID, membersByFile[f.ID]); err != nil {
+			pkg := model.GameFile{
+				ID:        f.ID,
+				Role:      f.Role,
+				SizeBytes: f.SizeBytes,
+				SHA256:    f.SHA256,
+				Members:   membersByFile[f.ID],
+			}
+			if err := r.insertMembers(ctx, pkg); err != nil {
 				return err
 			}
-		}
-	}
-	return nil
-}
-
-func (r *Repository) insertSnapshotMembers(ctx context.Context, fileID string,
-	members []model.SnapshotGameMember,
-) error {
-	for start := 0; start < len(members); start += 1000 {
-		end := min(start+1000, len(members))
-		batch := members[start:end]
-		paths := make([]string, len(batch))
-		offsets := make([]int64, len(batch))
-		sizes := make([]int64, len(batch))
-		hashes := make([]string, len(batch))
-		types := make([]string, len(batch))
-		for i, m := range batch {
-			paths[i] = m.LogicalPath
-			offsets[i] = m.DataOffset
-			sizes[i] = m.SizeBytes
-			hashes[i] = m.SHA256
-			types[i] = m.MediaType
-		}
-		if err := r.Execute(ctx, `INSERT INTO game_file_member_tab
- (game_file_id,logical_path,data_offset,size_bytes,sha256,media_type)
- SELECT $1,m.* FROM unnest($2::text[],$3::bigint[],$4::bigint[],$5::text[],$6::text[]) m`,
-			fileID, paths, offsets, sizes, hashes, types); err != nil {
-			return err
 		}
 	}
 	return nil

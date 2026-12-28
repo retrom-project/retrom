@@ -100,7 +100,7 @@ func restoreTestGameBundle(t *testing.T, repo *persistence.Repository, dirID, ta
 			StorageKey: fileKey, SizeBytes: 4096, SHA256: fb.PlainSHA256,
 			ExtInfo: json.RawMessage(`{}`), CreatedAtMs: now, UpdatedAtMs: now,
 		}},
-		MembersByFile: map[string][]model.SnapshotGameMember{
+		MembersByFile: map[string][]model.GameFileMember{
 			fileID: {{
 				LogicalPath: "index.json", DataOffset: 64, SizeBytes: 128,
 				SHA256: fb.PlainSHA256, MediaType: "application/json",

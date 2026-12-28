@@ -20,7 +20,6 @@ import (
 
 const (
 	snapshotExportPageSize = 200
-	snapshotMemberPageSize = 1000
 	msPerDay               = int64(24 * 60 * 60 * 1000)
 )
 
@@ -324,47 +323,7 @@ func (m *Manager) exportOneGameRecord(ctx context.Context, tx *persistence.Repos
 	if err = writer.WriteRecord(rec, true); err != nil {
 		return fmt.Errorf("write game record %s: %w", g.ID, err)
 	}
-	for _, f := range files {
-		if f.Role != "project_package" {
-			continue
-		}
-		if err = exportPackageMembers(ctx, tx, writer, g.ID, f.ID); err != nil {
-			return err
-		}
-	}
 	return nil
-}
-
-func exportPackageMembers(ctx context.Context, tx *persistence.Repository,
-	writer *backupcrypto.SnapshotWriter, gameID, fileID string,
-) error {
-	after := ""
-	for {
-		members, err := tx.PackageMembers(ctx, fileID, after, snapshotMemberPageSize)
-		if err != nil {
-			return fmt.Errorf("export package members %s: %w", fileID, err)
-		}
-		if len(members) == 0 {
-			return nil
-		}
-		out := make([]model.SnapshotGameMember, len(members))
-		for i, item := range members {
-			out[i] = model.SnapshotGameMember(item)
-		}
-		rec := model.SnapshotGameMembersRecord{
-			Type:       "game_members",
-			GameID:     gameID,
-			GameFileID: fileID,
-			Members:    out,
-		}
-		if err = writer.WriteRecord(rec, true); err != nil {
-			return fmt.Errorf("write package members %s: %w", fileID, err)
-		}
-		if len(members) < snapshotMemberPageSize {
-			return nil
-		}
-		after = members[len(members)-1].LogicalPath
-	}
 }
 
 func (m *Manager) loadSyncedSnapshotRefs(ctx context.Context, tx *persistence.Repository, keys []string,

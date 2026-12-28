@@ -412,21 +412,6 @@ type SnapshotGameRecord struct {
 	Backups      []SnapshotBackupRef       `json:"backups"`
 }
 
-type SnapshotGameMember struct {
-	LogicalPath string `json:"logicalPath"`
-	DataOffset  int64  `json:"dataOffset"`
-	SizeBytes   int64  `json:"sizeBytes"`
-	SHA256      string `json:"sha256"`
-	MediaType   string `json:"mediaType"`
-}
-
-type SnapshotGameMembersRecord struct {
-	Type       string               `json:"type"`
-	GameID     string               `json:"gameId"`
-	GameFileID string               `json:"gameFileId"`
-	Members    []SnapshotGameMember `json:"members"`
-}
-
 type SnapshotTrailer struct {
 	Type        string `json:"type"`
 	RecordCount int64  `json:"recordCount"`

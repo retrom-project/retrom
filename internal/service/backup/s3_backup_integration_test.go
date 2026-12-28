@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,21 +41,23 @@ func testBackupConfig(chunkBytes int64) model.BackupConfig {
 }
 
 type seededLibrary struct {
-	dirID      string
-	tagID      string
-	biosID     string
-	biosKey    string
-	game1ID    string
-	game1Key   string
-	game1Media string
-	game1Trans string
-	game2ID    string
-	game2Key   string
-	rom1Bytes  []byte
-	rom2Bytes  []byte
-	mediaBytes []byte
-	transBytes []byte
-	biosBytes  []byte
+	dirID        string
+	tagID        string
+	biosID       string
+	biosKey      string
+	game1ID      string
+	game1FileID  string
+	game1Key     string
+	game1Members []model.GameFileMember
+	game1Media   string
+	game1Trans   string
+	game2ID      string
+	game2Key     string
+	rom1Bytes    []byte
+	rom2Bytes    []byte
+	mediaBytes   []byte
+	transBytes   []byte
+	biosBytes    []byte
 }
 
 func seedLibrary(t *testing.T, repo *persistence.Repository, store *storage.Store, now time.Time) seededLibrary {
@@ -64,7 +67,6 @@ func seedLibrary(t *testing.T, repo *persistence.Repository, store *storage.Stor
 	s := seededLibrary{
 		dirID: uuid.NewString(), tagID: uuid.NewString(), biosID: uuid.NewString(),
 		game1ID: uuid.NewString(), game2ID: uuid.NewString(),
-		rom1Bytes:  bytes.Repeat([]byte("ROM-ONE-PAYLOAD-"), 45000),
 		rom2Bytes:  bytes.Repeat([]byte("ROM-TWO-PAYLOAD-"), 5000),
 		mediaBytes: []byte("PNG-COVER-BYTES-12345"),
 		transBytes: []byte(`{"entries":[{"src":"hi","dst":"你好"}]}`),
@@ -102,30 +104,63 @@ func seedCatalogAndBIOS(t *testing.T, repo *persistence.Repository, store *stora
 	}
 }
 
+func buildSeedProjectPackage(t *testing.T, store *storage.Store, gameID string,
+) (model.GameFile, []byte) {
+	t.Helper()
+	ctx := t.Context()
+	opID := uuid.NewString()
+	entries := map[string][]byte{
+		"assets/title.png":  bytes.Repeat([]byte("PNG-DATA"), 128),
+		"data/main.bin":     bytes.Repeat([]byte("ROM-ONE-PAYLOAD-"), 45000),
+		"scripts/init.json": []byte(`{"entry":"data/main.bin","version":1}`),
+	}
+	contentFiles := make([]model.ContentFile, 0, len(entries))
+	for name, payload := range entries {
+		staged, err := store.Stage(ctx, opID, bytes.NewReader(payload))
+		mustNoErr(t, err)
+		contentFiles = append(contentFiles, model.ContentFile{
+			LogicalKey: name, SizeBytes: staged.Size, SHA256: staged.SHA256, StorageKey: staged.Key,
+		})
+	}
+	packed, err := store.BuildPackage(ctx, gameID, contentFiles)
+	mustNoErr(t, err)
+	f, err := store.Read(packed.StorageKey)
+	mustNoErr(t, err)
+	raw, err := io.ReadAll(f)
+	_ = f.Close()
+	mustNoErr(t, err)
+	return packed, raw
+}
+
 func seedGamesAndAttachments(t *testing.T, repo *persistence.Repository, store *storage.Store,
 	s *seededLibrary, adminID string, nowMs int64,
 ) {
 	t.Helper()
 	ctx := t.Context()
-	g1File := mustWriteManaged(t, store, "games", s.game1ID, s.rom1Bytes)
+	packed, packedBytes := buildSeedProjectPackage(t, store, s.game1ID)
+	s.rom1Bytes = packedBytes
+	s.game1FileID = packed.ID
+	s.game1Key = packed.StorageKey
+	s.game1Members = packed.Members
+
+	g1File := storage.File{Key: packed.StorageKey, Size: packed.SizeBytes, SHA256: packed.SHA256}
 	g1Media := mustWriteManaged(t, store, "games", s.game1ID, s.mediaBytes)
 	g1Trans := mustWriteManaged(t, store, "games", s.game1ID, s.transBytes)
 	g2File := mustWriteManaged(t, store, "games", s.game2ID, s.rom2Bytes)
-	s.game1Key, s.game1Media, s.game1Trans, s.game2Key = g1File.Key, g1Media.Key, g1Trans.Key, g2File.Key
+	s.game1Media, s.game1Trans, s.game2Key = g1Media.Key, g1Trans.Key, g2File.Key
 
-	g1FileID := uuid.NewString()
-	insertSeedGame(t, repo, s.dirID, s.game1ID, "Chrono Adventure", g1File, g1FileID, "project_package", nowMs)
+	insertSeedGame(t, repo, s.dirID, s.game1ID, "Chrono Adventure", g1File, packed.ID, "project_package", nowMs)
 	insertSeedGame(t, repo, s.dirID, s.game2ID, "Star Runner", g2File, uuid.NewString(), "primary", nowMs)
 
+	for _, member := range packed.Members {
+		mustNoErr(t, repo.Execute(ctx, `INSERT INTO game_file_member_tab
+ (game_file_id,logical_path,data_offset,size_bytes,sha256,media_type) VALUES ($1,$2,$3,$4,$5,$6)`,
+			packed.ID, member.LogicalPath, member.DataOffset, member.SizeBytes, member.SHA256, member.MediaType))
+	}
 	for _, stmt := range []struct {
 		sql  string
 		args []any
 	}{
-		{
-			`INSERT INTO game_file_member_tab (game_file_id,logical_path,data_offset,size_bytes,sha256,media_type)
- VALUES ($1,'data/main.bin',64,128,$2,'application/octet-stream')`,
-			[]any{g1FileID, g1File.SHA256},
-		},
 		{
 			`INSERT INTO game_media_tab (id,game_id,kind,ordinal,storage_key,media_type,width_px,height_px,
  size_bytes,sha256,status,created_at_ms,updated_at_ms,active_slot)
@@ -290,7 +325,30 @@ func assertEmptyRestoreAndIdempotency(t *testing.T, cfg model.BackupConfig, remo
 	if taskState.Status != model.BackupTaskStateCompleted || taskState.FailedItems != 0 {
 		t.Fatalf("restore failed: state=%+v", taskState)
 	}
+	assertSnapshotOmitsPackageMembers(t, cfg, remote, snap)
 	assertRestoredBytesAndIdempotency(t, dstMgr, dstRepo, dstStore, adminID, seeded, snap)
+}
+
+func assertSnapshotOmitsPackageMembers(t *testing.T, cfg model.BackupConfig,
+	remote *remotestore.MemoryStore, snap model.BackupSnapshotMeta,
+) {
+	t.Helper()
+	rc, _, err := remote.GetObject(t.Context(), snap.ObjectKey)
+	mustNoErr(t, err)
+	defer func() { _ = rc.Close() }()
+	reader, err := backupcrypto.OpenSnapshotReader(rc, cfg.MasterKey)
+	mustNoErr(t, err)
+	defer func() { _ = reader.Close() }()
+	for {
+		kind, _, nextErr := reader.Next()
+		if errors.Is(nextErr, io.EOF) {
+			return
+		}
+		mustNoErr(t, nextErr)
+		if kind == "game_members" {
+			t.Fatal("snapshot unexpectedly contained game_members record")
+		}
+	}
 }
 
 func assertRestoredBytesAndIdempotency(t *testing.T, dstMgr *backup.Manager, dstRepo *persistence.Repository,
@@ -304,6 +362,11 @@ func assertRestoredBytesAndIdempotency(t *testing.T, dstMgr *backup.Manager, dst
 	_ = f1.Close()
 	if !bytes.Equal(gotRom1, seeded.rom1Bytes) {
 		t.Fatalf("restored rom1 mismatch: got %d bytes want %d", len(gotRom1), len(seeded.rom1Bytes))
+	}
+	gotMembers, err := dstRepo.PackageMembers(ctx, seeded.game1FileID, "", 100)
+	mustNoErr(t, err)
+	if !slices.Equal(gotMembers, seeded.game1Members) {
+		t.Fatalf("restored package members mismatch:\ngot:  %+v\nwant: %+v", gotMembers, seeded.game1Members)
 	}
 	dstSummary, err := dstRepo.BackupStatusSummary(ctx)
 	mustNoErr(t, err)
@@ -584,6 +647,11 @@ func assertAutoResumeAndDismiss(t *testing.T, cfg model.BackupConfig, remote *re
 	_ = gotFile.Close()
 	if !bytes.Equal(gotBytes, seeded.rom1Bytes) {
 		t.Fatal("auto-resumed rom1 bytes mismatch")
+	}
+	gotMembers, err := dstRepo.PackageMembers(ctx, seeded.game1FileID, "", 100)
+	mustNoErr(t, err)
+	if !slices.Equal(gotMembers, seeded.game1Members) {
+		t.Fatalf("auto-resumed package members mismatch:\ngot:  %+v\nwant: %+v", gotMembers, seeded.game1Members)
 	}
 
 	previewAfter, err := mgrB.PreviewRestoreFromS3(ctx, snap.SnapshotID)
