@@ -120,7 +120,7 @@
   vertical-align: top;
 }
 
-.logs-col-time {
+.logs-time-stack {
   display: grid;
   gap: 2px;
 }

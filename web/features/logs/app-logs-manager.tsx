@@ -72,12 +72,14 @@ function LogEntryRow({ item, timeZone }: { item: AppLogEntry; timeZone: string }
   return (
     <tr>
       <td className="logs-col-time">
-        <span>{formatTime(item.lastSeenAtMs, timeZone, "compact")}</span>
-        {repeated ? (
-          <small className="logs-meta-mono">
-            首次 {formatTime(item.firstSeenAtMs, timeZone, "compact")}
-          </small>
-        ) : null}
+        <div className="logs-time-stack">
+          <span>{formatTime(item.lastSeenAtMs, timeZone, "compact")}</span>
+          {repeated ? (
+            <small className="logs-meta-mono">
+              首次 {formatTime(item.firstSeenAtMs, timeZone, "compact")}
+            </small>
+          ) : null}
+        </div>
       </td>
       <td className="logs-col-catalog">{catalogLabel(item.catalog)}</td>
       <td className="logs-col-level">
