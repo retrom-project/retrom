@@ -52,13 +52,16 @@
    bottom. A single scrolling title line keeps this geometry independent of title length. */
 .game-detail-main:has(> .launch-panel) { align-self: stretch; display: flex; flex-direction: column; }
 .game-detail-main:has(> .launch-panel) > * { flex-shrink: 0; }
-.game-detail-main:has(> .launch-panel) > .game-detail-eyebrow { margin-bottom: var(--space-2); }
+.game-detail-main:has(> .launch-panel) > .game-detail-eyebrow-row { margin-bottom: var(--space-2); }
 .game-detail-main:has(> .launch-panel) > .game-detail-title-row { margin-bottom: var(--space-2); }
 .game-detail-main > .launch-panel { margin-top: auto; padding-top: var(--space-2); }
 .game-detail-tags { height: 32px; display: flex; align-items: center; flex-wrap: nowrap; gap: var(--space-2); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .game-detail-tags::-webkit-scrollbar { display: none; }
 .game-detail-tags > a:focus-visible { outline-offset: -2px; }
 .game-detail-tags > a { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.game-detail-eyebrow-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); min-width: 0; }
+.game-detail-eyebrow-row > .game-detail-eyebrow { margin: 0; min-width: 0; }
+.game-detail-eyebrow-row .favorite-actions { flex: 0 0 auto; }
 .game-detail-eyebrow { display: inline-flex; align-items: center; width: fit-content; max-width: 100%; min-height: 26px; margin: 0 0 var(--space-2); padding: 2px 10px; border: 1px solid var(--line); border-radius: var(--radius-cover); background: var(--surface-subtle); color: var(--ink); font-size: var(--text-caption); font-weight: var(--weight-medium); transition: border-color .15s ease, color .15s ease; }
 .game-detail-eyebrow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-box: trim-both cap alphabetic; padding-block: var(--space-1); }
 a.game-detail-eyebrow:hover { border-color: var(--purple-line); color: var(--purple-dark); }
@@ -112,6 +115,13 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
 .game-detail-video-stage:hover .game-detail-media-controls { opacity: 1; }
 .game-detail-overview { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-items: stretch; gap: var(--space-5); margin-block: var(--space-5); }
 .game-detail-overview h2, .game-detail-saves-head h2 { margin: 0 0 var(--space-4); font-size: var(--text-section); font-weight: var(--weight-semibold); }
+.detail-share-button { position: relative; flex: 0 0 auto; width: 36px; height: 36px; min-height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: white; border: 1px solid rgb(255 255 255 / 26%); border-radius: 50%; background: rgb(16 22 34 / 72%); backdrop-filter: blur(8px); cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.detail-share-button::after { content: ""; position: absolute; inset: -4px; }
+.detail-share-button > svg { width: 17px; height: 17px; flex: 0 0 17px; display: block; }
+.detail-share-button:hover:not(:disabled) { border-color: var(--purple-line); background: rgb(48 41 67 / 92%); }
+.detail-share-button:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+.detail-share-button.is-copied { color: var(--cyan); border-color: var(--cyan-line); background: rgb(18 46 54 / 88%); }
+.detail-share-button:disabled { opacity: .58; cursor: wait; }
 .game-detail-about, .game-detail-facts { min-width: 0; padding: var(--space-5); }
 .game-detail-description { max-height: 220px; overflow-y: auto; scrollbar-gutter: stable; color: var(--ink); font-size: var(--text-body); line-height: 1.8; overflow-wrap: anywhere; }
 .game-detail-description.is-empty { color: var(--muted); }
@@ -184,7 +194,8 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
   .game-detail-poster { flex: none; aspect-ratio: 5 / 7; }
   .game-detail-media-placeholder { padding: var(--space-3); }
   .game-detail-media-placeholder span { font-size: var(--text-small); }
-  .game-detail-main { align-self: center; container-type: normal; }
+  .game-detail-main { align-self: start; container-type: normal; }
+  .game-detail-eyebrow-row { gap: var(--space-2); margin-bottom: var(--space-2); }
   .game-detail-title-row { margin-bottom: var(--space-1); gap: var(--space-2); }
   .game-detail-title-row h1 { font-size: var(--text-heading); }
   .game-detail-tags[data-empty="true"] { display: none; }
@@ -206,5 +217,5 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
   .game-detail-drawer-backdrop { z-index: 205; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .game-detail-media-cover, .game-detail-media-video, .game-detail-media-controls, .game-detail-preview-badge, .game-detail-preview-tab { transition: none; }
+  .game-detail-media-cover, .game-detail-media-video, .game-detail-media-controls, .game-detail-preview-badge, .game-detail-preview-tab, .detail-share-button { transition: none; }
 }

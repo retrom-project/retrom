@@ -25,6 +25,7 @@ export type AppIconName =
   | "arrow-up"
   | "chevron-down"
   | "search"
+  | "share"
   | "pencil"
   | "x"
   | "grip"
@@ -169,6 +170,14 @@ const paths: Record<AppIconName, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-4-4" />
+    </>
+  ),
+  share: (
+    <>
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98" />
     </>
   ),
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,

@@ -32,6 +32,7 @@ import { useMobilePlayerLayout, usePlayerDebugState, useDesktopPlayerPointer } f
 import { usePlayerSurfacePause } from "./use-player-surface-pause";
 import { createPlayerHostNetworkTracker, type PlayerHostNetworkTracker } from "./player-network-debug";
 import { AppIcon } from "@/components/app-icon";
+import { useGameLinkShare } from "@/components/share-game-link";
 import { usePlayerControlGuide } from "./use-player-control-guide";
 import { usePlayerInputProfiles, useSyncPlayerInputRuntime } from "./use-player-input-profiles";
 import { PlayerSecondaryOverlays } from "./player-input-mapping-layer";
@@ -126,6 +127,7 @@ function PlayerContent({
   const immersive = returnTo.startsWith("/immersive");
   const [debugOpen, setDebugOpen] = usePlayerDebugState(defaultDebugOpen, immersive);
   const { notify } = useToast();
+  const gameShare = useGameLinkShare();
   const reportError = useCallback((message: string) => notify({ tone: "bad", message }), [notify]);
   const exitRequest = useRef<() => void>(() => {});
   const exitDismiss = useRef<() => boolean>(() => false);
@@ -222,7 +224,7 @@ function PlayerContent({
     exitRequest.current = () => void exit.request();
     exitDismiss.current = exit.dismiss;
   }, [exit]);
-  const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open || inputProfiles.open, stickNotice: stick.dialog.open, settings, debugOpen, editor, orientationBlocked: orientation.blocked });
+  const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open || inputProfiles.open, stickNotice: stick.dialog.open, shareFallbackOpen: Boolean(gameShare.fallbackUrl), settings, debugOpen, editor, orientationBlocked: orientation.blocked });
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
   const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError);
   const hud = usePlayerHud(state, playerHudPinned(desktopPointer, overlays, settings.open, menu), desktopPointer);
@@ -236,6 +238,7 @@ function PlayerContent({
     restoreGameFocus();
   }
   function requestExitMenu() { setMenu(false); void exit.request(); }
+  function shareGameLink() { setMenu(false); void gameShare.copyGameLink(run.gameId); }
   const ended = selfExit.resolveEnded(state);
   function showMenu() { hud.show(); if (immersive) { requestExitMenu(); } else { setMenu((value) => !value); } }
   const inputSuppressed = overlays.suppressInput;
@@ -258,7 +261,7 @@ function PlayerContent({
     menuOpen: immersive ? exit.open : menu,
     immersive,
     dialogOpen: overlays.dialogOpen,
-    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, inputProfiles: { open: inputProfiles.open, close: closeInputMapping }, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
+    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, inputProfiles: { open: inputProfiles.open, close: closeInputMapping }, shareFallback: { open: Boolean(gameShare.fallbackUrl), close: gameShare.closeFallback }, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
     onFailure: reportError,
   });
   useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);
@@ -292,6 +295,7 @@ function PlayerContent({
           onInputMapping: optionalAction(canEditInput, openInputMapping),
           onSettings: () => { setMenu(false); command(surface.pause().then(settings.show)); },
           onGameEditor: optionalAction(Boolean(editor.editor), () => { setMenu(false); command(surface.pause().then(editor.show)); }),
+          onShareLink: optionalAction(run.purpose !== "review", shareGameLink),
           onDebug: () => setDebugOpen(!debugOpen),
           onUseCover: optionalAction(run.purpose === "review", () => void reviewCover.save(readyRuntime(runtime.current))),
         }}
@@ -304,6 +308,7 @@ function PlayerContent({
           debugOpen, hostNetwork, networkWaiting, contentLoading, settings, volume, toggleMute,
           hud, saveChoice, setSaveChoice, controlGuide, inputProfiles, routingSnapshot,
           canEditInput, openInputMapping, restoreGameFocus, stick, editor, exit, ended, hostRoom,
+          shareFallbackUrl: gameShare.fallbackUrl, onCloseShareFallback: gameShare.closeFallback,
           resumeFromSurface,
         }}
       />
@@ -326,10 +331,11 @@ function PlayerContent({
   );
 }
 
-function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, exit, allowExitCancel, closeSaveChoice }: {
+function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, shareFallback, exit, allowExitCancel, closeSaveChoice }: {
   editor: { open: boolean; close: () => void };
   controlGuide: { open: boolean; close: () => void };
   inputProfiles: { open: boolean; close: () => void };
+  shareFallback: { open: boolean; close: () => void };
   exit: { open: boolean; cancel: () => Promise<void> };
   allowExitCancel: boolean;
   closeSaveChoice: () => void;
@@ -337,6 +343,7 @@ function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, exit, allowE
   if (editor.open) { editor.close(); }
   else if (inputProfiles.open) { inputProfiles.close(); }
   else if (controlGuide.open) { controlGuide.close(); }
+  else if (shareFallback.open) { shareFallback.close(); }
   else if (exit.open) { if (allowExitCancel) { void exit.cancel(); } }
   else { closeSaveChoice(); }
 }
@@ -416,11 +423,11 @@ function PlayerPauseOverlay({ state, immersive, settingsOpen, onResume }: { stat
 
 type OverlayInput = {
   exit: { open: boolean; active: boolean }; menu: boolean; saveChoice: boolean; controlsOpen: boolean; stickNotice: boolean;
-  settings: { open: boolean }; orientationBlocked: boolean; debugOpen: boolean; editor: { open: boolean; pending: boolean };
+  shareFallbackOpen: boolean; settings: { open: boolean }; orientationBlocked: boolean; debugOpen: boolean; editor: { open: boolean; pending: boolean };
 };
 function playerOverlayState(input: OverlayInput) {
   const { exit, menu, settings, debugOpen, editor, orientationBlocked } = input;
-  const prompt = input.saveChoice || input.controlsOpen || input.stickNotice;
+  const prompt = input.saveChoice || input.controlsOpen || input.stickNotice || input.shareFallbackOpen;
   const dialogOpen = exit.active || prompt || editor.open;
   return {
     dialogOpen,

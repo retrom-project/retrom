@@ -2,6 +2,7 @@
 import type { RefObject } from "react";
 import type { Schema } from "@/lib/api/types";
 import { ControlGuideSheet } from "@/components/control-guide-sheet";
+import { ManualCopyLinkDialog } from "@/components/share-game-link";
 import { applyResolvedBindingsToGuide } from "@/features/input-profiles/merge";
 import { InputMappingSheet } from "@/features/input-profiles/input-mapping-sheet";
 import type { RuntimePortRoutingSnapshotV1 } from "@/features/input-profiles/types";
@@ -30,7 +31,7 @@ export function PlayerSecondaryOverlays({
   run, ownerId, envelope, runtime, state, mobile, immersive, native, availability, saves, debugOpen,
   hostNetwork, networkWaiting, contentLoading, settings, volume, toggleMute, hud, saveChoice, setSaveChoice,
   controlGuide, inputProfiles, routingSnapshot, canEditInput, openInputMapping, restoreGameFocus, stick,
-  editor, exit, ended, hostRoom, resumeFromSurface,
+  editor, exit, ended, hostRoom, shareFallbackUrl, onCloseShareFallback, resumeFromSurface,
 }: {
   run: Schema<"Run">;
   ownerId: string;
@@ -63,6 +64,8 @@ export function PlayerSecondaryOverlays({
   exit: ReturnType<typeof usePlayerExit>;
   ended: ReturnType<ReturnType<typeof usePlayerSelfExit>["resolveEnded"]>;
   hostRoom: ReturnType<typeof usePlayerHostRoom>;
+  shareFallbackUrl: string | null;
+  onCloseShareFallback: () => void;
   resumeFromSurface: () => void;
 }) {
   const effectiveGuide = applyResolvedBindingsToGuide(
@@ -161,6 +164,7 @@ export function PlayerSecondaryOverlays({
         {...stick.dialog}
         onContinue={() => { stick.dialog.onContinue(); resumeFromSurface(); }}
       />
+      <ManualCopyLinkDialog url={shareFallbackUrl} onClose={onCloseShareFallback} />
       {!editor.open ? (
         <PlayerExitDialog
           immersive={immersive}

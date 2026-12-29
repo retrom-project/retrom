@@ -127,3 +127,35 @@ it("renders an integrated tab switcher when both save screenshot and video exist
   fireEvent.pause(videoEl);
   expect(badge).not.toHaveAttribute("data-hidden");
 });
+
+it("copies the canonical game detail URL and opens a manual-copy fallback dialog when clipboard fails", async () => {
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("blocked"));
+  const originalClipboard = navigator.clipboard;
+  const originalExecCommand = document.execCommand;
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  Object.defineProperty(document, "execCommand", { configurable: true, value: vi.fn().mockReturnValue(false) });
+  try {
+    render(<GameDetailContent detail={detail} mode="user" busy={false}
+      onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "复制游戏链接" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("已复制游戏链接");
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/games/game`);
+    expect(screen.getByRole("button", { name: "已复制游戏链接" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "已复制游戏链接" }));
+    const dialog = await screen.findByRole("dialog", { name: "复制游戏链接" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "游戏分享链接" })).toHaveValue(`${window.location.origin}/games/game`);
+    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    expect(screen.queryByRole("dialog", { name: "复制游戏链接" })).not.toBeInTheDocument();
+  } finally {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: originalExecCommand });
+  }
+});
+
+it("hides the share link button in review mode", () => {
+  render(<GameDetailContent detail={detail} mode="review" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "复制游戏链接" })).not.toBeInTheDocument();
+});

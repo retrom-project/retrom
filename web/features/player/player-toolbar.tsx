@@ -36,6 +36,7 @@ type Props = {
   onSettings: () => void;
   onSurfaceClick?: () => void;
   onGameEditor?: () => void;
+  onShareLink?: () => void;
   onUseCover?: () => void;
   moreButtonRef?: RefObject<HTMLButtonElement | null>;
   roomActive?: boolean;
@@ -100,6 +101,7 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
       <PlayerFullscreenControl menu onError={onControlError} />
+      {props.onShareLink ? <button role="menuitem" data-player-no-pause={noPause} aria-label="复制游戏链接" onClick={props.onShareLink}><AppIcon name="share" /><span>复制游戏链接</span></button> : null}
       <hr />
       <button role="menuitem" aria-label="退出游戏" className="is-danger" onClick={onExit}><AppIcon name="log-out" /><span>退出游戏</span></button>
     </div>

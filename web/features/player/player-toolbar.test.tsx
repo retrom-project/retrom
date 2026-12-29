@@ -286,3 +286,15 @@ it.each([false, true])("keeps fullscreen only in the more menu (mobile: %s)", (m
     expect(screen.queryByRole("button", {name: /全屏/})).not.toBeInTheDocument();
   } finally {vi.unstubAllGlobals(); Reflect.deleteProperty(document, "fullscreenElement");}
 });
+
+it("exposes copy game link in the more menu when enabled", () => {
+  const props = toolbarProps();
+  const onShareLink = vi.fn();
+  const view = render(<PlayerToolbar {...props} state="RUNNING" onShareLink={onShareLink} />);
+  const item = screen.getByRole("menuitem", { name: "复制游戏链接" });
+  expect(item).toBeEnabled();
+  fireEvent.click(item);
+  expect(onShareLink).toHaveBeenCalledOnce();
+  view.rerender(<PlayerToolbar {...props} state="RUNNING" />);
+  expect(screen.queryByRole("menuitem", { name: "复制游戏链接" })).not.toBeInTheDocument();
+});
