@@ -46,6 +46,9 @@ const USER_SCROLL_EVENTS: ReadonlyArray<keyof WindowEventMap> = [
   "keydown",
 ];
 
+const MIN_RESTORE_FRAMES = 2;
+const MAX_RESTORE_FRAMES = 6;
+
 function findAttributeItem(root: HTMLElement | null, attribute: string, value: string): HTMLElement | null {
   if (!root || !value) {
     return null;
@@ -57,37 +60,83 @@ function findAttributeItem(root: HTMLElement | null, attribute: string, value: s
   return root.querySelector<HTMLElement>(`[${attribute}="${escaped}"]`);
 }
 
-function scheduleScrollRestore(apply: () => void, onFinish: () => void) {
+function measureAnchorTop(root: HTMLElement | null, attribute: string, value: string): number | undefined {
+  const element = findAttributeItem(root, attribute, value);
+  if (!element || typeof element.getBoundingClientRect !== "function") {
+    return undefined;
+  }
+  const rect = element.getBoundingClientRect();
+  return rect.height > 0 && Number.isFinite(rect.top) ? Math.round(rect.top) : undefined;
+}
+
+function alignAnchorElement(element: HTMLElement, expectedTop: number): "settled" | "adjusted" | "unavailable" {
+  if (typeof element.getBoundingClientRect !== "function") {
+    return "unavailable";
+  }
+  const rect = element.getBoundingClientRect();
+  if (rect.height <= 0 || !Number.isFinite(rect.top)) {
+    return "unavailable";
+  }
+  const delta = rect.top - expectedTop;
+  if (Math.abs(delta) <= 1) {
+    return "settled";
+  }
+  const nextY = Math.max(0, Math.round(window.scrollY + delta));
+  if (nextY === Math.round(window.scrollY)) {
+    return "settled";
+  }
+  window.scrollTo(0, nextY);
+  return "adjusted";
+}
+
+function scheduleScrollRestore(apply: () => boolean, onFinish: () => void) {
   apply();
   let cancelled = false;
-  const cancel = () => {
-    cancelled = true;
-    onFinish();
-  };
-  for (const event of USER_SCROLL_EVENTS) {
-    window.addEventListener(event, cancel, { passive: true, once: true });
-  }
-  let raf2 = 0;
-  const raf1 = window.requestAnimationFrame(() => {
+  let frameCount = 0;
+  let settledFrames = 0;
+  let rafId = 0;
+  const finish = () => {
     if (cancelled) {
       return;
     }
-    apply();
-    raf2 = window.requestAnimationFrame(() => {
-      if (!cancelled) {
-        apply();
-        onFinish();
-      }
-    });
-  });
-  return () => {
     cancelled = true;
-    window.cancelAnimationFrame(raf1);
-    if (raf2) {
-      window.cancelAnimationFrame(raf2);
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
     }
     for (const event of USER_SCROLL_EVENTS) {
-      window.removeEventListener(event, cancel);
+      window.removeEventListener(event, finish);
+    }
+    onFinish();
+  };
+  for (const event of USER_SCROLL_EVENTS) {
+    window.addEventListener(event, finish, { passive: true, once: true });
+  }
+  const step = () => {
+    if (cancelled) {
+      return;
+    }
+    frameCount += 1;
+    const settled = apply();
+    settledFrames = settled ? settledFrames + 1 : 0;
+    if (
+      (frameCount >= MIN_RESTORE_FRAMES && settledFrames >= MIN_RESTORE_FRAMES) ||
+      frameCount >= MAX_RESTORE_FRAMES
+    ) {
+      finish();
+      return;
+    }
+    rafId = window.requestAnimationFrame(step);
+  };
+  rafId = window.requestAnimationFrame(step);
+  return () => {
+    cancelled = true;
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    for (const event of USER_SCROLL_EVENTS) {
+      window.removeEventListener(event, finish);
     }
   };
 }
@@ -96,33 +145,51 @@ function applyRestoreScroll(
   target: ListScrollRestoreTarget<WindowedPage, TitleLetter>,
   viewMode: LibraryViewMode,
   container: HTMLElement | null,
-) {
-  if (target.viewMode !== viewMode) {
-    const card = findAttributeItem(container, "data-window-item", target.gameId);
-    if (card && typeof card.scrollIntoView === "function") {
-      card.scrollIntoView({ block: "center", behavior: "auto" });
-      return;
+): boolean {
+  const card =
+    findAttributeItem(container, "data-window-item", target.gameId) ??
+    (target.fallbackGameId
+      ? findAttributeItem(container, "data-window-item", target.fallbackGameId)
+      : null);
+  if (card) {
+    if (target.viewMode !== viewMode) {
+      if (typeof card.scrollIntoView === "function") {
+        card.scrollIntoView({ block: "center", behavior: "auto" });
+        return true;
+      }
+    } else if (typeof target.anchorTop === "number" && Number.isFinite(target.anchorTop)) {
+      const outcome = alignAnchorElement(card, target.anchorTop);
+      if (outcome !== "unavailable") {
+        return outcome === "settled";
+      }
     }
   }
   window.scrollTo(0, target.scrollY);
+  return true;
 }
 
 function applyDirectoryLandingScroll(
   target: DirectoryLandingScrollSnapshot,
   container: HTMLElement | null,
-) {
-  if (
-    target.directoryId &&
-    target.viewportWidth &&
-    Math.abs(target.viewportWidth - window.innerWidth) > 40
-  ) {
-    const card = findAttributeItem(container, "data-directory-id", target.directoryId);
-    if (card && typeof card.scrollIntoView === "function") {
-      card.scrollIntoView({ block: "center", behavior: "auto" });
-      return;
+): boolean {
+  const card = target.directoryId
+    ? findAttributeItem(container, "data-directory-id", target.directoryId)
+    : null;
+  if (card) {
+    if (target.viewportWidth && Math.abs(target.viewportWidth - window.innerWidth) > 40) {
+      if (typeof card.scrollIntoView === "function") {
+        card.scrollIntoView({ block: "center", behavior: "auto" });
+        return true;
+      }
+    } else if (typeof target.anchorTop === "number" && Number.isFinite(target.anchorTop)) {
+      const outcome = alignAnchorElement(card, target.anchorTop);
+      if (outcome !== "unavailable") {
+        return outcome === "settled";
+      }
     }
   }
   window.scrollTo(0, target.scrollY);
+  return true;
 }
 
 /** Hydration-safe check for whether returning to href can restore a saved list position. */
@@ -202,21 +269,26 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
     }
   }, [href, restoreTarget]);
 
-  return useCallback((gameId: string) => {
-    const current = latestRef.current;
-    if (!current.page || !current.page.items.length) {
-      return;
-    }
-    saveListScrollSnapshot({
-      href: current.href,
-      page: current.page,
-      letters: current.letters.length ? current.letters : undefined,
-      meta: current.meta,
-      scrollY: window.scrollY,
-      gameId,
-      viewMode: current.viewMode,
-    });
-  }, []);
+  return useCallback(
+    (gameId: string) => {
+      const current = latestRef.current;
+      if (!current.page || !current.page.items.length) {
+        return;
+      }
+      const anchorTop = measureAnchorTop(containerRef.current, "data-window-item", gameId);
+      saveListScrollSnapshot({
+        href: current.href,
+        page: current.page,
+        letters: current.letters.length ? current.letters : undefined,
+        meta: current.meta,
+        scrollY: window.scrollY,
+        gameId,
+        ...(anchorTop !== undefined ? { anchorTop } : {}),
+        viewMode: current.viewMode,
+      });
+    },
+    [containerRef],
+  );
 }
 
 /** Coordinates saving scroll before leaving /library directory landing and restoring on return. */
@@ -234,10 +306,15 @@ export function useDirectoryLandingScroll(showDirectoryLanding: boolean) {
       if (!showDirectoryLanding) {
         return;
       }
+      const anchorTop =
+        directoryId && typeof document !== "undefined"
+          ? measureAnchorTop(document.body, "data-directory-id", directoryId)
+          : undefined;
       saveDirectoryLandingScroll({
         scrollY: window.scrollY,
         directoryId,
         viewportWidth: window.innerWidth,
+        ...(anchorTop !== undefined ? { anchorTop } : {}),
       });
     },
     [showDirectoryLanding],
