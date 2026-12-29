@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useEdgeFadeRail } from "@/lib/use-edge-fade-rail";
 import type { Schema } from "@/lib/api/types";
 import { AppIcon } from "@/components/app-icon";
+import { ManualCopyLinkDialog, useGameLinkShare } from "@/components/share-game-link";
 import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
 import { requestListScrollRestore } from "@/lib/list-scroll-cache";
@@ -99,21 +100,21 @@ function DetailControls({
 }) {
   const { game } = detail;
   const tagRail = useEdgeFadeRail<HTMLDivElement>();
+  const share = useGameLinkShare();
   return (
     <div className="game-detail-main">
-      {mode === "review" ? (
-        <p className="game-detail-eyebrow" title={game.directoryName}><span>{game.directoryName}</span></p>
-      ) : (
-        <Link
-          className="game-detail-eyebrow"
-          href={`/library?platformInstanceId=${encodeURIComponent(game.platformInstanceId)}`}
-          title={`在游戏库中查看「${game.directoryName}」`}
-        >
-          <span>{game.directoryName}</span>
-        </Link>
-      )}
-      <div className="game-detail-title-row">
-        <DetailTitle title={game.title} />
+      <div className="game-detail-eyebrow-row">
+        {mode === "review" ? (
+          <p className="game-detail-eyebrow" title={game.directoryName}><span>{game.directoryName}</span></p>
+        ) : (
+          <Link
+            className="game-detail-eyebrow"
+            href={`/library?platformInstanceId=${encodeURIComponent(game.platformInstanceId)}`}
+            title={`在游戏库中查看「${game.directoryName}」`}
+          >
+            <span>{game.directoryName}</span>
+          </Link>
+        )}
         {mode !== "review" ? (
           <div className="favorite-actions favorite-actions-detail">
             <button
@@ -125,8 +126,21 @@ function DetailControls({
             >
               <AppIcon name="heart" />
             </button>
+            <button
+              type="button"
+              className={`detail-share-button${share.copied ? " is-copied" : ""}`}
+              aria-label={share.copied ? "已复制游戏链接" : "复制游戏链接"}
+              title="复制游戏链接"
+              onClick={() => void share.copyGameLink(game.id)}
+            >
+              <AppIcon name={share.copied ? "check" : "share"} />
+            </button>
           </div>
         ) : null}
+      </div>
+      <ManualCopyLinkDialog url={share.fallbackUrl} onClose={share.closeFallback} portalToBody />
+      <div className="game-detail-title-row">
+        <DetailTitle title={game.title} />
       </div>
       <div className="game-detail-tags edge-fade-rail" data-empty={game.tags.length === 0 ? "true" : undefined} ref={tagRail}>
         {game.tags.map((tag) => (

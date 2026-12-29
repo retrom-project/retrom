@@ -53,17 +53,14 @@ export function GameDetailPreview({
           </div>
         </div>
         <div className="game-detail-main">
-          <Link
-            className="game-detail-eyebrow"
-            href={`/library?platformInstanceId=${encodeURIComponent(game.platformInstanceId)}`}
-            title={`在游戏库中查看「${game.directoryName}」`}
-          >
-            <span>{game.directoryName}</span>
-          </Link>
-          <div className="game-detail-title-row">
-            <h1 className="game-detail-title edge-fade-rail" title={game.title}>
-              <span>{game.title}</span>
-            </h1>
+          <div className="game-detail-eyebrow-row">
+            <Link
+              className="game-detail-eyebrow"
+              href={`/library?platformInstanceId=${encodeURIComponent(game.platformInstanceId)}`}
+              title={`在游戏库中查看「${game.directoryName}」`}
+            >
+              <span>{game.directoryName}</span>
+            </Link>
             <div className="favorite-actions favorite-actions-detail">
               <button
                 type="button"
@@ -74,7 +71,20 @@ export function GameDetailPreview({
               >
                 <AppIcon name="heart" />
               </button>
+              <button
+                type="button"
+                className="detail-share-button"
+                aria-label="复制游戏链接"
+                disabled
+              >
+                <AppIcon name="share" />
+              </button>
             </div>
+          </div>
+          <div className="game-detail-title-row">
+            <h1 className="game-detail-title edge-fade-rail" title={game.title}>
+              <span>{game.title}</span>
+            </h1>
           </div>
           <div className="game-detail-tags edge-fade-rail" data-empty={game.tags.length === 0 ? "true" : undefined}>
             {game.tags.map((tag) => (
