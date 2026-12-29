@@ -156,6 +156,10 @@ function overlayCatalog(
     properties.overlayRoot = { type: "string" };
     properties.overlayFontPath = { type: "string" };
     if (coreId === "catsystem2_web" || coreId === "livenyan") {properties.textCodepagePath = {type: "string"};}
+    if (coreId === "qlie") {
+      properties.gbkWrappers = { type: "boolean" };
+      properties.relaxedRuby = { type: "boolean" };
+    }
   }
   return {
     platforms: [{ id: platformId, name: platformName }],
@@ -492,6 +496,86 @@ it("omits the launch scheme grid cell when a LiveMaker project has no launch sch
   const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
   expect(optionGrid?.children).toHaveLength(4);
   expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+});
+
+it("shows LaunchSchemeSelector for entryless QLIE projects, hides managed overlay fields, and keeps CN switches", async () => {
+  mocks.catalog = overlayCatalog(
+    "qlie", "QLIE", "qlie", "QLIE (CrySirror)", "QLIE_PROJECT",
+    ["auto", "sjis", "gbk", "utf8"], true,
+  );
+  const original: Schema<"RuntimeConfig"> = {
+    content: { kind: "QLIE_PROJECT" },
+    cores: { qlie: { options: { textEncoding: "auto" } } },
+  };
+  const patched: Schema<"RuntimeConfig"> = {
+    content: { kind: "QLIE_PROJECT" },
+    cores: {
+      qlie: {
+        options: {
+          textEncoding: "gbk",
+          overlayRoot: ".retrom/patches/chs",
+          overlayFontPath: ".retrom/patches/chs/font.ttf",
+          gbkWrappers: true,
+          relaxedRuby: true,
+        },
+      },
+    },
+  };
+  mocks.post.mockResolvedValue({
+    data: {
+      selectedId: "original",
+      items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/chs", label: "简中汉化补丁", configuration: patched },
+      ],
+    },
+    response: new Response(),
+  });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="qlie" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={original} gameId="qlie-game" coreIds={["qlie"]} files={[]} onChange={onChange}
+    />,
+  );
+  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+  expect(screen.getByText("QLIE 游戏项目")).toBeInTheDocument();
+  const selector = await screen.findByRole("combobox", { name: "启动方案" });
+  expect(selector).toHaveValue("original");
+  await waitFor(() => {
+    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
+  });
+  expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid"));
+  expect(screen.getByRole("checkbox", { name: "GBK 兼容包装符" })).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "宽松注音（Ruby）解析" })).toBeInTheDocument();
+  fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
+  expect(onChange).toHaveBeenCalledWith(patched);
+});
+
+it("omits the launch scheme grid cell when a QLIE project has no launch schemes", async () => {
+  mocks.catalog = overlayCatalog(
+    "qlie", "QLIE", "qlie", "QLIE (CrySirror)", "QLIE_PROJECT",
+    ["auto", "sjis", "gbk", "utf8"], true,
+  );
+  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+  const onChange = vi.fn();
+  render(
+    <RuntimeConfigEditor
+      coreId="qlie" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind: "QLIE_PROJECT" }, cores: { qlie: { options: { textEncoding: "auto" } } } }}
+      gameId="single-qlie" coreIds={["qlie"]} files={[]} onChange={onChange}
+    />,
+  );
+  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
+  expect(optionGrid?.children).toHaveLength(5);
+  expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+  fireEvent.click(screen.getByRole("checkbox", { name: "GBK 兼容包装符" }));
+  expect(onChange).toHaveBeenLastCalledWith({
+    content: { kind: "QLIE_PROJECT" },
+    cores: { qlie: { options: { textEncoding: "auto", gbkWrappers: true } } },
+  });
 });
 
 function tyranoCatalog(): Schema<"RuntimeCatalog"> {

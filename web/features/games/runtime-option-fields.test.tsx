@@ -93,3 +93,29 @@ it("presents J2ME screenSize choices in Chinese while preserving option values",
   fireEvent.change(select, {target: {value: ""}});
   expect(onChange).toHaveBeenLastCalledWith({});
 });
+
+it("presents QLIE text encoding and Chinese compatibility switches in Chinese", () => {
+  const fields = optionDescriptors({
+    required: ["textEncoding"],
+    properties: {
+      textEncoding: {type: "string", enum: ["auto", "sjis", "gbk", "utf8"]},
+      gbkWrappers: {type: "boolean"},
+      relaxedRuby: {type: "boolean"},
+    },
+  });
+  const onChange = vi.fn();
+  render(<RuntimeOptionFields fields={fields} options={{textEncoding: "auto"}} onChange={onChange} />);
+  const encoding = screen.getByRole("combobox", {name: "脚本文字编码"});
+  expect(within(encoding).getByRole("option", {name: "自动识别（推荐）"})).toHaveValue("auto");
+  expect(within(encoding).getByRole("option", {name: "日文（Shift-JIS）"})).toHaveValue("sjis");
+  expect(within(encoding).getByRole("option", {name: "简体中文（GBK）"})).toHaveValue("gbk");
+  expect(within(encoding).getByRole("option", {name: "UTF-8"})).toHaveValue("utf8");
+  const gbkWrappers = screen.getByRole("checkbox", {name: "GBK 兼容包装符"});
+  const relaxedRuby = screen.getByRole("checkbox", {name: "宽松注音（Ruby）解析"});
+  expect(gbkWrappers).not.toBeChecked();
+  expect(relaxedRuby).not.toBeChecked();
+  fireEvent.click(gbkWrappers);
+  expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", gbkWrappers: true});
+  fireEvent.click(relaxedRuby);
+  expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", relaxedRuby: true});
+});
