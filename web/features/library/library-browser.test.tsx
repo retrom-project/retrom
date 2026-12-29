@@ -488,3 +488,124 @@ it("renders mobile directory cards immediately from view cache while revalidatin
     expect(screen.getByRole("button", { name: /GBA 汉化/u })).toHaveTextContent("31 款游戏"),
   );
 });
+
+it("aligns the clicked card anchor on mobile tag-list return even when offscreen intrinsic heights shift scrollY", async () => {
+  mocks.phone = true;
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${index}`, `Hack ${String(index).padStart(2, "0")}`, "A", directories[0]),
+  );
+  const pageTwo = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${24 + index}`, `Hack ${String(24 + index).padStart(2, "0")}`, "S", directories[0]),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 48,
+  }));
+
+  let simulatedScrollY = 38246;
+  let cardDocTop = 38246 + 286;
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => simulatedScrollY,
+    set: (value: number) => {
+      simulatedScrollY = value;
+    },
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation((_x, y) => {
+    if (typeof y === "number") {
+      simulatedScrollY = y;
+    }
+  });
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  const origRect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    if (this.getAttribute("data-window-item") === "g-40") {
+      const top = cardDocTop - simulatedScrollY;
+      return { x: 0, y: top, top, bottom: top + 273, left: 0, right: 166, width: 166, height: 273, toJSON: () => ({}) };
+    }
+    return origRect.call(this);
+  };
+
+  const first = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Hack 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Hack 40" })).toBeVisible());
+  fireEvent.click(screen.getByRole("link", { name: "Hack 40" }));
+  first.unmount();
+
+  // Simulate remount where offscreen cards above g-40 inflate by +1800px before layout settles.
+  simulatedScrollY = 0;
+  cardDocTop = 38246 + 286 + 1800;
+  scrollTo.mockClear();
+  requestListScrollRestore("/library?tagId=tag-hack");
+  const returned = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
+  expect(screen.getByRole("heading", { name: "Hack 40" })).toBeVisible();
+  expect(simulatedScrollY).toBe(38246 + 1800);
+  const restoredCard = document.querySelector('[data-window-item="g-40"]')!;
+  expect(restoredCard.getBoundingClientRect().top).toBe(286);
+  returned.unmount();
+
+  HTMLElement.prototype.getBoundingClientRect = origRect;
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});
+
+it("waits for async letter headings on cold reload fallback before applying scroll restoration", async () => {
+  mocks.phone = true;
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeGame(`g-${index}`, `Hack ${String(index).padStart(2, "0")}`, "A", directories[0]),
+  );
+  mocks.loadGames.mockResolvedValue({
+    items: pageOne,
+    offset: 0,
+    limit: 24,
+    total: 48,
+  });
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 920, configurable: true, writable: true });
+
+  const first = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Hack 10" })).toBeVisible());
+  fireEvent.click(screen.getByRole("link", { name: "Hack 10" }));
+  first.unmount();
+
+  // Simulate full reload: drop in-memory snapshot while keeping sessionStorage metadata.
+  const persisted = window.sessionStorage.getItem("retrom.listScroll.snapshot");
+  const { clearListScrollCache } = await import("@/lib/list-scroll-cache");
+  clearListScrollCache();
+  window.sessionStorage.setItem("retrom.listScroll.snapshot", persisted!);
+
+  let resolveLetters!: (value: Array<{ letter: string; offset: number; count: number }>) => void;
+  mocks.loadGameLetters.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveLetters = resolve;
+      }),
+  );
+
+  scrollTo.mockClear();
+  requestListScrollRestore("/library?tagId=tag-hack");
+  const reloaded = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Hack 10" })).toBeVisible());
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 920);
+
+  resolveLetters([
+    { letter: "A", offset: 0, count: 24 },
+    { letter: "S", offset: 24, count: 24 },
+  ]);
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 920));
+  reloaded.unmount();
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});

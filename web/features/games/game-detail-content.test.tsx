@@ -59,10 +59,18 @@ it("uses the selected loading mode for every game-detail launch, including indiv
   expect(screen.getByRole("button", {name: "从这里继续"})).toHaveAttribute("data-variant", "secondary");
 });
 
-it("links the directory name to the library filtered by that directory", () => {
-  render(<GameDetailContent detail={detail} mode="user" busy={false}
+it("links the directory name and encoded tag ids to the filtered library", () => {
+  const tagged: Schema<"GameDetail"> = {
+    ...detail,
+    game: {
+      ...game,
+      tags: [{ id: "tag/hack+1", name: "hack", nsfw: false, version: 1, gameCount: 5 }],
+    },
+  };
+  render(<GameDetailContent detail={tagged} mode="user" busy={false}
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
   expect(screen.getByRole("link", {name: "PSP"})).toHaveAttribute("href", "/library?platformInstanceId=directory");
+  expect(screen.getByRole("link", {name: "hack"})).toHaveAttribute("href", "/library?tagId=tag%2Fhack%2B1");
 });
 
 it("keeps the directory name as plain text while reviewing an unpublished game", () => {

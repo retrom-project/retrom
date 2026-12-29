@@ -131,3 +131,55 @@ it("shows the mobile back-to-top button on saves after scrolling past one viewpo
   fireEvent.scroll(window);
   expect(screen.getByRole("button", { name: "返回顶部" })).toBeVisible();
 });
+
+it("waits for the latest featured save before restoring scroll on cold reload fallback", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, i) => makeSave(i));
+  mocks.GET.mockImplementation(async (_path: string, opts: { params: { query: { limit: number } } }) => {
+    if (opts.params.query.limit === 10) {
+      return { data: { items: [pageOne[0]], total: 24, gameCount: 24, offset: 0, limit: 10 } };
+    }
+    return { data: { items: pageOne, total: 24, gameCount: 24, offset: 0, limit: 24 } };
+  });
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 1800, configurable: true, writable: true });
+
+  const first = render(<SaveManager />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Save Game 10" })).toBeVisible());
+  fireEvent.click(screen.getAllByRole("link", { name: "查看游戏详情" })[11]);
+  first.unmount();
+
+  const persisted = window.sessionStorage.getItem("retrom.listScroll.snapshot");
+  const { clearListScrollCache } = await import("@/lib/list-scroll-cache");
+  const { clearViewCache } = await import("@/lib/view-cache");
+  clearListScrollCache();
+  clearViewCache();
+  window.sessionStorage.setItem("retrom.listScroll.snapshot", persisted!);
+
+  let resolveLatest!: (value: { data: { items: Save[]; total: number; gameCount: number; offset: number; limit: number } }) => void;
+  mocks.GET.mockImplementation((_path: string, opts: { params: { query: { limit: number } } }) => {
+    if (opts.params.query.limit === 10) {
+      return new Promise((resolve) => {
+        resolveLatest = resolve;
+      });
+    }
+    return Promise.resolve({ data: { items: pageOne, total: 24, gameCount: 24, offset: 0, limit: 24 } });
+  });
+
+  scrollTo.mockClear();
+  requestListScrollRestore("/saves");
+  const reloaded = render(<SaveManager />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Save Game 10" })).toBeVisible());
+  expect(scrollTo).not.toHaveBeenCalledWith(0, 1800);
+
+  resolveLatest({ data: { items: [pageOne[0]], total: 24, gameCount: 24, offset: 0, limit: 10 } });
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 1800));
+  reloaded.unmount();
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});

@@ -60,6 +60,8 @@ function useFavoriteData(
     [lettersEnabled, lettersResource.data, restore.initialLetters],
   );
 
+  const lettersPending =
+    lettersEnabled && lettersResource.loading && restore.initialLetters === null;
   const captureBeforeNavigate = useListScrollRestoreSync({
     restoreTarget: restore.restoreTarget,
     href: favoritesHref({ q: query, folder, sort, offset: games.base }),
@@ -67,7 +69,7 @@ function useFavoriteData(
     enabled: true,
     page: games.data,
     letters,
-    loading: games.loading,
+    loading: games.loading || lettersPending,
     containerRef: collectionRef,
   });
 

@@ -9,12 +9,14 @@ export type Resource<T> = {
 export type ResourceOptions<T> = {
   initialData?: T | null;
   onSuccess?: (data: T) => void;
+  skipInitialLoad?: boolean;
 };
 export function useResource<T>(
   loader: (signal?: AbortSignal) => Promise<T>,
   options?: ResourceOptions<T>,
 ): Resource<T> {
   const initialData = options?.initialData ?? null;
+  const skipInitialLoad = options?.skipInitialLoad ?? false;
   const [state, setState] = useState<{
     data: T | null;
     error: string;
@@ -23,13 +25,24 @@ export function useResource<T>(
   }>(() => ({ data: initialData, error: "", loading: initialData === null, source: loader }));
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const initialLoaderRef = useRef(loader);
   const initialRef = useRef(initialData);
+  const skipInitialLoadRef = useRef(skipInitialLoad);
   const onSuccessRef = useRef(options?.onSuccess);
   useLayoutEffect(() => {
     initialRef.current = initialData;
+    skipInitialLoadRef.current = skipInitialLoad;
     onSuccessRef.current = options?.onSuccess;
-  }, [initialData, options?.onSuccess]);
+  }, [initialData, skipInitialLoad, options?.onSuccess]);
   useEffect(() => {
+    if (
+      revision === 0 &&
+      skipInitialLoadRef.current &&
+      initialRef.current !== null &&
+      loader === initialLoaderRef.current
+    ) {
+      return;
+    }
     let active = true;
     const controller = new AbortController();
     void loader(controller.signal)

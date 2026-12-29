@@ -139,6 +139,8 @@ function useLibraryData(
     [lettersEnabled, lettersResource.data, restore.initialLetters],
   );
 
+  const lettersPending =
+    lettersEnabled && lettersResource.loading && restore.initialLetters === null;
   const captureBeforeNavigate = useListScrollRestoreSync({
     restoreTarget: restore.restoreTarget,
     href: currentHref(games.base),
@@ -146,7 +148,7 @@ function useLibraryData(
     enabled: listEnabled,
     page: games.data,
     letters,
-    loading: games.loading,
+    loading: games.loading || lettersPending,
     containerRef: collectionRef,
   });
 
