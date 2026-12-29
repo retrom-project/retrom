@@ -275,9 +275,13 @@ describe("BackupManager", () => {
     expect(screen.getByText(/限速：1 MiB\/s/)).toBeInTheDocument();
     expect(screen.getByText(/Key ID: 0123456789abcdef/)).toBeInTheDocument();
 
+    expect(screen.queryByRole("button", { name: "立即同步" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "立即生成快照" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "修改配置" })).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "暂停同步" }));
     expect(await screen.findByText("已手动暂停")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "立即同步" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "开启同步" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "5 MiB/s" }));
     await waitFor(() => {

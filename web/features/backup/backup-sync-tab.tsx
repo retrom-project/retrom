@@ -21,6 +21,10 @@ function BackupObjectsTable({
   searchQuery,
   offset,
   limit,
+  failedCount,
+  retryDisabled,
+  busyAction,
+  onRetryFailed,
   onStatusFilterChange,
   onTableFilterChange,
   onSearchChange,
@@ -34,6 +38,10 @@ function BackupObjectsTable({
   searchQuery: string;
   offset: number;
   limit: number;
+  failedCount: number;
+  retryDisabled: boolean;
+  busyAction: string;
+  onRetryFailed: () => void;
   onStatusFilterChange: (value: string) => void;
   onTableFilterChange: (value: string) => void;
   onSearchChange: (value: string) => void;
@@ -54,6 +62,16 @@ function BackupObjectsTable({
               : `共 ${totalObjects} 条备份映射记录`}
           </p>
         </div>
+        {failedCount > 0 ? (
+          <button
+            className="button secondary"
+            type="button"
+            disabled={retryDisabled}
+            onClick={onRetryFailed}
+          >
+            {busyAction === "retry" ? "重置中…" : "重试失败项"}
+          </button>
+        ) : null}
       </div>
       <div className="panel-body">
         <div className="filter-bar">
@@ -176,9 +194,7 @@ export function BackupSyncTab({
   onPageChange,
   onToggleSync,
   onUpdateControl,
-  onSyncNow,
   onRetryFailed,
-  onCreateSnapshot,
   onGoSettings,
 }: {
   status: BackupStatusResponse;
@@ -196,9 +212,7 @@ export function BackupSyncTab({
   onPageChange: (nextOffset: number) => void;
   onToggleSync: (nextEnabled: boolean) => void;
   onUpdateControl: (body: BackupControlRequest) => void;
-  onSyncNow: () => void;
   onRetryFailed: () => void;
-  onCreateSnapshot: () => void;
   onGoSettings: () => void;
 }) {
   const timeZone = useBrowserTimeZone();
@@ -242,10 +256,6 @@ export function BackupSyncTab({
         busyAction={busyAction}
         onToggleSync={onToggleSync}
         onUpdateControl={onUpdateControl}
-        onSyncNow={onSyncNow}
-        onRetryFailed={onRetryFailed}
-        onCreateSnapshot={onCreateSnapshot}
-        onGoSettings={onGoSettings}
       />
 
       <BackupObjectsTable
@@ -257,6 +267,10 @@ export function BackupSyncTab({
         searchQuery={searchQuery}
         offset={offset}
         limit={limit}
+        failedCount={status.summary.failed.count}
+        retryDisabled={busyAction !== "" || status.task.status === "running" || !status.sync.enabled}
+        busyAction={busyAction}
+        onRetryFailed={onRetryFailed}
         onStatusFilterChange={onStatusFilterChange}
         onTableFilterChange={onTableFilterChange}
         onSearchChange={onSearchChange}

@@ -191,72 +191,30 @@ function formatScheduleSummary(status: BackupStatusResponse, timeZone: string): 
   return "尚未执行巡检";
 }
 
-function SyncControlButtons({
-  status,
-  allSynced,
+function SyncToggleButton({
+  syncEnabled,
   busyAction,
   onToggleSync,
-  onSyncNow,
-  onRetryFailed,
-  onCreateSnapshot,
-  onGoSettings,
 }: {
-  status: BackupStatusResponse;
-  allSynced: boolean;
+  syncEnabled: boolean;
   busyAction: string;
   onToggleSync: (nextEnabled: boolean) => void;
-  onSyncNow: () => void;
-  onRetryFailed: () => void;
-  onCreateSnapshot: () => void;
-  onGoSettings: () => void;
 }) {
-  const actionsDisabled = busyAction !== "" || status.task.status === "running";
   const toggleLabel = busyAction === "control"
     ? "切换中…"
-    : status.sync.enabled
+    : syncEnabled
       ? "暂停同步"
       : "开启同步";
 
   return (
-    <div className="backup-actions-row">
-      <button
-        className={status.sync.enabled ? "button secondary" : "button"}
-        type="button"
-        disabled={busyAction !== ""}
-        onClick={() => onToggleSync(!status.sync.enabled)}
-      >
-        {toggleLabel}
-      </button>
-      <button
-        className="button secondary"
-        type="button"
-        disabled={actionsDisabled || !status.sync.enabled}
-        onClick={onSyncNow}
-      >
-        {busyAction === "sync" ? "触发中…" : "立即同步"}
-      </button>
-      {status.summary.failed.count > 0 ? (
-        <button
-          className="button secondary"
-          type="button"
-          disabled={actionsDisabled || !status.sync.enabled}
-          onClick={onRetryFailed}
-        >
-          {busyAction === "retry" ? "重置中…" : "重试失败项"}
-        </button>
-      ) : null}
-      <button
-        className="button"
-        type="button"
-        disabled={actionsDisabled || !allSynced}
-        onClick={onCreateSnapshot}
-      >
-        {busyAction === "snapshot" ? "生成中…" : "立即生成快照"}
-      </button>
-      <button className="button secondary" type="button" onClick={onGoSettings}>
-        修改配置
-      </button>
-    </div>
+    <button
+      className={syncEnabled ? "button secondary" : "button"}
+      type="button"
+      disabled={busyAction !== ""}
+      onClick={() => onToggleSync(!syncEnabled)}
+    >
+      {toggleLabel}
+    </button>
   );
 }
 
@@ -305,20 +263,12 @@ export function BackupSyncControlPanel({
   busyAction,
   onToggleSync,
   onUpdateControl,
-  onSyncNow,
-  onRetryFailed,
-  onCreateSnapshot,
-  onGoSettings,
 }: {
   status: BackupStatusResponse;
   timeZone: string;
   busyAction: string;
   onToggleSync: (nextEnabled: boolean) => void;
   onUpdateControl: (body: BackupControlRequest) => void;
-  onSyncNow: () => void;
-  onRetryFailed: () => void;
-  onCreateSnapshot: () => void;
-  onGoSettings: () => void;
 }) {
   const backlogCount = status.summary.pending.count + status.summary.uploading.count;
   const allSynced = backlogCount === 0 && status.summary.failed.count === 0;
@@ -334,15 +284,10 @@ export function BackupSyncControlPanel({
           </div>
           <p>仅同步公共游戏库（目录、标签、BIOS、游戏本体、媒体封面与译文）；排除用户账号与存档。</p>
         </div>
-        <SyncControlButtons
-          status={status}
-          allSynced={allSynced}
+        <SyncToggleButton
+          syncEnabled={status.sync.enabled}
           busyAction={busyAction}
           onToggleSync={onToggleSync}
-          onSyncNow={onSyncNow}
-          onRetryFailed={onRetryFailed}
-          onCreateSnapshot={onCreateSnapshot}
-          onGoSettings={onGoSettings}
         />
       </div>
 

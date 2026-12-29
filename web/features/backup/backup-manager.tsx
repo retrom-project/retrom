@@ -71,9 +71,7 @@ export function BackupManager() {
               onPageChange={vm.setOffset}
               onToggleSync={(syncEnabled) => vm.updateControl({ syncEnabled })}
               onUpdateControl={vm.updateControl}
-              onSyncNow={() => vm.runSync(false)}
               onRetryFailed={() => vm.runSync(true)}
-              onCreateSnapshot={vm.createSnapshot}
               onGoSettings={() => vm.setActiveTab("settings")}
             />
           ) : vm.activeTab === "snapshots" ? (
