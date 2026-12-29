@@ -119,6 +119,7 @@ function useSaveManagerData(
     () => ({ q: filters.q, kind: filters.kind, sort: filters.sort, latest: latestData ?? undefined }),
     [filters, latestData],
   );
+  const latestPending = latest.loading && latestData === null;
   const captureBeforeNavigate = useListScrollRestoreSync({
     restoreTarget: restore.restoreTarget,
     href: currentHref,
@@ -126,7 +127,7 @@ function useSaveManagerData(
     enabled: true,
     page: saves.data,
     meta,
-    loading: saves.loading,
+    loading: saves.loading || latestPending,
     containerRef: listRef,
   });
   const reloadAll = useCallback(() => {

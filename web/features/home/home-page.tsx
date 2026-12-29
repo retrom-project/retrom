@@ -7,6 +7,7 @@ import { PhoneHome } from "./phone-home";
 import { HomeDiscover } from "./home-discover";
 import { loadHome } from "./home-data";
 import { useResource } from "@/lib/use-resource";
+import { useRouteScrollRestore } from "@/lib/use-list-scroll-restore";
 import { getCachedHome, setCachedHome } from "@/lib/view-cache";
 import { PageHeader } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -23,6 +24,7 @@ export function HomePage() {
     initialData: getCachedHome(),
     onSuccess: setCachedHome,
   });
+  useRouteScrollRestore("/", Boolean(home.data));
   const phone = usePhoneLayout();
   if (phone) {
     return (

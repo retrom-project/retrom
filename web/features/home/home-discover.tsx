@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ResourceState } from "@/components/resource-state";
 import type { Game, Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
+import { saveRouteScrollSnapshot } from "@/lib/list-scroll-cache";
 import { rememberGameReturnPath } from "@/lib/return-path";
 import { getCachedDiscover, seedGamePreview, setCachedDiscover } from "@/lib/view-cache";
 import { loadDiscover } from "./home-data";
@@ -62,6 +63,7 @@ function PhoneGame({ game }: { game: Game }) {
       onClick={() => {
         seedGamePreview(game);
         rememberGameReturnPath(game.id, "/");
+        saveRouteScrollSnapshot("/", window.scrollY);
       }}
     >
       <div className="phone-game-poster">

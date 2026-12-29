@@ -1,18 +1,23 @@
 import { beforeEach, expect, it } from "vitest";
 import {
+  captureActiveScrollSnapshot,
   clearListScrollCache,
   finishDirectoryLandingScrollRestore,
   finishListScrollRestore,
+  finishRouteScrollRestore,
   hasDirectoryLandingScrollSnapshot,
   hasListScrollSnapshot,
   normalizeListHref,
   peekDirectoryLandingScrollRestore,
   peekListScrollRestore,
+  peekRouteScrollRestore,
+  registerActiveScrollCapture,
   removeCachedListGame,
   requestDirectoryLandingScrollRestore,
   requestListScrollRestore,
   saveDirectoryLandingScroll,
   saveListScrollSnapshot,
+  saveRouteScrollSnapshot,
   updateCachedListGameFavorite,
 } from "./list-scroll-cache";
 
@@ -293,4 +298,32 @@ it("activates directory landing restore on popstate to /library but not on scope
     directoryId: "dir-nes",
     viewportWidth: 390,
   });
+});
+
+it("persists route scroll snapshots (e.g. Home) for request/popstate/reload and dispatches active capture callbacks", () => {
+  saveRouteScrollSnapshot("/", 990);
+  expect(hasListScrollSnapshot("/")).toBe(true);
+  expect(peekRouteScrollRestore("/")).toBeNull();
+
+  requestListScrollRestore("/");
+  expect(peekRouteScrollRestore("/")).toEqual({ href: "/", scrollY: 990 });
+  finishRouteScrollRestore("/");
+  expect(peekRouteScrollRestore("/")).toBeNull();
+
+  const persisted = window.sessionStorage.getItem("retrom.routeScroll.snapshot");
+  clearListScrollCache();
+  window.sessionStorage.setItem("retrom.routeScroll.snapshot", persisted!);
+  window.history.replaceState(null, "", "/");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(peekRouteScrollRestore("/")).toEqual({ href: "/", scrollY: 990 });
+
+  let captured = 0;
+  const unregister = registerActiveScrollCapture(() => {
+    captured += 1;
+  });
+  captureActiveScrollSnapshot();
+  expect(captured).toBe(1);
+  unregister();
+  captureActiveScrollSnapshot();
+  expect(captured).toBe(1);
 });

@@ -13,18 +13,24 @@ import type { TitleLetter } from "@/lib/letter-sections";
 import type { LibraryViewMode } from "@/lib/use-view-mode";
 import type { WindowedPage, WindowRestoreTarget } from "@/lib/use-windowed-resource";
 import {
+  extractListGameId,
   finishDirectoryLandingScrollRestore,
   finishListScrollRestore,
+  finishRouteScrollRestore,
   hasDirectoryLandingScrollSnapshot,
   hasListScrollSnapshot,
   peekDirectoryLandingScrollRestore,
   peekListScrollRestore,
+  peekRouteScrollRestore,
+  registerActiveScrollCapture,
   requestDirectoryLandingScrollRestore,
   saveDirectoryLandingScroll,
   saveListScrollSnapshot,
+  saveRouteScrollSnapshot,
   subscribeListScrollCache,
   type DirectoryLandingScrollSnapshot,
   type ListScrollRestoreTarget,
+  type RouteScrollSnapshot,
 } from "@/lib/list-scroll-cache";
 
 type SyncOptions<P extends WindowedPage> = {
@@ -67,6 +73,37 @@ function measureAnchorTop(root: HTMLElement | null, attribute: string, value: st
   }
   const rect = element.getBoundingClientRect();
   return rect.height > 0 && Number.isFinite(rect.top) ? Math.round(rect.top) : undefined;
+}
+
+function findViewportAnchor(
+  root: HTMLElement | null,
+  attribute: string,
+): { id: string; top?: number } | null {
+  if (!root) {
+    return null;
+  }
+  const nodes = root.querySelectorAll<HTMLElement>(`[${attribute}]`);
+  const centerY = (typeof window !== "undefined" ? window.innerHeight : 800) / 2;
+  let bestId = "";
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let bestTop: number | undefined;
+  for (const node of nodes) {
+    const id = node.getAttribute(attribute) ?? "";
+    if (!id || typeof node.getBoundingClientRect !== "function") {
+      continue;
+    }
+    const rect = node.getBoundingClientRect();
+    if (rect.height <= 0 || !Number.isFinite(rect.top)) {
+      continue;
+    }
+    const distance = Math.abs(rect.top + rect.height / 2 - centerY);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestId = id;
+      bestTop = Math.round(rect.top);
+    }
+  }
+  return bestId ? { id: bestId, top: bestTop } : null;
 }
 
 function alignAnchorElement(element: HTMLElement, expectedTop: number): "settled" | "adjusted" | "unavailable" {
@@ -269,13 +306,14 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
     }
   }, [href, restoreTarget]);
 
-  return useCallback(
-    (gameId: string) => {
+  const captureForGame = useCallback(
+    (gameId: string, anchorTopOverride?: number) => {
       const current = latestRef.current;
       if (!current.page || !current.page.items.length) {
         return;
       }
-      const anchorTop = measureAnchorTop(containerRef.current, "data-window-item", gameId);
+      const anchorTop =
+        anchorTopOverride ?? measureAnchorTop(containerRef.current, "data-window-item", gameId);
       saveListScrollSnapshot({
         href: current.href,
         page: current.page,
@@ -289,6 +327,27 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
     },
     [containerRef],
   );
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    return registerActiveScrollCapture(() => {
+      const current = latestRef.current;
+      if (!current.page || !current.page.items.length) {
+        return;
+      }
+      const viewportAnchor = findViewportAnchor(containerRef.current, "data-window-item");
+      const fallbackId = extractListGameId(current.page.items[0]) ?? "";
+      const targetId = viewportAnchor?.id ?? fallbackId;
+      if (!targetId) {
+        return;
+      }
+      captureForGame(targetId, viewportAnchor?.top);
+    });
+  }, [enabled, containerRef, captureForGame]);
+
+  return useCallback((gameId: string) => captureForGame(gameId), [captureForGame]);
 }
 
 /** Coordinates saving scroll before leaving /library directory landing and restoring on return. */
@@ -306,19 +365,32 @@ export function useDirectoryLandingScroll(showDirectoryLanding: boolean) {
       if (!showDirectoryLanding) {
         return;
       }
-      const anchorTop =
-        directoryId && typeof document !== "undefined"
+      const viewportAnchor =
+        !directoryId && typeof document !== "undefined"
+          ? findViewportAnchor(document.body, "data-directory-id")
+          : null;
+      const targetId = directoryId || viewportAnchor?.id || "";
+      const anchorTop = directoryId
+        ? typeof document !== "undefined"
           ? measureAnchorTop(document.body, "data-directory-id", directoryId)
-          : undefined;
+          : undefined
+        : viewportAnchor?.top;
       saveDirectoryLandingScroll({
         scrollY: window.scrollY,
-        directoryId,
+        directoryId: targetId,
         viewportWidth: window.innerWidth,
         ...(anchorTop !== undefined ? { anchorTop } : {}),
       });
     },
     [showDirectoryLanding],
   );
+
+  useEffect(() => {
+    if (!showDirectoryLanding) {
+      return;
+    }
+    return registerActiveScrollCapture(() => captureBeforeLeave(""));
+  }, [showDirectoryLanding, captureBeforeLeave]);
 
   const prepareReturnToLanding = useCallback(() => {
     if (hasDirectoryLandingScrollSnapshot()) {
@@ -365,4 +437,40 @@ export function useDirectoryLandingScrollRestore({
       finishDirectoryLandingScrollRestore();
     }
   }, [restoreTarget, loading, ready]);
+}
+
+/** Saves and restores scroll position for non-windowed routes (e.g. Home) on return navigation. */
+export function useRouteScrollRestore(href: string, ready: boolean) {
+  const [restoreTarget] = useState<RouteScrollSnapshot | null>(() => peekRouteScrollRestore(href));
+  const finishedRef = useRef(false);
+
+  useEffect(
+    () =>
+      registerActiveScrollCapture(() => {
+        saveRouteScrollSnapshot(href, window.scrollY);
+      }),
+    [href],
+  );
+
+  useLayoutEffect(() => {
+    if (!restoreTarget || finishedRef.current || !ready) {
+      return;
+    }
+    return scheduleScrollRestore(
+      () => {
+        window.scrollTo(0, restoreTarget.scrollY);
+        return true;
+      },
+      () => {
+        finishedRef.current = true;
+        finishRouteScrollRestore(restoreTarget.href);
+      },
+    );
+  }, [restoreTarget, ready]);
+
+  useEffect(() => {
+    if (!restoreTarget) {
+      finishRouteScrollRestore(href);
+    }
+  }, [href, restoreTarget]);
 }

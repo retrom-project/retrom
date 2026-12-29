@@ -4,13 +4,19 @@ import { useState } from "react";
 import { render } from "@/components/toast-test-utils";
 import type * as ApiClient from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
+import { consumeInAppGameReturn, rememberGameReturnPath } from "@/lib/return-path";
 import { AdminGameDetail } from "./admin-game-detail";
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), upload: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/api/client", async (original) => ({ ...await original<typeof ApiClient>(), api: { GET: calls.get, POST: calls.post }, upload: calls.upload }));
 vi.mock("@/features/library/api", () => ({ loadDirectories: async () => ({ items: [] }), loadTags: async () => ({ items: [] }) }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  consumeInAppGameReturn();
+  window.sessionStorage.clear();
+  vi.clearAllMocks();
+});
 const original: Schema<"GameDetail"> = {
   game: { id: "child", version: 1, title: "Child", platformId: "arcade", platformInstanceId: "directory", directoryName: "Arcade", titleLetter: "#", sortName: "", description: "", developer: "", publisher: "", genre: "", players: null, releaseYear: null, status: "pending_review", source: "server_import", contentHash: "hash", favorite: false, lastPlayedAtMs: null, tags: [], media: [], createdAtMs: 1, updatedAtMs: 1 },
   files: [{ id: "entry", logicalKey: "1941j.zip", role: "content", sizeBytes: 1, sha256: "hash" }],
@@ -72,4 +78,19 @@ it("keeps the second selected core through upload's version reload and shows tha
   await waitFor(() => expect(calls.post).toHaveBeenCalledWith("/api/v1/runs", {
     body: { gameId: "child", coreId: "mame2003_plus", saveId: undefined, purpose: "review" },
   }));
+});
+
+it("preserves matching admin list filters and offset on the back link and falls back for unrelated origins", () => {
+  calls.get.mockResolvedValue({ data: { platforms: [], cores: [], providers: [], bindings: [] }, response: new Response() });
+  rememberGameReturnPath("child", "/admin/games?tagId=tag-hack&offset=48");
+  const view = render(<AdminGameDetail detail={original} mode="admin" busy={false} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.getByRole("link", { name: "返回游戏管理" })).toHaveAttribute(
+    "href",
+    "/admin/games?tagId=tag-hack&offset=48",
+  );
+  view.unmount();
+
+  rememberGameReturnPath("child", "/library?tagId=tag-hack");
+  render(<AdminGameDetail detail={original} mode="review" busy={false} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.getByRole("link", { name: "返回待审核列表" })).toHaveAttribute("href", "/admin/reviews");
 });

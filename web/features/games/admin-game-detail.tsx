@@ -13,6 +13,9 @@ import { GameTranslationPanel } from "./game-translation-panel";
 import { ReviewBiosStatus } from "./review-bios-status";
 import { ReviewSummary } from "./review-summary";
 import { formatBytes } from "@/lib/format-bytes";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { useGameReturnPath } from "@/lib/return-path";
+import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import { loadRuntimeCatalog, resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { directoryCoreSelection } from "./core-selection";
@@ -36,7 +39,7 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
     <PageHeader
       title={review ? "审核条目" : game.title}
       description={review ? "核对资料与运行配置；修改后请先保存，再通过并发布。" : "维护发布信息、媒体与标签，查看游戏文件及管理操作。"}
-      actions={<AdminDetailActions review={review} busy={busy} onWithdraw={onWithdraw} />}
+      actions={<AdminDetailActions gameId={game.id} review={review} busy={busy} onWithdraw={onWithdraw} />}
     />
     <div className={`admin-game-detail${review ? " review-game-detail" : ""}`}>
       {review ? <ReviewOverview detail={detail} coreId={coreId} platformLabel={platformLabel} catalog={catalog.data} busy={busy} onReview={onReview} onChange={onChange} /> : <>
@@ -62,10 +65,46 @@ export function AdminGameDetail({ detail, mode, busy, onReview, onChange, onWith
     </div>
   </div>;
 }
-function AdminDetailActions({review, busy, onWithdraw}: {review: boolean; busy: boolean; onWithdraw?: () => void}) {
-  return <><Link className="button secondary" href={review ? "/admin/reviews" : "/admin/games"}>{review ? "返回待审核列表" : "返回游戏管理"}</Link>
-    {!review && onWithdraw ? <button className="button secondary" disabled={busy} onClick={onWithdraw}
-      title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。">退回审核</button> : null}</>;
+function AdminDetailActions({
+  gameId,
+  review,
+  busy,
+  onWithdraw,
+}: {
+  gameId: string;
+  review: boolean;
+  busy: boolean;
+  onWithdraw?: () => void;
+}) {
+  const defaultHref = review ? "/admin/reviews" : "/admin/games";
+  const storedReturn = useGameReturnPath(gameId);
+  const backHref =
+    storedReturn === defaultHref || storedReturn.startsWith(`${defaultHref}?`)
+      ? storedReturn
+      : defaultHref;
+  const restoreOnBack = useHasListScrollSnapshot(backHref, true);
+  return (
+    <>
+      <Link
+        className="button secondary"
+        href={backHref}
+        scroll={!restoreOnBack}
+        onClick={() => requestListScrollRestore(backHref)}
+      >
+        {review ? "返回待审核列表" : "返回游戏管理"}
+      </Link>
+      {!review && onWithdraw ? (
+        <button
+          className="button secondary"
+          disabled={busy}
+          onClick={onWithdraw}
+          title="重新进入待审核，保留游戏文件和存档，发布前将暂时从游戏库隐藏。"
+        >
+          退回审核
+        </button>
+      ) : null}
+    </>
+  );
 }
 function ReviewOverview({ detail, coreId, platformLabel, catalog, busy, onReview, onChange }: {
   detail: Schema<"GameDetail">;

@@ -7,6 +7,7 @@ import { AppIcon } from "@/components/app-icon";
 import { BrandMark } from "@/components/brand-mark";
 import { LaunchButton } from "@/features/player/launch-button";
 import { BrowserTime } from "@/components/browser-time";
+import { saveRouteScrollSnapshot } from "@/lib/list-scroll-cache";
 import { rememberGameReturnPath } from "@/lib/return-path";
 import { seedGamePreview } from "@/lib/view-cache";
 import { HomePlatformArt } from "./home-platform-art";
@@ -80,7 +81,11 @@ export function HomeFeatured({ data }: { data: HomeData }) {
             >
               查看游戏详情
             </Link>
-            <Link className="button secondary" href={`/saves?gameId=${game.id}`}>
+            <Link
+              className="button secondary"
+              href={`/saves?gameId=${game.id}`}
+              onClick={() => saveRouteScrollSnapshot("/", window.scrollY)}
+            >
               查看存档
             </Link>
           </div>
@@ -203,7 +208,10 @@ export function HomeDirectories({ directories }: { directories: Directory[] }) {
       <div ref={platformRail} className="home-horizontal-rail edge-fade-rail home-platform-rail">
         {populatedDirectories.map((directory) => (
           <article className="home-platform-card" key={directory.id}>
-            <Link href={`/library?platformInstanceId=${directory.id}`}>
+            <Link
+              href={`/library?platformInstanceId=${encodeURIComponent(directory.id)}`}
+              onClick={() => saveRouteScrollSnapshot("/", window.scrollY)}
+            >
               <HomePlatformArt key={directory.platformId} platformId={directory.platformId} />
               <span>
                 <strong>{directory.name}</strong>
@@ -219,6 +227,7 @@ export function HomeDirectories({ directories }: { directories: Directory[] }) {
 function openHomeGame(game: Game) {
   seedGamePreview(game);
   rememberGameReturnPath(game.id, "/");
+  saveRouteScrollSnapshot("/", window.scrollY);
 }
 function Cover({ game }: { game: Game }) {
   const cover = game.media.find((media) => media.kind === "cover");

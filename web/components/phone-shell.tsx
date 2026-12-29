@@ -7,7 +7,7 @@ import type { AppIconName } from "./app-icon";
 import { BrandMark } from "./brand-mark";
 import { useAuth } from "@/features/auth/auth-provider";
 import { hapticTick } from "@/lib/haptics";
-import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { captureActiveScrollSnapshot, requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import {
   canPopGameReturn,
@@ -146,12 +146,11 @@ function PhoneHeader({
     ? (new URLSearchParams(search).get("returnTo") ?? undefined)
     : undefined;
   const detailBackHref = useGameReturnPath(gameId, explicitReturn);
-  const restoreOnBack = useHasListScrollSnapshot(detailBackHref, detail);
-
   const subBack = resolveSubBack(pathname, search, previous);
   const subCanPop = subRoute && subBack.canPop;
   const backHref = detail ? detailBackHref : subBack.href;
   const backLabel = detail ? returnBackLabel(detailBackHref) : subBack.label;
+  const restoreOnBack = useHasListScrollSnapshot(backHref, detail || subRoute);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -174,6 +173,9 @@ function PhoneHeader({
       }
       return;
     }
+    if (subRoute) {
+      requestListScrollRestore(subBack.href);
+    }
     if (subCanPop && onPop()) {
       event.preventDefault();
     }
@@ -185,7 +187,7 @@ function PhoneHeader({
         <Link
           className="phone-back"
           href={backHref}
-          scroll={detail ? !restoreOnBack : true}
+          scroll={!restoreOnBack}
           onClick={handleBackClick}
         >
           <AppIcon name="arrow-left" />
@@ -197,7 +199,12 @@ function PhoneHeader({
           <strong>Retrom</strong>
         </Link>
       )}
-      <Link className="phone-avatar" href="/account" aria-label="账户设置">
+      <Link
+        className="phone-avatar"
+        href="/account"
+        aria-label="账户设置"
+        onClick={() => captureActiveScrollSnapshot()}
+      >
         <span>
           <span className="phone-avatar-initial">{displayName.slice(0, 1)}</span>
         </span>
