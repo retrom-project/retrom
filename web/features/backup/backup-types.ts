@@ -3,6 +3,7 @@ import type { StatusTone } from "@/lib/status";
 import { formatBytes } from "@/lib/format-bytes";
 
 export type BackupStatusResponse = components["schemas"]["BackupStatusResponse"];
+export type BackupSyncStatus = components["schemas"]["BackupSyncStatus"];
 export type BackupActiveUpload = components["schemas"]["BackupActiveUpload"];
 export type BackupObject = components["schemas"]["BackupObject"];
 export type BackupObjectPage = components["schemas"]["BackupObjectPage"];
@@ -11,8 +12,14 @@ export type BackupTaskState = components["schemas"]["BackupTaskState"];
 export type BackupTaskIssue = components["schemas"]["BackupTaskIssue"];
 export type BackupRestorePreview = components["schemas"]["BackupRestorePreview"];
 export type BackupGCResult = components["schemas"]["BackupGCResult"];
+export type BackupS3ConfigRequest = components["schemas"]["BackupS3ConfigRequest"];
+export type BackupS3TestResult = components["schemas"]["BackupS3TestResult"];
+export type BackupConfigRequest = components["schemas"]["BackupConfigRequest"];
+export type BackupControlRequest = components["schemas"]["BackupControlRequest"];
 
-export type BackupTabKey = "sync" | "snapshots";
+export type BackupTabKey = "sync" | "snapshots" | "settings";
+
+export const MIB = 1024 * 1024;
 
 export function objectStatusLabel(status: BackupObject["status"]): {
   label: string;
@@ -29,6 +36,28 @@ export function objectStatusLabel(status: BackupObject["status"]): {
       return { label: "同步失败", tone: "bad" };
     case "deleted":
       return { label: "已标记待清理", tone: "neutral" };
+  }
+}
+
+export function syncStateLabel(state: BackupSyncStatus["state"]): {
+  label: string;
+  tone: StatusTone;
+} {
+  switch (state) {
+    case "uploading":
+      return { label: "正在上传", tone: "info" };
+    case "reconciling":
+      return { label: "巡检扫描中", tone: "info" };
+    case "snapshotting":
+      return { label: "生成快照中", tone: "info" };
+    case "idle":
+      return { label: "运行中 · 待命", tone: "good" };
+    case "paused":
+      return { label: "已手动暂停", tone: "warn" };
+    case "blocked_by_task":
+      return { label: "重建任务占用中", tone: "warn" };
+    default:
+      return { label: "未完成配置", tone: "neutral" };
   }
 }
 
@@ -88,9 +117,37 @@ export function taskStatusLabel(status: BackupTaskState["status"]): {
 
 export function formatSpeed(bytesPerSecond: number): string {
   if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
-    return "—";
+    return "0 B/s";
   }
   return `${formatBytes(Math.round(bytesPerSecond))}/s`;
+}
+
+export function formatRateLimit(bytesPerSecond: number): string {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) {
+    return "不限速";
+  }
+  if (bytesPerSecond % MIB === 0) {
+    return `${bytesPerSecond / MIB} MiB/s`;
+  }
+  return `${formatBytes(Math.round(bytesPerSecond))}/s`;
+}
+
+export function formatDuration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) {
+    return "—";
+  }
+  const rounded = Math.ceil(seconds);
+  if (rounded < 60) {
+    return `${rounded} 秒`;
+  }
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  if (mins < 60) {
+    return secs > 0 ? `${mins} 分 ${secs} 秒` : `${mins} 分钟`;
+  }
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `${hours} 小时 ${remMins} 分` : `${hours} 小时`;
 }
 
 export function percentOf(part: number, total: number): number {
@@ -98,4 +155,10 @@ export function percentOf(part: number, total: number): number {
     return 0;
   }
   return Math.max(0, Math.min(100, Math.round((part / total) * 100)));
+}
+
+export function generateRandomMasterKeyHex(): string {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }

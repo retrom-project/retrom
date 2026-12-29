@@ -15,8 +15,8 @@ import (
 
 	"retrom/internal/authn"
 	"retrom/internal/httpapi"
+	"retrom/internal/model"
 	"retrom/internal/persistence"
-	"retrom/internal/remotestore"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
 	"retrom/internal/service/backup"
@@ -290,37 +290,19 @@ func startBackupManager(ctx context.Context, background *sync.WaitGroup,
 		return nil, err
 	}
 	scanService.OnLibraryChange = mgr.Notify
-	if mgr.Enabled() {
-		background.Add(1)
-		go func() { defer background.Done(); mgr.Run(ctx) }()
-	}
+	background.Add(1)
+	go func() { defer background.Done(); mgr.Run(ctx) }()
 	return mgr, nil
 }
 
 func openBackupManager(ctx context.Context, repo *persistence.Repository, managed *storage.Store,
 ) (*backup.Manager, error) {
-	cfg, err := backup.ConfigFromEnv(os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("initialize S3 backup config: %w", err)
-	}
-	var remote remotestore.Store
-	if cfg.Enabled {
-		remote, err = remotestore.NewS3(remotestore.S3Config{
-			Endpoint:        cfg.Endpoint,
-			Region:          cfg.Region,
-			Bucket:          cfg.Bucket,
-			AccessKeyID:     cfg.AccessKeyID,
-			SecretAccessKey: cfg.SecretAccessKey,
-			ForcePathStyle:  cfg.ForcePathStyle,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("initialize S3 backup store: %w", err)
-		}
-		slog.Info("S3 sidecar backup enabled", "bucket", cfg.Bucket, "prefix", cfg.Prefix, "keyId", cfg.KeyID)
-	}
-	mgr := backup.NewManager(cfg, repo, managed, remote, time.Now)
+	mgr := backup.NewManager(model.BackupConfig{}, repo, managed, nil, time.Now)
 	mgr.BaseCtx = ctx
-	if err = mgr.RecoverPersistedTask(ctx); err != nil {
+	if err := mgr.LoadPersistedConfig(ctx); err != nil {
+		return nil, fmt.Errorf("load persisted backup config: %w", err)
+	}
+	if err := mgr.RecoverPersistedTask(ctx); err != nil {
 		return nil, fmt.Errorf("recover persisted backup task: %w", err)
 	}
 	return mgr, nil

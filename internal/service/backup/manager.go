@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,8 +24,16 @@ const (
 )
 
 var (
-	ErrBackupDisabled   = errors.New("S3 backup is not configured")
-	ErrBackupBusy       = errors.New("another backup restore or repair task is running")
+	ErrBackupDisabled                  = errors.New("S3 backup is not configured")
+	ErrBackupS3NotConfigured           = errors.New("S3 remote storage is not configured")
+	ErrBackupBusy                      = errors.New("another backup restore task is running")
+	ErrBackupSyncPaused                = errors.New("backup sync is currently paused")
+	ErrBackupTargetChangeRequiresReset = errors.New(
+		"changing S3 bucket, endpoint, or prefix requires resetting existing sync index",
+	)
+	ErrBackupKeyChangeConflict = errors.New(
+		"cannot change encryption key while objects synced with another key exist",
+	)
 	ErrSnapshotNotReady = errors.New("library has unsynced files; complete sync before creating a snapshot")
 	ErrSnapshotCorrupt  = errors.New("snapshot verification failed")
 	ErrGCAborted        = errors.New("GC aborted because an existing snapshot could not be verified")
@@ -37,43 +46,71 @@ var libraryBackupTables = []string{
 	"game_translation_tab",
 }
 
-// Manager coordinates S3 sidecar backup sync, periodic encrypted snapshots, GC, restore, and repair.
+type activeUploadEntry struct {
+	info            model.BackupActiveUpload
+	meter           throughputMeter
+	baseUploaded    int64
+	lastChunkStream int64
+}
+
+// Manager coordinates S3 sidecar backup sync, periodic encrypted snapshots, GC, and restore.
 type Manager struct {
-	Config         model.BackupConfig
 	Repository     *persistence.Repository
 	Storage        *storage.Store
-	Remote         remotestore.Store
 	Now            func() time.Time
 	BaseCtx        context.Context
 	RetryBaseDelay time.Duration
 	NotifyDebounce time.Duration
+	StoreFactory   func(remotestore.S3Config) (remotestore.Store, error)
 
 	notifyCh      chan struct{}
 	immediateCh   chan struct{}
+	configCh      chan struct{}
 	uploadLimiter *uploadRateLimiter
 
-	mu                sync.Mutex
-	activeUploads     map[string]*model.BackupActiveUpload
-	lastSyncError     string
-	latestSnapshot    *model.BackupSnapshotMeta
-	latestSnapshotFP  string
-	snapshotCacheAt   time.Time
-	cachedSnapshots   []model.BackupSnapshotMeta
-	task              model.BackupTaskState
-	taskRecord        model.BackupTaskRecord
-	taskCancel        context.CancelFunc
-	taskUserCancelled bool
-	sessionStartMs    int64
-	sessionDownloaded int64
-	lastPersistAt     time.Time
-	uploadedPreviews  map[string]uploadedPreviewEntry
-	syncInProgress    bool
-	backgroundWg      sync.WaitGroup
+	mu                    sync.Mutex
+	config                model.BackupConfig
+	remote                remotestore.Store
+	s3Config              *model.S3StorageConfig
+	settingsConfig        model.BackupSettingsConfig
+	controlConfig         model.BackupControlConfig
+	activeUploads         map[string]*activeUploadEntry
+	syncMeter             throughputMeter
+	syncPhase             string
+	syncInProgress        bool
+	syncCancel            context.CancelFunc
+	lastCycleStartedAtMs  *int64
+	lastCycleFinishedAtMs *int64
+	nextScheduledSyncAtMs *int64
+	sessionUploadedBytes  int64
+	sessionUploadedFiles  int64
+	lastSyncError         string
+	latestSnapshot        *model.BackupSnapshotMeta
+	latestSnapshotFP      string
+	snapshotCacheAt       time.Time
+	cachedSnapshots       []model.BackupSnapshotMeta
+	task                  model.BackupTaskState
+	taskRecord            model.BackupTaskRecord
+	taskCancel            context.CancelFunc
+	taskUserCancelled     bool
+	sessionStartMs        int64
+	sessionDownloaded     int64
+	lastPersistAt         time.Time
+	uploadedPreviews      map[string]uploadedPreviewEntry
+	backgroundWg          sync.WaitGroup
 }
 
 type uploadedPreviewEntry struct {
 	tempKey   string
 	createdAt time.Time
+}
+
+func defaultStoreFactory(cfg remotestore.S3Config) (remotestore.Store, error) {
+	store, err := remotestore.NewS3(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("initialize S3 store: %w", err)
+	}
+	return store, nil
 }
 
 func NewManager(cfg model.BackupConfig, repo *persistence.Repository, store *storage.Store,
@@ -82,16 +119,34 @@ func NewManager(cfg model.BackupConfig, repo *persistence.Repository, store *sto
 	if now == nil {
 		now = time.Now
 	}
+	settings, control, s3Cfg := seedInternalConfigs(cfg)
+	if cfg.Enabled && cfg.Bucket != "" {
+		cfg.S3Configured = true
+	}
+	if cfg.ChunkSizeBytes <= 0 {
+		cfg.ChunkSizeBytes = int64(settings.ChunkSizeMiB) * 1024 * 1024
+	}
+	if cfg.SyncInterval <= 0 {
+		cfg.SyncInterval = time.Duration(settings.SyncIntervalSeconds) * time.Second
+	}
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = settings.Concurrency
+	}
 	return &Manager{
-		Config:           cfg,
 		Repository:       repo,
 		Storage:          store,
-		Remote:           remote,
 		Now:              now,
+		StoreFactory:     defaultStoreFactory,
 		notifyCh:         make(chan struct{}, 1),
 		immediateCh:      make(chan struct{}, 1),
+		configCh:         make(chan struct{}, 1),
 		uploadLimiter:    newUploadRateLimiter(cfg.UploadRateLimitBytesPerSec),
-		activeUploads:    make(map[string]*model.BackupActiveUpload),
+		config:           cfg,
+		remote:           remote,
+		s3Config:         s3Cfg,
+		settingsConfig:   settings,
+		controlConfig:    control,
+		activeUploads:    make(map[string]*activeUploadEntry),
 		uploadedPreviews: make(map[string]uploadedPreviewEntry),
 		task: model.BackupTaskState{
 			Status:   model.BackupTaskStateIdle,
@@ -101,11 +156,78 @@ func NewManager(cfg model.BackupConfig, repo *persistence.Repository, store *sto
 	}
 }
 
-func (m *Manager) Enabled() bool {
-	return m != nil && m.Config.Enabled && m.Remote != nil
+func seedInternalConfigs(cfg model.BackupConfig) (
+	model.BackupSettingsConfig, model.BackupControlConfig, *model.S3StorageConfig,
+) {
+	settings := DefaultBackupSettings()
+	if cfg.ChunkSizeBytes > 0 {
+		settings.ChunkSizeMiB = max(int(cfg.ChunkSizeBytes/(1024*1024)), 1)
+	}
+	if cfg.SyncInterval > 0 {
+		settings.SyncIntervalSeconds = int(cfg.SyncInterval / time.Second)
+	}
+	if cfg.Concurrency > 0 {
+		settings.Concurrency = cfg.Concurrency
+	}
+	if cfg.SnapshotIntervalDays >= 0 && cfg.Enabled {
+		settings.SnapshotIntervalDays = cfg.SnapshotIntervalDays
+	}
+	if cfg.SnapshotKeep > 0 {
+		settings.SnapshotKeep = cfg.SnapshotKeep
+	}
+	if cfg.GCGraceDays >= 0 && cfg.Enabled {
+		settings.GCGraceDays = cfg.GCGraceDays
+	}
+	if len(cfg.MasterKey) > 0 {
+		settings.EncryptionKey = hex.EncodeToString(cfg.MasterKey)
+		settings.KeyID = cfg.KeyID
+	}
+	control := DefaultBackupControl()
+	control.SyncEnabled = cfg.SyncEnabled
+	control.PausedAtMs = copyInt64Ptr(cfg.PausedAtMs)
+	if cfg.Enabled || cfg.UploadRateLimitBytesPerSec > 0 {
+		control.UploadRateLimitBytesPerSec = cfg.UploadRateLimitBytesPerSec
+	}
+	var s3Cfg *model.S3StorageConfig
+	if cfg.Bucket != "" {
+		s3Cfg = &model.S3StorageConfig{
+			Endpoint:        cfg.Endpoint,
+			Region:          cfg.Region,
+			Bucket:          cfg.Bucket,
+			Prefix:          cfg.Prefix,
+			ForcePathStyle:  cfg.ForcePathStyle,
+			AccessKeyID:     cfg.AccessKeyID,
+			SecretAccessKey: cfg.SecretAccessKey,
+		}
+	}
+	return settings, control, s3Cfg
 }
 
-// Wait drains any background restore/repair goroutines launched by HTTP triggers.
+func (m *Manager) runtimeSnapshot() (model.BackupConfig, remotestore.Store) {
+	if m == nil {
+		return model.BackupConfig{}, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.config, m.remote
+}
+
+func (m *Manager) S3Ready() bool {
+	cfg, remote := m.runtimeSnapshot()
+	return cfg.S3Configured && remote != nil
+}
+
+func (m *Manager) Enabled() bool {
+	cfg, remote := m.runtimeSnapshot()
+	return cfg.Enabled && remote != nil
+}
+
+func (m *Manager) isSyncEnabled() bool {
+	cfg, remote := m.runtimeSnapshot()
+	return cfg.Enabled && remote != nil && cfg.SyncEnabled
+}
+
+// Wait drains any background restore goroutines launched by HTTP triggers.
 func (m *Manager) Wait() {
 	if m == nil {
 		return
@@ -115,7 +237,7 @@ func (m *Manager) Wait() {
 
 // Notify wakes the background backup sync loop (debounced to coalesce burst library changes).
 func (m *Manager) Notify() {
-	if !m.Enabled() {
+	if !m.isSyncEnabled() {
 		return
 	}
 	select {
@@ -126,11 +248,21 @@ func (m *Manager) Notify() {
 
 // NotifyImmediate wakes the background backup sync loop immediately without debounce delay.
 func (m *Manager) NotifyImmediate() {
-	if !m.Enabled() {
+	if !m.isSyncEnabled() {
 		return
 	}
 	select {
 	case m.immediateCh <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) signalConfigReload() {
+	if m == nil {
+		return
+	}
+	select {
+	case m.configCh <- struct{}{}:
 	default:
 	}
 }
@@ -142,64 +274,83 @@ func (m *Manager) wrapUploadReader(ctx context.Context, r io.Reader) io.Reader {
 	return &rateLimitedReader{ctx: ctx, reader: r, limiter: m.uploadLimiter}
 }
 
-// Status returns sanitized configuration, object summary counts, live uploads, latest snapshot, and task state.
+// Status returns sanitized configuration, sync telemetry, object summary counts, live uploads,
+// latest cached snapshot, and restore task state without blocking on remote S3 requests.
 func (m *Manager) Status(ctx context.Context) (model.BackupStatusResponse, error) {
 	if m == nil {
-		return model.BackupStatusResponse{
-			ActiveUploads: []model.BackupActiveUpload{},
-			Task: model.BackupTaskState{
-				Status:   model.BackupTaskStateIdle,
-				Warnings: []model.BackupTaskIssue{},
-				Failures: []model.BackupTaskIssue{},
-			},
-		}, nil
+		return emptyStatusResponse(), nil
 	}
+	cfg, remote := m.runtimeSnapshot()
+	s3Ready := cfg.S3Configured && remote != nil
+	enabled := cfg.Enabled && remote != nil
+
 	summary := model.BackupStatusSummary{}
-	if m.Repository != nil && m.Enabled() {
+	var dbRemainingBytes int64
+	if m.Repository != nil && s3Ready {
 		var err error
-		summary, err = m.Repository.BackupStatusSummary(ctx)
+		summary, dbRemainingBytes, err = m.Repository.BackupStatusSummaryWithRemaining(ctx)
 		if err != nil {
 			return model.BackupStatusResponse{}, fmt.Errorf("read backup status summary: %w", err)
 		}
 	}
-	var latest *model.BackupSnapshotMeta
-	if m.Enabled() {
-		if snaps, err := m.ListSnapshots(ctx, false); err == nil && len(snaps) > 0 {
-			copyMeta := snaps[0]
-			latest = &copyMeta
-		}
-	}
+
+	now := m.Now()
 	m.mu.Lock()
-	active := make([]model.BackupActiveUpload, 0, len(m.activeUploads))
-	for _, up := range m.activeUploads {
-		active = append(active, *up)
+	active, inFlightChunkBytes := m.snapshotActiveUploadsLocked(now)
+	totalRate := m.syncMeter.bytesPerSecond(now)
+	if len(active) == 0 {
+		totalRate = 0
 	}
-	slices.SortFunc(active, func(a, b model.BackupActiveUpload) int {
-		return strings.Compare(a.StorageKey, b.StorageKey)
-	})
+	remaining := max(dbRemainingBytes-inFlightChunkBytes, 0)
+	var eta *int64
+	if totalRate > 0 && remaining > 0 {
+		secs := max((remaining+totalRate-1)/totalRate, 1)
+		eta = &secs
+	}
+	syncState := m.effectiveSyncStateLocked(enabled, cfg.SyncEnabled)
+	syncStatus := model.BackupSyncStatus{
+		Enabled:               cfg.SyncEnabled,
+		PausedAtMs:            copyInt64Ptr(cfg.PausedAtMs),
+		State:                 syncState,
+		BytesPerSecond:        totalRate,
+		RemainingBytes:        remaining,
+		ETASeconds:            eta,
+		LastCycleStartedAtMs:  copyInt64Ptr(m.lastCycleStartedAtMs),
+		LastCycleFinishedAtMs: copyInt64Ptr(m.lastCycleFinishedAtMs),
+		NextScheduledSyncAtMs: copyInt64Ptr(m.nextScheduledSyncAtMs),
+		SessionUploadedBytes:  m.sessionUploadedBytes,
+		SessionUploadedFiles:  m.sessionUploadedFiles,
+	}
 	lastErr := m.lastSyncError
 	taskCopy := cloneTaskState(m.task)
-	if latest == nil && m.latestSnapshot != nil {
+	var latest *model.BackupSnapshotMeta
+	if m.latestSnapshot != nil {
 		c := *m.latestSnapshot
 		latest = &c
 	}
 	m.mu.Unlock()
 
 	return model.BackupStatusResponse{
-		Enabled:                    m.Enabled(),
-		Endpoint:                   m.Config.Endpoint,
-		Region:                     m.Config.Region,
-		Bucket:                     m.Config.Bucket,
-		Prefix:                     m.Config.Prefix,
-		KeyID:                      m.Config.KeyID,
-		ChunkSizeBytes:             m.Config.ChunkSizeBytes,
-		SyncIntervalSeconds:        int64(m.Config.SyncInterval / time.Second),
-		Concurrency:                m.Config.Concurrency,
-		UploadRateLimitBytesPerSec: m.Config.UploadRateLimitBytesPerSec,
-		SnapshotIntervalDays:       m.Config.SnapshotIntervalDays,
-		SnapshotKeep:               m.Config.SnapshotKeep,
-		GCGraceDays:                m.Config.GCGraceDays,
+		Enabled:                    enabled,
+		S3Configured:               s3Ready,
+		HasSecretAccessKey:         cfg.SecretAccessKey != "",
+		HasEncryptionKey:           len(cfg.MasterKey) > 0,
+		Endpoint:                   cfg.Endpoint,
+		Region:                     cfg.Region,
+		Bucket:                     cfg.Bucket,
+		Prefix:                     cfg.Prefix,
+		ForcePathStyle:             cfg.ForcePathStyle,
+		AccessKeyID:                cfg.AccessKeyID,
+		KeyID:                      cfg.KeyID,
+		ChunkSizeBytes:             cfg.ChunkSizeBytes,
+		SyncIntervalSeconds:        int64(cfg.SyncInterval / time.Second),
+		Concurrency:                cfg.Concurrency,
+		UploadRateLimitBytesPerSec: cfg.UploadRateLimitBytesPerSec,
+		SnapshotIntervalDays:       cfg.SnapshotIntervalDays,
+		SnapshotKeep:               cfg.SnapshotKeep,
+		GCGraceDays:                cfg.GCGraceDays,
 		Summary:                    summary,
+		Sync:                       syncStatus,
 		ActiveUploads:              active,
 		LatestSnapshot:             latest,
 		LastSyncError:              lastErr,
@@ -207,10 +358,60 @@ func (m *Manager) Status(ctx context.Context) (model.BackupStatusResponse, error
 	}, nil
 }
 
+func emptyStatusResponse() model.BackupStatusResponse {
+	settings := DefaultBackupSettings()
+	control := DefaultBackupControl()
+	return model.BackupStatusResponse{
+		ChunkSizeBytes:             int64(settings.ChunkSizeMiB) * 1024 * 1024,
+		SyncIntervalSeconds:        int64(settings.SyncIntervalSeconds),
+		Concurrency:                settings.Concurrency,
+		UploadRateLimitBytesPerSec: control.UploadRateLimitBytesPerSec,
+		SnapshotIntervalDays:       settings.SnapshotIntervalDays,
+		SnapshotKeep:               settings.SnapshotKeep,
+		GCGraceDays:                settings.GCGraceDays,
+		Sync: model.BackupSyncStatus{
+			State: model.BackupSyncStateUnconfigured,
+		},
+		ActiveUploads: []model.BackupActiveUpload{},
+		Task:          idleTaskState(),
+	}
+}
+
+func (m *Manager) snapshotActiveUploadsLocked(now time.Time) ([]model.BackupActiveUpload, int64) {
+	active := make([]model.BackupActiveUpload, 0, len(m.activeUploads))
+	var inFlightChunkBytes int64
+	for _, entry := range m.activeUploads {
+		item := entry.info
+		item.BytesPerSecond = entry.meter.bytesPerSecond(now)
+		active = append(active, item)
+		inFlightChunkBytes += entry.info.ChunkUploadedBytes
+	}
+	slices.SortFunc(active, func(a, b model.BackupActiveUpload) int {
+		return strings.Compare(a.StorageKey, b.StorageKey)
+	})
+	return active, inFlightChunkBytes
+}
+
+func (m *Manager) effectiveSyncStateLocked(enabled, syncEnabled bool) string {
+	if !enabled {
+		return model.BackupSyncStateUnconfigured
+	}
+	if m.task.Status == model.BackupTaskStateRunning {
+		return model.BackupSyncStateBlockedByTask
+	}
+	if !syncEnabled {
+		return model.BackupSyncStatePaused
+	}
+	if m.syncInProgress && m.syncPhase != "" {
+		return m.syncPhase
+	}
+	return model.BackupSyncStateIdle
+}
+
 // ListObjects returns a paginated admin table view of backup_object_tab (capped at the latest 2,000 rows).
 func (m *Manager) ListObjects(ctx context.Context, q model.BackupObjectQuery,
 ) (model.BackupObjectPage, error) {
-	if !m.Enabled() {
+	if !m.S3Ready() {
 		return model.BackupObjectPage{
 			Items:  []model.BackupObject{},
 			Limit:  q.Limit,
@@ -243,6 +444,9 @@ func (m *Manager) TriggerSync(ctx context.Context, retryFailed bool) (int64, err
 	if !m.Enabled() {
 		return 0, fmt.Errorf("trigger backup sync: %w", ErrBackupDisabled)
 	}
+	if !m.isSyncEnabled() {
+		return 0, fmt.Errorf("trigger backup sync: %w", ErrBackupSyncPaused)
+	}
 	var reset int64
 	if retryFailed {
 		var err error
@@ -255,7 +459,7 @@ func (m *Manager) TriggerSync(ctx context.Context, retryFailed bool) (int64, err
 	return reset, nil
 }
 
-// CancelTask cancels an active restore or repair background task if one is running.
+// CancelTask cancels an active restore background task if one is running.
 func (m *Manager) CancelTask() bool {
 	m.mu.Lock()
 	cancel := m.taskCancel
@@ -283,8 +487,6 @@ func (m *Manager) isCancelled(ctx context.Context, err error) bool {
 		errors.Is(err, context.Canceled)
 }
 
-// detachedTaskContext derives a cancellable context that survives HTTP request completion
-// while still canceling if the service BaseCtx shuts down.
 func (m *Manager) detachedTaskContext(reqCtx context.Context) (context.Context, context.CancelFunc) {
 	base := context.WithoutCancel(reqCtx)
 	runCtx, cancel := context.WithCancel(base)
@@ -366,6 +568,8 @@ func (m *Manager) invalidateSnapshotCache() {
 	defer m.mu.Unlock()
 	m.snapshotCacheAt = time.Time{}
 	m.cachedSnapshots = nil
+	m.latestSnapshot = nil
+	m.latestSnapshotFP = ""
 }
 
 func (m *Manager) cleanupStaleUploadedPreviews() {
@@ -390,17 +594,16 @@ func cloneTaskState(src model.BackupTaskState) model.BackupTaskState {
 	dst := src
 	dst.Warnings = append([]model.BackupTaskIssue{}, src.Warnings...)
 	dst.Failures = append([]model.BackupTaskIssue{}, src.Failures...)
-	if src.StartedAtMs != nil {
-		v := *src.StartedAtMs
-		dst.StartedAtMs = &v
-	}
-	if src.UpdatedAtMs != nil {
-		v := *src.UpdatedAtMs
-		dst.UpdatedAtMs = &v
-	}
-	if src.FinishedAtMs != nil {
-		v := *src.FinishedAtMs
-		dst.FinishedAtMs = &v
-	}
+	dst.StartedAtMs = copyInt64Ptr(src.StartedAtMs)
+	dst.UpdatedAtMs = copyInt64Ptr(src.UpdatedAtMs)
+	dst.FinishedAtMs = copyInt64Ptr(src.FinishedAtMs)
 	return dst
+}
+
+func copyInt64Ptr(src *int64) *int64 {
+	if src == nil {
+		return nil
+	}
+	v := *src
+	return &v
 }

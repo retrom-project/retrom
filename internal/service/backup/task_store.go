@@ -198,6 +198,7 @@ func (m *Manager) beginTaskWithRecord(ctx context.Context, rec model.BackupTaskR
 	m.lastPersistAt = time.Time{}
 	m.mu.Unlock()
 
+	m.cancelActiveSync()
 	if m.Storage != nil && model.UUID(prevJobID) && prevJobID != rec.JobID {
 		_ = m.Storage.RemoveBackupRestoreDir(prevJobID)
 	}
@@ -255,6 +256,7 @@ func (m *Manager) finishTask(ctx context.Context, fatalErr error) {
 	m.mu.Unlock()
 
 	m.persistTaskSnapshot(ctx, true)
+	m.signalConfigReload()
 	if m.Storage != nil && model.UUID(jobID) {
 		if rmErr := m.Storage.RemoveBackupRestoreDir(jobID); rmErr != nil {
 			slog.Warn("cleanup finished backup restore dir", "jobId", jobID, "error", rmErr)

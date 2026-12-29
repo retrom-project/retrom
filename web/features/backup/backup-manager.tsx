@@ -2,12 +2,14 @@
 import { PageHeader } from "@/components/ui";
 import { BackupSyncTab } from "./backup-sync-tab";
 import { BackupSnapshotsTab } from "./backup-snapshots-tab";
+import { BackupSettingsTab } from "./backup-settings-tab";
 import { BACKUP_PAGE_LIMIT, useBackupManager } from "./use-backup-manager";
 import type { BackupTabKey } from "./backup-types";
 
 const TABS: Array<[BackupTabKey, string]> = [
   ["sync", "同步状态"],
   ["snapshots", "快照与重建"],
+  ["settings", "存储与配置"],
 ];
 
 export function BackupManager() {
@@ -17,7 +19,7 @@ export function BackupManager() {
     <div className="page-layout">
       <PageHeader
         title="数据备份"
-        description="旁路加密分块同步公共游戏库资产至 S3，按周期生成全量独立快照，并支持空库一键重建与断点续传。"
+        description="可视化配置 S3 远程存储与加密策略，实时控制增量同步与上传速率，按周期生成独立快照并支持空库一键重建。"
       />
 
       {vm.statusError ? (
@@ -65,11 +67,14 @@ export function BackupManager() {
               onTableFilterChange={vm.setTableFilter}
               onSearchChange={vm.setSearchQuery}
               onPageChange={vm.setOffset}
+              onToggleSync={(syncEnabled) => vm.updateControl({ syncEnabled })}
+              onUpdateControl={vm.updateControl}
               onSyncNow={() => vm.runSync(false)}
               onRetryFailed={() => vm.runSync(true)}
               onCreateSnapshot={vm.createSnapshot}
+              onGoSettings={() => vm.setActiveTab("settings")}
             />
-          ) : (
+          ) : vm.activeTab === "snapshots" ? (
             <BackupSnapshotsTab
               status={vm.status}
               snapshots={vm.snapshots}
@@ -87,6 +92,17 @@ export function BackupManager() {
               onRunGC={vm.runGC}
               onCancelTask={vm.cancelTask}
               onDismissTask={vm.dismissTask}
+              onGoSettings={() => vm.setActiveTab("settings")}
+            />
+          ) : (
+            <BackupSettingsTab
+              status={vm.status}
+              s3TestResult={vm.s3TestResult}
+              busyAction={vm.busyAction}
+              onTestS3={vm.testS3}
+              onSaveS3={vm.saveS3}
+              onSaveConfig={vm.saveBackupConfig}
+              onGoSync={() => vm.setActiveTab("sync")}
             />
           )}
         </>

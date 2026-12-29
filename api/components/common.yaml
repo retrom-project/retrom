@@ -4308,7 +4308,7 @@
         "required": [
           "storageKey", "sourceTable", "ownerId", "displayName",
           "plainSizeBytes", "uploadedBytes", "chunkIndex", "chunkCount",
-          "bytesPerSecond", "startedAtMs"
+          "chunkUploadedBytes", "chunkSizeBytes", "bytesPerSecond", "startedAtMs"
         ],
         "properties": {
           "storageKey": { "type": "string" },
@@ -4319,8 +4319,84 @@
           "uploadedBytes": { "type": "integer", "format": "int64" },
           "chunkIndex": { "type": "integer", "format": "int64" },
           "chunkCount": { "type": "integer", "format": "int64" },
+          "chunkUploadedBytes": { "type": "integer", "format": "int64" },
+          "chunkSizeBytes": { "type": "integer", "format": "int64" },
           "bytesPerSecond": { "type": "integer", "format": "int64" },
           "startedAtMs": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupSyncStatus": {
+        "type": "object",
+        "required": [
+          "enabled", "pausedAtMs", "state", "bytesPerSecond", "remainingBytes", "etaSeconds",
+          "lastCycleStartedAtMs", "lastCycleFinishedAtMs", "nextScheduledSyncAtMs",
+          "sessionUploadedBytes", "sessionUploadedFiles"
+        ],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "pausedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "state": {
+            "type": "string",
+            "enum": ["unconfigured", "paused", "blocked_by_task", "idle", "reconciling", "uploading", "snapshotting"]
+          },
+          "bytesPerSecond": { "type": "integer", "format": "int64" },
+          "remainingBytes": { "type": "integer", "format": "int64" },
+          "etaSeconds": { "type": "integer", "format": "int64", "nullable": true },
+          "lastCycleStartedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "lastCycleFinishedAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "nextScheduledSyncAtMs": { "type": "integer", "format": "int64", "nullable": true },
+          "sessionUploadedBytes": { "type": "integer", "format": "int64" },
+          "sessionUploadedFiles": { "type": "integer", "format": "int64" }
+        }
+      },
+      "BackupS3ConfigRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bucket", "accessKeyId"],
+        "properties": {
+          "endpoint": { "type": "string", "maxLength": 512 },
+          "region": { "type": "string", "maxLength": 128 },
+          "bucket": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "prefix": { "type": "string", "maxLength": 256 },
+          "forcePathStyle": { "type": "boolean" },
+          "accessKeyId": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "secretAccessKey": { "type": "string", "maxLength": 512 },
+          "resetSyncIndex": { "type": "boolean" }
+        }
+      },
+      "BackupS3TestResult": {
+        "type": "object",
+        "required": ["ok", "snapshotCount", "latencyMs", "message"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "snapshotCount": { "type": "integer", "format": "int64" },
+          "latencyMs": { "type": "integer", "format": "int64" },
+          "message": { "type": "string" }
+        }
+      },
+      "BackupConfigRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chunkSizeMiB", "syncIntervalSeconds", "concurrency",
+          "snapshotIntervalDays", "snapshotKeep", "gcGraceDays"
+        ],
+        "properties": {
+          "encryptionKey": { "type": "string", "maxLength": 128 },
+          "chunkSizeMiB": { "type": "integer", "minimum": 16, "maximum": 512 },
+          "syncIntervalSeconds": { "type": "integer", "minimum": 30, "maximum": 86400 },
+          "concurrency": { "type": "integer", "minimum": 1, "maximum": 8 },
+          "snapshotIntervalDays": { "type": "integer", "minimum": 0, "maximum": 365 },
+          "snapshotKeep": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "gcGraceDays": { "type": "integer", "minimum": 0, "maximum": 365 }
+        }
+      },
+      "BackupControlRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "syncEnabled": { "type": "boolean" },
+          "uploadRateLimitBytesPerSec": { "type": "integer", "format": "int64", "minimum": 0, "maximum": 10737418240 }
         }
       },
       "BackupSnapshotMeta": {
@@ -4401,17 +4477,23 @@
       "BackupStatusResponse": {
         "type": "object",
         "required": [
-          "enabled", "endpoint", "region", "bucket", "prefix", "keyId",
+          "enabled", "s3Configured", "hasSecretAccessKey", "hasEncryptionKey",
+          "endpoint", "region", "bucket", "prefix", "forcePathStyle", "accessKeyId", "keyId",
           "chunkSizeBytes", "syncIntervalSeconds", "concurrency", "uploadRateLimitBytesPerSec",
           "snapshotIntervalDays", "snapshotKeep", "gcGraceDays",
-          "summary", "activeUploads", "latestSnapshot", "lastSyncError", "task"
+          "summary", "sync", "activeUploads", "latestSnapshot", "lastSyncError", "task"
         ],
         "properties": {
           "enabled": { "type": "boolean" },
+          "s3Configured": { "type": "boolean" },
+          "hasSecretAccessKey": { "type": "boolean" },
+          "hasEncryptionKey": { "type": "boolean" },
           "endpoint": { "type": "string" },
           "region": { "type": "string" },
           "bucket": { "type": "string" },
           "prefix": { "type": "string" },
+          "forcePathStyle": { "type": "boolean" },
+          "accessKeyId": { "type": "string" },
           "keyId": { "type": "string" },
           "chunkSizeBytes": { "type": "integer", "format": "int64" },
           "syncIntervalSeconds": { "type": "integer", "format": "int64" },
@@ -4421,6 +4503,7 @@
           "snapshotKeep": { "type": "integer" },
           "gcGraceDays": { "type": "integer" },
           "summary": { "$ref": "#/components/schemas/BackupStatusSummary" },
+          "sync": { "$ref": "#/components/schemas/BackupSyncStatus" },
           "activeUploads": {
             "type": "array",
             "items": { "$ref": "#/components/schemas/BackupActiveUpload" }

@@ -14,35 +14,60 @@ const (
 )
 
 // uploadRateLimiter is a thread-safe shared token bucket pacing aggregate S3 upload bandwidth
-// across all concurrent backup upload workers.
+// across all concurrent backup upload workers, supporting zero-downtime live rate updates.
 type uploadRateLimiter struct {
+	mu         sync.Mutex
 	ratePerSec float64
 	burst      float64
-
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
+	tokens     float64
+	last       time.Time
+	wakeCh     chan struct{}
 }
 
 func newUploadRateLimiter(bytesPerSec int64) *uploadRateLimiter {
+	l := &uploadRateLimiter{
+		last:   time.Now(),
+		wakeCh: make(chan struct{}),
+	}
+	l.SetRate(bytesPerSec)
+	return l
+}
+
+// SetRate updates the aggregate bandwidth limit in bytes/sec (<= 0 disables throttling).
+func (l *uploadRateLimiter) SetRate(bytesPerSec int64) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
 	if bytesPerSec <= 0 {
-		return nil
+		l.ratePerSec = 0
+		l.burst = 0
+		l.tokens = 0
+	} else {
+		burst := float64(min(bytesPerSec, rateLimitMaxBurstBytes))
+		l.ratePerSec = float64(bytesPerSec)
+		l.burst = burst
+		l.tokens = burst
 	}
-	burst := min(bytesPerSec, rateLimitMaxBurstBytes)
-	return &uploadRateLimiter{
-		ratePerSec: float64(bytesPerSec),
-		burst:      float64(burst),
-		tokens:     float64(burst),
-		last:       time.Now(),
-	}
+	l.last = time.Now()
+	close(l.wakeCh)
+	l.wakeCh = make(chan struct{})
+	l.mu.Unlock()
 }
 
 func (l *uploadRateLimiter) Wait(ctx context.Context, n int64) error {
 	if l == nil || n <= 0 {
 		return nil
 	}
-	var wait time.Duration
+	var (
+		wait   time.Duration
+		wakeCh chan struct{}
+	)
 	l.mu.Lock()
+	if l.ratePerSec <= 0 {
+		l.mu.Unlock()
+		return nil
+	}
 	now := time.Now()
 	if elapsed := now.Sub(l.last).Seconds(); elapsed > 0 {
 		l.tokens = min(l.burst, l.tokens+elapsed*l.ratePerSec)
@@ -51,6 +76,7 @@ func (l *uploadRateLimiter) Wait(ctx context.Context, n int64) error {
 	l.tokens -= float64(n)
 	if l.tokens < 0 {
 		wait = time.Duration((-l.tokens / l.ratePerSec) * float64(time.Second))
+		wakeCh = l.wakeCh
 	}
 	l.mu.Unlock()
 
@@ -62,6 +88,8 @@ func (l *uploadRateLimiter) Wait(ctx context.Context, n int64) error {
 	select {
 	case <-ctx.Done():
 		return fmt.Errorf("upload rate limit wait cancelled: %w", ctx.Err())
+	case <-wakeCh:
+		return nil
 	case <-timer.C:
 		return nil
 	}

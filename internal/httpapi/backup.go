@@ -25,6 +25,54 @@ func (s *Server) backupStatus(w http.ResponseWriter, r *http.Request, _ model.Pr
 	return respond(w, status)
 }
 
+func (s *Server) testBackupS3Config(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
+	var input model.S3StorageConfigInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	res, err := s.Backup.TestS3Config(r.Context(), input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, res)
+}
+
+func (s *Server) saveBackupS3Config(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.S3StorageConfigInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	status, err := s.Backup.SaveS3Config(r.Context(), p.User.ID, input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, status)
+}
+
+func (s *Server) saveBackupConfig(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.BackupSettingsInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	status, err := s.Backup.SaveBackupSettings(r.Context(), p.User.ID, input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, status)
+}
+
+func (s *Server) updateBackupControl(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.BackupControlInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	status, err := s.Backup.UpdateControl(r.Context(), p.User.ID, input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, status)
+}
+
 func (s *Server) backupObjects(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
 	q, err := parseBackupObjectQuery(r)
 	if err != nil {
@@ -79,9 +127,12 @@ func (s *Server) triggerBackupSync(w http.ResponseWriter, r *http.Request, _ mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, map[string]any{
-		"queued":      true,
-		"resetFailed": reset,
+	return respond(w, struct {
+		Queued      bool  `json:"queued"`
+		ResetFailed int64 `json:"resetFailed"`
+	}{
+		Queued:      true,
+		ResetFailed: reset,
 	})
 }
 
@@ -216,7 +267,9 @@ func (s *Server) startBackupRestore(w http.ResponseWriter, r *http.Request, p mo
 
 func (s *Server) cancelBackupTask(w http.ResponseWriter, _ *http.Request, _ model.Principal) error {
 	cancelled := s.Backup.CancelTask()
-	return respond(w, map[string]bool{"cancelled": cancelled})
+	return respond(w, struct {
+		Cancelled bool `json:"cancelled"`
+	}{Cancelled: cancelled})
 }
 
 func (s *Server) dismissBackupTask(w http.ResponseWriter, r *http.Request, _ model.Principal) error {

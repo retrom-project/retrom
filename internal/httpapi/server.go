@@ -225,7 +225,17 @@ var errorResponses = []struct {
 	{model.ErrUploadLimit, 409, "UPLOAD_LIMIT", "Too many uploads are in progress"},
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
-	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore or repair task is running"},
+	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
+	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore task is running"},
+	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
+	{
+		backup.ErrBackupTargetChangeRequiresReset, 409, "BACKUP_TARGET_CHANGE_REQUIRES_RESET",
+		"Changing S3 target bucket, endpoint, or prefix requires resetting the local sync index",
+	},
+	{
+		backup.ErrBackupKeyChangeConflict, 409, "BACKUP_KEY_CHANGE_CONFLICT",
+		"Cannot change encryption key while objects synced with a different key exist",
+	},
 	{
 		backup.ErrSnapshotNotReady, 409, "BACKUP_SNAPSHOT_NOT_READY",
 		"Wait until all active library files are synced before creating a snapshot",

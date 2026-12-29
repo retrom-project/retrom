@@ -277,6 +277,18 @@
     "/api/v1/admin/backup/status": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1status"
     },
+    "/api/v1/admin/backup/s3/test": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1s3~1test"
+    },
+    "/api/v1/admin/backup/s3": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1s3"
+    },
+    "/api/v1/admin/backup/config": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1config"
+    },
+    "/api/v1/admin/backup/control": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1control"
+    },
     "/api/v1/admin/backup/objects": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1objects"
     },
@@ -724,6 +736,21 @@
       },
       "BackupActiveUpload": {
         "$ref": "./components/common.yaml#/components/schemas/BackupActiveUpload"
+      },
+      "BackupSyncStatus": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncStatus"
+      },
+      "BackupS3ConfigRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupS3ConfigRequest"
+      },
+      "BackupS3TestResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupS3TestResult"
+      },
+      "BackupConfigRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupConfigRequest"
+      },
+      "BackupControlRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupControlRequest"
       },
       "BackupSnapshotMeta": {
         "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotMeta"

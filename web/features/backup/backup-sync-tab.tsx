@@ -1,90 +1,16 @@
 "use client";
-import { EmptyState, FeedbackBanner, Kpi, StatusBadge } from "@/components/ui";
+import { EmptyState, Kpi, StatusBadge } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
 import { formatTime } from "@/lib/format-time";
 import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
+import { BackupSyncControlPanel } from "./backup-sync-control-panel";
 import {
-  type BackupActiveUpload,
+  type BackupControlRequest,
   type BackupObjectPage,
   type BackupStatusResponse,
-  formatSpeed,
   objectStatusLabel,
-  percentOf,
   sourceTableLabel,
 } from "./backup-types";
-
-const ENV_HINTS: Array<[string, string]> = [
-  ["RETROM_BACKUP_S3_BUCKET", "必填，目标 S3 Bucket 名称"],
-  ["RETROM_BACKUP_S3_ENDPOINT", "可选，R2 / MinIO / OSS / B2 等兼容服务地址"],
-  ["RETROM_BACKUP_S3_ACCESS_KEY_ID / SECRET_ACCESS_KEY", "必填，对象存储访问凭据"],
-  ["RETROM_BACKUP_ENCRYPTION_KEY", "必填，32 字节主加密密钥（64 位 hex 或 base64:...）"],
-  ["RETROM_BACKUP_CHUNK_SIZE_MIB", "可选，默认 128 MiB（范围 16–512）"],
-  ["RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC", "可选，上传总限速（MiB/s），默认 1（0 表示不限速）"],
-  ["RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS", "可选，自动全量快照周期，默认 7 天（0 为仅手动）"],
-];
-
-function SyncStatusBanner({
-  lastSyncError,
-  allSynced,
-  backlogCount,
-  failedCount,
-}: {
-  lastSyncError: string;
-  allSynced: boolean;
-  backlogCount: number;
-  failedCount: number;
-}) {
-  if (lastSyncError) {
-    return <FeedbackBanner tone="bad">最近同步异常：{lastSyncError}</FeedbackBanner>;
-  }
-  if (failedCount > 0 && backlogCount === 0) {
-    return (
-      <FeedbackBanner tone="bad">
-        有 {failedCount} 个文件同步失败，请查看下方明细表中的错误原因后点击「重试失败项」。
-      </FeedbackBanner>
-    );
-  }
-  if (allSynced) {
-    return (
-      <FeedbackBanner tone="good">
-        所有活跃游戏库文件均已加密同步至 S3，当前状态可随时生成完整快照。
-      </FeedbackBanner>
-    );
-  }
-  return (
-    <FeedbackBanner tone="info">
-      后台正在增量加密同步（待处理 {backlogCount} 个文件），完成后将按周期自动生成独立全量快照。
-    </FeedbackBanner>
-  );
-}
-
-function ActiveUploadsPanel({ uploads }: { uploads: BackupActiveUpload[] }) {
-  if (uploads.length === 0) {
-    return null;
-  }
-  return (
-    <div className="backup-upload-list" aria-label="实时同步进度">
-      {uploads.map((up) => {
-        const pct = percentOf(up.uploadedBytes, up.plainSizeBytes);
-        return (
-          <div className="backup-progress-card" key={up.storageKey}>
-            <div className="backup-progress-head">
-              <strong>{up.displayName}</strong>
-              <span className="backup-progress-meta">
-                分块 {Math.min(up.chunkIndex + 1, up.chunkCount)}/{up.chunkCount} · {pct}% ·{" "}
-                {formatBytes(up.uploadedBytes)} / {formatBytes(up.plainSizeBytes)} ·{" "}
-                {formatSpeed(up.bytesPerSecond)}
-              </span>
-            </div>
-            <div className="backup-progress-track">
-              <div className="backup-progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function BackupObjectsTable({
   objects,
@@ -248,9 +174,12 @@ export function BackupSyncTab({
   onTableFilterChange,
   onSearchChange,
   onPageChange,
+  onToggleSync,
+  onUpdateControl,
   onSyncNow,
   onRetryFailed,
   onCreateSnapshot,
+  onGoSettings,
 }: {
   status: BackupStatusResponse;
   objects: BackupObjectPage | null;
@@ -265,47 +194,39 @@ export function BackupSyncTab({
   onTableFilterChange: (value: string) => void;
   onSearchChange: (value: string) => void;
   onPageChange: (nextOffset: number) => void;
+  onToggleSync: (nextEnabled: boolean) => void;
+  onUpdateControl: (body: BackupControlRequest) => void;
   onSyncNow: () => void;
   onRetryFailed: () => void;
   onCreateSnapshot: () => void;
+  onGoSettings: () => void;
 }) {
   const timeZone = useBrowserTimeZone();
   if (!status.enabled) {
+    const title = status.s3Configured ? "请先完成主加密密钥配置" : "尚未配置 S3 远程存储";
+    const description = status.s3Configured
+      ? "S3 远程存储已连接。请前往「存储与配置」生成或填入 32 字节主加密密钥，即可开启加密同步与一键重建。"
+      : "请先在「存储与配置」中填写 S3 对象存储连接信息并测试通过，再配置主加密密钥与同步策略（无需重启服务）。";
     return (
       <EmptyState
-        title="S3 旁路备份尚未启用"
-        description="配置 S3 对象存储环境变量与 32 字节主加密密钥后重启后端，系统将自动增量加密同步游戏库资产，并按周期生成可独立重建的全量加密快照。"
+        title={title}
+        description={description}
         action={
-          <div className="backup-env-table">
-            {ENV_HINTS.map(([key, note]) => (
-              <div className="backup-env-row" key={key}>
-                <code>{key}</code>
-                <span>{note}</span>
-              </div>
-            ))}
-          </div>
+          <button className="button" type="button" onClick={onGoSettings}>
+            前往存储与配置
+          </button>
         }
       />
     );
   }
 
   const backlogCount = status.summary.pending.count + status.summary.uploading.count;
-  const backlogBytes = status.summary.pending.bytes + status.summary.uploading.bytes;
-  const allSynced = backlogCount === 0 && status.summary.failed.count === 0;
-  const actionsDisabled = busyAction !== "" || status.task.status === "running";
-  const snapPeriod = status.snapshotIntervalDays > 0 ? `每 ${status.snapshotIntervalDays} 天` : "仅手动";
-  const uploadLimitText = status.uploadRateLimitBytesPerSec > 0
-    ? `限速 ${Math.round(status.uploadRateLimitBytesPerSec / (1024 * 1024))} MiB/s`
-    : "不限速";
-  const latestSnapText = status.latestSnapshot
-    ? `${formatTime(status.latestSnapshot.createdAtMs, timeZone, "compact")} (${formatBytes(status.latestSnapshot.sizeBytes)})`
-    : "暂无快照";
 
   return (
     <div className="backup-stack">
       <div className="kpi-grid">
         <Kpi label="已同步文件" value={status.summary.synced.count} note={`累计 ${formatBytes(status.summary.synced.bytes)}`} tone="cyan" />
-        <Kpi label="待同步 / 同步中" value={backlogCount} note={`剩余 ${formatBytes(backlogBytes)}`} tone="purple" />
+        <Kpi label="待同步 / 同步中" value={backlogCount} note={`剩余 ${formatBytes(status.sync.remainingBytes)}`} tone="purple" />
         <Kpi
           label="失败待重试"
           value={status.summary.failed.count}
@@ -315,43 +236,17 @@ export function BackupSyncTab({
         <Kpi label="远端待清理" value={status.summary.deleted.count} note={`宽限 ${status.gcGraceDays} 天 · ${formatBytes(status.summary.deleted.bytes)}`} tone="slate" />
       </div>
 
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h2>备份配置与同步控制</h2>
-            <p>仅同步公共游戏库（目录、标签、BIOS、游戏本体、媒体封面与译文）；排除用户账号与存档。</p>
-          </div>
-          <div className="backup-actions-row">
-            <button className="button secondary" type="button" disabled={actionsDisabled} onClick={onSyncNow}>
-              {busyAction === "sync" ? "触发中…" : "立即同步"}
-            </button>
-            {status.summary.failed.count > 0 ? (
-              <button className="button secondary" type="button" disabled={actionsDisabled} onClick={onRetryFailed}>
-                {busyAction === "retry" ? "重置中…" : "重试失败项"}
-              </button>
-            ) : null}
-            <button className="button" type="button" disabled={actionsDisabled || !allSynced} onClick={onCreateSnapshot}>
-              {busyAction === "snapshot" ? "生成中…" : "立即生成快照"}
-            </button>
-          </div>
-        </div>
-        <div className="panel-body backup-stack">
-          <SyncStatusBanner
-            lastSyncError={status.lastSyncError}
-            allSynced={allSynced}
-            backlogCount={backlogCount}
-            failedCount={status.summary.failed.count}
-          />
-          <div className="backup-meta-grid">
-            <div className="backup-meta-item"><span>存储桶 / 前缀</span><strong>{status.bucket} / {status.prefix}</strong></div>
-            <div className="backup-meta-item"><span>加密密钥指纹 (Key ID)</span><strong>{status.keyId}</strong></div>
-            <div className="backup-meta-item"><span>分块 / 并发 / 上传限速</span><strong>{Math.round(status.chunkSizeBytes / (1024 * 1024))} MiB · {status.concurrency} 并发 · {uploadLimitText}</strong></div>
-            <div className="backup-meta-item"><span>自动快照周期 / 保留</span><strong>{snapPeriod} · 保留 {status.snapshotKeep} 份</strong></div>
-            <div className="backup-meta-item"><span>最新全量快照</span><strong>{latestSnapText}</strong></div>
-          </div>
-          <ActiveUploadsPanel uploads={status.activeUploads} />
-        </div>
-      </section>
+      <BackupSyncControlPanel
+        status={status}
+        timeZone={timeZone}
+        busyAction={busyAction}
+        onToggleSync={onToggleSync}
+        onUpdateControl={onUpdateControl}
+        onSyncNow={onSyncNow}
+        onRetryFailed={onRetryFailed}
+        onCreateSnapshot={onCreateSnapshot}
+        onGoSettings={onGoSettings}
+      />
 
       <BackupObjectsTable
         objects={objects}
