@@ -466,3 +466,32 @@ func TestContractAcceptsLivemakerConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsQlieConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "QLIE_PROJECT",
+	}); err != nil {
+		t.Fatalf("QLIE content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "sjis", "gbk", "utf8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "QLIE_PROJECT"},
+			"cores": map[string]any{
+				"qlie": map[string]any{
+					"options": map[string]any{
+						"textEncoding": encoding,
+						"gbkWrappers":  true,
+						"relaxedRuby":  true,
+					},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("QLIE textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

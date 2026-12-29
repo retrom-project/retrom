@@ -320,6 +320,24 @@ func TestReplacementRetainsLivemakerOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsQlieOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"gbk","gbkWrappers":true,"relaxedRuby":true}}},` +
+		`"content":{"kind":"QLIE_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"QLIE_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("GameData/data0.pack", "GameData/data1.pack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	options := cores["qlie"]["options"]
+	if content["kind"] != "QLIE_PROJECT" || content["entryFile"] != "" ||
+		options["textEncoding"] != "gbk" || options["gbkWrappers"] != true || options["relaxedRuby"] != true {
+		t.Fatalf("QLIE reviewer options lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
