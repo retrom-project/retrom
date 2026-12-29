@@ -194,6 +194,9 @@ describe("BackupManager", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
         const method = input instanceof Request ? input.method : init?.method ?? "GET";
+        if (url.includes("/api/v1/admin/logs/summary")) {
+          return Response.json({ windowMinutes: 60, items: [] });
+        }
         if (url.includes("/api/v1/admin/backup/status")) {
           return Response.json(current);
         }
@@ -247,6 +250,12 @@ describe("BackupManager", () => {
           current = applyControlPatch(current, parsed);
           return Response.json(current);
         }
+        if (url.includes("/api/v1/admin/logs/summary")) {
+          return Response.json({
+            windowMinutes: 60,
+            items: [{ catalog: "backup", errorCount: 1, warnCount: 0, latestAtMs: 1798464000000 }],
+          });
+        }
         if (url.includes("/api/v1/admin/backup/status")) { return Response.json(current); }
         if (url.includes("/api/v1/admin/backup/objects")) { return Response.json(sampleObjectsPage); }
         if (url.includes("/api/v1/admin/backup/snapshots")) {
@@ -260,6 +269,8 @@ describe("BackupManager", () => {
 
     renderManager();
     expect(await screen.findByText("Chrono Adventure / game.bin")).toBeInTheDocument();
+    const logAlert = await screen.findByRole("link", { name: /近 1 小时有 1 条异常日志/ });
+    expect(logAlert).toHaveAttribute("href", "/admin/logs?catalog=backup");
     expect(screen.getByText(/仅展示最新 2000 条记录/)).toBeInTheDocument();
     expect(screen.getByText(/限速：1 MiB\/s/)).toBeInTheDocument();
     expect(screen.getByText(/Key ID: 0123456789abcdef/)).toBeInTheDocument();
@@ -295,6 +306,9 @@ describe("BackupManager", () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
         const method = input instanceof Request ? input.method : init?.method;
+        if (url.includes("/api/v1/admin/logs/summary")) {
+          return Response.json({ windowMinutes: 60, items: [] });
+        }
         if (url.includes("/api/v1/admin/backup/task/dismiss") && method === "POST") {
           dismissed = true;
           return new Response(null, { status: 204 });

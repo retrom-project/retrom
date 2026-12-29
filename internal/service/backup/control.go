@@ -379,8 +379,12 @@ func (m *Manager) applyControlUpdate(ctx context.Context, normControl model.Back
 	assembled model.BackupConfig, nowMs int64,
 ) {
 	m.mu.Lock()
+	syncChanged := m.controlConfig.SyncEnabled != normControl.SyncEnabled
 	m.controlConfig = normControl
 	m.config = assembled
+	if syncChanged {
+		m.lastSyncError = ""
+	}
 	if !normControl.SyncEnabled {
 		m.nextScheduledSyncAtMs = nil
 		m.syncMeter.reset()

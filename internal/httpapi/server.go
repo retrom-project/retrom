@@ -20,6 +20,7 @@ import (
 	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/applogs"
 	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
@@ -52,6 +53,7 @@ type (
 		Bios               *bios.Service
 		Scans              *scans.Service
 		Backup             *backup.Manager
+		AppLogs            *applogs.Service
 		Runtime            *runtimeclient.Client
 		Storage            *storage.Store
 		Sources            storage.Sources

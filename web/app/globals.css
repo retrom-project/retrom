@@ -23,6 +23,7 @@
 @import "../features/tags/tags.css" layer(app);
 @import "../features/bios/runtime-dependencies.css" layer(app);
 @import "../features/backup/backup.css" layer(app);
+@import "../features/logs/logs.css" layer(app);
 @import "../styles/responsive.css" layer(app);
 @import "../features/home/home-wide.css" layer(app);
 @import "../styles/mobile.css" layer(app);

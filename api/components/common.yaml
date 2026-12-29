@@ -4949,6 +4949,161 @@
             "minimum": 0
           }
         }
+      },
+      "AppLogCatalog": {
+        "type": "string",
+        "enum": [
+          "backup",
+          "scan",
+          "bios",
+          "cleanup",
+          "system"
+        ]
+      },
+      "AppLogLevel": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warn",
+          "info"
+        ]
+      },
+      "AppLogEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "catalog",
+          "level",
+          "eventCode",
+          "summary",
+          "detail",
+          "targetKey",
+          "repeatCount",
+          "firstSeenAtMs",
+          "lastSeenAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "catalog": {
+            "$ref": "#/components/schemas/AppLogCatalog"
+          },
+          "level": {
+            "$ref": "#/components/schemas/AppLogLevel"
+          },
+          "eventCode": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "targetKey": {
+            "type": "string"
+          },
+          "repeatCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "firstSeenAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastSeenAtMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AppLogPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "total",
+          "limit",
+          "offset",
+          "truncated",
+          "items"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppLogEntry"
+            }
+          }
+        }
+      },
+      "AppLogCatalogSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "catalog",
+          "errorCount",
+          "warnCount",
+          "latestAtMs"
+        ],
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/AppLogCatalog"
+          },
+          "errorCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "warnCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "latestAtMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AppLogSummaryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "windowMinutes",
+          "items"
+        ],
+        "properties": {
+          "windowMinutes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppLogCatalogSummary"
+            }
+          }
+        }
       }
     }
   }

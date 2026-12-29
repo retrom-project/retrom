@@ -1,5 +1,6 @@
 "use client";
 import { PageHeader } from "@/components/ui";
+import { CatalogLogAlert } from "@/features/logs/catalog-log-alert";
 import { BackupSyncTab } from "./backup-sync-tab";
 import { BackupSnapshotsTab } from "./backup-snapshots-tab";
 import { BackupSettingsTab } from "./backup-settings-tab";
@@ -20,6 +21,7 @@ export function BackupManager() {
       <PageHeader
         title="数据备份"
         description="可视化配置 S3 远程存储与加密策略，实时控制增量同步与上传速率，按周期生成独立快照并支持空库一键重建。"
+        actions={<CatalogLogAlert catalog="backup" refreshKey={vm.logAlertKey} />}
       />
 
       {vm.statusError ? (

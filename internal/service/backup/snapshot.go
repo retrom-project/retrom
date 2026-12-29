@@ -91,6 +91,24 @@ func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model
 // CreateSnapshot exports one consistent REPEATABLE READ full library snapshot, encrypts it,
 // uploads it to S3, and prunes snapshots beyond configured SnapshotKeep.
 func (m *Manager) CreateSnapshot(ctx context.Context) (model.BackupSnapshotMeta, error) {
+	meta, err := m.createSnapshot(ctx)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "snapshot_failed", "生成全量快照失败", "", err)
+	}
+	return meta, err
+}
+
+func shouldLogBackupOpError(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	return !errors.Is(err, ErrBackupDisabled) &&
+		!errors.Is(err, ErrBackupS3NotConfigured) &&
+		!errors.Is(err, ErrBackupBusy) &&
+		!errors.Is(err, ErrSnapshotNotReady)
+}
+
+func (m *Manager) createSnapshot(ctx context.Context) (model.BackupSnapshotMeta, error) {
 	cfg, remote := m.runtimeSnapshot()
 	if !cfg.Enabled || remote == nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupDisabled)
@@ -391,7 +409,7 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 		return err
 	}
 	if len(snaps) == 0 {
-		_, err = m.CreateSnapshot(ctx)
+		_, err = m.createSnapshot(ctx)
 		return err
 	}
 	latest := snaps[0]
@@ -403,7 +421,7 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 	if err != nil || latestFP == currentFP {
 		return err
 	}
-	_, err = m.CreateSnapshot(ctx)
+	_, err = m.createSnapshot(ctx)
 	return err
 }
 
@@ -517,6 +535,20 @@ func (m *Manager) resolveSnapshotMeta(ctx context.Context, snapshotID string) (m
 // RunGC deletes S3 blob chunks belonging to deleted backup objects past GCGraceDays,
 // strictly protecting every remote_prefix referenced by any retained snapshot in S3.
 func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult, error) {
+	result, err := m.runGC(ctx, dryRun)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		level := model.AppLogLevelError
+		code := "gc_failed"
+		if errors.Is(err, ErrGCAborted) {
+			level = model.AppLogLevelWarn
+			code = "gc_aborted"
+		}
+		m.recordBackupErrorLog(ctx, level, code, "远端过期分块清理失败", "", err)
+	}
+	return result, err
+}
+
+func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult, error) {
 	cfg, remote := m.runtimeSnapshot()
 	if !cfg.Enabled || remote == nil {
 		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupDisabled)

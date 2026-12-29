@@ -21,6 +21,8 @@
 
 内建 S3 旁路加密分块备份的远程存储（S3）凭据、主加密密钥、分块/快照/GC 策略、同步开关与实时上传限速均统一通过管理后台 `/admin/backup` 可视化配置并持久化在数据库 `app_kv_tab`（不再通过 `RETROM_BACKUP_*` 环境变量配置），支持热生效与零重启调速。
 
+系统后台异常与告警（当前接入 `backup` 模块，并预留 `scan`、`bios`、`cleanup`、`system` 分类）持久化写入 `app_log_tab`（同指纹 10 分钟窗口内自动折叠计数），管理员可通过 `/admin/logs` 按模块分类、级别与关键字排查。后台周期维护任务默认自动清理 7 天前日志及超出 10,000 条上限的旧记录；业务管理页（如 `/admin/backup`）通过 `GET /api/v1/admin/logs/summary` 在最近 1 小时存在异常日志时展示非侵入式快速跳转提示。
+
 本地独立运行端口需要给 Web 进程传入同一 `RETROM_RPG_RUNTIME_ORIGIN_TEMPLATE`。页面 CSP 仅追加该配置中明确的 `http://{runId}.<域名>.localhost:<端口>` 来源，支持隔离验收分配的随机端口；外部 HTTP 域名和无效模板不扩大许可范围。标准 PFB 的 localhost:3000 与生产 HTTPS 来源继续适用。
 
 Node工具和Provider必须与版本控制的 `data/runtime-inputs.json` 配套。镜像构建认证清单和离线工具，首次启动在数据目录下载并完整校验两个Provider；显式build context也必须属于该认证集合。固定正式发行与开发运输输入的流程见[配套依赖输入](dependency-management.md)。发行身份、归档大小和摘要由该描述决定，候选验收不能代替正式发行。生产镜像包含离线工具、清单、可由服务UID读取的公共blocklist和Go binary；Provider保存在持久数据目录，运行不依赖源码或PFB。

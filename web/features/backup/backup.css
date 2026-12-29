@@ -183,6 +183,12 @@
   overflow-wrap: anywhere;
 }
 
+.backup-inline-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .backup-nowrap {
   white-space: nowrap;
 }

@@ -1653,6 +1653,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAppLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/logs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAppLogSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/input-profiles": {
         parameters: {
             query?: never;
@@ -3158,6 +3190,47 @@ export interface components {
             bindings: components["schemas"]["InputProfileBindings"];
             /** Format: int64 */
             expectedVersion?: number;
+        };
+        /** @enum {string} */
+        AppLogCatalog: "backup" | "scan" | "bios" | "cleanup" | "system";
+        /** @enum {string} */
+        AppLogLevel: "error" | "warn" | "info";
+        AppLogEntry: {
+            /** Format: int64 */
+            id: number;
+            catalog: components["schemas"]["AppLogCatalog"];
+            level: components["schemas"]["AppLogLevel"];
+            eventCode: string;
+            summary: string;
+            detail: string;
+            targetKey: string;
+            /** Format: int64 */
+            repeatCount: number;
+            /** Format: int64 */
+            firstSeenAtMs: number;
+            /** Format: int64 */
+            lastSeenAtMs: number;
+        };
+        AppLogPage: {
+            /** Format: int64 */
+            total: number;
+            limit: number;
+            offset: number;
+            truncated: boolean;
+            items: components["schemas"]["AppLogEntry"][];
+        };
+        AppLogCatalogSummary: {
+            catalog: components["schemas"]["AppLogCatalog"];
+            /** Format: int64 */
+            errorCount: number;
+            /** Format: int64 */
+            warnCount: number;
+            /** Format: int64 */
+            latestAtMs: number;
+        };
+        AppLogSummaryResponse: {
+            windowMinutes: number;
+            items: components["schemas"]["AppLogCatalogSummary"][];
         };
     };
     responses: never;
@@ -12389,6 +12462,108 @@ export interface operations {
             };
             /** @description Request failed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ListAppLogs: {
+        parameters: {
+            query?: {
+                catalog?: components["schemas"]["AppLogCatalog"];
+                level?: components["schemas"]["AppLogLevel"];
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLogPage"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    GetAppLogSummary: {
+        parameters: {
+            query?: {
+                windowMinutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLogSummaryResponse"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { FeedbackBanner, StatusBadge } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
@@ -34,9 +35,6 @@ function SyncStatusBanner({
   backlogCount: number;
   timeZone: string;
 }) {
-  if (status.lastSyncError) {
-    return <FeedbackBanner tone="bad">最近同步异常：{status.lastSyncError}</FeedbackBanner>;
-  }
   if (status.task.status === "running") {
     return (
       <FeedbackBanner tone="info">
@@ -54,10 +52,24 @@ function SyncStatusBanner({
       </FeedbackBanner>
     );
   }
+  if (status.lastSyncError) {
+    return (
+      <FeedbackBanner tone="bad">
+        最近同步异常：{status.lastSyncError}{" "}
+        <Link href="/admin/logs?catalog=backup" className="backup-inline-link">
+          查看完整日志
+        </Link>
+      </FeedbackBanner>
+    );
+  }
   if (status.summary.failed.count > 0 && backlogCount === 0) {
     return (
       <FeedbackBanner tone="bad">
-        有 {status.summary.failed.count} 个文件同步失败，请查看下方明细表中的错误原因后点击「重试失败项」。
+        有 {status.summary.failed.count} 个文件同步失败，请查看下方明细表或{" "}
+        <Link href="/admin/logs?catalog=backup" className="backup-inline-link">
+          系统日志
+        </Link>{" "}
+        后点击「重试失败项」。
       </FeedbackBanner>
     );
   }

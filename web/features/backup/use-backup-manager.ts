@@ -163,6 +163,7 @@ export function useBackupManager() {
   return {
     activeTab, setActiveTab, status, statusError, objects, objectsLoading,
     statusFilter, tableFilter, searchQuery, offset, setOffset,
+    logAlertKey: `${manualTick}:${status?.lastSyncError ?? ""}:${status?.summary.failed.count ?? 0}`,
     setStatusFilter: (val: string) => { setOffset(0); setStatusFilter(val); },
     setTableFilter: (val: string) => { setOffset(0); setTableFilter(val); },
     setSearchQuery: (val: string) => { setOffset(0); setSearchQuery(val); },

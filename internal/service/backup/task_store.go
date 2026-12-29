@@ -58,6 +58,9 @@ func (m *Manager) RecoverPersistedTask(ctx context.Context) error {
 		if saveErr := m.Repository.SaveBackupTask(ctx, rec); saveErr != nil {
 			slog.Warn("save disabled interrupted backup task", "error", saveErr)
 		}
+		m.recordAppLog(ctx, model.AppLogLevelWarn, "restore_recovery_blocked", rec.JobID,
+			"备份配置未启用，无法自动续跑中断的重建任务", rec.State.LastError,
+			"restore_recovery_blocked|"+rec.JobID)
 		_ = m.Storage.PruneBackupRestoreDirs(nil)
 		return nil
 	}
@@ -253,14 +256,31 @@ func (m *Manager) finishTask(ctx context.Context, fatalErr error) {
 		m.task.Status = model.BackupTaskStateCompleted
 		m.task.LastError = ""
 	}
+	finalState := cloneTaskState(m.task)
 	m.mu.Unlock()
 
+	m.recordFinishedTaskLog(ctx, jobID, finalState, fatalErr)
 	m.persistTaskSnapshot(ctx, true)
 	m.signalConfigReload()
 	if m.Storage != nil && model.UUID(jobID) {
 		if rmErr := m.Storage.RemoveBackupRestoreDir(jobID); rmErr != nil {
 			slog.Warn("cleanup finished backup restore dir", "jobId", jobID, "error", rmErr)
 		}
+	}
+}
+
+func (m *Manager) recordFinishedTaskLog(ctx context.Context, jobID string,
+	state model.BackupTaskState, fatalErr error,
+) {
+	switch state.Status {
+	case model.BackupTaskStateFailed:
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "restore_failed", "游戏库重建任务失败", jobID, fatalErr)
+	case model.BackupTaskStateCompletedWithIssues:
+		summary := fmt.Sprintf("游戏库重建完成但存在异常（失败 %d 项，告警 %d 项）",
+			state.FailedItems, state.WarningItems)
+		detail := formatTaskIssuesForLog(state.Failures, state.Warnings)
+		m.recordAppLog(ctx, model.AppLogLevelWarn, "restore_completed_with_issues", jobID,
+			summary, detail, "restore_completed_with_issues|"+jobID)
 	}
 }
 

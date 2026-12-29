@@ -147,18 +147,18 @@ func (m *Manager) RunSyncCycle(ctx context.Context) error {
 	m.cleanupStaleUploadedPreviews()
 	m.setSyncPhase(model.BackupSyncStateReconciling)
 	if err := m.Reconcile(cycleCtx); err != nil {
-		return m.finishSyncCycleError(ctx, cycleCtx, err)
+		return m.finishSyncCycleError(ctx, cycleCtx, "reconcile_failed", "扫描同步索引失败", err)
 	}
 	m.setSyncPhase(model.BackupSyncStateUploading)
 	if err := m.uploadPending(cycleCtx, cfg, remote); err != nil {
-		return m.finishSyncCycleError(ctx, cycleCtx, err)
+		return m.finishSyncCycleError(ctx, cycleCtx, "sync_cycle_failed", "后台同步上传失败", err)
 	}
 	if cycleCtx.Err() != nil || !m.isSyncEnabled() {
 		return nil
 	}
 	m.setSyncPhase(model.BackupSyncStateSnapshotting)
 	if err := m.maybeCreateAutoSnapshot(cycleCtx); err != nil {
-		return m.finishSyncCycleError(ctx, cycleCtx, err)
+		return m.finishSyncCycleError(ctx, cycleCtx, "auto_snapshot_failed", "自动快照巡检失败", err)
 	}
 	m.setLastSyncError(nil)
 	return nil
@@ -199,12 +199,17 @@ func (m *Manager) setSyncPhase(phase string) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) finishSyncCycleError(parentCtx, cycleCtx context.Context, err error) error {
+func (m *Manager) finishSyncCycleError(parentCtx, cycleCtx context.Context,
+	eventCode, headline string, err error,
+) error {
 	if cycleCtx.Err() != nil && parentCtx.Err() == nil {
 		// Interrupted by pause, config reload, or restore task start; not a sync failure.
 		return nil
 	}
 	m.setLastSyncError(err)
+	if !m.isCancelled(parentCtx, err) {
+		m.recordBackupErrorLog(parentCtx, model.AppLogLevelError, eventCode, headline, "", err)
+	}
 	return err
 }
 
@@ -392,6 +397,12 @@ func (m *Manager) processUploadObject(ctx context.Context, cfg model.BackupConfi
 		delay := backoffDelay(obj.AttemptCount)
 		nextRetry := now + delay.Milliseconds()
 		slog.Warn("S3 backup upload failed", "storageKey", obj.StorageKey, "error", err)
+		label := strings.TrimSpace(obj.DisplayName)
+		if label == "" {
+			label = obj.StorageKey
+		}
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "upload_failed",
+			"文件备份上传失败（"+label+"）", obj.StorageKey, err)
 		if markErr := m.Repository.MarkBackupObjectFailed(ctx, obj.StorageKey, err.Error(), nextRetry, now); markErr != nil {
 			slog.Error("mark backup object failed", "storageKey", obj.StorageKey, "error", markErr)
 		}

@@ -57,6 +57,7 @@ type activeUploadEntry struct {
 type Manager struct {
 	Repository     *persistence.Repository
 	Storage        *storage.Store
+	Logs           AppLogRecorder
 	Now            func() time.Time
 	BaseCtx        context.Context
 	RetryBaseDelay time.Duration

@@ -32,6 +32,7 @@ const adminNav: Array<[string, string, AppIconName]> = [
   ["/admin/platform-instances", "游戏目录", "folder"],
   ["/admin/bios", "运行依赖", "chip"],
   ["/admin/backup", "数据备份", "storage"],
+  ["/admin/logs", "系统日志", "warning"],
   ["/admin/users", "用户管理", "user"],
 ];
 export function AppShell({ children }: { children: ReactNode }) {
