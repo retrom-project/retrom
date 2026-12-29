@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Directory, Game } from "@/lib/api/types";
-import { getCachedDirectories } from "@/lib/view-cache";
-import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { clearViewCache, getCachedDirectories } from "@/lib/view-cache";
+import { clearListScrollCache, requestListScrollRestore } from "@/lib/list-scroll-cache";
 import type { HomeData } from "./home-data";
 import { HomePage } from "./home-page";
 
@@ -86,6 +86,8 @@ beforeEach(() => {
   mocks.push.mockReset();
   mocks.loadHome.mockReset();
   mocks.loadDiscover.mockReset();
+  clearViewCache();
+  clearListScrollCache();
 });
 
 afterEach(() => {
@@ -168,6 +170,44 @@ it("saves home scroll position before opening a game and restores it on return n
   await waitFor(() => expect(screen.getByRole("link", { name: /火焰纹章/u })).toBeVisible());
   expect(scrollTo).not.toHaveBeenCalledWith(0, 990);
 
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});
+
+it("keeps cached mobile discovery cards stable when returning to home from a game detail", async () => {
+  mocks.phone = true;
+  mocks.loadHome.mockResolvedValue(makeHomeData("黄金太阳"));
+  mocks.loadDiscover.mockResolvedValue({
+    items: [makeGame("g-d1", "火焰纹章"), makeGame("g-d2", "逆转裁判")],
+    total: 2,
+    offset: 0,
+    limit: 6,
+  });
+
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 987, configurable: true, writable: true });
+
+  const first = render(<HomePage />);
+  await waitFor(() => expect(screen.getByRole("link", { name: /火焰纹章/u })).toBeVisible());
+  expect(mocks.loadDiscover).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole("link", { name: /火焰纹章/u }));
+  first.unmount();
+
+  mocks.loadDiscover.mockClear();
+  scrollTo.mockClear();
+  requestListScrollRestore("/");
+  const returned = render(<HomePage />);
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 987));
+  expect(screen.getByRole("link", { name: /火焰纹章/u })).toBeVisible();
+  expect(screen.getByRole("link", { name: /逆转裁判/u })).toBeVisible();
+  expect(mocks.loadDiscover).not.toHaveBeenCalled();
+
+  returned.unmount();
   raf.mockRestore();
   scrollTo.mockRestore();
 });

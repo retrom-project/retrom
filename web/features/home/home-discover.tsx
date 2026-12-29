@@ -1,11 +1,11 @@
 "use client";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ResourceState } from "@/components/resource-state";
 import type { Game, Schema } from "@/lib/api/types";
 import { useResource } from "@/lib/use-resource";
-import { saveRouteScrollSnapshot } from "@/lib/list-scroll-cache";
+import { peekRouteScrollRestore, saveRouteScrollSnapshot } from "@/lib/list-scroll-cache";
 import { rememberGameReturnPath } from "@/lib/return-path";
 import { getCachedDiscover, seedGamePreview, setCachedDiscover } from "@/lib/view-cache";
 import { loadDiscover } from "./home-data";
@@ -22,13 +22,18 @@ export function HomeDiscover({
   refreshKey?: number;
 }) {
   const scope = phone ? "phone" : "desktop";
+  const cachedDiscover = getCachedDiscover(scope);
+  const [preserveCachedOnReturn] = useState(
+    () => cachedDiscover !== null && peekRouteScrollRestore("/") !== null,
+  );
   const onSuccess = useCallback(
     (data: Schema<"GamePage">) => setCachedDiscover(scope, data),
     [scope],
   );
   const discover = useResource(phone ? loadPhoneDiscover : loadDesktopDiscover, {
-    initialData: getCachedDiscover(scope),
+    initialData: cachedDiscover,
     onSuccess,
+    skipInitialLoad: preserveCachedOnReturn,
   });
   const handledRefreshRef = useRef(refreshKey);
   useEffect(() => {
