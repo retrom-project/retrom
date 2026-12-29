@@ -129,7 +129,10 @@ export function formatRateLimit(bytesPerSecond: number): string {
   if (bytesPerSecond % MIB === 0) {
     return `${bytesPerSecond / MIB} MiB/s`;
   }
-  return `${formatBytes(Math.round(bytesPerSecond))}/s`;
+  if (bytesPerSecond >= MIB) {
+    return `${Number((bytesPerSecond / MIB).toFixed(2))} MiB/s`;
+  }
+  return `${Math.round(bytesPerSecond / 1024)} KiB/s`;
 }
 
 export function formatDuration(seconds: number | null): string {
