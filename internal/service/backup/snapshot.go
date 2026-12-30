@@ -121,12 +121,20 @@ func shouldLogBackupOpError(ctx context.Context, err error) bool {
 }
 
 func (m *Manager) createSnapshot(ctx context.Context) (model.BackupSnapshotMeta, error) {
+	if !m.Enabled() {
+		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupDisabled)
+	}
+	if !m.beginExclusiveOp(backupOpSnapshot) {
+		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupBusy)
+	}
+	defer m.endExclusiveOp(backupOpSnapshot)
+	return m.createSnapshotHoldingOp(ctx)
+}
+
+func (m *Manager) createSnapshotHoldingOp(ctx context.Context) (model.BackupSnapshotMeta, error) {
 	cfg, remote := m.runtimeSnapshot()
 	if !cfg.Enabled || remote == nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupDisabled)
-	}
-	if m.isTaskRunning() {
-		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupBusy)
 	}
 	tempKey, tempAbs, err := m.Storage.TemporaryPath()
 	if err != nil {
@@ -407,21 +415,37 @@ func (m *Manager) loadSyncedSnapshotRefs(ctx context.Context, tx *persistence.Re
 	return result, nil
 }
 
+func autoSnapshotPolicyEnabled(cfg model.BackupConfig, remote remotestore.Store) bool {
+	return cfg.Enabled && remote != nil && cfg.SyncEnabled && cfg.SnapshotIntervalDays > 0
+}
+
 func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 	cfg, remote := m.runtimeSnapshot()
-	if !cfg.Enabled || remote == nil || !cfg.SyncEnabled || cfg.SnapshotIntervalDays <= 0 || m.isTaskRunning() {
+	if !autoSnapshotPolicyEnabled(cfg, remote) || m.isExclusiveOpActive() {
 		return nil
 	}
 	currentFP, ready, err := m.autoSnapshotCandidateFingerprint(ctx)
 	if err != nil || !ready {
 		return err
 	}
+	if !m.beginExclusiveOp(backupOpSnapshot) {
+		return nil
+	}
+	defer m.endExclusiveOp(backupOpSnapshot)
+	return m.maybeCreateAutoSnapshotHoldingOp(ctx, currentFP)
+}
+
+func (m *Manager) maybeCreateAutoSnapshotHoldingOp(ctx context.Context, currentFP string) error {
+	cfg, remote := m.runtimeSnapshot()
+	if !autoSnapshotPolicyEnabled(cfg, remote) {
+		return nil
+	}
 	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
 	if len(snaps) == 0 {
-		_, err = m.createSnapshot(ctx)
+		_, err = m.createSnapshotHoldingOp(ctx)
 		return err
 	}
 	latest := snaps[0]
@@ -433,7 +457,7 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 	if err != nil || latestFP == currentFP {
 		return err
 	}
-	_, err = m.createSnapshot(ctx)
+	_, err = m.createSnapshotHoldingOp(ctx)
 	return err
 }
 
@@ -561,13 +585,19 @@ func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 }
 
 func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult, error) {
+	if !m.Enabled() {
+		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupDisabled)
+	}
+	if !m.beginExclusiveOp(backupOpGC) {
+		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupBusy)
+	}
+	defer m.endExclusiveOp(backupOpGC)
+
 	cfg, remote := m.runtimeSnapshot()
 	if !cfg.Enabled || remote == nil {
 		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupDisabled)
 	}
-	if m.isTaskRunning() {
-		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupBusy)
-	}
+	cutoff := m.Now().UnixMilli() - int64(cfg.GCGraceDays)*msPerDay
 	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return model.BackupGCResult{}, err
@@ -576,12 +606,17 @@ func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 	if err != nil {
 		return model.BackupGCResult{}, err
 	}
+	return m.sweepGCCandidates(ctx, remote, protected, cutoff, dryRun, int64(len(snaps)))
+}
+
+func (m *Manager) sweepGCCandidates(ctx context.Context, remote remotestore.Store,
+	protected map[string]struct{}, cutoff int64, dryRun bool, inspectedSnaps int64,
+) (model.BackupGCResult, error) {
 	result := model.BackupGCResult{
 		DryRun:             dryRun,
-		InspectedSnapshots: int64(len(snaps)),
+		InspectedSnapshots: inspectedSnaps,
 		ProtectedObjects:   int64(len(protected)),
 	}
-	cutoff := m.Now().UnixMilli() - int64(cfg.GCGraceDays)*msPerDay
 	after := ""
 	for {
 		candidates, next, listErr := m.Repository.ListGCCandidateBackupObjects(ctx, cutoff, after, reconcilePageSize)
@@ -592,7 +627,7 @@ func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 			if _, keep := protected[cand.RemotePrefix]; keep {
 				continue
 			}
-			if err = m.processGCCandidate(ctx, remote, cand, dryRun, &result); err != nil {
+			if err := m.processGCCandidate(ctx, remote, cand, cutoff, dryRun, &result); err != nil {
 				return result, err
 			}
 		}
@@ -604,8 +639,12 @@ func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 }
 
 func (m *Manager) processGCCandidate(ctx context.Context, remote remotestore.Store, cand model.BackupObject,
-	dryRun bool, result *model.BackupGCResult,
+	cutoff int64, dryRun bool, result *model.BackupGCResult,
 ) error {
+	eligible, err := m.isCandidateStillEligibleForGC(ctx, cand, cutoff)
+	if err != nil || !eligible {
+		return err
+	}
 	chunks, err := m.Repository.ListBackupObjectChunks(ctx, cand.StorageKey)
 	if err != nil {
 		return fmt.Errorf("list chunks for GC %s: %w", cand.StorageKey, err)
@@ -625,12 +664,38 @@ func (m *Manager) processGCCandidate(ctx context.Context, remote remotestore.Sto
 		}
 		result.DeletedChunks++
 	}
-	if err = m.Repository.DeleteBackupObjectAndChunks(ctx, cand.StorageKey); err != nil {
+	deleted, err := m.Repository.DeleteBackupObjectAndChunks(ctx, cand.StorageKey, cand.RemotePrefix, cutoff)
+	if err != nil {
 		return fmt.Errorf("delete GC backup row %s: %w", cand.StorageKey, err)
 	}
-	result.DeletedObjects++
-	result.ReclaimedBytes += reclaimed
+	if deleted {
+		result.DeletedObjects++
+		result.ReclaimedBytes += reclaimed
+	}
 	return nil
+}
+
+func (m *Manager) isCandidateStillEligibleForGC(ctx context.Context, cand model.BackupObject, cutoff int64,
+) (bool, error) {
+	owned, err := m.Repository.LibraryOwnsActiveFile(ctx, cand.StorageKey)
+	if err != nil {
+		return false, fmt.Errorf("check ownership before GC %s: %w", cand.StorageKey, err)
+	}
+	if owned {
+		return false, nil
+	}
+	cur, err := m.Repository.GetBackupObject(ctx, cand.StorageKey)
+	if errors.Is(err, model.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reload backup object before GC %s: %w", cand.StorageKey, err)
+	}
+	if cur.Status != model.BackupStatusDeleted || cur.DeletedAtMs == nil ||
+		*cur.DeletedAtMs > cutoff || cur.RemotePrefix != cand.RemotePrefix {
+		return false, nil
+	}
+	return true, nil
 }
 
 func (m *Manager) collectProtectedRemotePrefixes(ctx context.Context, cfg model.BackupConfig,
