@@ -9,62 +9,99 @@ import (
 	"retrom/internal/model"
 )
 
-func TestConfigFromEnvDisabledWhenBucketUnset(t *testing.T) {
-	cfg, err := ConfigFromEnv(func(string) string { return "" })
-	if err != nil || cfg.Enabled {
-		t.Fatalf("expected disabled config, got %+v err=%v", cfg, err)
+func TestNormalizeS3StorageConfigDefaultsAndValidation(t *testing.T) {
+	cfg, err := NormalizeS3StorageConfig(model.S3StorageConfig{
+		Endpoint:        " https://s3.example.com ",
+		Bucket:          " my-bucket ",
+		Prefix:          "/custom/prefix/",
+		AccessKeyID:     " ak ",
+		SecretAccessKey: " sk ",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Endpoint != "https://s3.example.com" || cfg.Region != "auto" || cfg.Bucket != "my-bucket" ||
+		cfg.Prefix != "custom/prefix" || cfg.AccessKeyID != "ak" || cfg.SecretAccessKey != "sk" {
+		t.Fatalf("unexpected normalized S3 config: %+v", cfg)
+	}
+
+	if _, err = NormalizeS3StorageConfig(model.S3StorageConfig{
+		Bucket: "my-bucket", AccessKeyID: "ak",
+	}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid when secret missing, got %v", err)
+	}
+
+	if _, err = NormalizeS3StorageConfig(model.S3StorageConfig{
+		Endpoint: "ftp://invalid", Bucket: "my-bucket", AccessKeyID: "ak", SecretAccessKey: "sk",
+	}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for non-http endpoint, got %v", err)
 	}
 }
 
-func TestConfigFromEnvDefaultsAndValidation(t *testing.T) {
-	env := map[string]string{
-		"RETROM_BACKUP_S3_BUCKET":            "my-bucket",
-		"RETROM_BACKUP_S3_ACCESS_KEY_ID":     "ak",
-		"RETROM_BACKUP_S3_SECRET_ACCESS_KEY": "sk",
-		"RETROM_BACKUP_ENCRYPTION_KEY":       "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-	}
-	cfg, err := ConfigFromEnv(func(k string) string { return env[k] })
+func TestNormalizeBackupSettingsAndControlValidation(t *testing.T) {
+	defaults := DefaultBackupSettings()
+	defaults.EncryptionKey = "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef"
+	norm, key, err := NormalizeBackupSettings(defaults)
 	if err != nil {
-		t.Fatalf("valid config failed: %v", err)
+		t.Fatalf("valid settings failed: %v", err)
 	}
-	if !cfg.Enabled || cfg.Region != "auto" || cfg.Prefix != "retrom" ||
-		cfg.ChunkSizeBytes != 128*1024*1024 || cfg.SyncInterval != 300*time.Second ||
-		cfg.Concurrency != 2 || cfg.UploadRateLimitBytesPerSec != 1*1024*1024 ||
-		cfg.SnapshotIntervalDays != 7 || cfg.SnapshotKeep != 10 ||
-		cfg.GCGraceDays != 30 || len(cfg.KeyID) != 16 {
-		t.Fatalf("unexpected defaults: %+v", cfg)
+	if len(key) != 32 || len(norm.KeyID) != 16 ||
+		norm.EncryptionKey != "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" {
+		t.Fatalf("unexpected normalized settings: %+v keyLen=%d", norm, len(key))
 	}
 
-	env["RETROM_BACKUP_CHUNK_SIZE_MIB"] = "9999"
-	if _, err = ConfigFromEnv(func(k string) string { return env[k] }); !errors.Is(err, model.ErrInvalid) {
+	badChunk := defaults
+	badChunk.ChunkSizeMiB = 9999
+	if _, _, err = NormalizeBackupSettings(badChunk); !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("expected ErrInvalid for chunk size out of range, got %v", err)
 	}
-	env["RETROM_BACKUP_CHUNK_SIZE_MIB"] = "64"
-	env["RETROM_BACKUP_ENCRYPTION_KEY"] = "bad"
-	if _, err = ConfigFromEnv(func(k string) string { return env[k] }); !errors.Is(err, backupcrypto.ErrInvalidKey) {
+
+	badKey := defaults
+	badKey.EncryptionKey = "bad"
+	if _, _, err = NormalizeBackupSettings(badKey); !errors.Is(err, backupcrypto.ErrInvalidKey) {
 		t.Fatalf("expected ErrInvalidKey, got %v", err)
+	}
+
+	ctrlUnlimited, err := NormalizeBackupControl(model.BackupControlConfig{
+		SyncEnabled:                true,
+		UploadRateLimitBytesPerSec: 0,
+	})
+	if err != nil || ctrlUnlimited.UploadRateLimitBytesPerSec != 0 || ctrlUnlimited.PausedAtMs != nil {
+		t.Fatalf("unexpected unlimited control: %+v err=%v", ctrlUnlimited, err)
+	}
+
+	if _, err = NormalizeBackupControl(model.BackupControlConfig{
+		UploadRateLimitBytesPerSec: 1024, // below 64 KiB/s minimum non-zero floor
+	}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for sub-minimum rate limit, got %v", err)
 	}
 }
 
-func TestConfigFromEnvUploadRateLimit(t *testing.T) {
-	env := map[string]string{
-		"RETROM_BACKUP_S3_BUCKET":                "my-bucket",
-		"RETROM_BACKUP_S3_ACCESS_KEY_ID":         "ak",
-		"RETROM_BACKUP_S3_SECRET_ACCESS_KEY":     "sk",
-		"RETROM_BACKUP_ENCRYPTION_KEY":           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-		"RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC": "0",
+func TestAssembleBackupConfigStagedReadiness(t *testing.T) {
+	empty, err := AssembleBackupConfig(nil, nil, nil)
+	if err != nil || empty.S3Configured || empty.Enabled || empty.SyncEnabled {
+		t.Fatalf("expected unconfigured defaults, got %+v err=%v", empty, err)
 	}
-	cfgUnlimited, err := ConfigFromEnv(func(k string) string { return env[k] })
-	if err != nil || cfgUnlimited.UploadRateLimitBytesPerSec != 0 {
-		t.Fatalf("expected 0 unlimited upload rate, got %+v err=%v", cfgUnlimited, err)
+	assertDefaultBackupTimings(t, empty)
+
+	s3Cfg := model.S3StorageConfig{Bucket: "b", AccessKeyID: "ak", SecretAccessKey: "sk"}
+	s3Only, err := AssembleBackupConfig(&s3Cfg, nil, nil)
+	if err != nil || !s3Only.S3Configured || s3Only.Enabled {
+		t.Fatalf("expected S3Configured=true Enabled=false without master key, got %+v err=%v", s3Only, err)
 	}
-	env["RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC"] = "5"
-	cfgLimit, err := ConfigFromEnv(func(k string) string { return env[k] })
-	if err != nil || cfgLimit.UploadRateLimitBytesPerSec != 5*1024*1024 {
-		t.Fatalf("expected 5 MiB/s upload limit, got %+v err=%v", cfgLimit, err)
+
+	settings := DefaultBackupSettings()
+	settings.EncryptionKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	full, err := AssembleBackupConfig(&s3Cfg, &settings, nil)
+	if err != nil || !full.S3Configured || !full.Enabled || full.SyncEnabled || len(full.KeyID) != 16 {
+		t.Fatalf("expected fully configured with sync initially paused, got %+v err=%v", full, err)
 	}
-	env["RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC"] = "-1"
-	if _, err = ConfigFromEnv(func(k string) string { return env[k] }); !errors.Is(err, model.ErrInvalid) {
-		t.Fatalf("expected ErrInvalid for negative upload limit, got %v", err)
+}
+
+func assertDefaultBackupTimings(t *testing.T, cfg model.BackupConfig) {
+	t.Helper()
+	if cfg.ChunkSizeBytes != 128*1024*1024 || cfg.SyncInterval != 300*time.Second ||
+		cfg.UploadRateLimitBytesPerSec != 1024*1024 {
+		t.Fatalf("unexpected baseline defaults: %+v", cfg)
 	}
 }

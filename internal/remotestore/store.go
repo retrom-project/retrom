@@ -8,9 +8,10 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("remote object not found")
-	ErrInvalidConfig = errors.New("invalid remote store configuration")
-	ErrSizeMismatch  = errors.New("remote object size mismatch")
+	ErrNotFound          = errors.New("remote object not found")
+	ErrInvalidConfig     = errors.New("invalid remote store configuration")
+	ErrSizeMismatch      = errors.New("remote object size mismatch")
+	ErrRemoteUnavailable = errors.New("remote object store unavailable")
 )
 
 type ObjectInfo struct {

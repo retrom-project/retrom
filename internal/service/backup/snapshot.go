@@ -10,22 +10,36 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
 	"retrom/internal/format/backupcrypto"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
+	"retrom/internal/remotestore"
 )
 
 const (
 	snapshotExportPageSize = 200
 	msPerDay               = int64(24 * 60 * 60 * 1000)
+	s3ListTimeout          = 20 * time.Second
 )
 
 // ListSnapshots lists all independent full snapshots stored under <prefix>/snapshots/ newest first.
+// Listing only requires S3 storage to be configured (does not require master encryption key).
 func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model.BackupSnapshotMeta, error) {
-	if !m.Enabled() {
+	snaps, err := m.listSnapshots(ctx, forceRefresh)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "snapshot_list_failed",
+			"读取远端 S3 快照列表失败", "", err)
+	}
+	return snaps, err
+}
+
+func (m *Manager) listSnapshots(ctx context.Context, forceRefresh bool) ([]model.BackupSnapshotMeta, error) {
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.S3Configured || remote == nil {
 		return []model.BackupSnapshotMeta{}, nil
 	}
 	if !forceRefresh {
@@ -37,8 +51,10 @@ func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model
 		}
 		m.mu.Unlock()
 	}
-	prefix := backupcrypto.SnapshotsPrefix(m.Config.Prefix)
-	objects, err := m.Remote.ListObjects(ctx, prefix)
+	prefix := backupcrypto.SnapshotsPrefix(cfg.Prefix)
+	listCtx, cancel := context.WithTimeout(ctx, s3ListTimeout)
+	defer cancel()
+	objects, err := remote.ListObjects(listCtx, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("list S3 snapshots: %w", err)
 	}
@@ -76,15 +92,37 @@ func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model
 	if len(snaps) > 0 {
 		latest := snaps[0]
 		m.latestSnapshot = &latest
+	} else {
+		m.latestSnapshot = nil
+		m.latestSnapshotFP = ""
 	}
 	m.mu.Unlock()
 	return snaps, nil
 }
 
 // CreateSnapshot exports one consistent REPEATABLE READ full library snapshot, encrypts it,
-// uploads it to S3, and prunes snapshots beyond RETROM_BACKUP_SNAPSHOT_KEEP.
+// uploads it to S3, and prunes snapshots beyond configured SnapshotKeep.
 func (m *Manager) CreateSnapshot(ctx context.Context) (model.BackupSnapshotMeta, error) {
-	if !m.Enabled() {
+	meta, err := m.createSnapshot(ctx)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "snapshot_failed", "生成全量快照失败", "", err)
+	}
+	return meta, err
+}
+
+func shouldLogBackupOpError(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	return !errors.Is(err, ErrBackupDisabled) &&
+		!errors.Is(err, ErrBackupS3NotConfigured) &&
+		!errors.Is(err, ErrBackupBusy) &&
+		!errors.Is(err, ErrSnapshotNotReady)
+}
+
+func (m *Manager) createSnapshot(ctx context.Context) (model.BackupSnapshotMeta, error) {
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.Enabled || remote == nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("create snapshot: %w", ErrBackupDisabled)
 	}
 	if m.isTaskRunning() {
@@ -102,18 +140,18 @@ func (m *Manager) CreateSnapshot(ctx context.Context) (model.BackupSnapshotMeta,
 
 	snapshotID := uuid.NewString()
 	createdAtMs := m.Now().UnixMilli()
-	fingerprint, cipherBytes, err := m.writeEncryptedSnapshotFile(ctx, tempAbs, snapshotID, createdAtMs)
+	fingerprint, cipherBytes, err := m.writeEncryptedSnapshotFile(ctx, cfg, tempAbs, snapshotID, createdAtMs)
 	if err != nil {
 		return model.BackupSnapshotMeta{}, err
 	}
-	objectKey := backupcrypto.FormatSnapshotObjectKey(m.Config.Prefix, createdAtMs, snapshotID)
+	objectKey := backupcrypto.FormatSnapshotObjectKey(cfg.Prefix, createdAtMs, snapshotID)
 	file, err := os.Open(tempAbs)
 	if err != nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("reopen snapshot file: %w", err)
 	}
 	defer closeFile(file)
 
-	if _, err = m.Remote.PutObject(ctx, objectKey, m.wrapUploadReader(ctx, file), cipherBytes); err != nil {
+	if _, err = remote.PutObject(ctx, objectKey, m.wrapUploadReader(ctx, file), cipherBytes); err != nil {
 		return model.BackupSnapshotMeta{}, fmt.Errorf("upload snapshot %s: %w", objectKey, err)
 	}
 	meta := model.BackupSnapshotMeta{
@@ -122,19 +160,19 @@ func (m *Manager) CreateSnapshot(ctx context.Context) (model.BackupSnapshotMeta,
 		CreatedAtMs: createdAtMs,
 		SizeBytes:   cipherBytes,
 	}
+	m.invalidateSnapshotCache()
 	m.mu.Lock()
 	m.latestSnapshot = &meta
 	m.latestSnapshotFP = fingerprint
 	m.mu.Unlock()
-	m.invalidateSnapshotCache()
-	if pruneErr := m.pruneOldSnapshots(ctx); pruneErr != nil {
+	if pruneErr := m.pruneOldSnapshots(ctx, cfg, remote); pruneErr != nil {
 		slog.Warn("prune old snapshots", "error", pruneErr)
 	}
 	return meta, nil
 }
 
-func (m *Manager) writeEncryptedSnapshotFile(ctx context.Context, targetAbs, snapshotID string,
-	createdAtMs int64,
+func (m *Manager) writeEncryptedSnapshotFile(ctx context.Context, cfg model.BackupConfig,
+	targetAbs, snapshotID string, createdAtMs int64,
 ) (string, int64, error) {
 	out, err := os.OpenFile(targetAbs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
@@ -142,14 +180,14 @@ func (m *Manager) writeEncryptedSnapshotFile(ctx context.Context, targetAbs, sna
 	}
 	defer closeFile(out)
 
-	writer, err := backupcrypto.NewSnapshotWriter(out, m.Config.MasterKey)
+	writer, err := backupcrypto.NewSnapshotWriter(out, cfg.MasterKey)
 	if err != nil {
 		return "", 0, fmt.Errorf("init snapshot writer: %w", err)
 	}
 	var fingerprint string
 	exportErr := m.Repository.ReadOnlyTransaction(ctx, func(tx *persistence.Repository) error {
 		var fpErr error
-		fingerprint, fpErr = m.streamSnapshotRecords(ctx, tx, writer, snapshotID, createdAtMs)
+		fingerprint, fpErr = m.streamSnapshotRecords(ctx, cfg, tx, writer, snapshotID, createdAtMs)
 		return fpErr
 	})
 	if exportErr != nil {
@@ -166,7 +204,7 @@ func (m *Manager) writeEncryptedSnapshotFile(ctx context.Context, targetAbs, sna
 	return fingerprint, cipherBytes, nil
 }
 
-func (m *Manager) streamSnapshotRecords(ctx context.Context, tx *persistence.Repository,
+func (m *Manager) streamSnapshotRecords(ctx context.Context, cfg model.BackupConfig, tx *persistence.Repository,
 	writer *backupcrypto.SnapshotWriter, snapshotID string, createdAtMs int64,
 ) (string, error) {
 	fingerprint, counts, err := tx.LibraryStateFingerprint(ctx)
@@ -178,7 +216,7 @@ func (m *Manager) streamSnapshotRecords(ctx context.Context, tx *persistence.Rep
 		FormatVersion:      model.BackupSnapshotFormatV1,
 		SnapshotID:         snapshotID,
 		CreatedAtMs:        createdAtMs,
-		KeyID:              m.Config.KeyID,
+		KeyID:              cfg.KeyID,
 		LibraryFingerprint: fingerprint,
 		Counts:             counts,
 	}
@@ -370,31 +408,32 @@ func (m *Manager) loadSyncedSnapshotRefs(ctx context.Context, tx *persistence.Re
 }
 
 func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
-	if m.Config.SnapshotIntervalDays <= 0 || m.isTaskRunning() {
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.Enabled || remote == nil || !cfg.SyncEnabled || cfg.SnapshotIntervalDays <= 0 || m.isTaskRunning() {
 		return nil
 	}
 	currentFP, ready, err := m.autoSnapshotCandidateFingerprint(ctx)
 	if err != nil || !ready {
 		return err
 	}
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
 	if len(snaps) == 0 {
-		_, err = m.CreateSnapshot(ctx)
+		_, err = m.createSnapshot(ctx)
 		return err
 	}
 	latest := snaps[0]
-	intervalMs := int64(m.Config.SnapshotIntervalDays) * msPerDay
+	intervalMs := int64(cfg.SnapshotIntervalDays) * msPerDay
 	if m.Now().UnixMilli()-latest.CreatedAtMs < intervalMs {
 		return nil
 	}
-	latestFP, err := m.getLatestSnapshotFingerprint(ctx, latest)
+	latestFP, err := m.getLatestSnapshotFingerprint(ctx, cfg, remote, latest)
 	if err != nil || latestFP == currentFP {
 		return err
 	}
-	_, err = m.CreateSnapshot(ctx)
+	_, err = m.createSnapshot(ctx)
 	return err
 }
 
@@ -414,7 +453,9 @@ func (m *Manager) autoSnapshotCandidateFingerprint(ctx context.Context) (string,
 	return currentFP, !empty, nil
 }
 
-func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, latest model.BackupSnapshotMeta) (string, error) {
+func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, cfg model.BackupConfig,
+	remote remotestore.Store, latest model.BackupSnapshotMeta,
+) (string, error) {
 	m.mu.Lock()
 	if m.latestSnapshot != nil && m.latestSnapshot.SnapshotID == latest.SnapshotID && m.latestSnapshotFP != "" {
 		fp := m.latestSnapshotFP
@@ -423,12 +464,12 @@ func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, latest model
 	}
 	m.mu.Unlock()
 
-	rc, _, err := m.Remote.GetObject(ctx, latest.ObjectKey)
+	rc, _, err := remote.GetObject(ctx, latest.ObjectKey)
 	if err != nil {
 		return "", fmt.Errorf("read latest snapshot header %s: %w", latest.ObjectKey, err)
 	}
 	defer closeFile(rc)
-	reader, err := backupcrypto.OpenSnapshotReader(rc, m.Config.MasterKey)
+	reader, err := backupcrypto.OpenSnapshotReader(rc, cfg.MasterKey)
 	if err != nil {
 		return "", fmt.Errorf("decode latest snapshot header %s: %w", latest.ObjectKey, err)
 	}
@@ -441,35 +482,43 @@ func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, latest model
 	return reader.Header.LibraryFingerprint, nil
 }
 
-func (m *Manager) pruneOldSnapshots(ctx context.Context) error {
-	snaps, err := m.ListSnapshots(ctx, true)
+func (m *Manager) pruneOldSnapshots(ctx context.Context, cfg model.BackupConfig, remote remotestore.Store) error {
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
-	keep := m.Config.SnapshotKeep
+	keep := cfg.SnapshotKeep
 	if keep < 1 || len(snaps) <= keep {
 		return nil
 	}
 	for _, old := range snaps[keep:] {
-		if delErr := m.Remote.DeleteObject(ctx, old.ObjectKey); delErr != nil {
+		if delErr := remote.DeleteObject(ctx, old.ObjectKey); delErr != nil {
 			return fmt.Errorf("prune snapshot %s: %w", old.ObjectKey, delErr)
 		}
 	}
-	m.invalidateSnapshotCache()
+	m.mu.Lock()
+	m.snapshotCacheAt = time.Time{}
+	m.cachedSnapshots = nil
+	if len(snaps) > 0 {
+		latest := snaps[0]
+		m.latestSnapshot = &latest
+	}
+	m.mu.Unlock()
 	return nil
 }
 
 // OpenSnapshotDownload resolves snapshotID (or "latest") and returns the encrypted S3 stream.
 func (m *Manager) OpenSnapshotDownload(ctx context.Context, snapshotID string,
 ) (io.ReadCloser, model.BackupSnapshotMeta, error) {
-	if !m.Enabled() {
-		return nil, model.BackupSnapshotMeta{}, fmt.Errorf("download snapshot: %w", ErrBackupDisabled)
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.S3Configured || remote == nil {
+		return nil, model.BackupSnapshotMeta{}, fmt.Errorf("download snapshot: %w", ErrBackupS3NotConfigured)
 	}
 	meta, err := m.resolveSnapshotMeta(ctx, snapshotID)
 	if err != nil {
 		return nil, model.BackupSnapshotMeta{}, err
 	}
-	rc, _, err := m.Remote.GetObject(ctx, meta.ObjectKey)
+	rc, _, err := remote.GetObject(ctx, meta.ObjectKey)
 	if err != nil {
 		return nil, model.BackupSnapshotMeta{}, fmt.Errorf("open snapshot %s: %w", meta.ObjectKey, err)
 	}
@@ -477,7 +526,7 @@ func (m *Manager) OpenSnapshotDownload(ctx context.Context, snapshotID string,
 }
 
 func (m *Manager) resolveSnapshotMeta(ctx context.Context, snapshotID string) (model.BackupSnapshotMeta, error) {
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return model.BackupSnapshotMeta{}, err
 	}
@@ -498,17 +547,32 @@ func (m *Manager) resolveSnapshotMeta(ctx context.Context, snapshotID string) (m
 // RunGC deletes S3 blob chunks belonging to deleted backup objects past GCGraceDays,
 // strictly protecting every remote_prefix referenced by any retained snapshot in S3.
 func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult, error) {
-	if !m.Enabled() {
+	result, err := m.runGC(ctx, dryRun)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		level := model.AppLogLevelError
+		code := "gc_failed"
+		if errors.Is(err, ErrGCAborted) {
+			level = model.AppLogLevelWarn
+			code = "gc_aborted"
+		}
+		m.recordBackupErrorLog(ctx, level, code, "远端过期分块清理失败", "", err)
+	}
+	return result, err
+}
+
+func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult, error) {
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.Enabled || remote == nil {
 		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupDisabled)
 	}
 	if m.isTaskRunning() {
 		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupBusy)
 	}
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return model.BackupGCResult{}, err
 	}
-	protected, err := m.collectProtectedRemotePrefixes(ctx, snaps)
+	protected, err := m.collectProtectedRemotePrefixes(ctx, cfg, remote, snaps)
 	if err != nil {
 		return model.BackupGCResult{}, err
 	}
@@ -517,7 +581,7 @@ func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 		InspectedSnapshots: int64(len(snaps)),
 		ProtectedObjects:   int64(len(protected)),
 	}
-	cutoff := m.Now().UnixMilli() - int64(m.Config.GCGraceDays)*msPerDay
+	cutoff := m.Now().UnixMilli() - int64(cfg.GCGraceDays)*msPerDay
 	after := ""
 	for {
 		candidates, next, listErr := m.Repository.ListGCCandidateBackupObjects(ctx, cutoff, after, reconcilePageSize)
@@ -528,7 +592,7 @@ func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 			if _, keep := protected[cand.RemotePrefix]; keep {
 				continue
 			}
-			if err = m.processGCCandidate(ctx, cand, dryRun, &result); err != nil {
+			if err = m.processGCCandidate(ctx, remote, cand, dryRun, &result); err != nil {
 				return result, err
 			}
 		}
@@ -539,7 +603,7 @@ func (m *Manager) RunGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 	}
 }
 
-func (m *Manager) processGCCandidate(ctx context.Context, cand model.BackupObject,
+func (m *Manager) processGCCandidate(ctx context.Context, remote remotestore.Store, cand model.BackupObject,
 	dryRun bool, result *model.BackupGCResult,
 ) error {
 	chunks, err := m.Repository.ListBackupObjectChunks(ctx, cand.StorageKey)
@@ -556,7 +620,7 @@ func (m *Manager) processGCCandidate(ctx context.Context, cand model.BackupObjec
 		return nil
 	}
 	for _, c := range chunks {
-		if delErr := m.Remote.DeleteObject(ctx, c.RemoteKey); delErr != nil {
+		if delErr := remote.DeleteObject(ctx, c.RemoteKey); delErr != nil {
 			return fmt.Errorf("delete S3 chunk %s: %w", c.RemoteKey, delErr)
 		}
 		result.DeletedChunks++
@@ -569,27 +633,27 @@ func (m *Manager) processGCCandidate(ctx context.Context, cand model.BackupObjec
 	return nil
 }
 
-func (m *Manager) collectProtectedRemotePrefixes(ctx context.Context,
-	snaps []model.BackupSnapshotMeta,
+func (m *Manager) collectProtectedRemotePrefixes(ctx context.Context, cfg model.BackupConfig,
+	remote remotestore.Store, snaps []model.BackupSnapshotMeta,
 ) (map[string]struct{}, error) {
 	protected := make(map[string]struct{})
 	for _, snap := range snaps {
-		if err := m.scanSnapshotProtectedPrefixes(ctx, snap, protected); err != nil {
+		if err := m.scanSnapshotProtectedPrefixes(ctx, cfg, remote, snap, protected); err != nil {
 			return nil, fmt.Errorf("inspect snapshot %s: %w", snap.SnapshotID, errors.Join(ErrGCAborted, err))
 		}
 	}
 	return protected, nil
 }
 
-func (m *Manager) scanSnapshotProtectedPrefixes(ctx context.Context, snap model.BackupSnapshotMeta,
-	protected map[string]struct{},
+func (m *Manager) scanSnapshotProtectedPrefixes(ctx context.Context, cfg model.BackupConfig,
+	remote remotestore.Store, snap model.BackupSnapshotMeta, protected map[string]struct{},
 ) error {
-	rc, _, err := m.Remote.GetObject(ctx, snap.ObjectKey)
+	rc, _, err := remote.GetObject(ctx, snap.ObjectKey)
 	if err != nil {
 		return fmt.Errorf("get snapshot %s: %w", snap.ObjectKey, err)
 	}
 	defer closeFile(rc)
-	reader, err := backupcrypto.OpenSnapshotReader(rc, m.Config.MasterKey)
+	reader, err := backupcrypto.OpenSnapshotReader(rc, cfg.MasterKey)
 	if err != nil {
 		return fmt.Errorf("open snapshot %s: %w", snap.ObjectKey, err)
 	}

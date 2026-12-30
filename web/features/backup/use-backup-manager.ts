@@ -4,13 +4,18 @@ import { api, result, upload } from "@/lib/api/client";
 import { useToast } from "@/components/toast-provider";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type {
+  BackupConfigRequest,
+  BackupControlRequest,
   BackupGCResult,
   BackupObjectPage,
   BackupRestorePreview,
+  BackupS3ConfigRequest,
+  BackupS3TestResult,
   BackupSnapshotMeta,
   BackupStatusResponse,
   BackupTabKey,
 } from "./backup-types";
+import { formatRateLimit } from "./backup-types";
 
 export const BACKUP_PAGE_LIMIT = 30;
 
@@ -32,11 +37,32 @@ async function fetchObjectsPage(
 }
 
 function summarySignature(status: BackupStatusResponse | null): string {
-  if (!status?.enabled) {
+  if (!status?.s3Configured) {
     return "";
   }
   const s = status.summary;
   return `${s.synced.count}:${s.pending.count}:${s.uploading.count}:${s.failed.count}:${s.deleted.count}`;
+}
+
+function pollIntervalMs(status: BackupStatusResponse | null, activeTab: BackupTabKey): number {
+  if (!status) {
+    return 0;
+  }
+  const syncState = status.sync.state;
+  const activeWork =
+    syncState === "reconciling" ||
+    syncState === "uploading" ||
+    syncState === "snapshotting" ||
+    status.activeUploads.length > 0 ||
+    status.summary.uploading.count > 0 ||
+    status.task.status === "running";
+  if (activeWork) {
+    return 2000;
+  }
+  if (status.enabled && status.sync.enabled && activeTab === "sync") {
+    return 10000;
+  }
+  return 0;
 }
 
 export function useBackupManager() {
@@ -54,9 +80,11 @@ export function useBackupManager() {
 
   const [snapshots, setSnapshots] = useState<BackupSnapshotMeta[]>([]);
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState("");
   const [preview, setPreview] = useState<BackupRestorePreview | null>(null);
   const [skipMissingAttachments, setSkipMissingAttachments] = useState(true);
   const [gcResult, setGCResult] = useState<BackupGCResult | null>(null);
+  const [s3TestResult, setS3TestResult] = useState<BackupS3TestResult | null>(null);
   const [busyAction, setBusyAction] = useState("");
   const [statusTick, setStatusTick] = useState(0);
   const [manualTick, setManualTick] = useState(0);
@@ -81,8 +109,6 @@ export function useBackupManager() {
     return () => { active = false; };
   }, [statusTick]);
 
-  // Decoupled from the 2-second status poll: refresh object rows only on filter/page change,
-  // manual action, or when summary counts actually change (prevents hammering 100k+ tables).
   useEffect(() => {
     if (!status?.enabled || activeTab !== "sync") { return undefined; }
     let active = true;
@@ -101,34 +127,32 @@ export function useBackupManager() {
   }, [status?.enabled, activeTab, statusFilter, tableFilter, debouncedSearch, offset, summaryKey, manualTick, notify]);
 
   useEffect(() => {
-    if (!status?.enabled || activeTab !== "snapshots") { return undefined; }
+    if (!status?.s3Configured || activeTab !== "snapshots") { return undefined; }
     let active = true;
     void (async () => {
       setSnapshotsLoading(true);
       try {
         const list = result(await api.GET("/api/v1/admin/backup/snapshots"));
-        if (active) { setSnapshots(list.items); }
+        if (active) { setSnapshots(list.items); setSnapshotsError(""); }
       } catch (failure) {
-        if (active) { notify({ tone: "bad", message: errorText(failure, "加载快照列表失败。") }); }
+        if (active) {
+          const message = errorText(failure, "加载快照列表失败。");
+          setSnapshotsError(message);
+          notify({ tone: "bad", message });
+        }
       } finally {
         if (active) { setSnapshotsLoading(false); }
       }
     })();
     return () => { active = false; };
-  }, [status?.enabled, activeTab, manualTick, notify]);
+  }, [status?.s3Configured, activeTab, manualTick, notify]);
 
-  const shouldPoll = Boolean(
-    status?.enabled &&
-      (status.activeUploads.length > 0 ||
-        status.summary.uploading.count > 0 ||
-        status.task.status === "running"),
-  );
-
+  const intervalMs = pollIntervalMs(status, activeTab);
   useEffect(() => {
-    if (!shouldPoll) { return undefined; }
-    const timer = window.setInterval(() => setStatusTick((tick) => tick + 1), 2000);
+    if (intervalMs <= 0) { return undefined; }
+    const timer = window.setInterval(() => setStatusTick((tick) => tick + 1), intervalMs);
     return () => window.clearInterval(timer);
-  }, [shouldPoll]);
+  }, [intervalMs]);
 
   async function withBusy(key: string, fallbackErr: string, fn: () => Promise<void>) {
     setBusyAction(key);
@@ -144,11 +168,82 @@ export function useBackupManager() {
   return {
     activeTab, setActiveTab, status, statusError, objects, objectsLoading,
     statusFilter, tableFilter, searchQuery, offset, setOffset,
+    logAlertKey: `${manualTick}:${status?.lastSyncError ?? ""}:${status?.summary.failed.count ?? 0}:${snapshotsError}`,
     setStatusFilter: (val: string) => { setOffset(0); setStatusFilter(val); },
     setTableFilter: (val: string) => { setOffset(0); setTableFilter(val); },
     setSearchQuery: (val: string) => { setOffset(0); setSearchQuery(val); },
-    snapshots, snapshotsLoading, preview, skipMissingAttachments, setSkipMissingAttachments,
-    gcResult, busyAction, triggerReload,
+    snapshots, snapshotsLoading, snapshotsError, preview, skipMissingAttachments, setSkipMissingAttachments,
+    gcResult, s3TestResult, busyAction, triggerReload,
+    testS3: async (body: BackupS3ConfigRequest): Promise<boolean> => {
+      let ok = false;
+      await withBusy("s3-test", "测试 S3 连接失败。", async () => {
+        const res = result(await api.POST("/api/v1/admin/backup/s3/test", { body }));
+        setS3TestResult(res);
+        ok = res.ok;
+        notify({
+          tone: res.ok ? "good" : "bad",
+          message: res.ok
+            ? `S3 连通成功（${res.latencyMs} ms，发现 ${res.snapshotCount} 份快照）。`
+            : `S3 连接失败：${res.message}`,
+        });
+      });
+      return ok;
+    },
+    saveS3: (body: BackupS3ConfigRequest) =>
+      void withBusy("s3-save", "保存 S3 配置失败。", async () => {
+        const next = result(await api.PUT("/api/v1/admin/backup/s3", { body }));
+        setStatus(next);
+        setS3TestResult(null);
+        setManualTick((tick) => tick + 1);
+        notify({ tone: "good", message: "远程存储（S3）配置已保存并热生效。" });
+      }),
+    deleteS3: async (): Promise<boolean> => {
+      let deleted = false;
+      await withBusy("s3-delete", "删除 S3 配置失败。", async () => {
+        const next = result(await api.DELETE("/api/v1/admin/backup/s3"));
+        setStatus(next);
+        setObjects(null);
+        setSnapshots([]);
+        setSnapshotsError("");
+        setPreview(null);
+        setGCResult(null);
+        setS3TestResult(null);
+        setManualTick((tick) => tick + 1);
+        deleted = true;
+        notify({ tone: "warn", message: "已删除 S3 配置并清空本地同步索引。" });
+      });
+      return deleted;
+    },
+    saveBackupConfig: async (body: BackupConfigRequest): Promise<boolean> => {
+      let saved = false;
+      await withBusy("config-save", "保存备份策略失败。", async () => {
+        const next = result(await api.PUT("/api/v1/admin/backup/config", { body }));
+        setStatus(next);
+        setManualTick((tick) => tick + 1);
+        saved = true;
+        notify({ tone: "good", message: "备份加密与策略配置已保存。" });
+      });
+      return saved;
+    },
+    updateControl: (body: BackupControlRequest) =>
+      void withBusy("control", "更新同步控制失败。", async () => {
+        const next = result(await api.PATCH("/api/v1/admin/backup/control", { body }));
+        setStatus(next);
+        setManualTick((tick) => tick + 1);
+        if (typeof body.syncEnabled === "boolean") {
+          notify({
+            tone: body.syncEnabled ? "good" : "warn",
+            message: body.syncEnabled
+              ? "已开启后台增量同步。"
+              : "已暂停同步，在途分块已中止并保留已完成分块断点。",
+          });
+        } else if (typeof body.uploadRateLimitBytesPerSec === "number") {
+          notify({
+            tone: "good",
+            message: `上传限速已更新为：${formatRateLimit(body.uploadRateLimitBytesPerSec)}。`,
+          });
+        }
+      }),
     runSync: (retryFailed: boolean) =>
       void withBusy(retryFailed ? "retry" : "sync", "触发同步失败。", async () => {
         const res = result(await api.POST("/api/v1/admin/backup/sync", { body: { retryFailed } }));

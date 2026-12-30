@@ -47,6 +47,69 @@
   gap: var(--space-3);
 }
 
+.backup-head-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.backup-rate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
+.backup-rate-label {
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.backup-rate-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.backup-rate-custom input {
+  width: 140px;
+}
+
+.backup-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+
+.backup-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.backup-field span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+}
+
+.backup-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.backup-key-field {
+  flex: 1 1 320px;
+}
+
 .backup-upload-list {
   display: grid;
   gap: var(--space-3);
@@ -120,6 +183,12 @@
   overflow-wrap: anywhere;
 }
 
+.backup-inline-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .backup-nowrap {
   white-space: nowrap;
 }
@@ -175,35 +244,18 @@
   font-size: var(--text-small);
 }
 
-.backup-env-table {
-  margin-top: var(--space-4);
-  display: grid;
-  gap: var(--space-2);
-  text-align: left;
-  width: min(680px, 100%);
-}
-
-.backup-env-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-  font-size: var(--text-caption);
-}
-
-.backup-env-row code {
-  color: var(--purple-dark);
-  font-family: var(--font-mono);
-}
-
 .backup-file-input {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+.backup-policy-dialog {
+  width: min(680px, 100%);
+}
+
+.backup-policy-dialog .dialog-impact {
+  margin-left: 0;
 }

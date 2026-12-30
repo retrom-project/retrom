@@ -20,6 +20,7 @@ import (
 	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/applogs"
 	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
@@ -52,6 +53,7 @@ type (
 		Bios                *bios.Service
 		Scans               *scans.Service
 		Backup              *backup.Manager
+		AppLogs             *applogs.Service
 		Runtime             *runtimeclient.Client
 		Storage             *storage.Store
 		Sources             storage.Sources
@@ -229,7 +231,25 @@ var errorResponses = []struct {
 	{model.ErrUploadLimit, 409, "UPLOAD_LIMIT", "Too many uploads are in progress"},
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
-	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore or repair task is running"},
+	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
+	{
+		backup.ErrBackupRemoteUnavailable, 503, "BACKUP_REMOTE_UNAVAILABLE",
+		"Remote S3 storage is unreachable; check S3 endpoint, credentials, or system logs",
+	},
+	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore task is running"},
+	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
+	{
+		backup.ErrBackupSyncActive, 409, "BACKUP_SYNC_ACTIVE",
+		"Pause backup sync before deleting the S3 storage configuration",
+	},
+	{
+		backup.ErrBackupS3AlreadyConfigured, 409, "BACKUP_S3_ALREADY_CONFIGURED",
+		"S3 remote storage is already configured; delete the current configuration before reconfiguring",
+	},
+	{
+		backup.ErrBackupKeyChangeConflict, 409, "BACKUP_KEY_CHANGE_CONFLICT",
+		"Cannot change encryption key while objects synced with a different key exist",
+	},
 	{
 		backup.ErrSnapshotNotReady, 409, "BACKUP_SNAPSHOT_NOT_READY",
 		"Wait until all active library files are synced before creating a snapshot",

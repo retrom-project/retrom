@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef } from "react";
 import { EmptyState, FeedbackBanner } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
@@ -141,6 +142,7 @@ export function BackupSnapshotsTab({
   status,
   snapshots,
   snapshotsLoading,
+  snapshotsError,
   preview,
   gcResult,
   skipMissingAttachments,
@@ -154,10 +156,12 @@ export function BackupSnapshotsTab({
   onRunGC,
   onCancelTask,
   onDismissTask,
+  onGoSettings,
 }: {
   status: BackupStatusResponse;
   snapshots: BackupSnapshotMeta[];
   snapshotsLoading: boolean;
+  snapshotsError: string;
   preview: BackupRestorePreview | null;
   gcResult: BackupGCResult | null;
   skipMissingAttachments: boolean;
@@ -171,24 +175,37 @@ export function BackupSnapshotsTab({
   onRunGC: (dryRun: boolean) => void;
   onCancelTask: () => void;
   onDismissTask: () => void;
+  onGoSettings: () => void;
 }) {
   const timeZone = useBrowserTimeZone();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  if (!status.enabled) {
+  if (!status.s3Configured) {
     return (
       <EmptyState
-        title="请先配置 S3 备份与主加密密钥"
-        description="在空实例重建或拉取远端全量快照前，需通过环境变量配置与备份时一致的 S3 凭据及主加密密钥。"
+        title="请先配置 S3 远程存储"
+        description="在空实例重建或拉取远端全量快照前，请先在「存储与配置」中填写与备份时一致的 S3 凭据与主加密密钥。"
+        action={
+          <button className="button" type="button" onClick={onGoSettings}>
+            前往存储与配置
+          </button>
+        }
       />
     );
   }
 
   const taskRunning = status.task.status === "running";
   const actionsDisabled = busyAction !== "" || taskRunning;
+  const cryptoDisabled = actionsDisabled || !status.enabled;
 
   return (
     <div className="backup-stack">
+      {!status.enabled ? (
+        <FeedbackBanner tone="info">
+          已连接 S3 远程存储，可浏览与下载加密快照文件；如需执行预检重建、生成新快照或远端 GC，请先前往「存储与配置」填入主加密密钥。
+        </FeedbackBanner>
+      ) : null}
+
       <BackupTaskPanel
         task={status.task}
         onCancel={onCancelTask}
@@ -215,7 +232,7 @@ export function BackupSnapshotsTab({
             <button
               className="button secondary"
               type="button"
-              disabled={actionsDisabled}
+              disabled={cryptoDisabled}
               onClick={() => fileInputRef.current?.click()}
             >
               {busyAction === "preview-upload" ? "解析中…" : "上传本地快照预检"}
@@ -231,12 +248,20 @@ export function BackupSnapshotsTab({
                 if (selected) { onPreviewUpload(selected); }
               }}
             />
-            <button className="button" type="button" disabled={actionsDisabled} onClick={onCreateSnapshot}>
+            <button className="button" type="button" disabled={cryptoDisabled} onClick={onCreateSnapshot}>
               {busyAction === "snapshot" ? "生成中…" : "立即生成快照"}
             </button>
           </div>
         </div>
-        <div className="panel-body">
+        <div className="panel-body backup-stack">
+          {snapshotsError ? (
+            <FeedbackBanner tone="bad">
+              无法读取远端 S3 快照列表：{snapshotsError}{" "}
+              <Link href="/admin/logs?catalog=backup" className="backup-inline-link">
+                查看系统日志
+              </Link>
+            </FeedbackBanner>
+          ) : null}
           <div className="table-wrap">
             <table>
               <thead>
@@ -251,7 +276,13 @@ export function BackupSnapshotsTab({
                 {snapshotsLoading && snapshots.length === 0 ? (
                   <tr><td colSpan={4}>正在读取 S3 快照清单…</td></tr>
                 ) : snapshots.length === 0 ? (
-                  <tr><td colSpan={4}>远端暂无快照；待文件同步完毕后会自动生成首份基线快照，也可手动点击生成。</td></tr>
+                  <tr>
+                    <td colSpan={4}>
+                      {snapshotsError
+                        ? "当前无法连接到 S3 远端存储，请检查存储配置或系统日志后点击「刷新列表」。"
+                        : "远端暂无快照；待文件同步完毕后会自动生成首份基线快照，也可手动点击生成。"}
+                    </td>
+                  </tr>
                 ) : (
                   snapshots.map((snap) => (
                     <tr key={snap.snapshotId}>
@@ -269,7 +300,7 @@ export function BackupSnapshotsTab({
                           <button
                             className="button"
                             type="button"
-                            disabled={actionsDisabled}
+                            disabled={cryptoDisabled}
                             onClick={() => onPreviewS3(snap.snapshotId)}
                           >
                             {busyAction === `preview-${snap.snapshotId}` ? "预检中…" : "预检并重建"}
@@ -290,20 +321,22 @@ export function BackupSnapshotsTab({
           preview={preview}
           configuredKeyId={status.keyId}
           skipMissingAttachments={skipMissingAttachments}
-          disabled={actionsDisabled}
+          disabled={cryptoDisabled}
           starting={busyAction === "restore"}
           onSkipMissingChange={onSkipMissingChange}
           onStartRestore={onStartRestore}
         />
       ) : null}
 
-      <BackupGCPanel
-        gcGraceDays={status.gcGraceDays}
-        gcResult={gcResult}
-        busyAction={busyAction}
-        taskRunning={taskRunning}
-        onRunGC={onRunGC}
-      />
+      {status.enabled ? (
+        <BackupGCPanel
+          gcGraceDays={status.gcGraceDays}
+          gcResult={gcResult}
+          busyAction={busyAction}
+          taskRunning={taskRunning}
+          onRunGC={onRunGC}
+        />
+      ) : null}
     </div>
   );
 }

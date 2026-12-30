@@ -192,7 +192,8 @@ func (m *Manager) downloadChunksConcurrently(ctx context.Context, out *os.File, 
 	if len(remaining) == 0 {
 		return nil
 	}
-	workers := min(max(m.Config.Concurrency, 1), len(remaining))
+	cfg, _ := m.runtimeSnapshot()
+	workers := min(max(cfg.Concurrency, 1), len(remaining))
 	workCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -290,7 +291,11 @@ func (m *Manager) downloadChunkWithRetry(ctx context.Context, out *os.File, dek 
 func (m *Manager) downloadChunkAtOffset(ctx context.Context, out *os.File, dek []byte,
 	chunk model.BackupObjectChunk,
 ) (int64, error) {
-	rc, _, err := m.Remote.GetObject(ctx, chunk.RemoteKey)
+	_, remote := m.runtimeSnapshot()
+	if remote == nil {
+		return 0, fmt.Errorf("fetch chunk %s: %w", chunk.RemoteKey, ErrBackupDisabled)
+	}
+	rc, _, err := remote.GetObject(ctx, chunk.RemoteKey)
 	if err != nil {
 		return 0, fmt.Errorf("fetch chunk %s: %w", chunk.RemoteKey, err)
 	}

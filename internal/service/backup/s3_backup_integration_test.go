@@ -32,7 +32,8 @@ func testBackupConfig(chunkBytes int64) model.BackupConfig {
 		panic(err)
 	}
 	return model.BackupConfig{
-		Enabled: true, Endpoint: "http://127.0.0.1:9000", Region: "auto",
+		Enabled: true, S3Configured: true, SyncEnabled: true,
+		Endpoint: "http://127.0.0.1:9000", Region: "auto",
 		Bucket: "retrom-test", AccessKeyID: "ak", SecretAccessKey: "sk",
 		Prefix: "retrom", ForcePathStyle: true, MasterKey: master, KeyID: backupcrypto.KeyID(master),
 		ChunkSizeBytes: chunkBytes, SyncInterval: 5 * time.Minute, Concurrency: 2,
@@ -667,5 +668,208 @@ func assertAutoResumeAndDismiss(t *testing.T, cfg model.BackupConfig, remote *re
 	mustNoErr(t, err)
 	if statusC.Task.Status != model.BackupTaskStateIdle {
 		t.Fatalf("expected idle task after dismiss + restart, got %+v", statusC.Task)
+	}
+}
+
+func TestS3BackupKVConfigControlPauseResumeAndGuardrails(t *testing.T) {
+	ctx := t.Context()
+	repo := testsupport.Database(t)
+	store, err := storage.Open(t.TempDir())
+	mustNoErr(t, err)
+	defer func() { _ = store.Close() }()
+
+	now := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time { return now }
+	seeded := seedLibrary(t, repo, store, now)
+	remote := remotestore.NewMemory()
+	adminID := uuid.NewString()
+
+	mgr := newKVBackedTestManager(repo, store, remote, nowFn)
+	mustNoErr(t, mgr.LoadPersistedConfig(ctx))
+	assertInitialUnconfiguredAndStagedSetup(t, mgr, adminID)
+	assertPauseInterruptPreservesChunksAndPersists(t, mgr, repo, store, remote, seeded, adminID, nowFn)
+	assertTargetAndKeyChangeGuardrails(t, mgr, adminID)
+}
+
+func newKVBackedTestManager(repo *persistence.Repository, store *storage.Store,
+	remote remotestore.Store, nowFn func() time.Time,
+) *backup.Manager {
+	mgr := backup.NewManager(model.BackupConfig{}, repo, store, nil, nowFn)
+	mgr.StoreFactory = func(_ remotestore.S3Config) (remotestore.Store, error) {
+		return remote, nil
+	}
+	return mgr
+}
+
+func assertInitialUnconfiguredAndStagedSetup(t *testing.T, mgr *backup.Manager, adminID string) {
+	t.Helper()
+	ctx := t.Context()
+	st0, err := mgr.Status(ctx)
+	mustNoErr(t, err)
+	if st0.S3Configured || st0.Enabled || st0.Sync.State != model.BackupSyncStateUnconfigured {
+		t.Fatalf("expected unconfigured initial state, got %+v", st0)
+	}
+	assertS3TestAndSaveStage(t, mgr, adminID)
+	assertBackupSettingsStageAndRedaction(t, mgr, adminID)
+}
+
+func assertS3TestAndSaveStage(t *testing.T, mgr *backup.Manager, adminID string) {
+	t.Helper()
+	ctx := t.Context()
+	s3Req := model.S3StorageConfigInput{
+		Endpoint: "https://s3.example.com", Region: "auto", Bucket: "retrom-kv",
+		Prefix: "retrom", ForcePathStyle: true, AccessKeyID: "ak-secret", SecretAccessKey: "sk-super-secret",
+	}
+	testRes, err := mgr.TestS3Config(ctx, s3Req)
+	mustNoErr(t, err)
+	if !testRes.OK {
+		t.Fatalf("expected S3 test ok, got %+v", testRes)
+	}
+	stS3, err := mgr.SaveS3Config(ctx, adminID, s3Req)
+	mustNoErr(t, err)
+	if !stS3.S3Configured || stS3.Enabled || !stS3.HasSecretAccessKey || stS3.HasEncryptionKey {
+		t.Fatalf("expected S3-only ready state, got %+v", stS3)
+	}
+	if _, err = mgr.TestS3Config(ctx, model.S3StorageConfigInput{
+		Endpoint: "https://evil.example.com", Bucket: "retrom-kv", AccessKeyID: "ak-secret",
+	}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid when omitting secret for different endpoint, got %v", err)
+	}
+}
+
+func assertBackupSettingsStageAndRedaction(t *testing.T, mgr *backup.Manager, adminID string) {
+	t.Helper()
+	ctx := t.Context()
+	settingsReq := model.BackupSettingsInput{
+		EncryptionKey:        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+		ChunkSizeMiB:         16,
+		SyncIntervalSeconds:  300,
+		Concurrency:          1,
+		SnapshotIntervalDays: 7,
+		SnapshotKeep:         5,
+		GCGraceDays:          30,
+	}
+	stFull, err := mgr.SaveBackupSettings(ctx, adminID, settingsReq)
+	mustNoErr(t, err)
+	if !stFull.Enabled || stFull.Sync.Enabled || stFull.Sync.State != model.BackupSyncStatePaused {
+		t.Fatalf("expected configured but initially paused, got %+v", stFull)
+	}
+	if _, err = mgr.TriggerSync(ctx, false); !errors.Is(err, backup.ErrBackupSyncPaused) {
+		t.Fatalf("expected ErrBackupSyncPaused when triggering while paused, got %v", err)
+	}
+	raw, _ := json.Marshal(stFull)
+	if strings.Contains(string(raw), "sk-super-secret") || strings.Contains(string(raw), "00112233445566778899") {
+		t.Fatal("secretAccessKey or encryptionKey leaked in BackupStatusResponse")
+	}
+}
+
+func assertPauseInterruptPreservesChunksAndPersists(t *testing.T, mgr *backup.Manager,
+	repo *persistence.Repository, store *storage.Store, remote *remotestore.MemoryStore,
+	seeded seededLibrary, adminID string, nowFn func() time.Time,
+) {
+	t.Helper()
+	ctx := t.Context()
+	// Shrink chunk size in DB object table for deterministic multi-chunk pause by saving a fresh 256 KiB test object,
+	// or pause during game1 upload after first chunk completes.
+	enable := true
+	rate := int64(2 * 1024 * 1024)
+	stOn, err := mgr.UpdateControl(ctx, adminID, model.BackupControlInput{
+		SyncEnabled:                &enable,
+		UploadRateLimitBytesPerSec: &rate,
+	})
+	mustNoErr(t, err)
+	if !stOn.Sync.Enabled || stOn.UploadRateLimitBytesPerSec != rate {
+		t.Fatalf("expected sync enabled with 2 MiB/s limit, got %+v", stOn)
+	}
+
+	// Pause mid-cycle when second object starts uploading.
+	var putCount atomic.Int32
+	pausedCh := make(chan struct{})
+	remote.PutHook = func(_ string) error {
+		if putCount.Add(1) == 2 {
+			disable := false
+			_, _ = mgr.UpdateControl(ctx, adminID, model.BackupControlInput{SyncEnabled: &disable})
+			close(pausedCh)
+			return context.Canceled
+		}
+		return nil
+	}
+	mustNoErr(t, mgr.RunSyncCycle(ctx))
+	<-pausedCh
+	remote.PutHook = nil
+
+	// After pause, no object may remain stuck in 'uploading' status, and completed object stays 'synced'.
+	stPaused, err := mgr.Status(ctx)
+	mustNoErr(t, err)
+	if stPaused.Sync.Enabled || stPaused.Sync.State != model.BackupSyncStatePaused ||
+		stPaused.Summary.Uploading.Count != 0 || stPaused.Summary.Synced.Count < 1 {
+		t.Fatalf("unexpected paused state: sync=%+v summary=%+v", stPaused.Sync, stPaused.Summary)
+	}
+
+	// Fresh manager simulates restart: paused state & rate limit must persist across restarts.
+	restarted := newKVBackedTestManager(repo, store, remote, nowFn)
+	mustNoErr(t, restarted.LoadPersistedConfig(ctx))
+	stRestarted, err := restarted.Status(ctx)
+	mustNoErr(t, err)
+	if !stRestarted.Enabled || stRestarted.Sync.Enabled ||
+		stRestarted.Sync.State != model.BackupSyncStatePaused ||
+		stRestarted.UploadRateLimitBytesPerSec != rate {
+		t.Fatalf("persisted control state lost across restart: %+v", stRestarted)
+	}
+
+	// Resume and finish all remaining objects cleanly.
+	_, err = mgr.UpdateControl(ctx, adminID, model.BackupControlInput{SyncEnabled: &enable})
+	mustNoErr(t, err)
+	mustNoErr(t, mgr.RunSyncCycle(ctx))
+	obj1, err := repo.GetBackupObject(ctx, seeded.game1Key)
+	mustNoErr(t, err)
+	if obj1.Status != model.BackupStatusSynced {
+		t.Fatalf("expected game1 synced after resume, got %+v", obj1)
+	}
+}
+
+func assertTargetAndKeyChangeGuardrails(t *testing.T, mgr *backup.Manager, adminID string) {
+	t.Helper()
+	ctx := t.Context()
+	// Changing encryption key while synced objects exist under old key must be rejected.
+	if _, err := mgr.SaveBackupSettings(ctx, adminID, model.BackupSettingsInput{
+		EncryptionKey:        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+		ChunkSizeMiB:         16,
+		SyncIntervalSeconds:  300,
+		Concurrency:          1,
+		SnapshotIntervalDays: 7,
+		SnapshotKeep:         5,
+		GCGraceDays:          30,
+	}); !errors.Is(err, backup.ErrBackupKeyChangeConflict) {
+		t.Fatalf("expected ErrBackupKeyChangeConflict, got %v", err)
+	}
+
+	// Direct S3 modification after initial save must be rejected; caller must delete first.
+	changeBucket := model.S3StorageConfigInput{
+		Endpoint: "https://s3.example.com", Region: "auto", Bucket: "retrom-new-bucket",
+		Prefix: "retrom", ForcePathStyle: true, AccessKeyID: "ak-secret", SecretAccessKey: "sk-secret",
+	}
+	if _, err := mgr.SaveS3Config(ctx, adminID, changeBucket); !errors.Is(err, backup.ErrBackupS3AlreadyConfigured) {
+		t.Fatalf("expected ErrBackupS3AlreadyConfigured, got %v", err)
+	}
+
+	// Deleting S3 config while sync is enabled must be rejected until sync is paused.
+	if _, err := mgr.DeleteS3Config(ctx); !errors.Is(err, backup.ErrBackupSyncActive) {
+		t.Fatalf("expected ErrBackupSyncActive when deleting while sync enabled, got %v", err)
+	}
+
+	// Pause sync, delete S3 config (clearing local sync index), then reconfigure cleanly.
+	disable := false
+	_, err := mgr.UpdateControl(ctx, adminID, model.BackupControlInput{SyncEnabled: &disable})
+	mustNoErr(t, err)
+	stDeleted, err := mgr.DeleteS3Config(ctx)
+	mustNoErr(t, err)
+	if stDeleted.S3Configured || stDeleted.Enabled || stDeleted.Summary.Synced.Count != 0 {
+		t.Fatalf("expected cleared S3 config and sync index after delete, got %+v", stDeleted)
+	}
+	stSwitched, err := mgr.SaveS3Config(ctx, adminID, changeBucket)
+	mustNoErr(t, err)
+	if !stSwitched.S3Configured || stSwitched.Bucket != "retrom-new-bucket" || stSwitched.Summary.Synced.Count != 0 {
+		t.Fatalf("expected reconfigured bucket with empty sync index, got %+v", stSwitched)
 	}
 }

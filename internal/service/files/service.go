@@ -52,6 +52,10 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err := s.Repository.ExpireAuthSessions(ctx, sessionBefore); err != nil {
 		return wrap(err)
 	}
+	logBefore := s.Now().Add(-model.DefaultAppLogRetention).UnixMilli()
+	if _, err := s.Repository.ExpireAppLogs(ctx, logBefore, model.DefaultAppLogMaxRows); err != nil {
+		return wrap(err)
+	}
 	users, err := s.Repository.DeletedUsers(ctx)
 	if err != nil {
 		return wrap(err)

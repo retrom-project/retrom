@@ -51,28 +51,18 @@ Retrom 当前提供 `retrom backup snapshot`（两遍硬链接）+ `retrom backu
 
 ---
 
-## 3. 配置项设计
+## 3. 配置项与 `app_kv_tab` 强类型 KV 存储设计
 
-全部通过 `RETROM_*` 环境变量注入；`RETROM_BACKUP_S3_BUCKET` 为空时备份能力保持关闭，不初始化 S3 客户端也不启动后台同步协程。
+> **演进说明（`migrations/010_app_kv.sql`）**：原 `RETROM_BACKUP_*` 环境变量配置及单槽表 `backup_task_tab` 已彻底收敛至通用强类型配置表 `app_kv_tab`（自增 `BIGINT` 主键 + `kv_key` 唯一索引 + `value JSONB`）。所有 Key 均通过泛型 `KVSpec[T]` 绑定唯一 Go 结构体编解码，严禁使用 `map` 序列化/反序列化，且 `app_kv_tab` 不纳入 S3 快照导出。
 
-| 环境变量 | 必填 | 默认值 | 校验规则与说明 |
-| --- | --- | --- | --- |
-| `RETROM_BACKUP_S3_BUCKET` | 启用必填 | 空（禁用） | 目标 S3 Bucket 名称 |
-| `RETROM_BACKUP_S3_ENDPOINT` | 否 | AWS 默认 | S3 兼容服务 URL（如 Cloudflare R2、MinIO、阿里云 OSS、Backblaze B2） |
-| `RETROM_BACKUP_S3_REGION` | 否 | `auto` | Region（R2 常用 `auto`，AWS 填真实区域） |
-| `RETROM_BACKUP_S3_ACCESS_KEY_ID` | 启用必填 | — | 访问凭据 ID |
-| `RETROM_BACKUP_S3_SECRET_ACCESS_KEY` | 启用必填 | — | 访问凭据密钥 |
-| `RETROM_BACKUP_S3_PREFIX` | 否 | `retrom` | 远端对象根前缀（去除首尾 `/`） |
-| `RETROM_BACKUP_S3_FORCE_PATH_STYLE` | 否 | `false` | `true` 时使用 Path-Style（MinIO / 自建对象存储常用） |
-| `RETROM_BACKUP_ENCRYPTION_KEY` | 启用必填 | — | 32 字节主加密密钥（64 位十六进制或 `base64:<44 chars>`）；**严禁写入数据库或日志** |
-| `RETROM_BACKUP_CHUNK_SIZE_MIB` | 否 | `128` | 单块明文上限，合法范围 `16..512`（单位 MiB） |
-| `RETROM_BACKUP_SYNC_INTERVAL_SECONDS` | 否 | `300` | 定时巡检周期，合法范围 `30..86400` 秒 |
-| `RETROM_BACKUP_CONCURRENCY` | 否 | `2` | 文件/分块传输并发度，合法范围 `1..8` |
-| `RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS` | 否 | `7` | 自动生成快照周期（天）；`0` 表示关闭自动快照，仅支持手动生成；最大 `365` |
-| `RETROM_BACKUP_SNAPSHOT_KEEP` | 否 | `10` | S3 保留的最新历史快照份数，合法范围 `1..100` |
-| `RETROM_BACKUP_GC_GRACE_DAYS` | 否 | `30` | 本地删除后远端 `blobs/` 额外保留宽限天数，合法范围 `0..365` |
+| `kv_key` | 对应 Go 结构体 | 说明 |
+| --- | --- | --- |
+| `storage.s3` | `model.S3StorageConfig` | S3 远程存储连接（`endpoint`、`region`、`bucket`、`prefix`、`forcePathStyle`、`accessKeyId`、`secretAccessKey`），API 响应脱敏 |
+| `backup.config` | `model.BackupSettingsConfig` | 主加密密钥（32 字节标准化 hex + 派生 `keyId`）、分块上限（`16..512 MiB`）、巡检间隔（`30..86400s`）、并发数（`1..8`）、自动快照周期/保留份数与 GC 宽限 |
+| `backup.control` | `model.BackupControlConfig` | 同步总开关 `syncEnabled`（默认 `false`）、`pausedAtMs` 与实时上传限速 `uploadRateLimitBytesPerSec`（默认 `1 MiB/s`，`0` 不限速，热生效） |
+| `backup.restore_task` | `model.BackupTaskRecord` | 空库重建长任务的持久化断点状态（替代原 `backup_task_tab`） |
 
-> **启动校验**：只要配置了 `RETROM_BACKUP_S3_BUCKET`，启动时即强校验 `ACCESS_KEY_ID`、`SECRET_ACCESS_KEY`、`ENCRYPTION_KEY` 格式及数值范围，配置不合法直接拒绝启动（fail-fast）；但不因临时网络抖动阻断服务启动（S3 连通性按需探测并在后台页展示）。
+后台 `/admin/backup` 按「存储与配置 → 同步状态 → 快照与重建」三步引导：先配置并测试 S3 远程存储，再配置主加密密钥与同步策略，最后按需开启/暂停后台同步或直接执行空库重建。
 
 ---
 

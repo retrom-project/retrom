@@ -24,6 +24,14 @@ const (
 	BackupTaskStateFailed              = "failed"
 	BackupTaskStateCancelled           = "cancelled"
 
+	BackupSyncStateUnconfigured  = "unconfigured"
+	BackupSyncStatePaused        = "paused"
+	BackupSyncStateBlockedByTask = "blocked_by_task"
+	BackupSyncStateIdle          = "idle"
+	BackupSyncStateReconciling   = "reconciling"
+	BackupSyncStateUploading     = "uploading"
+	BackupSyncStateSnapshotting  = "snapshotting"
+
 	MaxBackupSnapshotUploadBytes int64 = 256 * 1024 * 1024
 	MaxBackupObjectsWindow             = 2000
 )
@@ -41,9 +49,12 @@ type BackupFileRef struct {
 	SHA256      string `json:"sha256,omitempty"`
 }
 
-// BackupConfig configures optional S3 sidecar backup and restore.
+// BackupConfig holds the assembled runtime configuration for S3 sidecar backup and restore.
 type BackupConfig struct {
 	Enabled                    bool
+	S3Configured               bool
+	SyncEnabled                bool
+	PausedAtMs                 *int64
 	Endpoint                   string
 	Region                     string
 	Bucket                     string
@@ -60,6 +71,38 @@ type BackupConfig struct {
 	SnapshotIntervalDays       int
 	SnapshotKeep               int
 	GCGraceDays                int
+}
+
+type S3StorageConfigInput struct {
+	Endpoint        string `json:"endpoint"`
+	Region          string `json:"region"`
+	Bucket          string `json:"bucket"`
+	Prefix          string `json:"prefix"`
+	ForcePathStyle  bool   `json:"forcePathStyle"`
+	AccessKeyID     string `json:"accessKeyId"`
+	SecretAccessKey string `json:"secretAccessKey"`
+}
+
+type BackupSettingsInput struct {
+	EncryptionKey        string `json:"encryptionKey"`
+	ChunkSizeMiB         int    `json:"chunkSizeMiB"`
+	SyncIntervalSeconds  int    `json:"syncIntervalSeconds"`
+	Concurrency          int    `json:"concurrency"`
+	SnapshotIntervalDays int    `json:"snapshotIntervalDays"`
+	SnapshotKeep         int    `json:"snapshotKeep"`
+	GCGraceDays          int    `json:"gcGraceDays"`
+}
+
+type BackupControlInput struct {
+	SyncEnabled                *bool  `json:"syncEnabled"`
+	UploadRateLimitBytesPerSec *int64 `json:"uploadRateLimitBytesPerSec"`
+}
+
+type BackupS3TestResult struct {
+	OK            bool   `json:"ok"`
+	SnapshotCount int64  `json:"snapshotCount"`
+	LatencyMs     int64  `json:"latencyMs"`
+	Message       string `json:"message"`
 }
 
 type BackupObject struct {
@@ -129,16 +172,32 @@ type BackupStatusSummary struct {
 }
 
 type BackupActiveUpload struct {
-	StorageKey     string `json:"storageKey"`
-	SourceTable    string `json:"sourceTable"`
-	OwnerID        string `json:"ownerId"`
-	DisplayName    string `json:"displayName"`
-	PlainSizeBytes int64  `json:"plainSizeBytes"`
-	UploadedBytes  int64  `json:"uploadedBytes"`
-	ChunkIndex     int64  `json:"chunkIndex"`
-	ChunkCount     int64  `json:"chunkCount"`
-	BytesPerSecond int64  `json:"bytesPerSecond"`
-	StartedAtMs    int64  `json:"startedAtMs"`
+	StorageKey         string `json:"storageKey"`
+	SourceTable        string `json:"sourceTable"`
+	OwnerID            string `json:"ownerId"`
+	DisplayName        string `json:"displayName"`
+	PlainSizeBytes     int64  `json:"plainSizeBytes"`
+	UploadedBytes      int64  `json:"uploadedBytes"`
+	ChunkIndex         int64  `json:"chunkIndex"`
+	ChunkCount         int64  `json:"chunkCount"`
+	ChunkUploadedBytes int64  `json:"chunkUploadedBytes"`
+	ChunkSizeBytes     int64  `json:"chunkSizeBytes"`
+	BytesPerSecond     int64  `json:"bytesPerSecond"`
+	StartedAtMs        int64  `json:"startedAtMs"`
+}
+
+type BackupSyncStatus struct {
+	Enabled               bool   `json:"enabled"`
+	PausedAtMs            *int64 `json:"pausedAtMs"`
+	State                 string `json:"state"`
+	BytesPerSecond        int64  `json:"bytesPerSecond"`
+	RemainingBytes        int64  `json:"remainingBytes"`
+	ETASeconds            *int64 `json:"etaSeconds"`
+	LastCycleStartedAtMs  *int64 `json:"lastCycleStartedAtMs"`
+	LastCycleFinishedAtMs *int64 `json:"lastCycleFinishedAtMs"`
+	NextScheduledSyncAtMs *int64 `json:"nextScheduledSyncAtMs"`
+	SessionUploadedBytes  int64  `json:"sessionUploadedBytes"`
+	SessionUploadedFiles  int64  `json:"sessionUploadedFiles"`
 }
 
 type BackupSnapshotMeta struct {
@@ -182,24 +241,29 @@ type BackupTaskState struct {
 	LastError      string            `json:"lastError"`
 }
 
-// BackupTaskRecord is the persisted form of BackupTaskState stored in backup_task_tab so
-// multi-terabyte restore/repair tasks survive backend restarts and auto-resume cleanly.
+// BackupTaskRecord is the persisted form of BackupTaskState stored in app_kv_tab
+// (key "backup.restore_task") so multi-terabyte restore tasks survive backend restarts.
 type BackupTaskRecord struct {
-	JobID                  string
-	Source                 string
-	SnapshotID             string
-	SnapshotFileKey        string
-	AdminUserID            string
-	SkipMissingAttachments bool
-	State                  BackupTaskState
+	JobID                  string          `json:"jobId"`
+	Source                 string          `json:"source"`
+	SnapshotID             string          `json:"snapshotId"`
+	SnapshotFileKey        string          `json:"snapshotFileKey"`
+	AdminUserID            string          `json:"adminUserId"`
+	SkipMissingAttachments bool            `json:"skipMissingAttachments"`
+	State                  BackupTaskState `json:"state"`
 }
 
 type BackupStatusResponse struct {
 	Enabled                    bool                 `json:"enabled"`
+	S3Configured               bool                 `json:"s3Configured"`
+	HasSecretAccessKey         bool                 `json:"hasSecretAccessKey"`
+	HasEncryptionKey           bool                 `json:"hasEncryptionKey"`
 	Endpoint                   string               `json:"endpoint"`
 	Region                     string               `json:"region"`
 	Bucket                     string               `json:"bucket"`
 	Prefix                     string               `json:"prefix"`
+	ForcePathStyle             bool                 `json:"forcePathStyle"`
+	AccessKeyID                string               `json:"accessKeyId"`
 	KeyID                      string               `json:"keyId"`
 	ChunkSizeBytes             int64                `json:"chunkSizeBytes"`
 	SyncIntervalSeconds        int64                `json:"syncIntervalSeconds"`
@@ -209,6 +273,7 @@ type BackupStatusResponse struct {
 	SnapshotKeep               int                  `json:"snapshotKeep"`
 	GCGraceDays                int                  `json:"gcGraceDays"`
 	Summary                    BackupStatusSummary  `json:"summary"`
+	Sync                       BackupSyncStatus     `json:"sync"`
 	ActiveUploads              []BackupActiveUpload `json:"activeUploads"`
 	LatestSnapshot             *BackupSnapshotMeta  `json:"latestSnapshot"`
 	LastSyncError              string               `json:"lastSyncError"`
