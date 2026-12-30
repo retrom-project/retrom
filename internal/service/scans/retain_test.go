@@ -412,6 +412,18 @@ func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
 		assertOptionEquals(t, options, "overlayRoot", "localization")
 		assertOptionEquals(t, options, "engineMode", "KIRIKIRI_Z")
 	})
+
+	t.Run("qlie managed overlay change does not leak gbkWrappers across schemes", func(t *testing.T) {
+		qliePatched := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto",` +
+			`"gbkWrappers":true,"relaxedRuby":true,"overlayRoot":"game/.retrom/patches/cn"}}},` +
+			`"content":{"kind":"QLIE_PROJECT"}}`)
+		qlieUnpatched := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto"}}},` +
+			`"content":{"kind":"QLIE_PROJECT"}}`)
+		options := retainedCoreOptions(t, qliePatched, qlieUnpatched, "qlie", "game/GameData/data0.pack")
+		assertOptionEquals(t, options, "overlayRoot", nil)
+		assertOptionEquals(t, options, "gbkWrappers", nil)
+		assertOptionEquals(t, options, "relaxedRuby", true)
+	})
 }
 
 func retainedCoreOptions(
