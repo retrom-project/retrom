@@ -166,3 +166,23 @@ it("classifies gamecube under consoles and recommends the Nintendo GameCube dire
     slug: "gamecube-dolphin",
   }]);
 });
+
+it("classifies wii under consoles and recommends the Nintendo Wii directory when installed", () => {
+  expect(categoryForPlatform("wii")).toBe("console");
+  expect(categoryLabelForPlatform("wii")).toBe("家用主机");
+  const wiiCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "wii", name: "Nintendo Wii" }],
+    cores: [{ id: "dolphin", name: "Dolphin", fingerprint: "installed", platformIds: ["wii"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(wiiCatalog)).toEqual([{
+    platformId: "wii",
+    defaultCoreId: "dolphin",
+    name: "Nintendo Wii",
+    description: "",
+    coreIds: ["dolphin"],
+    enabled: true,
+    slug: "wii-dolphin",
+  }]);
+});

@@ -226,6 +226,13 @@ const optionChoices: Record<string, Record<string, string>> = {
     webgpu: "WebGPU 硬件渲染",
     software: "CPU 软件渲染",
   },
+  wiiController: {
+    "wiimote-nunchuk": "Wii 遥控器 + 双节棍（默认）",
+    wiimote: "Wii 遥控器（直握）",
+    "wiimote-sideways": "Wii 遥控器（横握）",
+    classic: "经典手柄（Classic Controller）",
+    "wiimote-motionplus-nunchuk": "Wii 遥控器 Plus + 双节棍",
+  },
   biosRegion: {
     auto: "自动识别（默认）",
     us: "标准美版（SCPH-39001）",
@@ -241,6 +248,7 @@ const optionLabels: Record<string, string> = {
   qtRuntime: "预装 Qt for Symbian 运行库",
   rotation: "屏幕旋转",
   renderer: "渲染后端",
+  wiiController: "Wii 控制器模式",
   upscale: "内部分辨率倍率",
   eeCycleRate: "EE 频率调节",
   biosRegion: "BIOS 区域",
