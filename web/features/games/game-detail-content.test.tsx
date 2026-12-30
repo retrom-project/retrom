@@ -84,14 +84,21 @@ it("renders missing text facts with muted dashes and resolves platform and save 
 });
 
 it("shows a non-interactive badge instead of a single tab when only save screenshot is present", () => {
+  const coverMedia: Schema<"GameMedia"> = {
+    id: "cov", kind: "cover", url: "/cover.png", mediaType: "image/png", ordinal: 0,
+  };
   const withShot: Schema<"GameDetail"> = {
     ...detail,
+    game: { ...game, media: [coverMedia] },
     saves: [{ ...save, screenshotUrl: "/shot.png" }],
   };
-  render(<GameDetailContent detail={withShot} mode="user" busy={false}
+  const view = render(<GameDetailContent detail={withShot} mode="user" busy={false}
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
   expect(screen.queryByRole("tablist")).toBeNull();
   expect(screen.getByText("最近存档")).toBeInTheDocument();
+  const images = Array.from(view.container.querySelectorAll("img"));
+  expect(images.length).toBeGreaterThanOrEqual(5);
+  expect(images.every((img) => img.getAttribute("loading") === "eager")).toBe(true);
 });
 
 it("renders an integrated tab switcher when both save screenshot and video exist and fades single-source video badge while playing", () => {

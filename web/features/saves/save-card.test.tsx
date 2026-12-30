@@ -41,6 +41,20 @@ it.each([false, true])("shows a human readable save size, including compact=%s g
   expect(screen.getByLabelText("存档大小 4.7MB")).toHaveAttribute("title", "4,706,100 bytes");
 });
 
+it("loads compact game-detail save screenshots eagerly while keeping library cards lazy", () => {
+  const withShot = { ...save("1"), screenshotUrl: "/api/v1/saves/1/screenshot" };
+  const compactView = render(<SaveCard save={withShot} compact />);
+  const compactImages = Array.from(compactView.container.querySelectorAll("img"));
+  expect(compactImages).toHaveLength(2);
+  expect(compactImages.every((img) => img.getAttribute("loading") === "eager")).toBe(true);
+  compactView.unmount();
+
+  const libraryView = render(<SaveCard save={withShot} />);
+  const libraryImages = Array.from(libraryView.container.querySelectorAll("img"));
+  expect(libraryImages).toHaveLength(2);
+  expect(libraryImages.every((img) => img.getAttribute("loading") === "lazy")).toBe(true);
+});
+
 it("displays the catalog core display name when provided and falls back to coreId otherwise", () => {
   const catalog = {
     cores: [{ id: "fceumm", name: "FCEUmm", fingerprint: "b".repeat(64), platformIds: ["nes"] }],

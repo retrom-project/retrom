@@ -41,6 +41,7 @@ export function GameDetailPreview({
                   src={cover.url}
                   alt={`${game.title}封面`}
                   fill
+                  loading="eager"
                   unoptimized
                   sizes="260px"
                 />
