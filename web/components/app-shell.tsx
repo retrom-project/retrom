@@ -182,6 +182,7 @@ function Navigation({
           <Link
             key={href}
             href={href}
+            prefetch={false}
             onClick={close}
             className={`nav-link${child ? " nav-child" : ""}${active ? " is-active" : ""}${context ? " is-context" : ""}`}
             aria-current={active ? "page" : undefined}
@@ -205,6 +206,7 @@ function ContextSwitchLink({
     <Link
       className="context-switch"
       href={admin ? "/" : "/admin/imports"}
+      prefetch={false}
       onClick={onNavigate}
     >
       <AppIcon className="nav-icon" name={admin ? "arrow-left" : "settings"} />
@@ -231,7 +233,7 @@ function StandardShell({
   return (
     <div className={`app-frame${admin ? " admin-app-frame" : ""}`}>
       <aside className="sidebar">
-        <Link className="brand" href="/">
+        <Link className="brand" href="/" prefetch={false}>
           <BrandMark />
           <span>
             <strong>Retrom</strong>
@@ -264,6 +266,7 @@ function StandardShell({
           <Link
             key={href}
             href={href}
+            prefetch={false}
             aria-current={pathname === href || (href === "/rooms" && pathname.startsWith("/rooms/")) ? "page" : undefined}
           >
             <AppIcon name={icon as AppIconName} />
@@ -325,6 +328,7 @@ function CompactHeader({
         <ServiceHealth compact />
         <Link
           href="/account"
+          prefetch={false}
           className="compact-account-trigger"
           aria-label="账户设置"
         >

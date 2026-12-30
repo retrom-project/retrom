@@ -50,11 +50,14 @@ function worker() {
 }
 
 describe("application Service Worker boundaries", () => {
-  test("prepares a public fallback without activating an update", async () => {
+  test("prepares a public fallback without activating an update or eagerly precaching 512px icons", async () => {
     const app = worker();
     await app.dispatch("install");
     expect(app.skipWaiting).not.toHaveBeenCalled();
-    expect(app.data.get("retrom-pwa-shell-current")?.has(`${origin}/offline`)).toBe(true);
+    const shell = app.data.get("retrom-pwa-shell-current");
+    expect(shell?.has(`${origin}/offline`)).toBe(true);
+    expect(shell?.has(`${origin}/pwa/icons/icon-512.png`)).toBe(false);
+    expect(shell?.has(`${origin}/pwa/icons/maskable-512.png`)).toBe(false);
     expect(app.fetcher.mock.calls.every(args => (args as unknown as [Request])[0].credentials === "omit")).toBe(true);
   });
 

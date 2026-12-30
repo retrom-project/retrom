@@ -21,13 +21,21 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [updating, setUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState("");
   const observer = useRef<ReturnType<typeof observeWorker> | null>(null);
+  function ensureObserver(eager: boolean) {
+    if (observer.current || !window.isSecureContext || !("serviceWorker" in navigator)) {
+      return observer.current;
+    }
+    observer.current = observeWorker(setWorker, { eager });
+    return observer.current;
+  }
   useEffect(() => {
     const disconnect = observeConnection(setOnline);
-    if (window.isSecureContext && "serviceWorker" in navigator) {
-      observer.current = observeWorker(setWorker);
-    }
+    const cancelSchedule = scheduleWorkerStart(() => {
+      ensureObserver(true);
+    });
     return () => {
       disconnect();
+      cancelSchedule();
       observer.current?.dispose();
       observer.current = null;
     };
@@ -39,11 +47,12 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("gesturestart", preventGesture);
   }, [installation.appWindow]);
   async function applyUpdate() {
-    if (!observer.current || updating) { return; }
+    const current = ensureObserver(false);
+    if (!current || updating) { return; }
     setUpdating(true);
     setUpdateMessage("");
     try {
-      const result = await observer.current.apply();
+      const result = await current.apply();
       if (result === "playing" || /^\/(?:play|immersive)(?:\/|$)|^\/rooms\//u.test(location.pathname)) {
         setUpdateMessage("请先结束所有 Retrom 窗口中的游戏并返回普通界面，再更新。");
       } else {
@@ -55,8 +64,50 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   }
   async function checkUpdate() {
     setUpdateMessage("");
-    return await observer.current?.check() ?? "failed";
+    const current = ensureObserver(false);
+    return await current?.check(true) ?? "failed";
   }
   return <Pwa.Provider value={{ ...installation, ...worker, online, updating, updateMessage, applyUpdate, checkUpdate }}>{children}</Pwa.Provider>;
 }
 export function usePwa() { return useContext(Pwa); }
+
+function scheduleWorkerStart(start: () => void): () => void {
+  if (!window.isSecureContext || !("serviceWorker" in navigator)) {
+    return () => {};
+  }
+  let cancelled = false;
+  let idleId: number | null = null;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const runWhenIdle = (delayFallback: boolean) => {
+    if (cancelled) { return; }
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(() => {
+        if (!cancelled) { start(); }
+      }, { timeout: 3_000 });
+    } else if (delayFallback) {
+      timeoutId = setTimeout(() => {
+        if (!cancelled) { start(); }
+      }, 1_500);
+    } else {
+      queueMicrotask(() => {
+        if (!cancelled) { start(); }
+      });
+    }
+  };
+  if (document.readyState === "complete") {
+    runWhenIdle(false);
+    return () => {
+      cancelled = true;
+      if (idleId !== null) { window.cancelIdleCallback?.(idleId); }
+      if (timeoutId !== null) { clearTimeout(timeoutId); }
+    };
+  }
+  const onLoad = () => runWhenIdle(true);
+  window.addEventListener("load", onLoad, { once: true });
+  return () => {
+    cancelled = true;
+    window.removeEventListener("load", onLoad);
+    if (idleId !== null) { window.cancelIdleCallback?.(idleId); }
+    if (timeoutId !== null) { clearTimeout(timeoutId); }
+  };
+}

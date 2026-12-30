@@ -14,7 +14,7 @@ import styles from "./library.module.css";
 export function ImmersiveSaveCarousel({ gameTitle, selection, catalog, returnTo }: {
   gameTitle: string;
   selection: ImmersiveSaveSelection;
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   returnTo: string;
 }) {
   const selectedRef = useRef<HTMLButtonElement>(null);

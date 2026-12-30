@@ -77,6 +77,7 @@ export function HomeFeatured({ data }: { data: HomeData }) {
             <Link
               className="button secondary"
               href={`/games/${game.id}`}
+              prefetch={false}
               onClick={() => openHomeGame(game)}
             >
               查看游戏详情
@@ -84,6 +85,7 @@ export function HomeFeatured({ data }: { data: HomeData }) {
             <Link
               className="button secondary"
               href={`/saves?gameId=${game.id}`}
+              prefetch={false}
               onClick={() => saveRouteScrollSnapshot("/", window.scrollY)}
             >
               查看存档
@@ -134,6 +136,7 @@ export function HomeGameRail({ items }: { items: { game: Game; caption: ReactNod
           className="home-recent-card"
           key={game.id}
           href={`/games/${game.id}`}
+          prefetch={false}
           onClick={() => openHomeGame(game)}
         >
           <span className="home-recent-cover">
@@ -165,6 +168,7 @@ export function HomeFavorites({ games }: { games: Game[] }) {
                 className="home-favorite-game"
                 key={game.id}
                 href={`/games/${game.id}`}
+                prefetch={false}
                 onClick={() => openHomeGame(game)}
               >
                 <span className="home-favorite-cover">
@@ -210,6 +214,7 @@ export function HomeDirectories({ directories }: { directories: Directory[] }) {
           <article className="home-platform-card" key={directory.id}>
             <Link
               href={`/library?platformInstanceId=${encodeURIComponent(directory.id)}`}
+              prefetch={false}
               onClick={() => saveRouteScrollSnapshot("/", window.scrollY)}
             >
               <HomePlatformArt key={directory.platformId} platformId={directory.platformId} />

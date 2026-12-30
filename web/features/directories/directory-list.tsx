@@ -14,7 +14,7 @@ export function DirectoryList({
   onDelete,
 }: {
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
   onEdit: (directory: Directory) => void;
   onDelete: (directory: Directory) => void;
 }) {
@@ -148,7 +148,7 @@ function DirectoryTable({
   onDelete,
 }: {
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
   onEdit: (directory: Directory) => void;
   onDelete: (directory: Directory) => void;
 }) {

@@ -57,3 +57,14 @@ it("cancels the dependent save request when navigation aborts the home load", as
   vi.stubGlobal("fetch", fetch);
   await expect(loadHome(controller.signal)).rejects.toMatchObject({ name: "AbortError" });
 });
+
+it("uses inline featuredSave from /api/v1/home in a single round-trip without querying /api/v1/saves", async () => {
+  const save = { id: "inline-save", restorable: true, updatedAtMs: 2500, game: latest.game };
+  const fetchWithSave = responses({ ...home, featuredSave: save });
+  expect((await loadHome()).featured).toEqual({ recent: latest, save });
+  expect(fetchWithSave).toHaveBeenCalledOnce();
+
+  const fetchNoSave = responses({ ...home, featuredSave: null });
+  expect((await loadHome()).featured).toEqual({ recent: latest, save: undefined });
+  expect(fetchNoSave).toHaveBeenCalledOnce();
+});

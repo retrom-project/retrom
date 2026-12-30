@@ -90,8 +90,6 @@
 .platform-drawer-preview ul { margin: 8px 0 0 18px; padding: 0; font-size: var(--text-caption); }
 .platform-drawer footer { margin-top: auto; padding: 16px 22px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--line); background: var(--surface); }
 @media (max-width: 1399px) {
-  .home-featured-media.has-session-save .home-featured-copy { right: 230px; }
-  .home-featured-save-preview { right: 18px; width: 194px; }
   .platform-directory-toolbar { grid-template-columns: minmax(280px, 1.8fr) repeat(2, minmax(140px, 1fr)); }
 }
 .technical-details { margin-top: 5px; color: var(--muted); font-size: var(--text-caption); }

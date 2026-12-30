@@ -102,7 +102,7 @@ function AdminGameResults({
   review: boolean;
   data: Schema<"GamePage">;
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
   onOpen: (gameId: string) => void;
 }) {
   if (!data.items.length) {
@@ -149,7 +149,7 @@ function AdminGameTable({
 }: {
   games: Game[];
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
   onOpen: (gameId: string) => void;
 }) {
   const tableRail = useHorizontalWheel<HTMLDivElement>();
@@ -168,13 +168,13 @@ function AdminGameTable({
             return (
               <tr key={game.id} data-window-item={game.id}>
                 <td>
-                  <Link href={`/admin/games/${game.id}`} aria-label={`管理 ${game.title}`} onClick={open}>
+                  <Link href={`/admin/games/${game.id}`} prefetch={false} aria-label={`管理 ${game.title}`} onClick={open}>
                     <AdminGameCover game={game} platformLabel={platformLabel} />
                   </Link>
                 </td>
                 <td>
                   <div className="admin-game-identity">
-                    <Link href={`/admin/games/${game.id}`} onClick={open}>{game.title}</Link>
+                    <Link href={`/admin/games/${game.id}`} prefetch={false} onClick={open}>{game.title}</Link>
                     <p>{platformLabel}{game.releaseYear ? ` · ${game.releaseYear}` : ""}</p>
                     {game.tags.length ? (
                       <div className="admin-game-row-tags">
@@ -196,7 +196,7 @@ function AdminGameTable({
                 <td>
                   <strong><BrowserTime value={game.updatedAtMs} /></strong>
                 </td>
-                <td><Link className="button secondary" href={`/admin/games/${game.id}`} onClick={open}>管理</Link></td>
+                <td><Link className="button secondary" href={`/admin/games/${game.id}`} prefetch={false} onClick={open}>管理</Link></td>
               </tr>
             );
           })}
@@ -212,7 +212,7 @@ function ReviewRow({
   onOpen,
 }: {
   game: Game;
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
   onOpen: (gameId: string) => void;
 }) {
   const platformLabel = resolvePlatformDisplayName(catalog, game.platformId);
@@ -220,11 +220,11 @@ function ReviewRow({
   return (
     <article className="review-queue-row" data-window-item={game.id}>
       <div className="review-source">
-        <Link href={`/admin/reviews/${game.id}`} aria-label={`审核 ${game.title}`} onClick={open}>
+        <Link href={`/admin/reviews/${game.id}`} prefetch={false} aria-label={`审核 ${game.title}`} onClick={open}>
           <AdminGameCover game={game} platformLabel={platformLabel} />
         </Link>
         <div>
-          <Link href={`/admin/reviews/${game.id}`} onClick={open}><strong>{game.title}</strong></Link>
+          <Link href={`/admin/reviews/${game.id}`} prefetch={false} onClick={open}><strong>{game.title}</strong></Link>
           <small>{game.tags.length ? game.tags.map((tag) => tag.name).join(" · ") : platformLabel}</small>
         </div>
       </div>
@@ -232,7 +232,7 @@ function ReviewRow({
       <span className="status warn">待审核</span>
       <div className="review-queue-note"><strong>待核对资料</strong><small>确认后发布或丢弃</small></div>
       <div className="review-queue-note"><strong><BrowserTime value={game.updatedAtMs} /></strong><small>更新时间</small></div>
-      <Link className="button" href={`/admin/reviews/${game.id}`} onClick={open}>审核</Link>
+      <Link className="button" href={`/admin/reviews/${game.id}`} prefetch={false} onClick={open}>审核</Link>
     </article>
   );
 }

@@ -3,7 +3,7 @@
 const prefix = "retrom-pwa-";
 const shellCache = `${prefix}shell-${APP_VERSION}`;
 const staticCache = `${prefix}static-${APP_VERSION}`;
-const shellPaths = ["/offline", "/pwa/icons/icon-192.png", "/pwa/icons/icon-512.png", "/pwa/icons/maskable-192.png", "/pwa/icons/maskable-512.png", "/pwa/icons/apple-180.png"];
+const shellPaths = ["/offline", "/pwa/icons/icon-192.png", "/pwa/icons/maskable-192.png", "/pwa/icons/apple-180.png"];
 const excluded = /^\/(?:api|health|content|runtime|__retrom|run)(?:\/|$)/u;
 
 self.addEventListener("install", event => {
@@ -76,7 +76,8 @@ async function shellResource(request) {
 }
 function isCacheableStatic(url) {
   return url.pathname.startsWith("/_next/static/") ||
-    (url.pathname.startsWith("/images/platforms/") && url.pathname.endsWith(".svg") && !url.search);
+    (url.pathname.startsWith("/images/platforms/") && url.pathname.endsWith(".svg") && !url.search) ||
+    (url.pathname.startsWith("/pwa/icons/") && url.pathname.endsWith(".png") && !url.search);
 }
 function canStoreStatic(url, response) {
   if (!response.ok || response.redirected) { return false; }

@@ -16,7 +16,7 @@ export function GameListIdentity({
 }) {
   const cover = game.media.find((media) => media.kind === "cover");
   return (
-    <Link className="library-list-main" href={href} onClick={onClick}>
+    <Link className="library-list-main" href={href} prefetch={false} onClick={onClick}>
       <span className="library-list-thumb">
         {cover ? (
           <Image src={coverThumbUrl(cover.url)} alt="" fill sizes="48px" unoptimized />

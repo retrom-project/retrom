@@ -14,7 +14,7 @@ export function SaveFeatured({
   onOpenGame,
 }: {
   save: Save | undefined;
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   returnTo?: string;
   onOpenGame?: (gameId: string) => void;
 }) {

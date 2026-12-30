@@ -6,6 +6,10 @@
   .home-recent-rail { gap: var(--space-5); grid-auto-columns: clamp(148px, calc((100% - 120px) / 6), 240px); }
   .home-favorites-list { grid-template-columns: repeat(3, minmax(0, 400px)); gap: var(--space-5); }
 }
+@media (max-width: 1399px) {
+  .home-featured-media.has-session-save .home-featured-copy { right: 230px; }
+  .home-featured-save-preview { right: 18px; width: 194px; }
+}
 @media (max-width: 1279px) {
   .home-featured-panel { display: block; min-height: 0; }
   .home-featured-media { position: relative; inset: auto; width: 100%; height: 156px; background: radial-gradient(ellipse at 50% 25%, var(--surface-subtle), var(--surface)); }

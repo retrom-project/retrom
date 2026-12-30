@@ -28,7 +28,7 @@ export function SaveCard({
   contentLoading = "ON_DEMAND",
 }: {
   save: Save;
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   onChange?: () => void;
   compact?: boolean;
   contentLoading?: ContentLoading;
