@@ -1,4 +1,5 @@
 "use client";
+import "./saves.css";
 import { useSearchParams } from "next/navigation";
 import { SaveManager } from "@/features/saves/save-manager";
 

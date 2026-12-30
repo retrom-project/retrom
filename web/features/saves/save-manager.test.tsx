@@ -24,6 +24,7 @@ vi.mock("@/lib/api/client", () => ({
 }));
 vi.mock("@/lib/runtime-catalog", () => ({
   loadRuntimeCatalog: mocks.loadRuntimeCatalog,
+  loadRuntimeCatalogSummary: mocks.loadRuntimeCatalog,
   resolveCoreDisplayName: () => "Nestopia",
 }));
 vi.mock("@/features/player/draft-recovery", () => ({

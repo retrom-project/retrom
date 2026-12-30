@@ -2,7 +2,10 @@ export type WorkerState = { ready: boolean; update: boolean; error: string };
 export type UpdateCheckResult = "current" | "installing" | "available" | "failed";
 const unavailable = "暂时无法准备离线提示，请恢复连接后重试。";
 
-export function observeWorker(changed: (state: WorkerState) => void) {
+export function observeWorker(
+  changed: (state: WorkerState) => void,
+  options?: { eager?: boolean },
+) {
   let registration: ServiceWorkerRegistration | undefined;
   let disposed = false;
   let lastCheck = 0;
@@ -24,7 +27,7 @@ export function observeWorker(changed: (state: WorkerState) => void) {
     worker.addEventListener("statechange", stateChanged);
     cleanups.push(() => worker.removeEventListener("statechange", stateChanged));
   }
-  async function check(): Promise<UpdateCheckResult> {
+  async function check(forceUpdate = false): Promise<UpdateCheckResult> {
     if (disposed) { return "failed"; }
     lastCheck = Date.now();
     try {
@@ -35,6 +38,9 @@ export function observeWorker(changed: (state: WorkerState) => void) {
         registration.addEventListener("updatefound", watchInstalling);
         cleanups.push(() => value.removeEventListener("updatefound", watchInstalling));
         watchInstalling();
+        if (forceUpdate) {
+          await registration.update();
+        }
       } else {
         await registration.update();
       }
@@ -51,7 +57,9 @@ export function observeWorker(changed: (state: WorkerState) => void) {
   window.addEventListener("focus", visible);
   document.addEventListener("visibilitychange", visible);
   navigator.serviceWorker.addEventListener("controllerchange", publish);
-  void check();
+  if (options?.eager !== false) {
+    void check();
+  }
   return {
     check,
     apply: () => activateUpdate(registration),

@@ -43,7 +43,7 @@ func (s *Server) serveProviderAsset(w http.ResponseWriter, r *http.Request, asse
 	if compressible {
 		w.Header().Set("Vary", "Accept-Encoding")
 	}
-	if compressible && len(r.Header.Values("Range")) == 0 {
+	if compressible && len(r.Header.Values("Range")) == 0 && r.Header.Get("If-Match") == "" {
 		if encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding")); encoding != "" {
 			if s.serveCompressedProviderAsset(w, r, asset, encoding) {
 				return

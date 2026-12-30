@@ -41,7 +41,7 @@ export function ImmersiveGames({
   filter?: ReactNode;
   saveView: boolean;
   saves: ImmersiveSaveSelection;
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   selected: number;
   onSelect: (index: number) => void;
   title: string;
@@ -128,7 +128,7 @@ function GamePresentation({
   entry: ImmersiveEntry;
   returnTo: string;
   saves?: ImmersiveSaveSelection;
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
 }) {
   const { game, save } = entry;
   const pills = gamePills(game);

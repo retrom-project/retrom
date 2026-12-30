@@ -26,6 +26,8 @@ import {
 import { createRuntimeHost } from "./runtime/runtime-host";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { validateLaunchEnvelopeBoundary } from "./runtime/envelope";
+import { PlayerRuntimeError } from "./runtime/errors";
+import { retryTransient } from "./runtime/retry";
 import type { ContentLoading } from "./content-loading";
 import { logRuntimeFailure, runtimeFailureMessage } from "./runtime-failure-message";
 export function usePlayerSession(
@@ -78,6 +80,7 @@ export function usePlayerSession(
     let started = false;
     let fatalReceived = false;
     let waitingNetwork = false;
+    let isolatedOrigin: string | null = null;
     function receiveFatalFailure(failure: RuntimeFailureV1) {
       if (fatalReceived) { return; }
       fatalReceived = true;
@@ -107,6 +110,7 @@ export function usePlayerSession(
       waitingNetwork = nextState === "WAITING";
       setNetworkWaiting(waitingNetwork);
       if (waitingNetwork) { transfer.pause(); }
+      notifyIsolatedNetworkState(mount.current, isolatedOrigin, nextState);
     }
     function receive(event: RuntimeEventV1) {
       if (controller.signal.aborted) {
@@ -148,6 +152,7 @@ export function usePlayerSession(
         const providerTask: RuntimeStartupTaskV1 = { id: "host:provider-module", kind: "PROVIDER_MODULE", state: "RUNNING", progress: null };
         setTasks(timeline.receive(providerTask));
         const envelope = await prepareSessionEnvelope(run.envelope, restore);
+        isolatedOrigin = findIsolatedOrigin(envelope);
         const inputOptions = initialInputMappingRef.current ? { inputMapping: initialInputMappingRef.current } : undefined;
         instance = await loadProviderRuntime(
           envelope,
@@ -175,17 +180,12 @@ export function usePlayerSession(
         if (!["CREATED", "MOUNTING"].includes(nextState)) { transfer.reset(); }
         setState(nextState);
         setAvailability(instance.getCheckpointAvailability());
-        const response = await api.POST("/api/v1/runs/{runId}/events", {
-          params: { path: { runId: run.id } },
-          body: { event: "running" },
-        });
-        if (response.error) {
-          throw new Error(response.error.message);
-        }
+        // Report running status in background so transient network jitter never kills an already-running game.
+        void reportRunRunning(run.id, controller.signal);
       } catch (failure) {
         if (!controller.signal.aborted && !fatalReceived) {
           transfer.reset();
-          setError(failure instanceof Error ? failure.message : "启动失败。");
+          setError(formatStartupFailure(failure));
         }
       }
     }
@@ -291,4 +291,64 @@ async function hash(bytes: Uint8Array) {
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+function findIsolatedOrigin(envelope: LaunchEnvelopeV1): string | null {
+  for (const resource of envelope.resources) {
+    if ((resource.kind === "NATIVE_WEB" || resource.kind === "ISOLATED_WEB") && "origin" in resource) {
+      return resource.origin;
+    }
+  }
+  return null;
+}
+
+function notifyIsolatedNetworkState(
+  container: HTMLElement | null,
+  origin: string | null,
+  state: "WAITING" | "RESTORED",
+) {
+  if (!container || !origin) { return; }
+  const frame = container.querySelector("iframe");
+  try {
+    frame?.contentWindow?.postMessage({ type: "RETROM_CONTENT_NETWORK", state }, origin);
+  } catch {
+    // Best-effort bridge hint while iframe navigates or tears down.
+  }
+}
+
+async function reportRunRunning(runId: string, signal: AbortSignal) {
+  try {
+    await retryTransient(
+      async () => {
+        const response = await api.POST("/api/v1/runs/{runId}/events", {
+          params: { path: { runId } },
+          body: { event: "running" },
+          signal,
+        });
+        if (response.error) {
+          const status = response.response?.status ?? 503;
+          const err = new Error(response.error.message) as Error & { status?: number };
+          err.status = status;
+          throw err;
+        }
+      },
+      (error) => {
+        const status = error instanceof Error && "status" in error
+          ? (error as Error & { status?: number }).status
+          : undefined;
+        return status === undefined || status === 408 || status === 429 || status >= 500;
+      },
+      signal,
+      [1_000, 2_000, 4_000],
+    );
+  } catch {
+    // Run telemetry failure is non-fatal once the runtime is already mounted.
+  }
+}
+
+function formatStartupFailure(failure: unknown): string {
+  if (failure instanceof PlayerRuntimeError && failure.code === "PLAYER_PROVIDER_MODULE_UNAVAILABLE") {
+    return "运行模块加载失败，请检查网络连接后重试。";
+  }
+  return failure instanceof Error ? failure.message : "启动失败。";
 }

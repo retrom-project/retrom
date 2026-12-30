@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { api, result, ApiError } from "@/lib/api/client";
 import type { Directory, Schema } from "@/lib/api/types";
-import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { loadRuntimeCatalogSummary } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
@@ -20,7 +20,7 @@ async function load() {
 export function DirectoryManager() {
   const { notify } = useToast();
   const directories = useResource(load);
-  const declarations = useResource(loadRuntimeCatalog);
+  const declarations = useResource(loadRuntimeCatalogSummary);
   const [editing, setEditing] = useState<Directory | "new" | null>(null);
   const [deleting, setDeleting] = useState<Directory | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,7 +113,7 @@ function DirectoryForm({
   onSaved,
 }: {
   directory: Directory | null;
-  catalog: Schema<"RuntimeCatalog">;
+  catalog: Schema<"RuntimeCatalogSummary">;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -307,7 +307,7 @@ function DirectoryForm({
 
 function initialValues(
   directory: Directory | null,
-  catalog: Schema<"RuntimeCatalog">,
+  catalog: Schema<"RuntimeCatalogSummary">,
 ) {
   const platform = directory?.platformId ?? catalog.platforms[0]?.id ?? "";
   const defaultCore =
@@ -378,7 +378,7 @@ function DirectoryPreview({
   coreCount,
 }: {
   directory: Directory | null;
-  catalog: Schema<"RuntimeCatalog">;
+  catalog: Schema<"RuntimeCatalogSummary">;
   platform: string;
   name: string;
   defaultCore: string;

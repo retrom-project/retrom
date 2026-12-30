@@ -19,7 +19,7 @@ func (s *Server) gameTranslations(w http.ResponseWriter, r *http.Request, p mode
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, state)
+	return respond(w, r, state)
 }
 
 func (s *Server) uploadTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -49,9 +49,7 @@ func (s *Server) uploadTranslation(w http.ResponseWriter, r *http.Request, p mod
 		return wrap(err)
 	}
 	s.notifyBackup()
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	return respond(w, result)
+	return respondStatus(w, r, http.StatusCreated, result)
 }
 
 func (s *Server) setActiveTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -65,7 +63,7 @@ func (s *Server) setActiveTranslation(w http.ResponseWriter, r *http.Request, p 
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, state)
+	return respond(w, r, state)
 }
 
 func (s *Server) downloadTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {

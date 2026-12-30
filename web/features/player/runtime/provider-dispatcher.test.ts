@@ -205,4 +205,37 @@ describe("verified Provider content-cache recovery", () => {
     expect(rewritten).toContain(`import("${new URL("./chunks/adapter-WASM4.mjs", expectedBase).href}")`);
     expect(rewritten).toContain('const ignored="./chunks/../escape.mjs";');
   });
+
+  it("retries transient 503/network module fetch errors, classifies persistent outage as UNAVAILABLE, and fails fast on 404", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture();
+      const {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl} = f.envelope.runtime;
+      const reference = {providerId, providerVersion, providerApiVersion, bundleSha256, moduleSha256, moduleUrl, runtimeBaseUrl};
+      f.environment.fetcher
+        .mockRejectedValueOnce(new TypeError("network down"))
+        .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+        .mockResolvedValueOnce(new Response("verified module bytes", { headers: { "content-type": "text/javascript; charset=utf-8" } }));
+      const recovered = dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment);
+      await vi.runAllTimersAsync();
+      await expect(recovered).resolves.toBe(f.provider);
+      expect(f.environment.fetcher).toHaveBeenCalledTimes(3);
+
+      f.environment.fetcher.mockReset();
+      f.environment.fetcher.mockResolvedValue(new Response("unavailable", { status: 503 }));
+      const persistent = dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment);
+      const persistentOutcome = expect(persistent).rejects.toThrow("PLAYER_PROVIDER_MODULE_UNAVAILABLE");
+      await vi.runAllTimersAsync();
+      await persistentOutcome;
+      expect(f.environment.fetcher).toHaveBeenCalledTimes(3);
+
+      f.environment.fetcher.mockReset();
+      f.environment.fetcher.mockResolvedValueOnce(new Response("missing", { status: 404 }));
+      await expect(dispatcher.loadInstalledProviderModule(reference, new AbortController().signal, f.importer, f.environment))
+        .rejects.toThrow("PLAYER_PROVIDER_MODULE_INVALID");
+      expect(f.environment.fetcher).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

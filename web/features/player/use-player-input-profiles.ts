@@ -14,10 +14,20 @@ import type {
   RuntimePortRoutingSnapshotV1,
   RuntimePortRoutingV1,
 } from "@/features/input-profiles/types";
+import type { Schema } from "@/lib/api/types";
 import type { LaunchEnvelopeV1, PlayerRuntimeV1, RuntimeStateV1 } from "./runtime/contract";
 
-export function usePlayerInputProfiles(envelope: LaunchEnvelopeV1, gameId: string) {
-  const catalog = useResource(loadRuntimeCatalog);
+const noopCatalog = async () => null;
+
+export function usePlayerInputProfiles(
+  envelope: LaunchEnvelopeV1,
+  gameId: string,
+  run?: Pick<Schema<"Run">, "coreName" | "controlGuide" | "inputSchema">,
+) {
+  const hasInlinedMetadata = Boolean(
+    run && (run.coreName !== undefined || run.controlGuide !== undefined || run.inputSchema !== undefined),
+  );
+  const catalog = useResource(hasInlinedMetadata ? noopCatalog : loadRuntimeCatalog);
   const coreId = envelope.runtime.coreId;
   const targetId = envelope.runtime.targetId;
   const platformName = envelope.session.platformName;
@@ -56,11 +66,14 @@ export function usePlayerInputProfiles(envelope: LaunchEnvelopeV1, gameId: strin
   );
 
   const schema = useMemo(
-    () => resolveInputSchema(catalog.data, { coreId, targetId, platformName }),
-    [catalog.data, coreId, targetId, platformName],
+    () =>
+      hasInlinedMetadata
+        ? (run?.inputSchema ?? null)
+        : resolveInputSchema(catalog.data, { coreId, targetId, platformName }),
+    [hasInlinedMetadata, run?.inputSchema, catalog.data, coreId, targetId, platformName],
   );
   const coreName =
-    resolveCoreDisplayName(catalog.data, coreId) || envelope.session.coreName;
+    run?.coreName || resolveCoreDisplayName(catalog.data, coreId) || envelope.session.coreName;
 
   const resolved = useMemo(() => {
     if (!schema) { return null; }
@@ -100,7 +113,7 @@ export function usePlayerInputProfiles(envelope: LaunchEnvelopeV1, gameId: strin
     open,
     show,
     close,
-    ready: profilesLoaded && !catalog.loading,
+    ready: profilesLoaded && (hasInlinedMetadata || !catalog.loading),
     coreName,
     schema,
     effective,

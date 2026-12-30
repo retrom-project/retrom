@@ -1,5 +1,5 @@
-import {cleanup, render, screen} from "@testing-library/react";
-import {afterEach, expect, it} from "vitest";
+import {cleanup, fireEvent, render, screen} from "@testing-library/react";
+import {afterEach, expect, it, vi} from "vitest";
 import {PlayerFeedback} from "./player-feedback";
 import type {RuntimeStartupTaskV1} from "./runtime/contract";
 import type {StartupTransferSnapshot} from "./startup-task-model";
@@ -172,4 +172,24 @@ it("pairs CONTENT_NETWORK waiting cleanly with downloaded bytes and hides speed 
   expect(bar).toHaveAttribute("aria-valuenow", "100");
   expect(screen.queryByText("网络连接中断，正在重新连接…")).toBeNull();
   expect(screen.queryByText(/已下载/u)).toBeNull();
+});
+
+it("renders retry and optional on-demand switch actions on fatal startup errors", () => {
+  const onRetryStartup = vi.fn();
+  const onSwitchToOnDemand = vi.fn();
+  const onReturn = vi.fn();
+  renderFeedback({
+    error: "下载超时",
+    state: "FAILED",
+    onRetryStartup,
+    onSwitchToOnDemand,
+    onReturn,
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  fireEvent.click(screen.getByRole("button", { name: "切回按需加载" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(onRetryStartup).toHaveBeenCalledOnce();
+  expect(onSwitchToOnDemand).toHaveBeenCalledOnce();
+  expect(onReturn).toHaveBeenCalledOnce();
 });

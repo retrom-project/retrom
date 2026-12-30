@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"strings"
 
 	"retrom/internal/model"
+	"retrom/internal/storage"
 )
 
 func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -21,7 +24,7 @@ func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -59,7 +62,7 @@ func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, save)
+	return respond(w, r, save)
 }
 
 func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -74,7 +77,7 @@ func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) deleteSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -91,10 +94,22 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
-	if file.SHA256 != "" {
-		w.Header().Set("ETag", "\"sha256-"+file.SHA256+"\"")
+	etag := saveFileETag(file, image)
+	if image {
+		return s.serveManagedFile(w, r, file.Key, "private, max-age=300, must-revalidate, no-transform", "", etag)
 	}
-	return s.serveManaged(w, r, file.Key)
+	return s.serveManagedFile(w, r, file.Key, "private, no-store, no-transform", "", etag)
+}
+
+func saveFileETag(file storage.File, image bool) string {
+	if file.SHA256 != "" {
+		return "\"sha256-" + file.SHA256 + "\""
+	}
+	if image && file.Key != "" {
+		sum := sha256.Sum256([]byte(file.Key))
+		return "\"key-" + hex.EncodeToString(sum[:16]) + "\""
+	}
+	return ""
 }
 
 func removeMultipart(form *multipart.Form) {

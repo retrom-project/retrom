@@ -42,7 +42,8 @@ func CompressibleAsset(name string, size int64) bool {
 		return false
 	}
 	switch strings.ToLower(filepath.Ext(name)) {
-	case ".wasm", ".so", ".js", ".mjs", ".json", ".css", ".html", ".svg", ".xml", ".dat", ".data", ".txt", ".ttf", ".otf":
+	case ".wasm", ".so", ".js", ".mjs", ".json", ".css", ".html", ".svg",
+		".xml", ".dat", ".data", ".txt", ".ttf", ".otf", ".uc2":
 		return true
 	default:
 		return false

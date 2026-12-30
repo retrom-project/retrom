@@ -47,7 +47,7 @@ export function FavoriteCard({
       data-letter-highlight-phase={isJumpTarget ? String(highlightPhase ?? 0) : undefined}
     >
       <div className="favorite-game-cover">
-        <Link href={target} aria-label={`打开${game.title}`} onClick={remember}>
+        <Link href={target} prefetch={false} aria-label={`打开${game.title}`} onClick={remember}>
           {cover ? (
             <Image
               src={cover.url}
@@ -108,7 +108,7 @@ export function FavoriteCard({
         )}
       </div>
       <div className="favorite-game-body">
-        <Link href={target} onClick={remember}>
+        <Link href={target} prefetch={false} onClick={remember}>
           <h3>{game.title}</h3>
         </Link>
         <p>

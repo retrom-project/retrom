@@ -22,7 +22,7 @@ func (s *Server) backupStatus(w http.ResponseWriter, r *http.Request, _ model.Pr
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, status)
+	return respond(w, r, status)
 }
 
 func (s *Server) backupObjects(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -34,7 +34,7 @@ func (s *Server) backupObjects(w http.ResponseWriter, r *http.Request, _ model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func parseBackupObjectQuery(r *http.Request) (model.BackupObjectQuery, error) {
@@ -79,7 +79,7 @@ func (s *Server) triggerBackupSync(w http.ResponseWriter, r *http.Request, _ mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, map[string]any{
+	return respond(w, r, map[string]any{
 		"queued":      true,
 		"resetFailed": reset,
 	})
@@ -90,7 +90,7 @@ func (s *Server) backupSnapshots(w http.ResponseWriter, r *http.Request, _ model
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.BackupSnapshotMeta]{Items: items})
+	return respond(w, r, model.List[model.BackupSnapshotMeta]{Items: items})
 }
 
 func (s *Server) createBackupSnapshot(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -98,9 +98,7 @@ func (s *Server) createBackupSnapshot(w http.ResponseWriter, r *http.Request, _ 
 	if err != nil {
 		return wrap(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	return respond(w, meta)
+	return respondStatus(w, r, http.StatusCreated, meta)
 }
 
 func (s *Server) downloadBackupSnapshot(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -139,7 +137,7 @@ func (s *Server) runBackupGC(w http.ResponseWriter, r *http.Request, _ model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) previewBackupRestore(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -157,7 +155,7 @@ func (s *Server) previewBackupRestore(w http.ResponseWriter, r *http.Request, _ 
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, preview)
+	return respond(w, r, preview)
 }
 
 func (s *Server) previewBackupRestoreUpload(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -175,7 +173,7 @@ func (s *Server) previewBackupRestoreUpload(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, preview)
+	return respond(w, r, preview)
 }
 
 func (s *Server) startBackupRestore(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -209,14 +207,12 @@ func (s *Server) startBackupRestore(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	return respond(w, status.Task)
+	return respondStatus(w, r, http.StatusAccepted, status.Task)
 }
 
-func (s *Server) cancelBackupTask(w http.ResponseWriter, _ *http.Request, _ model.Principal) error {
+func (s *Server) cancelBackupTask(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
 	cancelled := s.Backup.CancelTask()
-	return respond(w, map[string]bool{"cancelled": cancelled})
+	return respond(w, r, map[string]bool{"cancelled": cancelled})
 }
 
 func (s *Server) dismissBackupTask(w http.ResponseWriter, r *http.Request, _ model.Principal) error {

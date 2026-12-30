@@ -9,6 +9,7 @@ import type {
 } from "./contract";
 import { validateLaunchEnvelopeBoundary, validateProviderModuleReference, type ProviderModuleReference } from "./envelope";
 import { PlayerRuntimeError, playerRuntimeError } from "./errors";
+import { isAbortError, isRetryableHttpStatus, retryTransient } from "./retry";
 
 export type ProviderImporter = (url: string) => Promise<unknown>;
 export type DispatcherEnvironment = {
@@ -90,8 +91,18 @@ async function loadProviderModule(
   );
   let imported: unknown;
   try {
-    imported = await importer(moduleUrl);
-  } catch {
+    imported = await retryTransient(
+      () => importer(moduleUrl),
+      (error) => error instanceof TypeError,
+      signal,
+    );
+  } catch (error) {
+    if (isAbortError(error, signal)) {
+      throw error;
+    }
+    if (error instanceof TypeError) {
+      throw unavailableModule();
+    }
     throw invalidModule();
   } finally {
     dispatcher.revokeModuleUrl(moduleUrl);
@@ -152,45 +163,84 @@ async function fetchProviderModule(
   signal: AbortSignal | undefined,
   environment: DispatcherEnvironment,
 ) {
+  return retryTransient(
+    () => fetchProviderModuleOnce(runtime, signal, environment),
+    (error) =>
+      error instanceof PlayerRuntimeError &&
+      error.code === "PLAYER_PROVIDER_MODULE_UNAVAILABLE",
+    signal,
+  );
+}
+
+async function fetchProviderModuleOnce(
+  runtime: ProviderModuleReference,
+  signal: AbortSignal | undefined,
+  environment: DispatcherEnvironment,
+) {
+  const response = await requestModuleResponse(runtime.moduleUrl, signal, environment);
+  const compressed = parseModuleEncoding(response);
+  const declaredLength = parseDeclaredModuleLength(response);
+  const bytes = await readModuleBytes(response, signal);
+  if (bytes.byteLength < 1 || (!compressed && declaredLength !== null && bytes.byteLength !== declaredLength)) {
+    throw invalidModule();
+  }
+  if ((await environment.sha256(bytes)) !== runtime.moduleSha256) {
+    throw playerRuntimeError("PLAYER_PROVIDER_MODULE_DIGEST_INVALID");
+  }
+  return bytes;
+}
+
+async function requestModuleResponse(
+  moduleUrl: string,
+  signal: AbortSignal | undefined,
+  environment: DispatcherEnvironment,
+) {
+  let response: Response;
   try {
-    const response = await environment.fetcher(runtime.moduleUrl, {
+    response = await environment.fetcher(moduleUrl, {
       cache: "default",
       credentials: "same-origin",
       redirect: "error",
       signal,
     });
-    if (
-      !response.ok ||
-      response.headers.get("content-type") !== "text/javascript; charset=utf-8"
-    ) {
-      throw invalidModule();
-    }
-    const compressed = parseModuleEncoding(response);
-    const declaredLength = response.headers.get("content-length");
-    if (
-      declaredLength !== null &&
-      (!/^(0|[1-9][0-9]*)$/u.test(declaredLength) ||
-        Number(declaredLength) < 1 ||
-        Number(declaredLength) > maximumModuleBytes)
-    ) {
-      throw invalidModule();
-    }
-    const bytes = await readBoundedBody(response, maximumModuleBytes);
-    if (
-      bytes.byteLength < 1 ||
-      (!compressed && declaredLength !== null && bytes.byteLength !== Number(declaredLength))
-    ) {
-      throw invalidModule();
-    }
-    if ((await environment.sha256(bytes)) !== runtime.moduleSha256) {
-      throw playerRuntimeError("PLAYER_PROVIDER_MODULE_DIGEST_INVALID");
-    }
-    return bytes;
   } catch (error) {
-    if (error instanceof PlayerRuntimeError) {
+    if (isAbortError(error, signal)) {
       throw error;
     }
+    throw unavailableModule();
+  }
+  if (!response.ok) {
+    throw isRetryableHttpStatus(response.status) ? unavailableModule() : invalidModule();
+  }
+  if (response.headers.get("content-type") !== "text/javascript; charset=utf-8") {
     throw invalidModule();
+  }
+  return response;
+}
+
+function parseDeclaredModuleLength(response: Response): number | null {
+  const raw = response.headers.get("content-length");
+  if (raw === null) {
+    return null;
+  }
+  if (!/^(0|[1-9][0-9]*)$/u.test(raw)) {
+    throw invalidModule();
+  }
+  const value = Number(raw);
+  if (value < 1 || value > maximumModuleBytes) {
+    throw invalidModule();
+  }
+  return value;
+}
+
+async function readModuleBytes(response: Response, signal: AbortSignal | undefined) {
+  try {
+    return await readBoundedBody(response, maximumModuleBytes);
+  } catch (error) {
+    if (error instanceof PlayerRuntimeError || isAbortError(error, signal)) {
+      throw error;
+    }
+    throw unavailableModule();
   }
 }
 
@@ -425,4 +475,8 @@ function exactKeys(value: Record<string, unknown>, expected: string[]) {
 
 function invalidModule() {
   return playerRuntimeError("PLAYER_PROVIDER_MODULE_INVALID");
+}
+
+function unavailableModule() {
+  return playerRuntimeError("PLAYER_PROVIDER_MODULE_UNAVAILABLE");
 }

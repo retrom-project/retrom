@@ -25,7 +25,7 @@ func (s *Server) games(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -38,7 +38,7 @@ func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.TitleLetters{Items: items})
+	return respond(w, r, model.TitleLetters{Items: items})
 }
 
 func (s *Server) game(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -56,7 +56,7 @@ func (s *Server) game(w http.ResponseWriter, r *http.Request, p model.Principal)
 		return wrap(err)
 	}
 	result.FavoriteFolderIDs = folders
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) writeGame(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -68,7 +68,7 @@ func (s *Server) writeGame(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) deleteGame(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -94,7 +94,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, p model.Princip
 		return wrap(err)
 	}
 	s.notifyBackup()
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -106,7 +106,7 @@ func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -118,7 +118,7 @@ func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -168,7 +168,7 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, p model.Principal)
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) recent(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -180,7 +180,7 @@ func (s *Server) recent(w http.ResponseWriter, r *http.Request, p model.Principa
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) scummvmCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -188,7 +188,7 @@ func (s *Server) scummvmCandidates(w http.ResponseWriter, r *http.Request, p mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) dosEntryCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -196,7 +196,7 @@ func (s *Server) dosEntryCandidates(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) rpgEntryCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -204,5 +204,5 @@ func (s *Server) rpgEntryCandidates(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }

@@ -107,7 +107,10 @@ async function attachMediaObserver(page: Page) {
   return {
     records,
     forPath(path: string) {
-      return records.filter((item) => new URL(item.url).pathname === path);
+      return records.filter((item) => {
+        const parsed = new URL(item.url);
+        return `${parsed.pathname}${parsed.search}` === path;
+      });
     },
     async detach() {
       await cdp.detach();

@@ -499,3 +499,21 @@ it("flushes a scheduled coalesced background sync immediately on explicit captur
     vi.useRealTimers();
   }
 });
+
+it("automatically retries uploading an unsynced draft when the browser regains connectivity", async () => {
+  const runtime = runtimeFixture();
+  vi.spyOn(runtime, "getCheckpointAvailability").mockReturnValue({ available: false, reason: "UNCHANGED" });
+  vi.mocked(uploadDraft)
+    .mockRejectedValueOnce(new Error("离线"))
+    .mockResolvedValueOnce({ id: "native-id", version: 1 } as Awaited<ReturnType<typeof uploadDraft>>);
+  const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
+  await act(() => result.current.capture(runtime, "EXPORT"));
+  expect(result.current.draft).not.toBeNull();
+
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+    await Promise.resolve();
+  });
+  expect(uploadDraft).toHaveBeenCalledTimes(2);
+  expect(result.current.draft).toBeNull();
+});

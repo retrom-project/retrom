@@ -6,6 +6,7 @@ import { buttonPressed } from "@/features/immersive/input-model";
 import { ImmersiveNeutralGate } from "./immersive-controls";
 import { waitForNativeSave } from "./runtime/wait-native-save";
 import { focusGame } from "./player-focus";
+import { racePauseWithNetworkWait, useNetworkWaitLatch } from "./use-player-surface-pause";
 
 export function waitForPlayerNeutral() {
   return new Promise<void>((resolve) => {
@@ -22,12 +23,13 @@ type Options = {
   native: boolean;
   hasDraft: boolean;
   saving: boolean;
+  networkWaiting?: boolean;
   retry: (runtime: PlayerRuntimeV1 | null) => Promise<boolean>;
   capture: (runtime: PlayerRuntimeV1, intent: "CAPTURE" | "EXPORT") => Promise<boolean>;
   leave: () => Promise<void>;
   reportError: (message: string) => void;
 };
-export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, retry, capture, leave, reportError }: Options) {
+export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, networkWaiting = false, retry, capture, leave, reportError }: Options) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saved" | "error">("idle");
@@ -36,6 +38,7 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   const pending = useRef(false);
   const checkpointWait = useRef<AbortController | null>(null);
   const focusFrame = useRef<number | null>(null);
+  const networkLatch = useNetworkWaitLatch(networkWaiting);
   function cancelFocus() {
     if (focusFrame.current !== null) { cancelAnimationFrame(focusFrame.current); focusFrame.current = null; }
   }
@@ -66,8 +69,11 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
       const instance = runtime.current;
       if (instance) { await waitForCheckpoint(instance, waiting.signal); }
       if (waiting.signal.aborted || runtime.current !== instance) { return; }
-      pausedByDialog.current = instance?.getState() === "RUNNING" && instance.getCapabilities().pause;
-      if (pausedByDialog.current) { await instance?.pause(); }
+      const canPause = instance?.getState() === "RUNNING" && instance.getCapabilities().pause;
+      pausedByDialog.current = Boolean(canPause && !networkLatch.isWaiting());
+      if (pausedByDialog.current && instance) {
+        pausedByDialog.current = await racePauseWithNetworkWait(instance.pause(), networkLatch);
+      }
       setSaveState("idle");
       setOpen(true);
     } catch (failure) { reportError(message(failure, "无法暂停游戏。")); }
@@ -115,6 +121,12 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
   async function saveBeforeLeaving(instance: PlayerRuntimeV1 | null, signal: AbortSignal) {
     // A failed native export is presented before a second explicit exit choice.
     if (!native || !instance || saveState === "error") { return true; }
+    if (networkLatch.isWaiting()) {
+      if (!hasDraft && !instance.getCheckpointAvailability().available) { return true; }
+      setSaveState("error");
+      reportError("网络连接中断，暂时无法同步存档；再次点击退出将放弃未同步进度。");
+      return false;
+    }
     const availability = await waitForNativeSave(instance, signal);
     if (signal.aborted || runtime.current !== instance) { return false; }
     if (!hasDraft && !availability.available) { return true; }
@@ -123,7 +135,7 @@ export function usePlayerExit({ runtime, immersive, native, hasDraft, saving, re
     return false;
   }
   async function requestNativeClose(instance: PlayerRuntimeV1 | null) {
-    if (!native || !instance?.requestClose || saveState === "error" ||
+    if (!native || networkLatch.isWaiting() || !instance?.requestClose || saveState === "error" ||
         !["RUNNING", "PAUSED"].includes(instance.getState())) { return false; }
     // Give the native confirmation input. A canceled/refused close keeps
     // this session live; accepted close supplies EXIT_REQUESTED's final

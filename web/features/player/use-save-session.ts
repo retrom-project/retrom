@@ -54,6 +54,8 @@ export function useSaveSession(
   const inFlight = useRef<Promise<boolean> | null>(null);
   const queued = useRef(false);
   const pending = useRef<SaveDraft | null>(null);
+  const latestRuntime = useRef<PlayerRuntimeV1 | null>(null);
+  const retryRef = useRef<(runtime: PlayerRuntimeV1 | null) => Promise<boolean>>(async () => false);
   const lastBackgroundAt = useRef<number | null>(null);
   const scheduledTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduledRuntime = useRef<PlayerRuntimeV1 | null>(null);
@@ -132,6 +134,7 @@ export function useSaveSession(
       target: Schema<"Save"> | null = null,
       feedback: SaveFeedback = "FOREGROUND",
     ) => {
+      if (runtime !== null) { latestRuntime.current = runtime; }
       // A final snapshot can arrive while an ordinary native save is still
       // uploading. Finish it before choosing the save ID and expected version.
       if (runtime === null) { cancelScheduled(); await inFlight.current; }
@@ -254,10 +257,13 @@ export function useSaveSession(
     return synced;
   }
   function retry(runtime: PlayerRuntimeV1 | null) {
+    if (runtime !== null) { latestRuntime.current = runtime; }
     cancelScheduled();
     if (inFlight.current) { return inFlight.current; }
     return track(retryWork(runtime));
   }
+  useEffect(() => { retryRef.current = retry; });
+  useOnlineDraftResume(pending, saving, inFlight, retryRef, latestRuntime);
   return {
     draft,
     status,
@@ -274,6 +280,29 @@ export function useSaveSession(
     retry,
     settle,
   };
+}
+
+function useOnlineDraftResume(
+  pending: { current: SaveDraft | null },
+  saving: { current: boolean },
+  inFlight: { current: Promise<boolean> | null },
+  retryRef: { current: (runtime: PlayerRuntimeV1 | null) => Promise<boolean> },
+  latestRuntime: { current: PlayerRuntimeV1 | null },
+) {
+  useEffect(() => {
+    const resumeUpload = () => {
+      if (document.visibilityState === "hidden" || navigator.onLine === false) { return; }
+      const record = pending.current;
+      if (!record || record.recoveryError || saving.current || inFlight.current) { return; }
+      void retryRef.current(latestRuntime.current);
+    };
+    window.addEventListener("online", resumeUpload);
+    document.addEventListener("visibilitychange", resumeUpload);
+    return () => {
+      window.removeEventListener("online", resumeUpload);
+      document.removeEventListener("visibilitychange", resumeUpload);
+    };
+  }, [pending, saving, inFlight, retryRef, latestRuntime]);
 }
 
 function canBackgroundSync(runtime: PlayerRuntimeV1) {
