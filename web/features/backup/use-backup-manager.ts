@@ -80,6 +80,7 @@ export function useBackupManager() {
 
   const [snapshots, setSnapshots] = useState<BackupSnapshotMeta[]>([]);
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState("");
   const [preview, setPreview] = useState<BackupRestorePreview | null>(null);
   const [skipMissingAttachments, setSkipMissingAttachments] = useState(true);
   const [gcResult, setGCResult] = useState<BackupGCResult | null>(null);
@@ -132,9 +133,13 @@ export function useBackupManager() {
       setSnapshotsLoading(true);
       try {
         const list = result(await api.GET("/api/v1/admin/backup/snapshots"));
-        if (active) { setSnapshots(list.items); }
+        if (active) { setSnapshots(list.items); setSnapshotsError(""); }
       } catch (failure) {
-        if (active) { notify({ tone: "bad", message: errorText(failure, "加载快照列表失败。") }); }
+        if (active) {
+          const message = errorText(failure, "加载快照列表失败。");
+          setSnapshotsError(message);
+          notify({ tone: "bad", message });
+        }
       } finally {
         if (active) { setSnapshotsLoading(false); }
       }
@@ -163,11 +168,11 @@ export function useBackupManager() {
   return {
     activeTab, setActiveTab, status, statusError, objects, objectsLoading,
     statusFilter, tableFilter, searchQuery, offset, setOffset,
-    logAlertKey: `${manualTick}:${status?.lastSyncError ?? ""}:${status?.summary.failed.count ?? 0}`,
+    logAlertKey: `${manualTick}:${status?.lastSyncError ?? ""}:${status?.summary.failed.count ?? 0}:${snapshotsError}`,
     setStatusFilter: (val: string) => { setOffset(0); setStatusFilter(val); },
     setTableFilter: (val: string) => { setOffset(0); setTableFilter(val); },
     setSearchQuery: (val: string) => { setOffset(0); setSearchQuery(val); },
-    snapshots, snapshotsLoading, preview, skipMissingAttachments, setSkipMissingAttachments,
+    snapshots, snapshotsLoading, snapshotsError, preview, skipMissingAttachments, setSkipMissingAttachments,
     gcResult, s3TestResult, busyAction, triggerReload,
     testS3: (body: BackupS3ConfigRequest) =>
       void withBusy("s3-test", "测试 S3 连接失败。", async () => {

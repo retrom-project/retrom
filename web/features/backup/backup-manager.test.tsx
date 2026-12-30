@@ -342,4 +342,34 @@ describe("BackupManager", () => {
       expect(screen.queryByText("没有需要写入的新资产，重建已完成")).not.toBeInTheDocument();
     });
   });
+
+  it("shows an actionable error banner when S3 snapshot listing returns 503", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+        if (url.includes("/api/v1/admin/logs/summary")) {
+          return Response.json({ windowMinutes: 60, items: [] });
+        }
+        if (url.includes("/api/v1/admin/backup/status")) {
+          return Response.json(enabledStatus);
+        }
+        if (url.includes("/api/v1/admin/backup/snapshots")) {
+          return Response.json(
+            {
+              code: "BACKUP_REMOTE_UNAVAILABLE",
+              message: "Remote S3 storage is unreachable; check S3 endpoint, credentials, or system logs",
+            },
+            { status: 503 },
+          );
+        }
+        return Response.json({ total: 0, limit: 30, offset: 0, truncated: false, items: [] });
+      }),
+    );
+
+    renderManager();
+    fireEvent.click(await screen.findByRole("tab", { name: "快照与重建" }));
+    expect(await screen.findByText(/无法读取远端 S3 快照列表/)).toBeInTheDocument();
+    expect(screen.getByText(/当前无法连接到 S3 远端存储/)).toBeInTheDocument();
+  });
 });

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef } from "react";
 import { EmptyState, FeedbackBanner } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
@@ -141,6 +142,7 @@ export function BackupSnapshotsTab({
   status,
   snapshots,
   snapshotsLoading,
+  snapshotsError,
   preview,
   gcResult,
   skipMissingAttachments,
@@ -159,6 +161,7 @@ export function BackupSnapshotsTab({
   status: BackupStatusResponse;
   snapshots: BackupSnapshotMeta[];
   snapshotsLoading: boolean;
+  snapshotsError: string;
   preview: BackupRestorePreview | null;
   gcResult: BackupGCResult | null;
   skipMissingAttachments: boolean;
@@ -250,7 +253,15 @@ export function BackupSnapshotsTab({
             </button>
           </div>
         </div>
-        <div className="panel-body">
+        <div className="panel-body backup-stack">
+          {snapshotsError ? (
+            <FeedbackBanner tone="bad">
+              无法读取远端 S3 快照列表：{snapshotsError}{" "}
+              <Link href="/admin/logs?catalog=backup" className="backup-inline-link">
+                查看系统日志
+              </Link>
+            </FeedbackBanner>
+          ) : null}
           <div className="table-wrap">
             <table>
               <thead>
@@ -265,7 +276,13 @@ export function BackupSnapshotsTab({
                 {snapshotsLoading && snapshots.length === 0 ? (
                   <tr><td colSpan={4}>正在读取 S3 快照清单…</td></tr>
                 ) : snapshots.length === 0 ? (
-                  <tr><td colSpan={4}>远端暂无快照；待文件同步完毕后会自动生成首份基线快照，也可手动点击生成。</td></tr>
+                  <tr>
+                    <td colSpan={4}>
+                      {snapshotsError
+                        ? "当前无法连接到 S3 远端存储，请检查存储配置或系统日志后点击「刷新列表」。"
+                        : "远端暂无快照；待文件同步完毕后会自动生成首份基线快照，也可手动点击生成。"}
+                    </td>
+                  </tr>
                 ) : (
                   snapshots.map((snap) => (
                     <tr key={snap.snapshotId}>

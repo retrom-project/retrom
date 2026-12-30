@@ -26,6 +26,7 @@ const (
 var (
 	ErrBackupDisabled                  = errors.New("S3 backup is not configured")
 	ErrBackupS3NotConfigured           = errors.New("S3 remote storage is not configured")
+	ErrBackupRemoteUnavailable         = remotestore.ErrRemoteUnavailable
 	ErrBackupBusy                      = errors.New("another backup restore task is running")
 	ErrBackupSyncPaused                = errors.New("backup sync is currently paused")
 	ErrBackupTargetChangeRequiresReset = errors.New(

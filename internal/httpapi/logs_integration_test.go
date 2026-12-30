@@ -5,7 +5,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -22,7 +22,8 @@ import (
 	"retrom/internal/testsupport"
 )
 
-var errSimulatedS3Down = errors.New(`dial tcp 127.0.0.1:19455: connect: connection refused`)
+var errSimulatedS3Down = fmt.Errorf("dial tcp 127.0.0.1:19455: connect: connection refused: %w",
+	remotestore.ErrRemoteUnavailable)
 
 type failingRemoteStore struct{}
 
@@ -88,6 +89,7 @@ func TestAdminLogsHTTPAuthBackupPersistenceAndSummary(t *testing.T) {
 
 	assertLogsAuthAndValidation(t, handler, adminTok, memberTok)
 	assertBackupFailureRecordedAndVisibleInLogsAPI(t, handler, mgr, adminTok, stored.Key)
+	assertUnreachableSnapshotsReturns503AndLogs(t, handler, adminTok)
 }
 
 func seedAdminAndMemberTokens(t *testing.T, repo *persistence.Repository, adminID string) (string, string) {
@@ -177,5 +179,21 @@ func assertBackupLogListAndPauseReset(t *testing.T, h http.Handler, adminTok, ga
 	var st model.BackupStatusResponse
 	if ctrlRec.Code != 200 || json.Unmarshal(ctrlRec.Body.Bytes(), &st) != nil || st.LastSyncError != "" {
 		t.Fatalf("expected cleared lastSyncError after pause, code=%d st=%+v", ctrlRec.Code, st)
+	}
+}
+
+func assertUnreachableSnapshotsReturns503AndLogs(t *testing.T, h http.Handler, adminTok string) {
+	t.Helper()
+	snapRec := doBackupReq(t, h, http.MethodGet, "/api/v1/admin/backup/snapshots", adminTok, "", nil)
+	if snapRec.Code != 503 || !strings.Contains(snapRec.Body.String(), "BACKUP_REMOTE_UNAVAILABLE") {
+		t.Fatalf("expected 503 BACKUP_REMOTE_UNAVAILABLE for unreachable S3 snapshots, got %d body=%s",
+			snapRec.Code, snapRec.Body.String())
+	}
+	listRec := doBackupReq(t, h, http.MethodGet,
+		"/api/v1/admin/logs?catalog=backup&q=snapshot_list_failed", adminTok, "", nil)
+	var page model.AppLogPage
+	if listRec.Code != 200 || json.Unmarshal(listRec.Body.Bytes(), &page) != nil || len(page.Items) != 1 {
+		t.Fatalf("expected persisted snapshot_list_failed log, code=%d page=%+v body=%s",
+			listRec.Code, page, listRec.Body.String())
 	}
 }

@@ -23,11 +23,21 @@ import (
 const (
 	snapshotExportPageSize = 200
 	msPerDay               = int64(24 * 60 * 60 * 1000)
+	s3ListTimeout          = 20 * time.Second
 )
 
 // ListSnapshots lists all independent full snapshots stored under <prefix>/snapshots/ newest first.
 // Listing only requires S3 storage to be configured (does not require master encryption key).
 func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model.BackupSnapshotMeta, error) {
+	snaps, err := m.listSnapshots(ctx, forceRefresh)
+	if err != nil && shouldLogBackupOpError(ctx, err) {
+		m.recordBackupErrorLog(ctx, model.AppLogLevelError, "snapshot_list_failed",
+			"读取远端 S3 快照列表失败", "", err)
+	}
+	return snaps, err
+}
+
+func (m *Manager) listSnapshots(ctx context.Context, forceRefresh bool) ([]model.BackupSnapshotMeta, error) {
 	cfg, remote := m.runtimeSnapshot()
 	if !cfg.S3Configured || remote == nil {
 		return []model.BackupSnapshotMeta{}, nil
@@ -42,7 +52,9 @@ func (m *Manager) ListSnapshots(ctx context.Context, forceRefresh bool) ([]model
 		m.mu.Unlock()
 	}
 	prefix := backupcrypto.SnapshotsPrefix(cfg.Prefix)
-	objects, err := remote.ListObjects(ctx, prefix)
+	listCtx, cancel := context.WithTimeout(ctx, s3ListTimeout)
+	defer cancel()
+	objects, err := remote.ListObjects(listCtx, prefix)
 	if err != nil {
 		return nil, fmt.Errorf("list S3 snapshots: %w", err)
 	}
@@ -404,7 +416,7 @@ func (m *Manager) maybeCreateAutoSnapshot(ctx context.Context) error {
 	if err != nil || !ready {
 		return err
 	}
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
@@ -471,7 +483,7 @@ func (m *Manager) getLatestSnapshotFingerprint(ctx context.Context, cfg model.Ba
 }
 
 func (m *Manager) pruneOldSnapshots(ctx context.Context, cfg model.BackupConfig, remote remotestore.Store) error {
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return err
 	}
@@ -514,7 +526,7 @@ func (m *Manager) OpenSnapshotDownload(ctx context.Context, snapshotID string,
 }
 
 func (m *Manager) resolveSnapshotMeta(ctx context.Context, snapshotID string) (model.BackupSnapshotMeta, error) {
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return model.BackupSnapshotMeta{}, err
 	}
@@ -556,7 +568,7 @@ func (m *Manager) runGC(ctx context.Context, dryRun bool) (model.BackupGCResult,
 	if m.isTaskRunning() {
 		return model.BackupGCResult{}, fmt.Errorf("run backup GC: %w", ErrBackupBusy)
 	}
-	snaps, err := m.ListSnapshots(ctx, true)
+	snaps, err := m.listSnapshots(ctx, true)
 	if err != nil {
 		return model.BackupGCResult{}, err
 	}

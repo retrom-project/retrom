@@ -79,6 +79,7 @@ export function BackupManager() {
               status={vm.status}
               snapshots={vm.snapshots}
               snapshotsLoading={vm.snapshotsLoading}
+              snapshotsError={vm.snapshotsError}
               preview={vm.preview}
               gcResult={vm.gcResult}
               skipMissingAttachments={vm.skipMissingAttachments}

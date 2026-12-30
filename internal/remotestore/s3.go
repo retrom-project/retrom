@@ -92,7 +92,7 @@ func (s *S3Store) PutObject(ctx context.Context, key string, body io.Reader, siz
 	}
 	out, err := s.client.PutObject(ctx, input, opts...)
 	if err != nil {
-		return "", fmt.Errorf("s3 put %s: %w", key, err)
+		return "", classifyS3Error("s3 put "+key, false, err)
 	}
 	return strings.Trim(aws.ToString(out.ETag), "\""), nil
 }
@@ -103,7 +103,7 @@ func (s *S3Store) GetObject(ctx context.Context, key string) (io.ReadCloser, int
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		return nil, 0, classifyS3Error("s3 get "+key, err)
+		return nil, 0, classifyS3Error("s3 get "+key, true, err)
 	}
 	return out.Body, aws.ToInt64(out.ContentLength), nil
 }
@@ -114,7 +114,7 @@ func (s *S3Store) HeadObject(ctx context.Context, key string) (ObjectInfo, error
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		return ObjectInfo{}, classifyS3Error("s3 head "+key, err)
+		return ObjectInfo{}, classifyS3Error("s3 head "+key, true, err)
 	}
 	return ObjectInfo{
 		Key:          key,
@@ -133,7 +133,7 @@ func (s *S3Store) DeleteObject(ctx context.Context, key string) error {
 		if isNotFoundError(err) {
 			return nil
 		}
-		return fmt.Errorf("s3 delete %s: %w", key, err)
+		return classifyS3Error("s3 delete "+key, false, err)
 	}
 	return nil
 }
@@ -147,7 +147,7 @@ func (s *S3Store) ListObjects(ctx context.Context, prefix string) ([]ObjectInfo,
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("s3 list %s: %w", prefix, err)
+			return nil, classifyS3Error("s3 list "+prefix, false, err)
 		}
 		for _, obj := range page.Contents {
 			items = append(items, ObjectInfo{
@@ -161,11 +161,14 @@ func (s *S3Store) ListObjects(ctx context.Context, prefix string) ([]ObjectInfo,
 	return items, nil
 }
 
-func classifyS3Error(action string, err error) error {
-	if isNotFoundError(err) {
+func classifyS3Error(action string, allowNotFound bool, err error) error {
+	if allowNotFound && isNotFoundError(err) {
 		return fmt.Errorf("%s: %w", action, errors.Join(ErrNotFound, err))
 	}
-	return fmt.Errorf("%s: %w", action, err)
+	if errors.Is(err, context.Canceled) {
+		return fmt.Errorf("%s: %w", action, err)
+	}
+	return fmt.Errorf("%s: %w", action, errors.Join(ErrRemoteUnavailable, err))
 }
 
 func isNotFoundError(err error) bool {
@@ -173,14 +176,19 @@ func isNotFoundError(err error) bool {
 	if errors.As(err, &noSuchKey) {
 		return true
 	}
-	var respErr *smithyhttp.ResponseError
-	if errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusNotFound {
-		return true
-	}
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
 		code := apiErr.ErrorCode()
-		return code == "NotFound" || code == "NoSuchKey" || code == "404"
+		if code == "NoSuchBucket" {
+			return false
+		}
+		if code == "NotFound" || code == "NoSuchKey" || code == "404" {
+			return true
+		}
+	}
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusNotFound {
+		return true
 	}
 	return false
 }

@@ -228,6 +228,10 @@ var errorResponses = []struct {
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
 	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
+	{
+		backup.ErrBackupRemoteUnavailable, 503, "BACKUP_REMOTE_UNAVAILABLE",
+		"Remote S3 storage is unreachable; check S3 endpoint, credentials, or system logs",
+	},
 	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore task is running"},
 	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
 	{
