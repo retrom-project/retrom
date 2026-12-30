@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -178,5 +179,57 @@ func TestSaveScreenshotETagFallbackFromImmutableStorageKey(t *testing.T) {
 	}
 	if payloadTag := saveFileETag(storage.File{Key: "saves/save-1/uuid-a"}, false); payloadTag != "" {
 		t.Fatalf("expected empty ETag for non-image without sha256, got %q", payloadTag)
+	}
+}
+
+func TestRespondStatusCompressesLargeJSONHeadersBeforeWrite(t *testing.T) {
+	t.Parallel()
+	largePayload := map[string]string{"blob": strings.Repeat("created-accepted-payload-", 120)}
+	rawExpected, err := json.Marshal(largePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status := http.StatusCreated
+		if r.URL.Path == "/accepted" {
+			status = http.StatusAccepted
+		}
+		if err := respondStatus(w, r, status, largePayload); err != nil {
+			t.Errorf("respondStatus failed: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true}}
+	for _, tc := range []struct {
+		path     string
+		wantCode int
+		encoding string
+	}{
+		{"/created", http.StatusCreated, "br"},
+		{"/accepted", http.StatusAccepted, "gzip"},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+tc.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept-Encoding", tc.encoding)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, readErr := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if resp.StatusCode != tc.wantCode || resp.Header.Get("Content-Encoding") != tc.encoding {
+			t.Fatalf("%s status=%d encoding=%q want %d/%q", tc.path, resp.StatusCode, resp.Header.Get("Content-Encoding"), tc.wantCode, tc.encoding)
+		}
+		decoded := decodeCompressedTestBody(t, body, tc.encoding, len(rawExpected))
+		var gotPayload map[string]string
+		if err := json.Unmarshal(decoded, &gotPayload); err != nil || gotPayload["blob"] != largePayload["blob"] {
+			t.Fatalf("%s decoded JSON invalid or mismatch: err=%v", tc.path, err)
+		}
 	}
 }

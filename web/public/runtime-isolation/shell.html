@@ -4,6 +4,7 @@
   let configured = false;
   let configuration = null;
   let started = false;
+  let activeWorker = null;
   const readyTimer = setInterval(() => parent.postMessage({type: "RETROM_ISOLATION_READY"}, "*"), 100);
   const waitingTimer = setInterval(() => {
     if (configuration && !started) { parent.postMessage({type: "RETROM_WEB_CONTENT_WAITING", v: 1}, configuration.parentOrigin); }
@@ -23,6 +24,7 @@
     const registration = await navigator.serviceWorker.register("./service-worker.js", {scope: `/run/${configuration.runId}/`, updateViaCache: "none"});
     const worker = registration.installing || registration.waiting || registration.active;
     if (!worker) { throw new Error("CONTENT_IO_WORKER_UNAVAILABLE"); }
+    activeWorker = worker;
     if (worker.state !== "activated") { await new Promise((resolve, reject) => { const timeout = setTimeout(() => reject(new Error("CONTENT_IO_WORKER_TIMEOUT")), 30000); worker.addEventListener("statechange", () => { if (worker.state === "activated") { clearTimeout(timeout); resolve(); } }); }); }
     const response = new MessageChannel(); const connected = reply(response.port1, "CONNECTED");
     worker.postMessage({type: "CONNECT", configuration}, [pair.port1, response.port2]); await connected; response.port1.close();
@@ -36,7 +38,7 @@
       configured = true; configuration = value; clearInterval(readyTimer); return;
     }
     if (configuration && event.origin === configuration.parentOrigin && event.data?.type === "RETROM_CONTENT_NETWORK" && (event.data.state === "WAITING" || event.data.state === "RESTORED")) {
-      navigator.serviceWorker?.controller?.postMessage({type: "CONTENT_NETWORK", state: event.data.state});
+      (activeWorker || navigator.serviceWorker?.controller)?.postMessage({type: "CONTENT_NETWORK", state: event.data.state});
       return;
     }
     if (!configuration || started || event.origin !== configuration.parentOrigin || event.data?.type !== "RETROM_WEB_CONTENT_START" || event.data.v !== 1) { return; }

@@ -49,9 +49,7 @@ func (s *Server) uploadTranslation(w http.ResponseWriter, r *http.Request, p mod
 		return wrap(err)
 	}
 	s.notifyBackup()
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	return respond(w, r, result)
+	return respondStatus(w, r, http.StatusCreated, result)
 }
 
 func (s *Server) setActiveTranslation(w http.ResponseWriter, r *http.Request, p model.Principal) error {

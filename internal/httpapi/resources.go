@@ -115,6 +115,10 @@ func (s *Server) runIndex(w http.ResponseWriter, r *http.Request, p model.Princi
 }
 
 func respondCompressedJSON(w http.ResponseWriter, r *http.Request, value any) error {
+	return respondCompressedJSONStatus(w, r, http.StatusOK, value)
+}
+
+func respondCompressedJSONStatus(w http.ResponseWriter, r *http.Request, status int, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return fmt.Errorf("encode response: %w", err)
@@ -134,8 +138,8 @@ func respondCompressedJSON(w http.ResponseWriter, r *http.Request, value any) er
 		}
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	w.WriteHeader(status)
 	if r != nil && r.Method == http.MethodHead {
-		w.WriteHeader(http.StatusOK)
 		return nil
 	}
 	if _, err := w.Write(payload); err != nil {

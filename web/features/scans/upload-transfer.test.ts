@@ -85,12 +85,14 @@ it("retries a chunk after a network failure or server error and stops on a clien
   const files = [entry("rom.nes", 4)];
   fetchMock
     .mockRejectedValueOnce(new TypeError("network down"))
+    .mockResolvedValueOnce(new Response("{}", { status: 408 }))
+    .mockResolvedValueOnce(new Response("{}", { status: 429 }))
     .mockResolvedValueOnce(new Response("{}", { status: 503 }))
     .mockResolvedValueOnce(progress(4));
   const done = transferUpload(session(files, 4), files, () => undefined, new AbortController().signal);
   await vi.runAllTimersAsync();
   await expect(done).resolves.toBeUndefined();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
 
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(new Response(JSON.stringify({ code: "NOT_FOUND", message: "Item is unavailable" }), { status: 404 }));

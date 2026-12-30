@@ -164,7 +164,8 @@ async function sendChunk(
     const payload: unknown = await response.json().catch(() => null);
     if (response.ok) { return (payload as Schema<"UploadProgress">).receivedBytes; }
     if (response.status === 409) { return receivedBytes(id, index); }
-    if (response.status < 500 || attempt >= retryDelaysMs.length) {
+    const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
+    if (!retryableStatus || attempt >= retryDelaysMs.length) {
       const error = readError(payload);
       throw new ApiError(error.code, error.message, response.status);
     }

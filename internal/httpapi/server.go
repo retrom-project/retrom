@@ -205,6 +205,10 @@ func respond(w http.ResponseWriter, r *http.Request, value any) error {
 	return respondCompressedJSON(w, r, value)
 }
 
+func respondStatus(w http.ResponseWriter, r *http.Request, status int, value any) error {
+	return respondCompressedJSONStatus(w, r, status, value)
+}
+
 // errorResponses maps domain errors to responses; the first match wins.
 var errorResponses = []struct {
 	err           error

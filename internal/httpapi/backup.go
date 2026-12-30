@@ -98,9 +98,7 @@ func (s *Server) createBackupSnapshot(w http.ResponseWriter, r *http.Request, _ 
 	if err != nil {
 		return wrap(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated)
-	return respond(w, r, meta)
+	return respondStatus(w, r, http.StatusCreated, meta)
 }
 
 func (s *Server) downloadBackupSnapshot(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -209,9 +207,7 @@ func (s *Server) startBackupRestore(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	return respond(w, r, status.Task)
+	return respondStatus(w, r, http.StatusAccepted, status.Task)
 }
 
 func (s *Server) cancelBackupTask(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
