@@ -31,7 +31,6 @@ type Props = {
   touchStick?: PlayerTouchStick | null;
   onSave: () => void;
   onExit: () => void;
-  onControls?: () => void;
   onInputMapping?: () => void;
   onSettings: () => void;
   onSurfaceClick?: () => void;
@@ -96,7 +95,6 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       <div className="player-menu-runtime"><i /><span><strong>{playerStatus(props).label}</strong><small>{props.state === "PAUSED" ? "当前已暂停" : props.envelope.session.coreName}</small></span></div>
       {onUseCover ? <button role="menuitem" aria-label="选用当前截图为封面" disabled={controls.coverDisabled} onClick={onUseCover}><AppIcon name="library" /><span>选用当前截图为封面</span></button> : null}
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
-      {props.onControls ? <button role="menuitem" aria-label="按键说明" onClick={props.onControls}><AppIcon name="keyboard" /><span>按键说明</span></button> : null}
       {props.onInputMapping ? <button role="menuitem" data-player-no-pause={noPause} aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}

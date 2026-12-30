@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
 import { fetchEffectiveInputProfiles } from "@/features/input-profiles/api";
 import {
@@ -59,6 +59,8 @@ export function usePlayerInputProfiles(envelope: LaunchEnvelopeV1, gameId: strin
     () => resolveInputSchema(catalog.data, { coreId, targetId, platformName }),
     [catalog.data, coreId, targetId, platformName],
   );
+  const coreName =
+    resolveCoreDisplayName(catalog.data, coreId) || envelope.session.coreName;
 
   const resolved = useMemo(() => {
     if (!schema) { return null; }
@@ -99,6 +101,7 @@ export function usePlayerInputProfiles(envelope: LaunchEnvelopeV1, gameId: strin
     show,
     close,
     ready: profilesLoaded && !catalog.loading,
+    coreName,
     schema,
     effective,
     resolved,
