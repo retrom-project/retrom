@@ -2,10 +2,18 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraftRecovery } from "./draft-recovery";
 import type { SaveDraft } from "./save-drafts";
+import type { SaveUploadProgress } from "./draft-upload";
 
 const { listDrafts, uploadDraft, removeDraft, exportDraft } = vi.hoisted(() => ({
   listDrafts: vi.fn<() => Promise<SaveDraft[]>>(),
-  uploadDraft: vi.fn<(draft: SaveDraft, userId: string) => Promise<void>>(),
+  uploadDraft: vi.fn<
+    (
+      draft: SaveDraft,
+      userId: string,
+      reclaim?: unknown,
+      onProgress?: (progress: SaveUploadProgress) => void,
+    ) => Promise<void>
+  >(),
   removeDraft: vi.fn(),
   exportDraft: vi.fn(),
 }));
@@ -56,18 +64,29 @@ describe("DraftRecovery", () => {
     vi.clearAllMocks();
   });
 
-  it("auto-uploads recoverable drafts when the browser fires online and skips permanent recovery errors", async () => {
+  it("auto-uploads recoverable drafts on online, shows chunk upload progress, and skips permanent recovery errors", async () => {
     const recoverable = sampleDraft("draft-ok");
     const blocked = sampleDraft("draft-err", "存档版本冲突");
     listDrafts.mockResolvedValueOnce([recoverable, blocked]).mockResolvedValueOnce([blocked]);
-    uploadDraft.mockResolvedValueOnce(undefined);
+    let resolveUpload!: () => void;
+    uploadDraft.mockImplementationOnce((_draft, _userId, _reclaim, onProgress) => {
+      onProgress?.({ uploadedBytes: 5 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 });
+      return new Promise<void>((resolve) => {
+        resolveUpload = resolve;
+      });
+    });
 
     render(<DraftRecovery />);
     await screen.findByText("未同步的存档");
     expect(uploadDraft).not.toHaveBeenCalled();
 
     window.dispatchEvent(new Event("online"));
-    await waitFor(() => expect(uploadDraft).toHaveBeenCalledWith(recoverable, "user-1"));
+    await waitFor(() =>
+      expect(uploadDraft).toHaveBeenCalledWith(recoverable, "user-1", undefined, expect.any(Function)),
+    );
+    expect(await screen.findByText(/50% \(5\.0 \/ 10\.0 MB\)/u)).toBeTruthy();
+
+    resolveUpload();
     expect(uploadDraft).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(listDrafts).toHaveBeenCalledTimes(2));
   });

@@ -208,9 +208,8 @@ export async function verifyCoverCache(page: Page, info: TestInfo, game: Schema<
     const firstNetwork = observer.forPath(firstCover.url)[0]!;
     expect(firstNetwork.status).toBe(200);
     expect(firstNetwork.contentType).toBe("image/webp");
-    expect(firstNetwork.vary).toContain("Accept");
     expect(firstNetwork.cacheControl).toBe(IMMUTABLE_CACHE_CONTROL);
-    expect(firstNetwork.etag).toMatch(/^"opt-cover-opt-[0-9a-f]{64}"$/u);
+    expect(firstNetwork.etag).toMatch(/^"media-cover-lg-[0-9a-f]{64}"$/u);
 
     // Viewing in library and detail reuses the browser HTTP cache for the uploaded cover.
     await expectLibraryCover(page, game, firstCover.url, firstColor);
@@ -227,9 +226,8 @@ export async function verifyCoverCache(page: Page, info: TestInfo, game: Schema<
     const secondNetwork = observer.forPath(secondCover.url)[0]!;
     expect(secondNetwork.status).toBe(200);
     expect(secondNetwork.contentType).toBe("image/webp");
-    expect(secondNetwork.vary).toContain("Accept");
     expect(secondNetwork.cacheControl).toBe(IMMUTABLE_CACHE_CONTROL);
-    expect(secondNetwork.etag).toMatch(/^"opt-cover-opt-[0-9a-f]{64}"$/u);
+    expect(secondNetwork.etag).toMatch(/^"media-cover-lg-[0-9a-f]{64}"$/u);
     expect(secondNetwork.etag).not.toBe(firstNetwork.etag);
 
     await expectLibraryCover(page, game, secondCover.url, secondColor);

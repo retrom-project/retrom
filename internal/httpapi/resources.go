@@ -278,15 +278,14 @@ func (s *Server) providerAssetPath(provider runtimeclient.Provider, name string)
 	return parts[2], true, nil
 }
 
-func providerAssetCacheControl(name string, size int64, development bool) string {
-	// Core binaries have a digest-keyed Content I/O cache; HTTP owns small static loaders and presentation assets.
-	if !development && size <= 8*1024*1024 {
-		switch filepath.Ext(name) {
-		case ".js", ".mjs", ".json", ".css", ".html", ".svg", ".png", ".jpg", ".woff", ".woff2", ".ttf", ".otf", ".ico":
-			return "private, max-age=31536000, immutable, no-transform"
-		}
+func providerAssetCacheControl(development bool) string {
+	if development {
+		return "private, no-store, no-transform"
 	}
-	return "private, no-store, no-transform"
+	// Formal Provider URLs carry an immutable bundleSHA256, so all verified assets
+	// (including >8 MiB WASM/data/archive payloads) can safely hit browser HTTP disk cache
+	// when private mode or full OPFS prevents Content I/O persistent storage.
+	return "private, max-age=31536000, immutable, no-transform"
 }
 
 func (s *Server) isolationAsset(w http.ResponseWriter, r *http.Request, _ model.Principal) error {

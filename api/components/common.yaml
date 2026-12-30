@@ -1860,6 +1860,70 @@
           }
         }
       },
+      "SaveUploadRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "metadata",
+          "sizeBytes"
+        ],
+        "properties": {
+          "metadata": {
+            "$ref": "#/components/schemas/SaveCommitMetadata"
+          },
+          "saveId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 293601280
+          }
+        }
+      },
+      "SaveUpload": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sizeBytes",
+          "receivedBytes",
+          "chunkSizeBytes",
+          "expiresAtMs",
+          "completed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "receivedBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "chunkSizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "expiresAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        }
+      },
       "UserPage": {
         "type": "object",
         "additionalProperties": false,

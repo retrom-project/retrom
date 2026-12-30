@@ -4,8 +4,10 @@ package httpapi
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/deepteams/webp"
 	"github.com/google/uuid"
 
 	"retrom/internal/model"
@@ -55,9 +58,8 @@ func mediaCacheFixture(t *testing.T) (*Server, testsupport.Fixture, int64) {
 	}, f, game.Version
 }
 
-func texturedCoverPNG(t *testing.T, base color.RGBA, seed uint32) []byte {
+func texturedCoverPNG(t *testing.T, w, h int, base color.RGBA, seed uint32) []byte {
 	t.Helper()
-	const w, h = 240, 336
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	state := seed
 	for y := range h {
@@ -89,16 +91,16 @@ func clampByte(v int) uint8 {
 	return uint8(v)
 }
 
-func sampleCoverJPEG(t *testing.T) []byte {
+func sampleCoverJPEG(t *testing.T, w, h int) []byte {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 120, 168))
-	for y := range 168 {
-		for x := range 120 {
-			img.SetRGBA(x, y, color.RGBA{R: uint8(x * 2), G: uint8(y), B: 140, A: 255})
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetRGBA(x, y, color.RGBA{R: uint8((x * 2) % 256), G: uint8(y % 256), B: 140, A: 255})
 		}
 	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -125,33 +127,34 @@ func requestGameMedia(t *testing.T, s *Server, p model.Principal, path, accept,
 	return rec
 }
 
-func findCover(t *testing.T, detail model.GameDetail) model.Media {
+func findMediaKind(t *testing.T, detail model.GameDetail, kind string) model.Media {
 	t.Helper()
 	for _, media := range detail.Game.Media {
-		if media.Kind == "cover" {
+		if media.Kind == kind {
 			return media
 		}
 	}
-	t.Fatal("expected active cover media")
+	t.Fatalf("expected active %s media", kind)
 	return model.Media{}
 }
 
-func assertImmutableCoverResponse(t *testing.T, resp *httptest.ResponseRecorder, wantType string,
-	wantVary bool, wantBytes []byte,
+func assertImmutableWebPResponse(t *testing.T, resp *httptest.ResponseRecorder, wantPrefix string,
+	wantMaxW, wantMaxH int,
 ) string {
 	t.Helper()
 	etag := resp.Header().Get("ETag")
-	if resp.Code != http.StatusOK || etag == "" ||
+	if resp.Code != http.StatusOK || !strings.HasPrefix(etag, wantPrefix) ||
 		resp.Header().Get("Cache-Control") != immutableMediaCacheControl ||
-		resp.Header().Get("Content-Type") != wantType {
-		t.Fatalf("cover status=%d headers=%v len=%d", resp.Code, resp.Header(), resp.Body.Len())
+		resp.Header().Get("Content-Type") != "image/webp" ||
+		resp.Header().Get("Vary") != "" {
+		t.Fatalf("media status=%d headers=%v len=%d", resp.Code, resp.Header(), resp.Body.Len())
 	}
-	hasVary := strings.Contains(resp.Header().Get("Vary"), "Accept")
-	if hasVary != wantVary {
-		t.Fatalf("vary=%q wantVary=%v", resp.Header().Get("Vary"), wantVary)
+	cfg, err := webp.DecodeConfig(bytes.NewReader(resp.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("decode served webp: %v", err)
 	}
-	if wantBytes != nil && !bytes.Equal(resp.Body.Bytes(), wantBytes) {
-		t.Fatalf("body mismatch len=%d want=%d", resp.Body.Len(), len(wantBytes))
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > wantMaxW || cfg.Height > wantMaxH {
+		t.Fatalf("served webp dims=%dx%d exceed %dx%d", cfg.Width, cfg.Height, wantMaxW, wantMaxH)
 	}
 	return etag
 }
@@ -165,97 +168,92 @@ func assertRevalidatedMedia(t *testing.T, resp *httptest.ResponseRecorder, wantE
 	}
 }
 
-func TestGameCoverMediaCachesImmutablyAndOptimizesPNGToWebP(t *testing.T) {
+func TestGameCoverMediaTranscodesAllFormatsToImmutableWebPAndRetiresOld(t *testing.T) {
 	t.Parallel()
 	s, f, version := mediaCacheFixture(t)
-	firstBytes := texturedCoverPNG(t, color.RGBA{R: 210, G: 50, B: 50, A: 255}, 0x11223344)
+	firstBytes := texturedCoverPNG(t, 1080, 1512, color.RGBA{R: 210, G: 50, B: 50, A: 255}, 0x11223344)
 	firstDetail, err := s.Library.UploadMedia(
 		t.Context(), f.Principal, f.Game.ID, "cover", version, bytes.NewReader(firstBytes),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstCover := findCover(t, firstDetail)
+	firstCover := findMediaKind(t, firstDetail, "cover")
 
-	// Browser accepting WebP receives quality-95 WebP with Vary: Accept and immutable caching.
-	webpResp := requestGameMedia(t, s, f.Principal, firstCover.URL, "image/avif,image/webp,*/*;q=0.8", "")
-	firstWebPETag := assertImmutableCoverResponse(t, webpResp, "image/webp", true, nil)
-	if !strings.HasPrefix(firstWebPETag, `"opt-cover-opt-`) || webpResp.Body.Len() >= len(firstBytes) {
-		t.Fatalf("unexpected webp optimization etag=%q webpLen=%d pngLen=%d",
-			firstWebPETag, webpResp.Body.Len(), len(firstBytes))
-	}
-	assertRevalidatedMedia(t, requestGameMedia(t, s, f.Principal, firstCover.URL, "image/webp", firstWebPETag), firstWebPETag)
+	// Default cover route serves transcoded <=720x1008 WebP unconditionally without Vary: Accept.
+	webpResp := requestGameMedia(t, s, f.Principal, firstCover.URL, "image/png", "")
+	firstETag := assertImmutableWebPResponse(t, webpResp, `"media-cover-lg-`, 720, 1008)
+	assertRevalidatedMedia(t, requestGameMedia(t, s, f.Principal, firstCover.URL, "", firstETag), firstETag)
 
-	// Client not accepting WebP receives original PNG bytes with Vary: Accept and sha256 ETag.
-	pngResp := requestGameMedia(t, s, f.Principal, firstCover.URL, "image/png", "")
-	firstPNGETag := assertImmutableCoverResponse(t, pngResp, "image/png", true, firstBytes)
-	if firstPNGETag == firstWebPETag || !strings.HasPrefix(firstPNGETag, `"sha256-`) {
-		t.Fatalf("unexpected png etag=%q vs webp=%q", firstPNGETag, firstWebPETag)
-	}
+	// Compact thumbnail variant serves 120x168 cover-sm WebP independently.
+	thumb := requestGameMedia(t, s, f.Principal, firstCover.URL+"?variant=thumb", "", "")
+	assertImmutableWebPResponse(t, thumb, `"thumb-cover-sm-`, 120, 168)
 
-	// Compact thumbnail variant still works independently.
-	thumb := requestGameMedia(t, s, f.Principal, firstCover.URL+"?variant=thumb", "image/webp", "")
-	assertImmutableCoverResponse(t, thumb, "image/webp", false, nil)
-
-	// Replacing cover mints a new media ID and retires the old cover.
-	secondBytes := texturedCoverPNG(t, color.RGBA{R: 40, G: 180, B: 90, A: 255}, 0x55667788)
+	// Replacing cover with JPEG also serves transcoded WebP and retires the old cover.
+	secondBytes := sampleCoverJPEG(t, 1440, 2016)
 	secondDetail, err := s.Library.UploadMedia(
 		t.Context(), f.Principal, f.Game.ID, "cover", firstDetail.Game.Version, bytes.NewReader(secondBytes),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	secondCover := findCover(t, secondDetail)
+	secondCover := findMediaKind(t, secondDetail, "cover")
 	if secondCover.ID == firstCover.ID || secondCover.URL == firstCover.URL {
 		t.Fatalf("replacement reused cover media id: %+v vs %+v", firstCover, secondCover)
 	}
-	secondWebP := requestGameMedia(t, s, f.Principal, secondCover.URL, "image/webp", "")
-	secondWebPETag := assertImmutableCoverResponse(t, secondWebP, "image/webp", true, nil)
-	if secondWebPETag == firstWebPETag {
-		t.Fatalf("replacement reused etag %q", secondWebPETag)
+	secondResp := requestGameMedia(t, s, f.Principal, secondCover.URL, "", "")
+	secondETag := assertImmutableWebPResponse(t, secondResp, `"media-cover-lg-`, 720, 1008)
+	if secondETag == firstETag {
+		t.Fatalf("replacement reused etag %q", secondETag)
 	}
-	if retired := requestGameMedia(t, s, f.Principal, firstCover.URL, "image/webp", ""); retired.Code != http.StatusNotFound {
+	if retired := requestGameMedia(t, s, f.Principal, firstCover.URL, "", ""); retired.Code != http.StatusNotFound {
 		t.Fatalf("retired cover status=%d, want 404", retired.Code)
 	}
 }
 
-func TestCoverOptimizationBuildsOnDemandAndSkipsJPEG(t *testing.T) {
+func TestCoverAndScreenshotTranscodeOnDemandAndRejectGIF(t *testing.T) {
 	t.Parallel()
 	s, f, version := mediaCacheFixture(t)
-	pngBytes := texturedCoverPNG(t, color.RGBA{R: 60, G: 90, B: 200, A: 255}, 0xabcdef01)
-	detail, err := s.Library.UploadMedia(
-		t.Context(), f.Principal, f.Game.ID, "cover", version, bytes.NewReader(pngBytes),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cover := findCover(t, detail)
-	ref, err := f.Repository.MediaRef(t.Context(), f.Game.ID, cover.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	optKey, err := model.ThumbnailStorageKey(model.CoverOptimizedVariant, ref.SHA256)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Remove prebuilt cache file to exercise on-demand generation for pre-existing PNG covers.
-	if err = s.Storage.Remove(optKey); err != nil {
-		t.Fatal(err)
-	}
-	onDemand := requestGameMedia(t, s, f.Principal, cover.URL, "image/webp", "")
-	assertImmutableCoverResponse(t, onDemand, "image/webp", true, nil)
 
-	// JPEG covers are served untouched without Vary: Accept.
-	jpgBytes := sampleCoverJPEG(t)
-	jpgDetail, err := s.Library.UploadMedia(
-		t.Context(), f.Principal, f.Game.ID, "cover", detail.Game.Version, bytes.NewReader(jpgBytes),
+	// GIF uploads are rejected for both cover and screenshot.
+	var gifBuf bytes.Buffer
+	if err := gif.Encode(&gifBuf, image.NewRGBA(image.Rect(0, 0, 32, 32)), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"cover", "screenshot"} {
+		if _, err := s.Library.UploadMedia(
+			t.Context(), f.Principal, f.Game.ID, kind, version, bytes.NewReader(gifBuf.Bytes()),
+		); !errors.Is(err, model.ErrInvalid) {
+			t.Fatalf("GIF %s upload err=%v, want ErrInvalid", kind, err)
+		}
+	}
+
+	// Upload a 1920x1080 JPEG screenshot, verify eager cache + OwnsFile + on-demand rebuild.
+	screenBytes := sampleCoverJPEG(t, 1920, 1080)
+	detail, err := s.Library.UploadMedia(
+		t.Context(), f.Principal, f.Game.ID, "screenshot", version, bytes.NewReader(screenBytes),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jpgCover := findCover(t, jpgDetail)
-	jpgResp := requestGameMedia(t, s, f.Principal, jpgCover.URL, "image/webp", "")
-	assertImmutableCoverResponse(t, jpgResp, "image/jpeg", false, jpgBytes)
+	screen := findMediaKind(t, detail, "screenshot")
+	ref, err := f.Repository.MediaRef(t.Context(), f.Game.ID, screen.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	screenKey, err := model.ThumbnailStorageKey(model.ScreenshotDisplayVariant, ref.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned, err := f.Repository.OwnsFile(t.Context(), screenKey)
+	if err != nil || !owned {
+		t.Fatalf("OwnsFile(%q) owned=%v err=%v", screenKey, owned, err)
+	}
+	if err = s.Storage.Remove(screenKey); err != nil {
+		t.Fatal(err)
+	}
+	onDemand := requestGameMedia(t, s, f.Principal, screen.URL, "", "")
+	assertImmutableWebPResponse(t, onDemand, `"media-screen-lg-`, 1280, 1280)
 }
 
 func TestCoverThumbnailFallbackRemainsUncached(t *testing.T) {
@@ -269,7 +267,7 @@ func TestCoverThumbnailFallbackRemainsUncached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cover := findCover(t, detail)
+	cover := findMediaKind(t, detail, "cover")
 	resp := requestGameMedia(t, s, f.Principal, cover.URL+"?variant=thumb", "image/webp", "")
 	if resp.Code != http.StatusOK || resp.Header().Get("Cache-Control") != "private, no-store, no-transform" ||
 		!bytes.Equal(resp.Body.Bytes(), corruptPNG) {

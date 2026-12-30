@@ -8,6 +8,27 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 
 type UploadKind = "cover" | "video";
 
+const ALLOWED_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ALLOWED_IMAGE_EXT = /\.(?:jpe?g|png|webp)$/iu;
+
+function validateMediaUpload(file: File, kind: UploadKind): string {
+  if (kind !== "cover") {
+    return "";
+  }
+  const type = file.type.toLowerCase();
+  if (type === "image/gif" || /\.gif$/iu.test(file.name)) {
+    return "不支持 GIF 图片，请上传 JPG、PNG 或 WebP 格式。";
+  }
+  if (type && !ALLOWED_IMAGE_TYPES.has(type)) {
+    return "仅支持 JPG、PNG 或 WebP 格式的图片。";
+  }
+  if (!type && !ALLOWED_IMAGE_EXT.test(file.name)) {
+    return "仅支持 JPG、PNG 或 WebP 格式的图片。";
+  }
+  return "";
+}
+
 export function GameMediaEditor({
   game,
   onChange,
@@ -24,6 +45,11 @@ export function GameMediaEditor({
   const busy = busyKind !== null;
 
   async function send(file: File, kind: UploadKind) {
+    const problem = validateMediaUpload(file, kind);
+    if (problem) {
+      notify({ tone: "bad", message: problem });
+      return;
+    }
     setBusyKind(kind);
     const body = new FormData();
     body.set("file", file);
@@ -72,7 +98,7 @@ export function GameMediaEditor({
         stageClass="is-cover"
         media={cover}
         alt={`${game.title} 封面`}
-        accept="image/*"
+        accept={ALLOWED_IMAGE_ACCEPT}
         uploadLabel={cover ? "替换封面" : "上传封面"}
         uploading={busyKind === "cover"}
         busy={busy}

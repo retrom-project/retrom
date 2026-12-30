@@ -285,7 +285,8 @@ function PlayerContent({
       </div>
       {!orientation.blocked ? <PlayerToolbar
         {...{
-          immersive, envelope, state, availability, status: saves.status, visible: hud.visible,
+          immersive, envelope, state, availability, status: saves.status, uploadProgress: saves.uploadProgress,
+          visible: hud.visible,
           desktopPointer, touchGamepad, touchStick: stick.touchStick, debugOpen,
           busy: saves.busy || reviewCover.busy, menu: !immersive && menu,
           moreButtonRef, roomActive: hostRoom.active, onRoom: hostRoom.onRoom,
@@ -317,7 +318,7 @@ function PlayerContent({
         {...{
           startupInteraction, error, state, step, tasks, startupTransfer, networkWaiting,
           draft: saves.draft, status: saves.status, busy: saves.busy, background: saves.background,
-          preview: saves.preview, review: run.purpose === "review",
+          uploadProgress: saves.uploadProgress, preview: saves.preview, review: run.purpose === "review",
           onStartupChoice: choiceId => {
             if (!startupInteraction) { return; }
             void runtime.current?.respondToStartupInteraction?.(startupInteraction.id, choiceId).catch(failure => reportError(failure.message));

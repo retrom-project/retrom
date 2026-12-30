@@ -2,6 +2,28 @@ package model
 
 import "encoding/json"
 
+const (
+	SaveMaximumPayloadBytes int64 = 280 * 1024 * 1024
+	SaveUploadChunkBytes    int64 = 1 * 1024 * 1024
+	SaveUploadMaxSessions         = 4
+)
+
+type (
+	SaveUploadInput struct {
+		Metadata  SaveInput `json:"metadata"`
+		SaveID    *string   `json:"saveId,omitempty"`
+		SizeBytes int64     `json:"sizeBytes"`
+	}
+	SaveUpload struct {
+		ID             string `json:"id"`
+		SizeBytes      int64  `json:"sizeBytes"`
+		ReceivedBytes  int64  `json:"receivedBytes"`
+		ChunkSizeBytes int64  `json:"chunkSizeBytes"`
+		ExpiresAtMs    int64  `json:"expiresAtMs"`
+		Completed      bool   `json:"completed"`
+	}
+)
+
 type Extinfo struct {
 	CoreID           string          `json:"coreId"`
 	ProviderID       string          `json:"providerId"`

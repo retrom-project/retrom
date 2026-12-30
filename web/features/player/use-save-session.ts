@@ -9,6 +9,7 @@ import type {
 } from "./runtime/contract";
 import { makeDraft, putDraft, uploadDraft } from "./save-drafts";
 import type { SaveDraft } from "./save-drafts";
+import type { SaveUploadProgress } from "./draft-upload";
 import { prepareSaveScreenshot } from "./save-screenshot";
 import { checkpointScreenshot } from "./runtime/dispose-runtime";
 import { reclaimProviderContentCache } from "./runtime/provider-dispatcher";
@@ -65,6 +66,7 @@ export function useSaveSession(
   const [busy, setBusy] = useState(false);
   const [background, setBackground] = useState(false);
   const [scheduled, setScheduled] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<SaveUploadProgress | null>(null);
   const [preview, setPreview] = useState<RuntimeFinalSnapshotV1 | null>(null);
   const [lastSyncedSnapshot, setLastSyncedSnapshot] = useState<RuntimeFinalSnapshotV1 | null>(null);
   const [syncMetrics, setSyncMetrics] = useState<SaveSyncMetrics>(EMPTY_SAVE_SYNC_METRICS);
@@ -97,8 +99,9 @@ export function useSaveSession(
   );
   const persist = useCallback(async (record: SaveDraft, checkpoint: RuntimeCheckpointV1, runtime: PlayerRuntimeV1 | null, feedback: SaveFeedback = "FOREGROUND") => {
     let persisted = false;
+    setUploadProgress(null);
     try {
-      const save = await uploadDraft(record, userId, reclaimCache);
+      const save = await uploadDraft(record, userId, reclaimCache, setUploadProgress);
       persisted = true;
       selectedSave.current = save;
       setCurrentSave(save);
@@ -121,6 +124,8 @@ export function useSaveSession(
       }
       setStatus(failure instanceof Error ? failure.message : "同步失败，存档已保留在浏览器。");
       return false;
+    } finally {
+      setUploadProgress(null);
     }
   }, [userId, native, notify, reclaimCache]);
   const writableTarget = useCallback((target: Schema<"Save"> | null) => {
@@ -270,6 +275,7 @@ export function useSaveSession(
     busy,
     background,
     scheduled,
+    uploadProgress,
     preview,
     lastSyncedSnapshot,
     currentSave,
