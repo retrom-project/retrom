@@ -38,7 +38,7 @@ func (s *Server) providerCompressedStore() *providersync.CompressedStore {
 }
 
 func (s *Server) serveProviderAsset(w http.ResponseWriter, r *http.Request, asset providerAssetFile) {
-	w.Header().Set("Cache-Control", providerAssetCacheControl(asset.name, asset.info.Size(), asset.development))
+	w.Header().Set("Cache-Control", providerAssetCacheControl(asset.development))
 	compressible := providersync.CompressibleAsset(asset.name, asset.info.Size())
 	if compressible {
 		w.Header().Set("Vary", "Accept-Encoding")

@@ -31,7 +31,6 @@ type (
 		MediaType  string
 		ETag       string
 		Immutable  bool
-		VaryAccept bool
 	}
 )
 

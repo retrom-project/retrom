@@ -17,27 +17,33 @@ import (
 // EnsureCoverThumbnail returns the managed storage key of the compact 5:7 cover thumbnail for
 // sourceSHA256, generating and atomically caching it from sourceKey if not already present.
 func (s *Store) EnsureCoverThumbnail(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
-	return s.ensureCoverVariant(ctx, model.CoverSmallThumbnailVariant, sourceKey, sourceSHA256,
+	return s.ensureMediaVariant(ctx, model.CoverSmallThumbnailVariant, sourceKey, sourceSHA256,
 		thumbnail.RenderCoverSmall)
 }
 
-// EnsureCoverOptimized returns the managed storage key of the full-resolution quality-95 WebP
-// optimization for a PNG cover, generating and atomically caching it from sourceKey if needed.
-// Returns thumbnail.ErrOptimizationSkipped when the source is not eligible or does not shrink.
-func (s *Store) EnsureCoverOptimized(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
-	return s.ensureCoverVariant(ctx, model.CoverOptimizedVariant, sourceKey, sourceSHA256,
-		thumbnail.RenderCoverOptimized)
+// EnsureCoverDisplay returns the managed storage key of the 720x1008 q90 WebP cover derivative
+// for sourceSHA256, generating and atomically caching it from sourceKey if not already present.
+func (s *Store) EnsureCoverDisplay(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
+	return s.ensureMediaVariant(ctx, model.CoverDisplayVariant, sourceKey, sourceSHA256,
+		thumbnail.RenderCoverDisplay)
 }
 
-func (s *Store) ensureCoverVariant(ctx context.Context, variant, sourceKey, sourceSHA256 string,
+// EnsureScreenshotDisplay returns the managed storage key of the 1280px max-edge q90 WebP
+// screenshot derivative for sourceSHA256, generating and atomically caching it if needed.
+func (s *Store) EnsureScreenshotDisplay(ctx context.Context, sourceKey, sourceSHA256 string) (string, error) {
+	return s.ensureMediaVariant(ctx, model.ScreenshotDisplayVariant, sourceKey, sourceSHA256,
+		thumbnail.RenderScreenshotDisplay)
+}
+
+func (s *Store) ensureMediaVariant(ctx context.Context, variant, sourceKey, sourceSHA256 string,
 	render func(io.ReadSeeker) ([]byte, error),
 ) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return "", fmt.Errorf("ensure cover %s: %w", variant, err)
+		return "", fmt.Errorf("ensure media %s: %w", variant, err)
 	}
 	cacheKey, err := model.ThumbnailStorageKey(variant, sourceSHA256)
 	if err != nil {
-		return "", fmt.Errorf("cover %s key: %w", variant, err)
+		return "", fmt.Errorf("media %s key: %w", variant, err)
 	}
 	if s.thumbnailExists(cacheKey) {
 		return cacheKey, nil
@@ -47,13 +53,13 @@ func (s *Store) ensureCoverVariant(ctx context.Context, variant, sourceKey, sour
 		if s.thumbnailExists(cacheKey) {
 			return cacheKey, nil
 		}
-		if buildErr := s.buildCoverVariant(writeCtx, sourceKey, cacheKey, render); buildErr != nil {
+		if buildErr := s.buildMediaVariant(writeCtx, sourceKey, cacheKey, render); buildErr != nil {
 			return "", buildErr
 		}
 		return cacheKey, nil
 	})
 	if err != nil {
-		return "", fmt.Errorf("ensure cover %s: %w", variant, err)
+		return "", fmt.Errorf("ensure media %s: %w", variant, err)
 	}
 	return cacheKey, nil
 }
@@ -67,7 +73,7 @@ func (s *Store) thumbnailExists(key string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func (s *Store) buildCoverVariant(ctx context.Context, sourceKey, cacheKey string,
+func (s *Store) buildMediaVariant(ctx context.Context, sourceKey, cacheKey string,
 	render func(io.ReadSeeker) ([]byte, error),
 ) error {
 	src, err := s.Read(sourceKey)
@@ -78,7 +84,7 @@ func (s *Store) buildCoverVariant(ctx context.Context, sourceKey, cacheKey strin
 
 	rendered, err := render(src)
 	if err != nil {
-		return fmt.Errorf("render cover variant: %w", err)
+		return fmt.Errorf("render media variant: %w", err)
 	}
 	if err = s.root.MkdirAll(cacheZone+"/thumbnails/.tmp", 0o700); err != nil {
 		return fmt.Errorf("create thumbnail temporary directory: %w", err)

@@ -3,12 +3,10 @@ package library
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"retrom/internal/format/thumbnail"
 	"retrom/internal/model"
 	"retrom/internal/persistence"
 	"retrom/internal/runtimeclient"
@@ -176,7 +174,7 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id, status stri
 }
 
 func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,
-	variant string, acceptWebP bool,
+	variant string,
 ) (model.ResolvedMedia, error) {
 	if err := s.Repository.GameAccessible(ctx, id, "published"); err != nil {
 		if p.Admin() != nil {
@@ -191,54 +189,38 @@ func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,
 		return model.ResolvedMedia{}, wrap(err)
 	}
 	if variant == "thumb" && ref.Kind == "cover" {
-		return s.resolveCoverThumbnail(ctx, id, mediaID, ref), nil
+		return s.resolveDerivedMedia(id, mediaID, ref, "thumb-"+model.CoverSmallThumbnailVariant,
+			func() (string, error) { return s.Storage.EnsureCoverThumbnail(ctx, ref.StorageKey, ref.SHA256) }), nil
 	}
-	if variant == "" && ref.Kind == "cover" && ref.MediaType == "image/png" {
-		return s.resolveOptimizedCover(ctx, id, mediaID, ref, acceptWebP), nil
+	if ref.Kind == "cover" {
+		return s.resolveDerivedMedia(id, mediaID, ref, "media-"+model.CoverDisplayVariant,
+			func() (string, error) { return s.Storage.EnsureCoverDisplay(ctx, ref.StorageKey, ref.SHA256) }), nil
 	}
-	return originalMedia(ref, false), nil
+	if ref.Kind == "screenshot" {
+		return s.resolveDerivedMedia(id, mediaID, ref, "media-"+model.ScreenshotDisplayVariant,
+			func() (string, error) { return s.Storage.EnsureScreenshotDisplay(ctx, ref.StorageKey, ref.SHA256) }), nil
+	}
+	return originalMedia(ref), nil
 }
 
-func (s *Service) resolveCoverThumbnail(ctx context.Context, id, mediaID string,
-	ref model.MediaRef,
+func (s *Service) resolveDerivedMedia(id, mediaID string, ref model.MediaRef, etagPrefix string,
+	ensure func() (string, error),
 ) model.ResolvedMedia {
-	thumbKey, thumbErr := s.Storage.EnsureCoverThumbnail(ctx, ref.StorageKey, ref.SHA256)
-	if thumbErr == nil {
+	derivedKey, err := ensure()
+	if err == nil {
 		return model.ResolvedMedia{
-			StorageKey: thumbKey,
+			StorageKey: derivedKey,
 			MediaType:  "image/webp",
-			ETag:       `"thumb-` + model.CoverSmallThumbnailVariant + `-` + ref.SHA256 + `"`,
+			ETag:       `"` + etagPrefix + `-` + ref.SHA256 + `"`,
 			Immutable:  true,
 		}
 	}
-	slog.Warn("generate on-demand cover thumbnail", "gameId", id, "mediaId", mediaID, "error", thumbErr)
+	slog.Warn("generate on-demand media derivative", "gameId", id, "mediaId", mediaID,
+		"variant", etagPrefix, "error", err)
 	return model.ResolvedMedia{StorageKey: ref.StorageKey, MediaType: ref.MediaType}
 }
 
-func (s *Service) resolveOptimizedCover(ctx context.Context, id, mediaID string, ref model.MediaRef,
-	acceptWebP bool,
-) model.ResolvedMedia {
-	if !acceptWebP {
-		return originalMedia(ref, true)
-	}
-	optKey, optErr := s.Storage.EnsureCoverOptimized(ctx, ref.StorageKey, ref.SHA256)
-	if optErr == nil {
-		return model.ResolvedMedia{
-			StorageKey: optKey,
-			MediaType:  "image/webp",
-			ETag:       `"opt-` + model.CoverOptimizedVariant + `-` + ref.SHA256 + `"`,
-			Immutable:  true,
-			VaryAccept: true,
-		}
-	}
-	if errors.Is(optErr, thumbnail.ErrOptimizationSkipped) {
-		return originalMedia(ref, true)
-	}
-	slog.Warn("generate on-demand cover optimization", "gameId", id, "mediaId", mediaID, "error", optErr)
-	return model.ResolvedMedia{StorageKey: ref.StorageKey, MediaType: ref.MediaType, VaryAccept: true}
-}
-
-func originalMedia(ref model.MediaRef, varyAccept bool) model.ResolvedMedia {
+func originalMedia(ref model.MediaRef) model.ResolvedMedia {
 	etag := ""
 	if ref.SHA256 != "" {
 		etag = `"sha256-` + ref.SHA256 + `"`
@@ -248,7 +230,6 @@ func originalMedia(ref model.MediaRef, varyAccept bool) model.ResolvedMedia {
 		MediaType:  ref.MediaType,
 		ETag:       etag,
 		Immutable:  etag != "",
-		VaryAccept: varyAccept,
 	}
 }
 

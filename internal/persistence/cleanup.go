@@ -108,10 +108,14 @@ func (r *Repository) OwnsFile(ctx context.Context, key string) (bool, error) {
  AND jsonb_typeof(ext_info #> '{conversion_info,origin_info}')='object')`, fileID, gameID).Scan(&owned)
 		return owned, failure("read original attachment ownership", err)
 	}
-	if _, digest, ok := model.ParseThumbnailStorageKey(key); ok {
+	if variant, digest, ok := model.ParseThumbnailStorageKey(key); ok {
+		kind, valid := model.ThumbnailMediaKind(variant)
+		if !valid {
+			return false, nil
+		}
 		err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM game_media_tab
- WHERE sha256=$1 AND kind='cover' AND status IN ('active','deleted'))`, digest).Scan(&owned)
-		return owned, failure("read cover thumbnail ownership", err)
+ WHERE sha256=$1 AND kind=$2 AND status IN ('active','deleted'))`, digest, kind).Scan(&owned)
+		return owned, failure("read derived media cache ownership", err)
 	}
 	if _, digest, ok := model.ParseTranslationCacheKey(key); ok {
 		err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM game_translation_tab
