@@ -1455,7 +1455,7 @@ export interface paths {
         get?: never;
         put: operations["SaveBackupS3Config"];
         post?: never;
-        delete?: never;
+        delete: operations["DeleteBackupS3Config"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2887,7 +2887,6 @@ export interface components {
             forcePathStyle?: boolean;
             accessKeyId: string;
             secretAccessKey?: string;
-            resetSyncIndex?: boolean;
         };
         BackupS3TestResult: {
             ok: boolean;
@@ -11678,6 +11677,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DeleteBackupS3Config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupStatusResponse"];
                 };
             };
             /** @description Request failed */

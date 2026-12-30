@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FeedbackBanner, StatusBadge } from "@/components/ui";
+import { S3ConfiguredReadOnlyCard, S3StorageSetupCard } from "./backup-s3-config-card";
 import {
   type BackupConfigRequest,
   type BackupS3ConfigRequest,
@@ -10,288 +12,49 @@ import {
   generateRandomMasterKeyHex,
 } from "./backup-types";
 
-function S3TargetResetNotice({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <div className="backup-stack">
-      <FeedbackBanner tone="info">
-        检测到你修改了目标 Bucket / Endpoint / Prefix，且当前库中存在已同步记录。切换目标存储前必须重置本地同步索引，以便向新目标重新同步。
-      </FeedbackBanner>
-      <label className="backup-checkbox-row">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => onChange(event.target.checked)}
-        />
-        <span>确认清空旧目标的本地同步索引，并切换到新的 S3 目标</span>
-      </label>
-    </div>
-  );
+type PolicyDraft = {
+  encryptionKey: string;
+  generatedKey: string;
+  copied: boolean;
+  chunkSizeMiB: number;
+  syncIntervalSeconds: number;
+  concurrency: number;
+  snapshotIntervalDays: number;
+  snapshotKeep: number;
+  gcGraceDays: number;
+};
+
+function draftFromStatus(status: BackupStatusResponse): PolicyDraft {
+  return {
+    encryptionKey: "",
+    generatedKey: "",
+    copied: false,
+    chunkSizeMiB: Math.round(status.chunkSizeBytes / MIB) || 128,
+    syncIntervalSeconds: status.syncIntervalSeconds || 300,
+    concurrency: status.concurrency || 2,
+    snapshotIntervalDays: status.snapshotIntervalDays,
+    snapshotKeep: status.snapshotKeep || 10,
+    gcGraceDays: status.gcGraceDays,
+  };
 }
 
-function S3TestResultBanner({ result }: { result: BackupS3TestResult | null }) {
-  if (!result) {
-    return null;
-  }
-  return (
-    <FeedbackBanner tone={result.ok ? "good" : "bad"}>
-      {result.ok
-        ? `${result.message}（延迟 ${result.latencyMs} ms，检测到 ${result.snapshotCount} 份远端快照）。`
-        : `连接测试失败（${result.latencyMs} ms）：${result.message}`}
-    </FeedbackBanner>
-  );
+function inRange(value: number, min: number, max: number): boolean {
+  return Number.isFinite(value) && value >= min && value <= max;
 }
 
-function isS3TargetChanged(
-  status: BackupStatusResponse,
-  endpoint: string,
-  bucket: string,
-  normalizedPrefix: string,
-): boolean {
-  if (!status.s3Configured) {
+function isPolicyDraftValid(draft: PolicyDraft, hasExistingKey: boolean): boolean {
+  if (!hasExistingKey && draft.encryptionKey.trim() === "") {
     return false;
   }
-  return (
-    endpoint.trim() !== status.endpoint ||
-    bucket.trim() !== status.bucket ||
-    normalizedPrefix !== status.prefix
-  );
-}
-
-function S3StorageFields({
-  bucket,
-  endpoint,
-  region,
-  prefix,
-  accessKeyId,
-  secretAccessKey,
-  hasSecretAccessKey,
-  onBucketChange,
-  onEndpointChange,
-  onRegionChange,
-  onPrefixChange,
-  onAccessKeyChange,
-  onSecretKeyChange,
-}: {
-  bucket: string;
-  endpoint: string;
-  region: string;
-  prefix: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  hasSecretAccessKey: boolean;
-  onBucketChange: (val: string) => void;
-  onEndpointChange: (val: string) => void;
-  onRegionChange: (val: string) => void;
-  onPrefixChange: (val: string) => void;
-  onAccessKeyChange: (val: string) => void;
-  onSecretKeyChange: (val: string) => void;
-}) {
-  const secretLabel = hasSecretAccessKey ? "留空保持原值" : "必填";
-  const secretPlaceholder = hasSecretAccessKey ? "已保存，留空则保持不变" : "请输入 Secret Access Key";
-
-  return (
-    <div className="backup-form-grid">
-      <label className="backup-field">
-        <span>Bucket 名称（必填）</span>
-        <input
-          type="text"
-          required
-          placeholder="retrom-backup"
-          value={bucket}
-          onChange={(event) => onBucketChange(event.target.value)}
-        />
-      </label>
-      <label className="backup-field">
-        <span>Endpoint 地址（AWS 原生可留空）</span>
-        <input
-          type="url"
-          placeholder="https://<account>.r2.cloudflarestorage.com"
-          value={endpoint}
-          onChange={(event) => onEndpointChange(event.target.value)}
-        />
-      </label>
-      <label className="backup-field">
-        <span>Region</span>
-        <input
-          type="text"
-          placeholder="auto"
-          value={region}
-          onChange={(event) => onRegionChange(event.target.value)}
-        />
-      </label>
-      <label className="backup-field">
-        <span>对象根前缀（Prefix）</span>
-        <input
-          type="text"
-          placeholder="retrom"
-          value={prefix}
-          onChange={(event) => onPrefixChange(event.target.value)}
-        />
-      </label>
-      <label className="backup-field">
-        <span>Access Key ID（必填）</span>
-        <input
-          type="text"
-          required
-          autoComplete="off"
-          value={accessKeyId}
-          onChange={(event) => onAccessKeyChange(event.target.value)}
-        />
-      </label>
-      <label className="backup-field">
-        <span>Secret Access Key（{secretLabel}）</span>
-        <input
-          type="password"
-          autoComplete="new-password"
-          required={!hasSecretAccessKey}
-          placeholder={secretPlaceholder}
-          value={secretAccessKey}
-          onChange={(event) => onSecretKeyChange(event.target.value)}
-        />
-      </label>
-    </div>
-  );
-}
-
-function computeS3FormState(
-  status: BackupStatusResponse,
-  endpoint: string,
-  bucket: string,
-  prefix: string,
-  accessKeyId: string,
-  secretAccessKey: string,
-  resetSyncIndex: boolean,
-  busyAction: string,
-  taskRunning: boolean,
-) {
-  const normalizedPrefix = prefix.trim().replace(/^\/+|\/+$/g, "") || "retrom";
-  const hasExistingSynced = status.summary.synced.count + status.summary.uploading.count > 0;
-  const needsResetConfirm =
-    hasExistingSynced && isS3TargetChanged(status, endpoint, bucket, normalizedPrefix);
-  const hasSecret = secretAccessKey.trim() !== "" || status.hasSecretAccessKey;
-  const formValid = bucket.trim() !== "" && accessKeyId.trim() !== "" && hasSecret;
-  const disabled = busyAction !== "" || taskRunning;
-  const saveBlocked = disabled || !formValid || (needsResetConfirm && !resetSyncIndex);
-  return { normalizedPrefix, needsResetConfirm, formValid, disabled, saveBlocked };
-}
-
-function S3StorageConfigCard({
-  status,
-  s3TestResult,
-  busyAction,
-  taskRunning,
-  onTestS3,
-  onSaveS3,
-}: {
-  status: BackupStatusResponse;
-  s3TestResult: BackupS3TestResult | null;
-  busyAction: string;
-  taskRunning: boolean;
-  onTestS3: (body: BackupS3ConfigRequest) => void;
-  onSaveS3: (body: BackupS3ConfigRequest) => void;
-}) {
-  const [endpoint, setEndpoint] = useState(status.endpoint);
-  const [region, setRegion] = useState(status.region || "auto");
-  const [bucket, setBucket] = useState(status.bucket);
-  const [prefix, setPrefix] = useState(status.prefix || "retrom");
-  const [accessKeyId, setAccessKeyId] = useState(status.accessKeyId);
-  const [secretAccessKey, setSecretAccessKey] = useState("");
-  const [forcePathStyle, setForcePathStyle] = useState(status.forcePathStyle);
-  const [resetSyncIndex, setResetSyncIndex] = useState(false);
-
-  const form = computeS3FormState(
-    status, endpoint, bucket, prefix, accessKeyId, secretAccessKey, resetSyncIndex, busyAction, taskRunning,
-  );
-
-  function buildPayload(): BackupS3ConfigRequest {
-    return {
-      endpoint: endpoint.trim(),
-      region: region.trim() || "auto",
-      bucket: bucket.trim(),
-      prefix: form.normalizedPrefix,
-      forcePathStyle,
-      accessKeyId: accessKeyId.trim(),
-      secretAccessKey: secretAccessKey.trim(),
-      resetSyncIndex: form.needsResetConfirm && resetSyncIndex,
-    };
-  }
-
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <div>
-          <div className="backup-head-title-row">
-            <h2>1. 远程存储（S3）配置</h2>
-            <StatusBadge tone={status.s3Configured ? "good" : "warn"}>
-              {status.s3Configured ? "已配置" : "待配置"}
-            </StatusBadge>
-          </div>
-          <p>
-            配置 S3 兼容对象存储（AWS S3、Cloudflare R2、MinIO、阿里云 OSS、Backblaze B2 等）。保存后立即热生效，无需重启服务。
-          </p>
-        </div>
-      </div>
-
-      <form
-        className="panel-body backup-stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSaveS3(buildPayload());
-        }}
-      >
-        <S3StorageFields
-          bucket={bucket}
-          endpoint={endpoint}
-          region={region}
-          prefix={prefix}
-          accessKeyId={accessKeyId}
-          secretAccessKey={secretAccessKey}
-          hasSecretAccessKey={status.hasSecretAccessKey}
-          onBucketChange={setBucket}
-          onEndpointChange={setEndpoint}
-          onRegionChange={setRegion}
-          onPrefixChange={setPrefix}
-          onAccessKeyChange={setAccessKeyId}
-          onSecretKeyChange={setSecretAccessKey}
-        />
-
-        <label className="backup-checkbox-row">
-          <input
-            type="checkbox"
-            checked={forcePathStyle}
-            onChange={(event) => setForcePathStyle(event.target.checked)}
-          />
-          <span>使用 Path-Style 访问路径（MinIO 或部分自建 S3 兼容存储需要开启）</span>
-        </label>
-
-        {form.needsResetConfirm ? (
-          <S3TargetResetNotice checked={resetSyncIndex} onChange={setResetSyncIndex} />
-        ) : null}
-
-        <S3TestResultBanner result={s3TestResult} />
-
-        <div className="backup-actions-row">
-          <button
-            className="button secondary"
-            type="button"
-            disabled={form.disabled || !form.formValid}
-            onClick={() => onTestS3(buildPayload())}
-          >
-            {busyAction === "s3-test" ? "测试中…" : "测试 S3 连接"}
-          </button>
-          <button className="button" type="submit" disabled={form.saveBlocked}>
-            {busyAction === "s3-save" ? "保存中…" : "保存 S3 配置"}
-          </button>
-        </div>
-      </form>
-    </section>
-  );
+  const checks: Array<[number, number, number]> = [
+    [draft.chunkSizeMiB, 16, 512],
+    [draft.syncIntervalSeconds, 30, 86400],
+    [draft.concurrency, 1, 8],
+    [draft.snapshotIntervalDays, 0, 365],
+    [draft.snapshotKeep, 1, 100],
+    [draft.gcGraceDays, 0, 365],
+  ];
+  return checks.every(([value, min, max]) => inRange(value, min, max));
 }
 
 function EncryptionKeyFieldRow({
@@ -313,10 +76,25 @@ function EncryptionKeyFieldRow({
   onGenerate: () => void;
   onCopy: () => void;
 }) {
+  const keyLocked =
+    status.hasEncryptionKey &&
+    status.summary.synced.count + status.summary.uploading.count > 0;
+
+  if (keyLocked) {
+    return (
+      <div className="backup-meta-item">
+        <span>主加密密钥（已锁定）</span>
+        <strong>密钥指纹 {status.keyId}</strong>
+        <small className="backup-mono">
+          已有已同步文件使用此密钥加密，禁止直接更换；如需更换请先删除 S3 配置清空同步索引。
+        </small>
+      </div>
+    );
+  }
+
   const placeholder = status.hasEncryptionKey
     ? `已保存（指纹 ${status.keyId}），留空则保持不变`
     : "输入 64 位 hex / base64:... 或点击右侧随机生成";
-  const canGenerate = !disabled && !(status.hasEncryptionKey && status.summary.synced.count > 0);
 
   return (
     <div className="backup-stack">
@@ -338,7 +116,7 @@ function EncryptionKeyFieldRow({
           <button
             className="button secondary"
             type="button"
-            disabled={!canGenerate}
+            disabled={disabled}
             onClick={onGenerate}
           >
             生成随机主密钥
@@ -360,48 +138,194 @@ function EncryptionKeyFieldRow({
   );
 }
 
+function PolicyNumericFields({
+  draft,
+  onPatch,
+}: {
+  draft: PolicyDraft;
+  onPatch: (patch: Partial<PolicyDraft>) => void;
+}) {
+  return (
+    <div className="backup-form-grid">
+      <label className="backup-field">
+        <span>分块上限（MiB，16–512；仅对新同步文件生效）</span>
+        <input
+          type="number"
+          min={16}
+          max={512}
+          required
+          value={draft.chunkSizeMiB}
+          onChange={(event) => onPatch({ chunkSizeMiB: Number(event.target.value) })}
+        />
+      </label>
+      <label className="backup-field">
+        <span>定时巡检周期（秒，30–86400）</span>
+        <input
+          type="number"
+          min={30}
+          max={86400}
+          required
+          value={draft.syncIntervalSeconds}
+          onChange={(event) => onPatch({ syncIntervalSeconds: Number(event.target.value) })}
+        />
+      </label>
+      <label className="backup-field">
+        <span>并发传输数（1–8）</span>
+        <input
+          type="number"
+          min={1}
+          max={8}
+          required
+          value={draft.concurrency}
+          onChange={(event) => onPatch({ concurrency: Number(event.target.value) })}
+        />
+      </label>
+      <label className="backup-field">
+        <span>自动全量快照周期（天，0 为仅手动）</span>
+        <input
+          type="number"
+          min={0}
+          max={365}
+          required
+          value={draft.snapshotIntervalDays}
+          onChange={(event) => onPatch({ snapshotIntervalDays: Number(event.target.value) })}
+        />
+      </label>
+      <label className="backup-field">
+        <span>保留历史快照份数（1–100）</span>
+        <input
+          type="number"
+          min={1}
+          max={100}
+          required
+          value={draft.snapshotKeep}
+          onChange={(event) => onPatch({ snapshotKeep: Number(event.target.value) })}
+        />
+      </label>
+      <label className="backup-field">
+        <span>远端 GC 删除宽限（天，0–365）</span>
+        <input
+          type="number"
+          min={0}
+          max={365}
+          required
+          value={draft.gcGraceDays}
+          onChange={(event) => onPatch({ gcGraceDays: Number(event.target.value) })}
+        />
+      </label>
+    </div>
+  );
+}
+
+function BackupPolicySummaryGrid({ status }: { status: BackupStatusResponse }) {
+  const keyLocked =
+    status.hasEncryptionKey &&
+    status.summary.synced.count + status.summary.uploading.count > 0;
+  const chunkMiB = Math.round(status.chunkSizeBytes / MIB) || 128;
+  const snapSummary =
+    status.snapshotIntervalDays > 0
+      ? `每 ${status.snapshotIntervalDays} 天 · 保留 ${status.snapshotKeep} 份`
+      : `仅手动 · 保留 ${status.snapshotKeep} 份`;
+
+  return (
+    <div className="backup-meta-grid">
+      <div className="backup-meta-item">
+        <span>主加密密钥</span>
+        <strong>
+          {status.hasEncryptionKey ? `指纹 ${status.keyId}` : "尚未配置"}
+        </strong>
+        <small className="backup-mono">
+          {keyLocked ? "已有同步数据，密钥已锁定" : "AES-256-GCM 本地流式加密"}
+        </small>
+      </div>
+      <div className="backup-meta-item">
+        <span>分块上限</span>
+        <strong>{chunkMiB} MiB</strong>
+        <small className="backup-mono">修改仅对新同步文件生效</small>
+      </div>
+      <div className="backup-meta-item">
+        <span>定时巡检周期</span>
+        <strong>{status.syncIntervalSeconds} 秒</strong>
+        <small className="backup-mono">自动发现新增或变更资产</small>
+      </div>
+      <div className="backup-meta-item">
+        <span>并发传输数</span>
+        <strong>{status.concurrency} 并发</strong>
+        <small className="backup-mono">同时上传的最大文件数</small>
+      </div>
+      <div className="backup-meta-item">
+        <span>自动全量快照</span>
+        <strong>{snapSummary}</strong>
+        <small className="backup-mono">独立完整快照，不依赖旧快照</small>
+      </div>
+      <div className="backup-meta-item">
+        <span>远端 GC 删除宽限</span>
+        <strong>{status.gcGraceDays} 天</strong>
+        <small className="backup-mono">过期分块宽限后可手动清理</small>
+      </div>
+    </div>
+  );
+}
+
 function BackupPolicyConfigCard({
   status,
   busyAction,
   taskRunning,
   onSaveConfig,
-  onGoSync,
 }: {
   status: BackupStatusResponse;
   busyAction: string;
   taskRunning: boolean;
-  onSaveConfig: (body: BackupConfigRequest) => void;
-  onGoSync: () => void;
+  onSaveConfig: (body: BackupConfigRequest) => Promise<boolean>;
 }) {
-  const [encryptionKey, setEncryptionKey] = useState("");
-  const [generatedKey, setGeneratedKey] = useState("");
-  const [copied, setCopied] = useState(false);
-  const [chunkSizeMiB, setChunkSizeMiB] = useState(Math.round(status.chunkSizeBytes / MIB) || 128);
-  const [syncIntervalSeconds, setSyncIntervalSeconds] = useState(status.syncIntervalSeconds || 300);
-  const [concurrency, setConcurrency] = useState(status.concurrency || 2);
-  const [snapshotIntervalDays, setSnapshotIntervalDays] = useState(status.snapshotIntervalDays);
-  const [snapshotKeep, setSnapshotKeep] = useState(status.snapshotKeep || 10);
-  const [gcGraceDays, setGCGraceDays] = useState(status.gcGraceDays);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [draft, setDraft] = useState<PolicyDraft>(() => draftFromStatus(status));
 
+  const saving = busyAction === "config-save";
   const disabled = busyAction !== "" || taskRunning;
-  const hasKeyInput = encryptionKey.trim() !== "" || status.hasEncryptionKey;
+  const valid = isPolicyDraftValid(draft, status.hasEncryptionKey);
+
+  function openEditor() {
+    setDraft(draftFromStatus(status));
+    setDialogOpen(true);
+  }
+
+  function patchDraft(patch: Partial<PolicyDraft>) {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  }
 
   function handleGenerateKey() {
     const next = generateRandomMasterKeyHex();
-    setEncryptionKey(next);
-    setGeneratedKey(next);
-    setCopied(false);
+    patchDraft({ encryptionKey: next, generatedKey: next, copied: false });
   }
 
   async function handleCopyKey() {
-    if (!generatedKey) {
+    if (!draft.generatedKey) {
       return;
     }
     try {
-      await navigator.clipboard.writeText(generatedKey);
-      setCopied(true);
+      await navigator.clipboard.writeText(draft.generatedKey);
+      patchDraft({ copied: true });
     } catch {
-      setCopied(false);
+      patchDraft({ copied: false });
+    }
+  }
+
+  async function handleSave() {
+    if (!valid) {
+      return;
+    }
+    const ok = await onSaveConfig({
+      encryptionKey: draft.encryptionKey.trim(),
+      chunkSizeMiB: draft.chunkSizeMiB,
+      syncIntervalSeconds: draft.syncIntervalSeconds,
+      concurrency: draft.concurrency,
+      snapshotIntervalDays: draft.snapshotIntervalDays,
+      snapshotKeep: draft.snapshotKeep,
+      gcGraceDays: draft.gcGraceDays,
+    });
+    if (ok) {
+      setDialogOpen(false);
     }
   }
 
@@ -419,125 +343,56 @@ function BackupPolicyConfigCard({
             使用 32 字节主密钥进行本地 AES-256-GCM 流式分块加密。空库恢复时填入备份时保存的同一把主密钥即可解密重建。
           </p>
         </div>
+        <button
+          className={status.hasEncryptionKey ? "button secondary" : "button"}
+          type="button"
+          disabled={disabled}
+          onClick={openEditor}
+        >
+          {status.hasEncryptionKey ? "修改策略" : "配置密钥与策略"}
+        </button>
       </div>
 
-      <form
-        className="panel-body backup-stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSaveConfig({
-            encryptionKey: encryptionKey.trim(),
-            chunkSizeMiB,
-            syncIntervalSeconds,
-            concurrency,
-            snapshotIntervalDays,
-            snapshotKeep,
-            gcGraceDays,
-          });
-        }}
-      >
+      <div className="panel-body backup-stack">
         {!status.s3Configured ? (
           <FeedbackBanner tone="info">
             建议先完成上方「1. 远程存储（S3）配置」，再配置主加密密钥并开启同步或执行恢复。
           </FeedbackBanner>
         ) : null}
+        <BackupPolicySummaryGrid status={status} />
+      </div>
 
-        <EncryptionKeyFieldRow
-          status={status}
-          encryptionKey={encryptionKey}
-          generatedKey={generatedKey}
-          copied={copied}
-          disabled={disabled}
-          onChangeKey={(val) => {
-            setEncryptionKey(val);
-            if (val !== generatedKey) {
-              setGeneratedKey("");
+      <ConfirmDialog
+        open={dialogOpen}
+        role="dialog"
+        busy={saving}
+        dialogClassName="backup-policy-dialog"
+        title={status.hasEncryptionKey ? "修改备份加密与同步策略" : "配置备份主密钥与同步策略"}
+        description="分块上限修改仅对后续新同步的文件生效，不会影响已同步数据。"
+        confirmLabel="保存备份配置"
+        confirmDisabled={!valid}
+        onCancel={() => setDialogOpen(false)}
+        onConfirm={() => void handleSave()}
+      >
+        <div className="backup-stack">
+          <EncryptionKeyFieldRow
+            status={status}
+            encryptionKey={draft.encryptionKey}
+            generatedKey={draft.generatedKey}
+            copied={draft.copied}
+            disabled={saving}
+            onChangeKey={(val) =>
+              patchDraft({
+                encryptionKey: val,
+                generatedKey: val === draft.generatedKey ? draft.generatedKey : "",
+              })
             }
-          }}
-          onGenerate={handleGenerateKey}
-          onCopy={() => void handleCopyKey()}
-        />
-
-        <div className="backup-form-grid">
-          <label className="backup-field">
-            <span>分块上限（MiB，16–512）</span>
-            <input
-              type="number"
-              min={16}
-              max={512}
-              required
-              value={chunkSizeMiB}
-              onChange={(event) => setChunkSizeMiB(Number(event.target.value))}
-            />
-          </label>
-          <label className="backup-field">
-            <span>定时巡检周期（秒，30–86400）</span>
-            <input
-              type="number"
-              min={30}
-              max={86400}
-              required
-              value={syncIntervalSeconds}
-              onChange={(event) => setSyncIntervalSeconds(Number(event.target.value))}
-            />
-          </label>
-          <label className="backup-field">
-            <span>并发传输数（1–8）</span>
-            <input
-              type="number"
-              min={1}
-              max={8}
-              required
-              value={concurrency}
-              onChange={(event) => setConcurrency(Number(event.target.value))}
-            />
-          </label>
-          <label className="backup-field">
-            <span>自动全量快照周期（天，0 为仅手动）</span>
-            <input
-              type="number"
-              min={0}
-              max={365}
-              required
-              value={snapshotIntervalDays}
-              onChange={(event) => setSnapshotIntervalDays(Number(event.target.value))}
-            />
-          </label>
-          <label className="backup-field">
-            <span>保留历史快照份数（1–100）</span>
-            <input
-              type="number"
-              min={1}
-              max={100}
-              required
-              value={snapshotKeep}
-              onChange={(event) => setSnapshotKeep(Number(event.target.value))}
-            />
-          </label>
-          <label className="backup-field">
-            <span>远端 GC 删除宽限（天，0–365）</span>
-            <input
-              type="number"
-              min={0}
-              max={365}
-              required
-              value={gcGraceDays}
-              onChange={(event) => setGCGraceDays(Number(event.target.value))}
-            />
-          </label>
+            onGenerate={handleGenerateKey}
+            onCopy={() => void handleCopyKey()}
+          />
+          <PolicyNumericFields draft={draft} onPatch={patchDraft} />
         </div>
-
-        <div className="backup-actions-row">
-          <button className="button" type="submit" disabled={disabled || !hasKeyInput}>
-            {busyAction === "config-save" ? "保存中…" : "保存备份配置"}
-          </button>
-          {status.enabled ? (
-            <button className="button secondary" type="button" onClick={onGoSync}>
-              前往同步状态管理
-            </button>
-          ) : null}
-        </div>
-      </form>
+      </ConfirmDialog>
     </section>
   );
 }
@@ -548,15 +403,17 @@ export function BackupSettingsTab({
   busyAction,
   onTestS3,
   onSaveS3,
+  onDeleteS3,
   onSaveConfig,
   onGoSync,
 }: {
   status: BackupStatusResponse;
   s3TestResult: BackupS3TestResult | null;
   busyAction: string;
-  onTestS3: (body: BackupS3ConfigRequest) => void;
+  onTestS3: (body: BackupS3ConfigRequest) => Promise<boolean>;
   onSaveS3: (body: BackupS3ConfigRequest) => void;
-  onSaveConfig: (body: BackupConfigRequest) => void;
+  onDeleteS3: () => Promise<boolean>;
+  onSaveConfig: (body: BackupConfigRequest) => Promise<boolean>;
   onGoSync: () => void;
 }) {
   const taskRunning = status.task.status === "running";
@@ -564,27 +421,33 @@ export function BackupSettingsTab({
     <div className="backup-stack">
       {taskRunning ? (
         <FeedbackBanner tone="info">
-          当前正在执行恢复任务，任务结束前无法修改 S3 连接或主加密密钥配置。
+          当前正在执行恢复任务，任务结束前无法修改或删除 S3 与备份配置。
         </FeedbackBanner>
       ) : null}
 
-      <S3StorageConfigCard
-        key={`s3-${status.endpoint}-${status.bucket}-${status.prefix}-${status.accessKeyId}-${String(status.hasSecretAccessKey)}`}
-        status={status}
-        s3TestResult={s3TestResult}
-        busyAction={busyAction}
-        taskRunning={taskRunning}
-        onTestS3={onTestS3}
-        onSaveS3={onSaveS3}
-      />
+      {status.s3Configured ? (
+        <S3ConfiguredReadOnlyCard
+          status={status}
+          busyAction={busyAction}
+          taskRunning={taskRunning}
+          onDeleteS3={onDeleteS3}
+          onGoSync={onGoSync}
+        />
+      ) : (
+        <S3StorageSetupCard
+          s3TestResult={s3TestResult}
+          busyAction={busyAction}
+          taskRunning={taskRunning}
+          onTestS3={onTestS3}
+          onSaveS3={onSaveS3}
+        />
+      )}
 
       <BackupPolicyConfigCard
-        key={`cfg-${status.keyId}-${status.chunkSizeBytes}-${status.syncIntervalSeconds}-${status.concurrency}-${status.snapshotIntervalDays}-${status.snapshotKeep}-${status.gcGraceDays}`}
         status={status}
         busyAction={busyAction}
         taskRunning={taskRunning}
         onSaveConfig={onSaveConfig}
-        onGoSync={onGoSync}
       />
     </div>
   );

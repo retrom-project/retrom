@@ -235,8 +235,12 @@ var errorResponses = []struct {
 	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore task is running"},
 	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
 	{
-		backup.ErrBackupTargetChangeRequiresReset, 409, "BACKUP_TARGET_CHANGE_REQUIRES_RESET",
-		"Changing S3 target bucket, endpoint, or prefix requires resetting the local sync index",
+		backup.ErrBackupSyncActive, 409, "BACKUP_SYNC_ACTIVE",
+		"Pause backup sync before deleting the S3 storage configuration",
+	},
+	{
+		backup.ErrBackupS3AlreadyConfigured, 409, "BACKUP_S3_ALREADY_CONFIGURED",
+		"S3 remote storage is already configured; delete the current configuration before reconfiguring",
 	},
 	{
 		backup.ErrBackupKeyChangeConflict, 409, "BACKUP_KEY_CHANGE_CONFLICT",

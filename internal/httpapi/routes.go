@@ -102,6 +102,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"GET /api/v1/admin/backup/status", s.backupStatus, true},
 		{"POST /api/v1/admin/backup/s3/test", s.testBackupS3Config, true},
 		{"PUT /api/v1/admin/backup/s3", s.saveBackupS3Config, true},
+		{"DELETE /api/v1/admin/backup/s3", s.deleteBackupS3Config, true},
 		{"PUT /api/v1/admin/backup/config", s.saveBackupConfig, true},
 		{"PATCH /api/v1/admin/backup/control", s.updateBackupControl, true},
 		{"GET /api/v1/admin/backup/objects", s.backupObjects, true},

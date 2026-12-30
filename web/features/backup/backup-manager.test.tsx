@@ -208,8 +208,19 @@ describe("BackupManager", () => {
             ...current,
             s3Configured: true,
             hasSecretAccessKey: true,
-            bucket: "my-bucket",
+            bucket: "my-bucket-2",
             accessKeyId: "ak-1",
+          };
+          return Response.json(current);
+        }
+        if (url.includes("/api/v1/admin/backup/s3") && method === "DELETE") {
+          current = {
+            ...current,
+            enabled: false,
+            s3Configured: false,
+            hasSecretAccessKey: false,
+            bucket: "",
+            accessKeyId: "",
           };
           return Response.json(current);
         }
@@ -222,17 +233,34 @@ describe("BackupManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "前往存储与配置" }));
 
     expect(await screen.findByText("1. 远程存储（S3）配置")).toBeInTheDocument();
+    // Save button stays hidden until connection test passes.
+    expect(screen.queryByRole("button", { name: "保存 S3 配置" })).not.toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText("Bucket 名称（必填）"), { target: { value: "my-bucket" } });
     fireEvent.change(screen.getByLabelText("Access Key ID（必填）"), { target: { value: "ak-1" } });
     fireEvent.change(screen.getByLabelText(/Secret Access Key/), { target: { value: "sk-1" } });
 
     fireEvent.click(screen.getByRole("button", { name: "测试 S3 连接" }));
     expect(await screen.findByText(/检测到 2 份远端快照/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "保存 S3 配置" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "保存 S3 配置" }));
-    await waitFor(() => {
-      expect(screen.getByText("已配置")).toBeInTheDocument();
-    });
+    // Modifying a field invalidates prior test pass and hides Save until re-tested.
+    fireEvent.change(screen.getByLabelText("Bucket 名称（必填）"), { target: { value: "my-bucket-2" } });
+    expect(screen.queryByRole("button", { name: "保存 S3 配置" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "测试 S3 连接" }));
+    const saveBtn = await screen.findByRole("button", { name: "保存 S3 配置" });
+    fireEvent.click(saveBtn);
+
+    // After save, card switches to read-only locked mode with delete button.
+    expect(await screen.findByText("已配置 · 只读锁定")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Bucket 名称（必填）")).not.toBeInTheDocument();
+
+    // Deleting while sync is paused warns about re-upload and returns to setup form.
+    fireEvent.click(screen.getByRole("button", { name: "删除 S3 配置" }));
+    expect(await screen.findByText(/后续重新配置 S3 后，系统会重新上传全部游戏库文件/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "确认删除配置" }));
+    expect(await screen.findByLabelText("Bucket 名称（必填）")).toBeInTheDocument();
   });
 
   it("renders live sync controls, pause/resume toggle, hot rate limit, 2000-row notice, and snapshots", async () => {
@@ -344,15 +372,23 @@ describe("BackupManager", () => {
   });
 
   it("shows an actionable error banner when S3 snapshot listing returns 503", async () => {
+    let current = { ...enabledStatus };
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input instanceof Request ? input.url : input.toString();
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const { url, method } = requestMeta(input, init);
         if (url.includes("/api/v1/admin/logs/summary")) {
           return Response.json({ windowMinutes: 60, items: [] });
         }
         if (url.includes("/api/v1/admin/backup/status")) {
-          return Response.json(enabledStatus);
+          return Response.json(current);
+        }
+        if (url.includes("/api/v1/admin/backup/config") && method === "PUT") {
+          current = {
+            ...current,
+            concurrency: 4,
+          };
+          return Response.json(current);
         }
         if (url.includes("/api/v1/admin/backup/snapshots")) {
           return Response.json(
@@ -371,5 +407,19 @@ describe("BackupManager", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "快照与重建" }));
     expect(await screen.findByText(/无法读取远端 S3 快照列表/)).toBeInTheDocument();
     expect(screen.getByText(/当前无法连接到 S3 远端存储/)).toBeInTheDocument();
+
+    // Opening delete dialog while sync is still enabled blocks deletion and guides user to pause first.
+    fireEvent.click(screen.getByRole("tab", { name: "存储与配置" }));
+    // Policy inputs are not splayed out inline; clicking "修改策略" opens the edit modal.
+    expect(screen.queryByLabelText("并发传输数（1–8）")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "修改策略" }));
+    const concurrencyInput = await screen.findByLabelText("并发传输数（1–8）");
+    fireEvent.change(concurrencyInput, { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存备份配置" }));
+    expect(await screen.findByText("4 并发")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除 S3 配置" }));
+    expect(await screen.findByText(/删除配置前必须先停止后台自动同步/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "确认删除配置" })).toBeDisabled();
   });
 });

@@ -844,20 +844,32 @@ func assertTargetAndKeyChangeGuardrails(t *testing.T, mgr *backup.Manager, admin
 		t.Fatalf("expected ErrBackupKeyChangeConflict, got %v", err)
 	}
 
-	// Changing bucket without resetSyncIndex must be rejected.
+	// Direct S3 modification after initial save must be rejected; caller must delete first.
 	changeBucket := model.S3StorageConfigInput{
 		Endpoint: "https://s3.example.com", Region: "auto", Bucket: "retrom-new-bucket",
-		Prefix: "retrom", ForcePathStyle: true, AccessKeyID: "ak-secret",
+		Prefix: "retrom", ForcePathStyle: true, AccessKeyID: "ak-secret", SecretAccessKey: "sk-secret",
 	}
-	if _, err := mgr.SaveS3Config(ctx, adminID, changeBucket); !errors.Is(err, backup.ErrBackupTargetChangeRequiresReset) {
-		t.Fatalf("expected ErrBackupTargetChangeRequiresReset, got %v", err)
+	if _, err := mgr.SaveS3Config(ctx, adminID, changeBucket); !errors.Is(err, backup.ErrBackupS3AlreadyConfigured) {
+		t.Fatalf("expected ErrBackupS3AlreadyConfigured, got %v", err)
 	}
 
-	// With resetSyncIndex=true, bucket switch succeeds and clears old sync index.
-	changeBucket.ResetSyncIndex = true
+	// Deleting S3 config while sync is enabled must be rejected until sync is paused.
+	if _, err := mgr.DeleteS3Config(ctx); !errors.Is(err, backup.ErrBackupSyncActive) {
+		t.Fatalf("expected ErrBackupSyncActive when deleting while sync enabled, got %v", err)
+	}
+
+	// Pause sync, delete S3 config (clearing local sync index), then reconfigure cleanly.
+	disable := false
+	_, err := mgr.UpdateControl(ctx, adminID, model.BackupControlInput{SyncEnabled: &disable})
+	mustNoErr(t, err)
+	stDeleted, err := mgr.DeleteS3Config(ctx)
+	mustNoErr(t, err)
+	if stDeleted.S3Configured || stDeleted.Enabled || stDeleted.Summary.Synced.Count != 0 {
+		t.Fatalf("expected cleared S3 config and sync index after delete, got %+v", stDeleted)
+	}
 	stSwitched, err := mgr.SaveS3Config(ctx, adminID, changeBucket)
 	mustNoErr(t, err)
-	if stSwitched.Bucket != "retrom-new-bucket" || stSwitched.Summary.Synced.Count != 0 {
-		t.Fatalf("expected switched bucket with cleared sync index, got %+v", stSwitched)
+	if !stSwitched.S3Configured || stSwitched.Bucket != "retrom-new-bucket" || stSwitched.Summary.Synced.Count != 0 {
+		t.Fatalf("expected reconfigured bucket with empty sync index, got %+v", stSwitched)
 	}
 }

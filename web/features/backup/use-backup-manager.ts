@@ -174,17 +174,21 @@ export function useBackupManager() {
     setSearchQuery: (val: string) => { setOffset(0); setSearchQuery(val); },
     snapshots, snapshotsLoading, snapshotsError, preview, skipMissingAttachments, setSkipMissingAttachments,
     gcResult, s3TestResult, busyAction, triggerReload,
-    testS3: (body: BackupS3ConfigRequest) =>
-      void withBusy("s3-test", "测试 S3 连接失败。", async () => {
+    testS3: async (body: BackupS3ConfigRequest): Promise<boolean> => {
+      let ok = false;
+      await withBusy("s3-test", "测试 S3 连接失败。", async () => {
         const res = result(await api.POST("/api/v1/admin/backup/s3/test", { body }));
         setS3TestResult(res);
+        ok = res.ok;
         notify({
           tone: res.ok ? "good" : "bad",
           message: res.ok
             ? `S3 连通成功（${res.latencyMs} ms，发现 ${res.snapshotCount} 份快照）。`
             : `S3 连接失败：${res.message}`,
         });
-      }),
+      });
+      return ok;
+    },
     saveS3: (body: BackupS3ConfigRequest) =>
       void withBusy("s3-save", "保存 S3 配置失败。", async () => {
         const next = result(await api.PUT("/api/v1/admin/backup/s3", { body }));
@@ -193,13 +197,34 @@ export function useBackupManager() {
         setManualTick((tick) => tick + 1);
         notify({ tone: "good", message: "远程存储（S3）配置已保存并热生效。" });
       }),
-    saveBackupConfig: (body: BackupConfigRequest) =>
-      void withBusy("config-save", "保存备份策略失败。", async () => {
+    deleteS3: async (): Promise<boolean> => {
+      let deleted = false;
+      await withBusy("s3-delete", "删除 S3 配置失败。", async () => {
+        const next = result(await api.DELETE("/api/v1/admin/backup/s3"));
+        setStatus(next);
+        setObjects(null);
+        setSnapshots([]);
+        setSnapshotsError("");
+        setPreview(null);
+        setGCResult(null);
+        setS3TestResult(null);
+        setManualTick((tick) => tick + 1);
+        deleted = true;
+        notify({ tone: "warn", message: "已删除 S3 配置并清空本地同步索引。" });
+      });
+      return deleted;
+    },
+    saveBackupConfig: async (body: BackupConfigRequest): Promise<boolean> => {
+      let saved = false;
+      await withBusy("config-save", "保存备份策略失败。", async () => {
         const next = result(await api.PUT("/api/v1/admin/backup/config", { body }));
         setStatus(next);
         setManualTick((tick) => tick + 1);
+        saved = true;
         notify({ tone: "good", message: "备份加密与策略配置已保存。" });
-      }),
+      });
+      return saved;
+    },
     updateControl: (body: BackupControlRequest) =>
       void withBusy("control", "更新同步控制失败。", async () => {
         const next = result(await api.PATCH("/api/v1/admin/backup/control", { body }));

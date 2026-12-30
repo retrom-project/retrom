@@ -360,4 +360,31 @@ func assertHTTPBackupConfigAndControl(t *testing.T, dis backupHTTPFixture) {
 		dis.adminTok, "application/json", strings.NewReader(`{}`)); rec.Code != 200 {
 		t.Fatalf("expected 200 sync after enabling, got %d body=%s", rec.Code, rec.Body.String())
 	}
+	assertHTTPS3ImmutableAndDeleteFlow(t, dis)
+}
+
+func assertHTTPS3ImmutableAndDeleteFlow(t *testing.T, dis backupHTTPFixture) {
+	t.Helper()
+	s3Payload := `{"endpoint":"https://s3.example.com","region":"auto","bucket":"http-kv-2","prefix":"retrom","forcePathStyle":true,"accessKeyId":"ak1","secretAccessKey":"sk1"}`
+	if rec := doBackupReq(t, dis.handler, http.MethodPut, "/api/v1/admin/backup/s3",
+		dis.adminTok, "application/json", strings.NewReader(s3Payload)); rec.Code != 409 {
+		t.Fatalf("expected 409 on PUT /s3 when already configured, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3",
+		dis.memberTok, "", nil); rec.Code != 403 {
+		t.Fatalf("expected 403 for member DELETE /s3, got %d", rec.Code)
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3",
+		dis.adminTok, "", nil); rec.Code != 409 {
+		t.Fatalf("expected 409 on DELETE /s3 while sync enabled, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodPatch, "/api/v1/admin/backup/control",
+		dis.adminTok, "application/json", strings.NewReader(`{"syncEnabled":false}`)); rec.Code != 200 {
+		t.Fatalf("pause before delete failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+	delRec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3", dis.adminTok, "", nil)
+	var st model.BackupStatusResponse
+	if delRec.Code != 200 || json.Unmarshal(delRec.Body.Bytes(), &st) != nil || st.S3Configured {
+		t.Fatalf("expected 200 and s3Configured=false after DELETE /s3, got %d body=%s", delRec.Code, delRec.Body.String())
+	}
 }

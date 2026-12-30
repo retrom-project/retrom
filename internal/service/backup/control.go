@@ -143,6 +143,7 @@ func (m *Manager) resolveS3TestConfig(input model.S3StorageConfigInput) (model.S
 }
 
 // SaveS3Config persists storage.s3 in app_kv_tab and hot-reloads the S3 client.
+// Once configured, S3 storage cannot be modified in place; callers must pause sync and delete it first.
 func (m *Manager) SaveS3Config(ctx context.Context, actorUserID string,
 	input model.S3StorageConfigInput,
 ) (model.BackupStatusResponse, error) {
@@ -150,24 +151,57 @@ func (m *Manager) SaveS3Config(ctx context.Context, actorUserID string,
 		return model.BackupStatusResponse{}, fmt.Errorf("save S3 config: %w", ErrBackupBusy)
 	}
 	prevS3, settings, control := m.snapshotControlConfigs()
-	normS3, err := normalizeS3SaveCandidate(input, prevS3)
+	if prevS3 != nil {
+		return model.BackupStatusResponse{}, fmt.Errorf("save S3 config: %w", ErrBackupS3AlreadyConfigured)
+	}
+	normS3, err := NormalizeS3StorageConfig(model.S3StorageConfig(input))
 	if err != nil {
 		return model.BackupStatusResponse{}, err
-	}
-	targetChanged := isS3TargetChanged(prevS3, normS3)
-	if targetChanged {
-		if guardErr := m.guardTargetChange(ctx, input.ResetSyncIndex); guardErr != nil {
-			return model.BackupStatusResponse{}, guardErr
-		}
 	}
 	assembled, remote, err := m.assembleAndBuildStore(&normS3, &settings, &control)
 	if err != nil {
 		return model.BackupStatusResponse{}, err
 	}
-	resetIdx := targetChanged && input.ResetSyncIndex
-	if err = m.commitS3Config(ctx, actorUserID, normS3, assembled, remote, resetIdx); err != nil {
+	if err = m.commitS3Config(ctx, actorUserID, normS3, assembled, remote); err != nil {
 		return model.BackupStatusResponse{}, err
 	}
+	return m.Status(ctx)
+}
+
+// DeleteS3Config removes storage.s3 from app_kv_tab and clears the local backup sync index.
+// Callers must pause background sync and have no running restore task before deleting S3 configuration.
+func (m *Manager) DeleteS3Config(ctx context.Context) (model.BackupStatusResponse, error) {
+	if m.isTaskRunning() {
+		return model.BackupStatusResponse{}, fmt.Errorf("delete S3 config: %w", ErrBackupBusy)
+	}
+	_, settings, control := m.snapshotControlConfigs()
+	if control.SyncEnabled {
+		return model.BackupStatusResponse{}, fmt.Errorf("delete S3 config: %w", ErrBackupSyncActive)
+	}
+	assembled, err := AssembleBackupConfig(nil, &settings, &control)
+	if err != nil {
+		return model.BackupStatusResponse{}, err
+	}
+	m.cancelActiveSync()
+	if m.Repository != nil {
+		if err = m.Repository.ClearAllBackupSyncIndex(ctx); err != nil {
+			return model.BackupStatusResponse{}, fmt.Errorf("clear backup sync index: %w", err)
+		}
+		if err = persistence.DeleteKV(ctx, m.Repository, model.KVStorageS3); err != nil {
+			return model.BackupStatusResponse{}, fmt.Errorf("delete storage.s3: %w", err)
+		}
+	}
+	m.mu.Lock()
+	m.s3Config = nil
+	m.remote = nil
+	m.config = assembled
+	m.lastSyncError = ""
+	m.nextScheduledSyncAtMs = nil
+	m.syncMeter.reset()
+	m.mu.Unlock()
+
+	m.invalidateSnapshotCache()
+	m.signalConfigReload()
 	return m.Status(ctx)
 }
 
@@ -177,28 +211,6 @@ func (m *Manager) snapshotControlConfigs() (
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.s3Config, m.settingsConfig, m.controlConfig
-}
-
-func normalizeS3SaveCandidate(input model.S3StorageConfigInput, prevS3 *model.S3StorageConfig,
-) (model.S3StorageConfig, error) {
-	candidate := model.S3StorageConfig{
-		Endpoint:        strings.TrimSpace(input.Endpoint),
-		Region:          strings.TrimSpace(input.Region),
-		Bucket:          strings.TrimSpace(input.Bucket),
-		Prefix:          strings.Trim(strings.TrimSpace(input.Prefix), "/"),
-		ForcePathStyle:  input.ForcePathStyle,
-		AccessKeyID:     strings.TrimSpace(input.AccessKeyID),
-		SecretAccessKey: strings.TrimSpace(input.SecretAccessKey),
-	}
-	if candidate.SecretAccessKey == "" && prevS3 != nil {
-		candidate.SecretAccessKey = prevS3.SecretAccessKey
-	}
-	return NormalizeS3StorageConfig(candidate)
-}
-
-func isS3TargetChanged(prev *model.S3StorageConfig, next model.S3StorageConfig) bool {
-	return prev != nil &&
-		(prev.Endpoint != next.Endpoint || prev.Bucket != next.Bucket || prev.Prefix != next.Prefix)
 }
 
 func (m *Manager) assembleAndBuildStore(s3Cfg *model.S3StorageConfig,
@@ -216,14 +228,9 @@ func (m *Manager) assembleAndBuildStore(s3Cfg *model.S3StorageConfig,
 }
 
 func (m *Manager) commitS3Config(ctx context.Context, actorUserID string, normS3 model.S3StorageConfig,
-	assembled model.BackupConfig, remote remotestore.Store, resetIndex bool,
+	assembled model.BackupConfig, remote remotestore.Store,
 ) error {
 	m.cancelActiveSync()
-	if resetIndex {
-		if err := m.Repository.ClearAllBackupSyncIndex(ctx); err != nil {
-			return fmt.Errorf("reset sync index on S3 target change: %w", err)
-		}
-	}
 	if _, err := persistence.SetKV(ctx, m.Repository, model.KVStorageS3,
 		normS3, actorUserID, m.Now().UnixMilli()); err != nil {
 		return fmt.Errorf("save storage.s3: %w", err)
@@ -240,17 +247,6 @@ func (m *Manager) commitS3Config(ctx context.Context, actorUserID string, normS3
 	m.signalConfigReload()
 	if assembled.Enabled && assembled.SyncEnabled {
 		m.NotifyImmediate()
-	}
-	return nil
-}
-
-func (m *Manager) guardTargetChange(ctx context.Context, resetIndex bool) error {
-	hasSynced, err := m.Repository.HasActiveSyncedOrUploadingObjects(ctx)
-	if err != nil {
-		return fmt.Errorf("check existing sync objects before changing S3 target: %w", err)
-	}
-	if hasSynced && !resetIndex {
-		return fmt.Errorf("change S3 target: %w", ErrBackupTargetChangeRequiresReset)
 	}
 	return nil
 }

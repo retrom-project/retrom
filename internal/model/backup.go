@@ -81,7 +81,6 @@ type S3StorageConfigInput struct {
 	ForcePathStyle  bool   `json:"forcePathStyle"`
 	AccessKeyID     string `json:"accessKeyId"`
 	SecretAccessKey string `json:"secretAccessKey"`
-	ResetSyncIndex  bool   `json:"resetSyncIndex"`
 }
 
 type BackupSettingsInput struct {

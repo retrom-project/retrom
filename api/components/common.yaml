@@ -4360,8 +4360,7 @@
           "prefix": { "type": "string", "maxLength": 256 },
           "forcePathStyle": { "type": "boolean" },
           "accessKeyId": { "type": "string", "minLength": 1, "maxLength": 256 },
-          "secretAccessKey": { "type": "string", "maxLength": 512 },
-          "resetSyncIndex": { "type": "boolean" }
+          "secretAccessKey": { "type": "string", "maxLength": 512 }
         }
       },
       "BackupS3TestResult": {

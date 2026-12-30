@@ -251,3 +251,11 @@
   opacity: 0;
   pointer-events: none;
 }
+
+.backup-policy-dialog {
+  width: min(680px, 100%);
+}
+
+.backup-policy-dialog .dialog-impact {
+  margin-left: 0;
+}

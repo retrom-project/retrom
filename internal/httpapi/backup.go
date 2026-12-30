@@ -49,6 +49,14 @@ func (s *Server) saveBackupS3Config(w http.ResponseWriter, r *http.Request, p mo
 	return respond(w, status)
 }
 
+func (s *Server) deleteBackupS3Config(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
+	status, err := s.Backup.DeleteS3Config(r.Context())
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, status)
+}
+
 func (s *Server) saveBackupConfig(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	var input model.BackupSettingsInput
 	if err := decode(r, &input); err != nil {

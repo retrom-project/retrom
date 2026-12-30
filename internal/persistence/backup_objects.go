@@ -239,14 +239,6 @@ func (r *Repository) HasBackupObjectsWithDifferentKeyID(ctx context.Context, key
 	return exists, failure("check backup key id conflict", err)
 }
 
-func (r *Repository) HasActiveSyncedOrUploadingObjects(ctx context.Context) (bool, error) {
-	var exists bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS(
- SELECT 1 FROM backup_object_tab WHERE status IN ('synced','uploading') OR uploaded_chunks>0
-)`).Scan(&exists)
-	return exists, failure("check existing synced backup objects", err)
-}
-
 func (r *Repository) ClearAllBackupSyncIndex(ctx context.Context) error {
 	return r.Transaction(ctx, func(tx *Repository) error {
 		if err := tx.Execute(ctx, `DELETE FROM backup_object_chunk_tab`); err != nil {

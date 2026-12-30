@@ -102,6 +102,7 @@ export function BackupManager() {
               busyAction={vm.busyAction}
               onTestS3={vm.testS3}
               onSaveS3={vm.saveS3}
+              onDeleteS3={vm.deleteS3}
               onSaveConfig={vm.saveBackupConfig}
               onGoSync={() => vm.setActiveTab("sync")}
             />
