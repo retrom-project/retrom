@@ -7,6 +7,7 @@ const maximumActiveRequests = 128;
 const maximumQueuedRequests = 4096;
 const waitingRequests = [];
 let activeRequests = 0;
+let networkWaiting = false;
 const runId = new URL(self.location.href).pathname.split("/")[3];
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
@@ -15,6 +16,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "CONTENT_NETWORK" && event.source?.url) {
+    const source = new URL(event.source.url);
+    if (source.origin === self.location.origin) {
+      setNetworkWaiting(event.data.state === "WAITING");
+    }
+    return;
+  }
   if (
     event.data?.type !== "CONNECT" ||
     event.ports.length !== 2 ||
@@ -34,38 +42,60 @@ self.addEventListener("message", (event) => {
   event.ports[1].postMessage({ type: "CONNECTED" });
   event.ports[1].close();
 });
+function setNetworkWaiting(waiting) {
+  if (networkWaiting === waiting) {
+    return;
+  }
+  networkWaiting = waiting;
+  for (const request of pending.values()) {
+    if (waiting) {
+      clearTimeout(request.timer);
+      request.timer = null;
+    } else {
+      request.renew();
+    }
+  }
+}
+function handleReadNotification(request, data) {
+  if (data.type === "READ_STARTED") {
+    if (request.read && !request.admitted) {
+      request.admitted = true;
+      request.renew();
+    }
+    return true;
+  }
+  if (data.type === "READ_PROGRESS") {
+    if (request.read && request.admitted &&
+      Number.isSafeInteger(data.networkBytes) && data.networkBytes > request.networkBytes) {
+      request.networkBytes = data.networkBytes;
+      request.renew();
+      renewQueuedReads();
+    }
+    return true;
+  }
+  return false;
+}
+function handleConnectionMessage(data) {
+  if (data?.type === "CONTENT_NETWORK") {
+    setNetworkWaiting(data.state === "WAITING");
+    return;
+  }
+  const request = pending.get(data?.id);
+  if (!request || handleReadNotification(request, data)) {
+    return;
+  }
+  pending.delete(data.id);
+  clearTimeout(request.timer);
+  if (request.read && data.status === 200 && data.bytes instanceof Uint8Array && data.bytes.length > 0) {
+    renewQueuedReads();
+  }
+  request.resolve(data);
+}
 function bind(port, input) {
   configuration = input;
   connection?.close();
   connection = port;
-  connection.onmessage = ({ data }) => {
-    const request = pending.get(data?.id);
-    if (!request) {
-      return;
-    }
-    if (data.type === "READ_STARTED") {
-      if (request.read && !request.admitted) {
-        request.admitted = true;
-        request.renew();
-      }
-      return;
-    }
-    if (data.type === "READ_PROGRESS") {
-      if (request.read && request.admitted &&
-        Number.isSafeInteger(data.networkBytes) && data.networkBytes > request.networkBytes) {
-        request.networkBytes = data.networkBytes;
-        request.renew();
-        renewQueuedReads();
-      }
-      return;
-    }
-    pending.delete(data.id);
-    clearTimeout(request.timer);
-    if (request.read && data.status === 200 && data.bytes instanceof Uint8Array && data.bytes.length > 0) {
-      renewQueuedReads();
-    }
-    request.resolve(data);
-  };
+  connection.onmessage = ({ data }) => handleConnectionMessage(data);
   connection.start();
 }
 let reconnecting = null;
@@ -91,7 +121,7 @@ async function reconnectClient() {
   const ready = new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error("CONTENT_IO_RECONNECT_TIMEOUT")),
-      10000,
+      30000,
     );
     response.port1.onmessage = (event) => {
       if (event.data?.runId !== runId) {
@@ -181,6 +211,10 @@ function sendRequest(body) {
     const request = { resolve, reject, timer: null, read: body.type === "READ", admitted: false, networkBytes: 0,
       renew() {
         clearTimeout(this.timer);
+        if (networkWaiting) {
+          this.timer = null;
+          return;
+        }
         this.timer = setTimeout(() => {
           pending.delete(id);
           if (connection === port) {
@@ -369,6 +403,20 @@ async function serve(input, path) {
 }
 
 function relaySource(input) {
+  window.addEventListener("message", (event) => {
+    if (
+      event.source !== parent ||
+      event.origin !== input.parentOrigin ||
+      event.data?.type !== "RETROM_CONTENT_NETWORK" ||
+      (event.data.state !== "WAITING" && event.data.state !== "RESTORED")
+    ) {
+      return;
+    }
+    navigator.serviceWorker?.controller?.postMessage({
+      type: "CONTENT_NETWORK",
+      state: event.data.state,
+    });
+  });
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (
       event.source !== navigator.serviceWorker.controller ||

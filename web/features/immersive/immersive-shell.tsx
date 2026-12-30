@@ -8,7 +8,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { ResourceState } from "@/components/resource-state";
 import { toggleFavorite } from "@/features/library/api";
 import { useResource } from "@/lib/use-resource";
-import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { loadRuntimeCatalogSummary } from "@/lib/runtime-catalog";
 import { useImmersiveNavigation } from "./use-navigation";
 import { setActiveImmersiveGamepadIndex } from "./active-gamepad";
 import type { NavigationAction } from "./input-model";
@@ -33,7 +33,7 @@ export function ImmersiveShell() {
 function ImmersiveContent() {
   const shell = useRef<HTMLDivElement>(null);
   const { destinations, view, setView, selected, setSelected, setListPosition, destination, setDestination, current, entries, letters, folder, setFolder, folders, returnTo, saves } = useImmersiveLibrary();
-  const catalog = useResource(loadRuntimeCatalog);
+  const catalog = useResource(loadRuntimeCatalogSummary);
   const list = useListNavigation({ entries, letters, selected, setPosition: setListPosition, visibleRows });
   const { notify } = useToast();
   const restoreConfirmation = useRestoreConfirmation();

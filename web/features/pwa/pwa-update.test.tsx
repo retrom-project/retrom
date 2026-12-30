@@ -110,3 +110,21 @@ test("prevents WebKit pinch gesturestart only inside standalone PWA windows", as
     expect(standaloneEvent.defaultPrevented).toBe(true);
   });
 });
+
+test("defers Service Worker registration until idle so it does not contend with initial load", async () => {
+  environment();
+  const register = vi.mocked(navigator.serviceWorker.register);
+  let idleCallback: (() => void) | null = null;
+  vi.stubGlobal("requestIdleCallback", vi.fn((cb: () => void) => {
+    idleCallback = cb;
+    return 1;
+  }));
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+  await view();
+  expect(register).not.toHaveBeenCalled();
+  expect(idleCallback).not.toBeNull();
+  await act(async () => {
+    idleCallback?.();
+  });
+  expect(register).toHaveBeenCalledOnce();
+});

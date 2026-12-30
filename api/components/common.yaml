@@ -455,6 +455,35 @@
           }
         }
       },
+      "RuntimeCatalogSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "platforms",
+          "cores",
+          "bindings"
+        ],
+        "properties": {
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform"
+            }
+          },
+          "cores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Core"
+            }
+          },
+          "bindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuntimeBinding"
+            }
+          }
+        }
+      },
       "Directory": {
         "type": "object",
         "additionalProperties": false,
@@ -1301,6 +1330,14 @@
               "$ref": "#/components/schemas/Save"
             }
           },
+          "featuredSave": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Save"
+              }
+            ],
+            "nullable": true
+          },
           "favorites": {
             "type": "array",
             "items": {
@@ -1752,6 +1789,15 @@
               }
             ],
             "nullable": true
+          },
+          "coreName": {
+            "type": "string"
+          },
+          "controlGuide": {
+            "$ref": "#/components/schemas/ControlGuideVariant"
+          },
+          "inputSchema": {
+            "$ref": "#/components/schemas/InputSchemaVariant"
           }
         }
       },

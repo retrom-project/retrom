@@ -39,31 +39,34 @@ import (
 
 type (
 	Server struct {
-		Accounts           *accounts.Service
-		Directory          *directory.Service
-		Tags               *tags.Service
-		Library            *library.Service
-		Favorites          *favorites.Service
-		InputProfiles      *inputprofiles.Service
-		Recent             *recent.Service
-		Runs               *runs.Service
-		Rooms              *rooms.Service
-		Saves              *saves.Service
-		Home               *home.Service
-		Bios               *bios.Service
-		Scans              *scans.Service
-		Backup             *backup.Manager
-		AppLogs            *applogs.Service
-		Runtime            *runtimeclient.Client
-		Storage            *storage.Store
-		Sources            storage.Sources
-		WebRoot            string
-		Origin             string
-		CookieName         string
-		validate           func(*http.Request) error
-		decodeSaveMetadata func(string, *model.SaveInput) error
-		compressedOnce     sync.Once
-		compressed         *providersync.CompressedStore
+		Accounts            *accounts.Service
+		Directory           *directory.Service
+		Tags                *tags.Service
+		Library             *library.Service
+		Favorites           *favorites.Service
+		InputProfiles       *inputprofiles.Service
+		Recent              *recent.Service
+		Runs                *runs.Service
+		Rooms               *rooms.Service
+		Saves               *saves.Service
+		Home                *home.Service
+		Bios                *bios.Service
+		Scans               *scans.Service
+		Backup              *backup.Manager
+		AppLogs             *applogs.Service
+		Runtime             *runtimeclient.Client
+		Storage             *storage.Store
+		Sources             storage.Sources
+		WebRoot             string
+		Origin              string
+		CookieName          string
+		validate            func(*http.Request) error
+		decodeSaveMetadata  func(string, *model.SaveInput) error
+		compressedOnce      sync.Once
+		compressed          *providersync.CompressedStore
+		catalogCacheOnce    sync.Once
+		fullCatalogCache    *cachedJSONPayload
+		summaryCatalogCache *cachedJSONPayload
 	}
 	handler func(http.ResponseWriter, *http.Request, model.Principal) error
 )
@@ -81,6 +84,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /health/ready", s.public(s.ready))
+	mux.HandleFunc("GET /api/v1/health/ready", s.open(s.ready))
 	mux.HandleFunc("GET /api/v1/auth/context", s.open(s.authContext))
 	mux.HandleFunc("POST /api/v1/auth/login", s.open(s.login))
 	mux.HandleFunc("POST /api/v1/auth/initialize", s.open(s.initialize))
@@ -199,12 +203,12 @@ func decode(r *http.Request, value any) error {
 	return strictJSON(http.MaxBytesReader(nil, r.Body, 1024*1024), value)
 }
 
-func respond(w http.ResponseWriter, value any) error {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		return fmt.Errorf("write response: %w", err)
-	}
-	return nil
+func respond(w http.ResponseWriter, r *http.Request, value any) error {
+	return respondCompressedJSON(w, r, value)
+}
+
+func respondStatus(w http.ResponseWriter, r *http.Request, status int, value any) error {
+	return respondCompressedJSONStatus(w, r, status, value)
 }
 
 // errorResponses maps domain errors to responses; the first match wins.

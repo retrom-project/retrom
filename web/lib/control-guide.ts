@@ -114,7 +114,7 @@ export function controlGuideDeviceLabels(
 }
 
 export function resolveRemoteKeyMap(
-  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  catalog: Pick<Schema<"RuntimeCatalogSummary">, "bindings"> | null | undefined,
   lookup: Pick<ControlGuideLookup, "coreId" | "targetId">,
 ): Readonly<Record<string, number>> | undefined {
   if (!catalog?.bindings?.length) {

@@ -6,7 +6,7 @@ import { refreshRuntimeCatalog } from "@/lib/runtime-catalog";
 import type { Schema } from "@/lib/api/types";
 import { createRecommendedDirectories, recommendedDirectories } from "./recommended-directories";
 
-export function RecommendedDirectoriesButton({ catalog, onCreated }: { catalog: Schema<"RuntimeCatalog"> | null; onCreated: () => void }) {
+export function RecommendedDirectoriesButton({ catalog, onCreated }: { catalog: Schema<"RuntimeCatalogSummary"> | null; onCreated: () => void }) {
   const { notify } = useToast();
   const running = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);

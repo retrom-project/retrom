@@ -67,6 +67,10 @@ function deferredContentBridge() {
       const {message, port} = requests[index];
       port.onmessage?.({data: {id: message.id, type, networkBytes}});
     },
+    setNetworkState(state: "WAITING" | "RESTORED") {
+      const port = requests[0]?.port;
+      port?.onmessage?.({data: {type: "CONTENT_NETWORK", state}});
+    },
   };
 }
 
@@ -215,6 +219,24 @@ it("preserves a replacement port when old requests time out and dispatches queue
       expect(result.reason.message).toBe("CONTENT_IO_TIMEOUT");
     }
     expect(bridge.pending()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("pauses pending 15s timeouts while CONTENT_NETWORK is WAITING and resumes after RESTORED", async () => {
+  vi.useFakeTimers();
+  try {
+    const bridge = deferredContentBridge();
+    const pendingRead = bridge.request({ type: "READ", path: "data/Map001.json" });
+    await vi.advanceTimersByTimeAsync(0);
+    bridge.setNetworkState("WAITING");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(bridge.pending()).toBe(1);
+    bridge.setNetworkState("RESTORED");
+    await vi.advanceTimersByTimeAsync(10_000);
+    bridge.flush();
+    await expect(pendingRead).resolves.toMatchObject({ status: 200 });
   } finally {
     vi.useRealTimers();
   }

@@ -68,3 +68,26 @@ it("applies a new menu pause after an in-flight native resume and coalesces repe
   expect(f.pause).toHaveBeenCalledOnce();
   expect(f.ref.current?.getState()).toBe("PAUSED");
 });
+
+it("unblocks surface pause when networkWaiting is active or begins mid-pause and ignores EXITING rejections", async () => {
+  const f = fixture();
+  let rejectPause!: (error: Error) => void;
+  f.pause.mockImplementationOnce(() => new Promise<void>((_, reject) => {rejectPause = reject;}));
+  const view = renderHook(({waiting}) => usePlayerSurfacePause(f.ref, false, f.manual, f.error, waiting), {
+    initialProps: {waiting: false},
+  });
+  let paused = false;
+  const pendingPause = view.result.current.pause().then(() => {paused = true;});
+  await act(async () => {await Promise.resolve();});
+  expect(paused).toBe(false);
+  view.rerender({waiting: true});
+  await act(async () => {await pendingPause;});
+  expect(paused).toBe(true);
+  // Late rejection after teardown/network-wait yields must never raise a spurious error banner.
+  f.setState("EXITING");
+  await act(async () => {rejectPause(new Error("PPSSPP_RUNTIME_EXITED")); await Promise.resolve();});
+  expect(f.error).not.toHaveBeenCalled();
+  // Subsequent pause requests while already waiting return immediately without invoking core pause.
+  await act(async () => {await view.result.current.pause();});
+  expect(f.pause).toHaveBeenCalledOnce();
+});

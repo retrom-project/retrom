@@ -5,6 +5,7 @@ import { BrowserTime } from "@/components/browser-time";
 import { LaunchButton } from "@/features/player/launch-button";
 import { AppIcon } from "@/components/app-icon";
 import { rememberGameReturnPath } from "@/lib/return-path";
+import { coverThumbUrl } from "@/lib/media-url";
 import { seedGamePreview } from "@/lib/view-cache";
 export function RecentCard({
   item,
@@ -24,16 +25,16 @@ export function RecentCard({
   };
   return (
     <article className="recent-history-row" data-window-item={item.game.id}>
-      <Link className="recent-history-cover" href={href} onClick={remember}>
+      <Link className="recent-history-cover" href={href} prefetch={false} onClick={remember}>
         {cover ? (
-          <Image src={cover.url} fill unoptimized sizes="120px" alt="" />
+          <Image src={coverThumbUrl(cover.url)} fill unoptimized sizes="120px" alt="" />
         ) : (
           <span>{item.game.title}</span>
         )}
       </Link>
       <div className="recent-history-content">
         <div className="recent-history-main">
-          <Link href={href} onClick={remember}>
+          <Link href={href} prefetch={false} onClick={remember}>
             <h2>{item.game.title}</h2>
           </Link>
           <p>
@@ -54,7 +55,7 @@ export function RecentCard({
         </div>
       </div>
       <div className="recent-history-actions">
-        <Link className="recent-history-detail" href={href} onClick={remember}>
+        <Link className="recent-history-detail" href={href} prefetch={false} onClick={remember}>
           游戏详情<AppIcon name="arrow-right" />
         </Link>
         <div className="recent-history-launch">

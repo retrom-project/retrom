@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useResource } from "@/lib/use-resource";
 import {
@@ -27,6 +27,41 @@ export function DraftRecovery({ gameId }: { gameId?: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<SaveDraft | null>(null);
+  const syncingOnline = useRef(false);
+  const { data: pendingDrafts, reload: reloadDrafts } = drafts;
+  useEffect(() => {
+    const syncOnOnline = () => {
+      if (syncingOnline.current || busy || !userId || !pendingDrafts?.length || navigator.onLine === false) {
+        return;
+      }
+      const recoverable = pendingDrafts.filter((item) => !item.recoveryError);
+      if (!recoverable.length) {
+        return;
+      }
+      syncingOnline.current = true;
+      setBusy(true);
+      void (async () => {
+        try {
+          for (const item of recoverable) {
+            await uploadDraft(item, userId);
+          }
+          setError("");
+        } catch (failure) {
+          setError(
+            failure instanceof Error
+              ? failure.message
+              : "同步失败。请保留草稿或导出文件。",
+          );
+        } finally {
+          syncingOnline.current = false;
+          setBusy(false);
+          reloadDrafts();
+        }
+      })();
+    };
+    window.addEventListener("online", syncOnOnline);
+    return () => window.removeEventListener("online", syncOnOnline);
+  }, [busy, pendingDrafts, reloadDrafts, userId]);
   async function retry(draft: SaveDraft) {
     setBusy(true);
     try {

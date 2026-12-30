@@ -18,7 +18,7 @@ func (s *Server) invitation(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, link)
+	return respond(w, r, link)
 }
 
 func (s *Server) resetLink(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -32,7 +32,7 @@ func (s *Server) resetLink(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, link)
+	return respond(w, r, link)
 }
 
 func (s *Server) revokeLink(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -54,7 +54,7 @@ func (s *Server) inspectLink(w http.ResponseWriter, r *http.Request, _ model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) acceptLink(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -79,7 +79,7 @@ func (s *Server) acceptLink(w http.ResponseWriter, r *http.Request, _ model.Prin
 		return wrap(err)
 	}
 	s.setCookie(w, token)
-	return respond(w, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
+	return respond(w, r, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
 }
 
 func (s *Server) completeReset(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -102,5 +102,5 @@ func (s *Server) links(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }

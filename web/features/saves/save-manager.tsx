@@ -20,7 +20,7 @@ import {
   setCachedSaves,
   setCachedSavesLatest,
 } from "@/lib/view-cache";
-import { loadRuntimeCatalog } from "@/lib/runtime-catalog";
+import { loadRuntimeCatalogSummary } from "@/lib/runtime-catalog";
 import { loadDetail } from "@/features/library/api";
 import { SaveGroups } from "./save-groups";
 import { SaveFeatured } from "./save-featured";
@@ -114,7 +114,7 @@ function useSaveManagerData(
     onSuccess: handleLatestSuccess,
   });
   const latestData = latest.data ?? initialLatest;
-  const catalog = useResource(loadRuntimeCatalog);
+  const catalog = useResource(loadRuntimeCatalogSummary);
   const meta = useMemo(
     () => ({ q: filters.q, kind: filters.kind, sort: filters.sort, latest: latestData ?? undefined }),
     [filters, latestData],

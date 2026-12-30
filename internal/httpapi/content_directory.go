@@ -17,7 +17,7 @@ func (s *Server) contentPage(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func (s *Server) kirikiriEntryCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -30,7 +30,7 @@ func (s *Server) kirikiriEntryCandidates(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func contentPageLimit(r *http.Request) (int, error) {

@@ -33,6 +33,8 @@ export function PlayerFeedback({
   preview,
   review,
   onRetry,
+  onRetryStartup,
+  onSwitchToOnDemand,
   onRestore,
   onReturn,
 }: {
@@ -52,19 +54,20 @@ export function PlayerFeedback({
   preview: RuntimeFinalSnapshotV1 | null;
   review: boolean;
   onRetry: () => void;
+  onRetryStartup?: () => void;
+  onSwitchToOnDemand?: () => void;
   onRestore: () => void;
   onReturn: () => void;
 }) {
   return (
     <>
       {error ? (
-        <div className="player-loading-layer"><section className="player-loading player-failure" role="alert">
-          <strong>游戏无法运行</strong>
-          <p className="player-loading-error">{error}</p>
-          <button className="button" onClick={onReturn}>
-            返回
-          </button>
-        </section></div>
+        <PlayerFailureAlert
+          error={error}
+          onRetryStartup={onRetryStartup}
+          onSwitchToOnDemand={onSwitchToOnDemand}
+          onReturn={onReturn}
+        />
       ) : null}
       {!error ? <PlayerStartupFeedback state={state} step={step} tasks={tasks} startupTransfer={startupTransfer}
         networkWaiting={networkWaiting} interaction={startupInteraction}
@@ -97,6 +100,42 @@ export function PlayerFeedback({
         </div>
       ) : null}
     </>
+  );
+}
+
+function PlayerFailureAlert({
+  error,
+  onRetryStartup,
+  onSwitchToOnDemand,
+  onReturn,
+}: {
+  error: string;
+  onRetryStartup?: () => void;
+  onSwitchToOnDemand?: () => void;
+  onReturn: () => void;
+}) {
+  return (
+    <div className="player-loading-layer">
+      <section className="player-loading player-failure" role="alert">
+        <strong>游戏无法运行</strong>
+        <p className="player-loading-error">{error}</p>
+        <div className="player-failure-actions">
+          {onRetryStartup ? (
+            <button className="button" onClick={onRetryStartup}>
+              重试
+            </button>
+          ) : null}
+          {onSwitchToOnDemand ? (
+            <button className="button secondary" onClick={onSwitchToOnDemand}>
+              切回按需加载
+            </button>
+          ) : null}
+          <button className={onRetryStartup ? "button secondary" : "button"} onClick={onReturn}>
+            返回
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

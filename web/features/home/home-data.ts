@@ -16,8 +16,9 @@ export async function loadHome(signal?: AbortSignal): Promise<HomeData> {
   const home = result(await api.GET("/api/v1/home", { signal }));
   const recent = home.recent[0];
   if (!recent) { return { ...home, featured: null }; }
-  // The home response only contains a global slice of saves. Fetch this game's
-  // latest save so its timestamp, screenshot and resume action share one source.
+  if ("featuredSave" in home) {
+    return { ...home, featured: { recent, save: home.featuredSave ?? undefined } };
+  }
   const saves = result(await api.GET("/api/v1/saves", {
     signal,
     params: { query: { gameId: recent.game.id, sort: "recent", limit: 1 } },

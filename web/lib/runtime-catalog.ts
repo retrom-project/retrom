@@ -42,15 +42,43 @@ export async function loadRuntimeCatalog(): Promise<Schema<"RuntimeCatalog">> {
   return request;
 }
 
+export type RuntimeCatalogSummary = Schema<"RuntimeCatalogSummary">;
+
+export async function loadRuntimeCatalogSummary(): Promise<RuntimeCatalogSummary> {
+  if (runtimeCatalogCache.cached && Date.now() < runtimeCatalogCache.cached.expiresAt) {
+    return runtimeCatalogCache.cached.value;
+  }
+  if (runtimeCatalogCache.summaryCached && Date.now() < runtimeCatalogCache.summaryCached.expiresAt) {
+    return runtimeCatalogCache.summaryCached.value;
+  }
+  if (runtimeCatalogCache.summaryInflight) {
+    return runtimeCatalogCache.summaryInflight;
+  }
+  const generation = runtimeCatalogCache.generation;
+  const request = (async () => {
+    const value = result(await api.GET("/api/v1/runtime/catalog/summary"));
+    if (runtimeCatalogCache.generation === generation) {
+      runtimeCatalogCache.summaryCached = { value, expiresAt: Date.now() + RUNTIME_CATALOG_CACHE_TTL_MS };
+    }
+    return value;
+  })().finally(() => {
+    if (runtimeCatalogCache.generation === generation) {
+      runtimeCatalogCache.summaryInflight = null;
+    }
+  });
+  runtimeCatalogCache.summaryInflight = request;
+  return request;
+}
+
 export function resolveCoreDisplayName(
-  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  catalog: Pick<RuntimeCatalogSummary, "cores"> | null | undefined,
   coreId: string,
 ): string {
   return catalog?.cores.find((core) => core.id === coreId)?.name ?? coreId;
 }
 
 export function resolvePlatformDisplayName(
-  catalog: Schema<"RuntimeCatalog"> | null | undefined,
+  catalog: Pick<RuntimeCatalogSummary, "platforms"> | null | undefined,
   platformId: string,
 ): string {
   return catalog?.platforms.find((platform) => platform.id === platformId)?.name ?? platformId;

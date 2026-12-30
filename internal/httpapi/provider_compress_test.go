@@ -328,6 +328,16 @@ func assertProviderPrecondMismatch(t *testing.T, f providerCompressFixture, brET
 	if precond.Code != http.StatusPreconditionFailed || precond.Header().Get("Content-Length") != "" || precond.Body.Len() != 0 {
 		t.Fatalf("412 br: status=%d headers=%v body=%d", precond.Code, precond.Header(), precond.Body.Len())
 	}
+	rawETag := "\"sha256-" + f.wasmSHA + "\""
+	rawMatch := f.request(t, http.MethodGet, "assets/mame/mame-common.wasm", map[string]string{
+		"Accept-Encoding": "br, gzip",
+		"If-Match":        rawETag,
+	})
+	if rawMatch.Code != http.StatusOK || rawMatch.Header().Get("Content-Encoding") != "" ||
+		rawMatch.Header().Get("ETag") != rawETag || rawMatch.Header().Get("Vary") != "Accept-Encoding" ||
+		!bytes.Equal(rawMatch.Body.Bytes(), f.wasmBytes) {
+		t.Fatalf("raw If-Match fallback: status=%d headers=%v len=%d", rawMatch.Code, rawMatch.Header(), rawMatch.Body.Len())
+	}
 	otherEnc := f.request(t, http.MethodGet, "assets/mame/mame-common.wasm", map[string]string{
 		"Accept-Encoding": "gzip",
 		"If-None-Match":   brETag,

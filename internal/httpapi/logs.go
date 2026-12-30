@@ -17,7 +17,7 @@ func (s *Server) listAppLogs(w http.ResponseWriter, r *http.Request, _ model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func (s *Server) appLogSummary(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -33,7 +33,7 @@ func (s *Server) appLogSummary(w http.ResponseWriter, r *http.Request, _ model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, summary)
+	return respond(w, r, summary)
 }
 
 func parseAppLogQuery(r *http.Request) (model.AppLogQuery, error) {

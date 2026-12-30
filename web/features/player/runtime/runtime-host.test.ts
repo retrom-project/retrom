@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -72,4 +73,39 @@ it("passes the per-core touch gamepad preference before a runtime mounts", () =>
   localStorage.setItem(`retrom:render-resolution:${envelope.runtime.coreId}`, "1440p");
   expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBe("auto");
   localStorage.clear();
+});
+
+it("retries transient network and 503 failures during remote loadRestore and fails fast on 404", async () => {
+  vi.useFakeTimers();
+  const payload = new Uint8Array([1, 2, 3, 4]);
+  const fetchSpy = vi.spyOn(globalThis, "fetch")
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+    .mockResolvedValueOnce(new Response(payload, { status: 200 }));
+  try {
+    const envelope = JSON.parse(readFileSync(resolve(
+      process.cwd(), "../api/runtime-provider/v1/fixtures/valid/checkpoint-restore.json",
+    ), "utf8")) as LaunchEnvelopeV1;
+    const descriptor = {
+      kind: "HTTP" as const,
+      format: envelope.runtime.checkpoint!.readFormats[0],
+      url: "/api/v1/saves/test-save/payload",
+      sizeBytes: payload.byteLength,
+      sha256: createHash("sha256").update(payload).digest("hex"),
+    };
+    const promise = createRuntimeHost(envelope, new AbortController().signal).loadRestore(descriptor);
+    await vi.runAllTimersAsync();
+    const restored = await promise;
+    expect(restored).toEqual(payload);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    fetchSpy.mockReset();
+    fetchSpy.mockResolvedValueOnce(new Response("missing", { status: 404 }));
+    await expect(createRuntimeHost(envelope, new AbortController().signal).loadRestore(descriptor))
+      .rejects.toThrow("PLAYER_RUNTIME_RESTORE_UNAVAILABLE");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    fetchSpy.mockRestore();
+    vi.useRealTimers();
+  }
 });

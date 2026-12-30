@@ -103,6 +103,7 @@ export function PhoneShell({
           <Link
             key={href}
             href={href}
+            prefetch={false}
             aria-current={active(pathname, href) ? "page" : undefined}
             onClick={(event) => {
               hapticTick(8);
@@ -187,6 +188,7 @@ function PhoneHeader({
         <Link
           className="phone-back"
           href={backHref}
+          prefetch={false}
           scroll={!restoreOnBack}
           onClick={handleBackClick}
         >
@@ -194,7 +196,7 @@ function PhoneHeader({
           <strong>{backLabel}</strong>
         </Link>
       ) : (
-        <Link className="phone-brand" href="/">
+        <Link className="phone-brand" href="/" prefetch={false}>
           <BrandMark />
           <strong>Retrom</strong>
         </Link>
@@ -202,6 +204,7 @@ function PhoneHeader({
       <Link
         className="phone-avatar"
         href="/account"
+        prefetch={false}
         aria-label="账户设置"
         onClick={() => captureActiveScrollSnapshot()}
       >

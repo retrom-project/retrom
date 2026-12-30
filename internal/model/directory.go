@@ -45,3 +45,21 @@ type Catalog struct {
 	Platforms []Platform        `json:"platforms"`
 	Cores     []Core            `json:"cores"`
 }
+
+type RuntimeBindingSummary struct {
+	CoreID          string          `json:"coreId"`
+	ProviderID      string          `json:"providerId"`
+	TargetID        string          `json:"targetId"`
+	PlatformIDs     []string        `json:"platformIds"`
+	ContentKinds    []string        `json:"contentKinds"`
+	Engine          string          `json:"engine,omitempty"`
+	ROMSetSelection json.RawMessage `json:"romSetSelection,omitempty"`
+	DependencyFiles json.RawMessage `json:"dependencyFiles,omitempty"`
+	RemoteKeyMap    map[string]int  `json:"remoteKeyMap,omitempty"`
+}
+
+type CatalogSummary struct {
+	Platforms []Platform              `json:"platforms"`
+	Cores     []Core                  `json:"cores"`
+	Bindings  []RuntimeBindingSummary `json:"bindings"`
+}
