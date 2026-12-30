@@ -223,14 +223,14 @@ function PlayerContent({
     if (immersive) { markImmersivePlayerReturn(); }
     router.replace(returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/library");
   }
-  const exit = usePlayerExit({ runtime, immersive, native, hasDraft: !!saves.draft, saving: saves.busy, retry: saves.retry, capture: saves.capture, leave, reportError });
+  const exit = usePlayerExit({ runtime, immersive, native, hasDraft: !!saves.draft, saving: saves.busy, networkWaiting, retry: saves.retry, capture: saves.capture, leave, reportError });
   useEffect(() => {
     exitRequest.current = () => void exit.request();
     exitDismiss.current = exit.dismiss;
   }, [exit]);
   const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open || inputProfiles.open, stickNotice: stick.dialog.open, shareFallbackOpen: Boolean(gameShare.fallbackUrl), settings, debugOpen, editor, orientationBlocked: orientation.blocked });
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
-  const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError);
+  const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError, networkWaiting);
   const hud = usePlayerHud(state, playerHudPinned(desktopPointer, overlays, settings.open, menu), desktopPointer);
   const restoreGameFocus = usePlayerGameFocus({ runtime, mount, state, suppressInput: overlays.suppressInput, hudVisible: hud.visible });
   function resumeFromSurface() {
