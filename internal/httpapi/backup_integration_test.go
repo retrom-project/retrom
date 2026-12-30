@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -386,5 +387,45 @@ func assertHTTPS3ImmutableAndDeleteFlow(t *testing.T, dis backupHTTPFixture) {
 	var st model.BackupStatusResponse
 	if delRec.Code != 200 || json.Unmarshal(delRec.Body.Bytes(), &st) != nil || st.S3Configured {
 		t.Fatalf("expected 200 and s3Configured=false after DELETE /s3, got %d body=%s", delRec.Code, delRec.Body.String())
+	}
+}
+
+func TestBackupHTTPConcurrentGCAndSnapshotReturn409Busy(t *testing.T) {
+	remote := remotestore.NewMemory()
+	src := setupBackupHTTPFixture(t, remote, true)
+	if err := src.mgr.RunSyncCycle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	enteredGC := make(chan struct{})
+	releaseGC := make(chan struct{})
+	var once sync.Once
+	remote.GetHook = func(key string) error {
+		if strings.Contains(key, "/snapshots/") {
+			once.Do(func() { close(enteredGC) })
+			<-releaseGC
+		}
+		return nil
+	}
+
+	gcDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		gcDone <- doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/gc",
+			src.adminTok, "application/json", strings.NewReader(`{"dryRun":false}`))
+	}()
+	<-enteredGC
+
+	snapRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/snapshots",
+		src.adminTok, "", nil)
+	if snapRec.Code != http.StatusConflict || !strings.Contains(snapRec.Body.String(), "BACKUP_BUSY") {
+		t.Fatalf("expected 409 BACKUP_BUSY for concurrent snapshot during GC, got %d body=%s",
+			snapRec.Code, snapRec.Body.String())
+	}
+
+	close(releaseGC)
+	gcRec := <-gcDone
+	remote.GetHook = nil
+	if gcRec.Code != http.StatusOK {
+		t.Fatalf("expected GC to succeed after release, got %d body=%s", gcRec.Code, gcRec.Body.String())
 	}
 }
