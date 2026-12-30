@@ -21,6 +21,11 @@ import (
 const (
 	snapshotListCacheTTL = 60 * time.Second
 	maxTaskIssuesStored  = 200
+
+	backupOpSnapshot = "snapshot"
+	backupOpGC       = "gc"
+	backupOpRestore  = "restore"
+	backupOpConfig   = "config"
 )
 
 var (
@@ -30,7 +35,7 @@ var (
 		"S3 remote storage is already configured; delete it before reconfiguring",
 	)
 	ErrBackupRemoteUnavailable = remotestore.ErrRemoteUnavailable
-	ErrBackupBusy              = errors.New("another backup restore task is running")
+	ErrBackupBusy              = errors.New("another backup operation is in progress")
 	ErrBackupSyncPaused        = errors.New("backup sync is currently paused")
 	ErrBackupSyncActive        = errors.New("pause backup sync before deleting S3 configuration")
 	ErrBackupKeyChangeConflict = errors.New(
@@ -96,6 +101,7 @@ type Manager struct {
 	taskRecord            model.BackupTaskRecord
 	taskCancel            context.CancelFunc
 	taskUserCancelled     bool
+	activeOp              string
 	sessionStartMs        int64
 	sessionDownloaded     int64
 	lastPersistAt         time.Time
@@ -482,6 +488,34 @@ func (m *Manager) isTaskRunning() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.task.Status == model.BackupTaskStateRunning
+}
+
+func (m *Manager) isExclusiveOpActiveLocked() bool {
+	return m.task.Status == model.BackupTaskStateRunning || m.activeOp != ""
+}
+
+func (m *Manager) isExclusiveOpActive() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.isExclusiveOpActiveLocked()
+}
+
+func (m *Manager) beginExclusiveOp(op string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.isExclusiveOpActiveLocked() {
+		return false
+	}
+	m.activeOp = op
+	return true
+}
+
+func (m *Manager) endExclusiveOp(op string) {
+	m.mu.Lock()
+	if m.activeOp == op {
+		m.activeOp = ""
+	}
+	m.mu.Unlock()
 }
 
 func (m *Manager) isCancelled(ctx context.Context, err error) bool {

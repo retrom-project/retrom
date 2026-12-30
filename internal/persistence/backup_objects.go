@@ -459,13 +459,29 @@ func (r *Repository) ListGCCandidateBackupObjects(ctx context.Context, deletedBe
 	return items, next, nil
 }
 
-func (r *Repository) DeleteBackupObjectAndChunks(ctx context.Context, storageKey string) error {
-	return r.Transaction(ctx, func(tx *Repository) error {
+// DeleteBackupObjectAndChunks removes a GC-eligible deleted backup object and its chunks atomically.
+// It returns false without touching chunks if the row was concurrently revived, replaced, or removed.
+func (r *Repository) DeleteBackupObjectAndChunks(ctx context.Context,
+	storageKey, remotePrefix string, deletedBeforeMs int64,
+) (bool, error) {
+	var deleted bool
+	err := r.Transaction(ctx, func(tx *Repository) error {
+		tag, execErr := tx.db.Exec(ctx, `DELETE FROM backup_object_tab
+ WHERE storage_key=$1 AND status='deleted' AND remote_prefix=$2 AND deleted_at_ms<=$3`,
+			storageKey, remotePrefix, deletedBeforeMs)
+		if execErr != nil {
+			return failure("delete GC backup object", execErr)
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
+		}
 		if err := tx.Execute(ctx, `DELETE FROM backup_object_chunk_tab WHERE storage_key=$1`, storageKey); err != nil {
 			return err
 		}
-		return tx.Execute(ctx, `DELETE FROM backup_object_tab WHERE storage_key=$1`, storageKey)
+		deleted = true
+		return nil
 	})
+	return deleted, err
 }
 
 func (r *Repository) SaveSyncedBackupObjectWithChunks(ctx context.Context,

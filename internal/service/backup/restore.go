@@ -305,27 +305,11 @@ func (m *Manager) StartRestore(ctx context.Context, adminUserID, snapshotID, upl
 		(snapshotID != "" && uploadToken != "") {
 		return model.ErrInvalid
 	}
-	if m.isTaskRunning() {
-		return fmt.Errorf("start restore task: %w", ErrBackupBusy)
-	}
-	jobID := uuid.NewString()
-	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, uploadToken)
-	if err != nil {
-		return err
-	}
 	runCtx, cancel := m.detachedTaskContext(ctx)
-	rec := model.BackupTaskRecord{
-		JobID:                  jobID,
-		Source:                 source,
-		SnapshotID:             snapshotID,
-		SnapshotFileKey:        snapKey,
-		AdminUserID:            adminUserID,
-		SkipMissingAttachments: skipMissingAttachments,
-		State:                  model.BackupTaskState{Kind: model.BackupTaskKindRestore},
-	}
-	if err = m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
+	jobID, snapKey, err := m.acquireAndStartRestore(ctx, adminUserID, snapshotID, uploadToken,
+		skipMissingAttachments, cancel)
+	if err != nil {
 		cancel()
-		_ = m.Storage.RemoveBackupRestoreDir(jobID)
 		return err
 	}
 	m.backgroundWg.Add(1)
@@ -345,13 +329,41 @@ func (m *Manager) RunRestoreSync(ctx context.Context, adminUserID, snapshotID st
 	if !m.Enabled() {
 		return model.BackupTaskState{}, fmt.Errorf("sync restore: %w", ErrBackupDisabled)
 	}
-	jobID := uuid.NewString()
-	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, "")
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobID, snapKey, err := m.acquireAndStartRestore(ctx, adminUserID, snapshotID, "",
+		skipMissingAttachments, cancel)
 	if err != nil {
 		return model.BackupTaskState{}, err
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	execErr := m.executeRestoreFromPersistedFile(runCtx, jobID, adminUserID, snapKey, skipMissingAttachments)
+	m.finishTask(runCtx, execErr)
+	m.mu.Lock()
+	state := cloneTaskState(m.task)
+	m.mu.Unlock()
+	return state, execErr
+}
+
+func (m *Manager) acquireAndStartRestore(ctx context.Context, adminUserID, snapshotID, uploadToken string,
+	skipMissingAttachments bool, cancel context.CancelFunc,
+) (string, string, error) {
+	if !m.beginExclusiveOp(backupOpRestore) {
+		return "", "", fmt.Errorf("start restore task: %w", ErrBackupBusy)
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			m.endExclusiveOp(backupOpRestore)
+		}
+	}()
+	if !m.Enabled() {
+		return "", "", fmt.Errorf("start restore: %w", ErrBackupDisabled)
+	}
+	jobID := uuid.NewString()
+	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, uploadToken)
+	if err != nil {
+		return "", "", err
+	}
 	rec := model.BackupTaskRecord{
 		JobID:                  jobID,
 		Source:                 source,
@@ -363,14 +375,10 @@ func (m *Manager) RunRestoreSync(ctx context.Context, adminUserID, snapshotID st
 	}
 	if err = m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
 		_ = m.Storage.RemoveBackupRestoreDir(jobID)
-		return model.BackupTaskState{}, err
+		return "", "", err
 	}
-	execErr := m.executeRestoreFromPersistedFile(runCtx, jobID, adminUserID, snapKey, skipMissingAttachments)
-	m.finishTask(runCtx, execErr)
-	m.mu.Lock()
-	state := cloneTaskState(m.task)
-	m.mu.Unlock()
-	return state, execErr
+	handedOff = true
+	return jobID, snapKey, nil
 }
 
 func (m *Manager) preparePersistedSnapshotForJob(ctx context.Context, jobID, snapshotID, uploadToken string,
