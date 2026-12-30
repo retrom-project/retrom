@@ -77,7 +77,7 @@ it("retains a selected declared core and falls back when a refreshed catalog rem
   expect(screen.queryByRole("option", {name: "Second"})).toBeNull();
 });
 
-it("shows supported input devices and opens the core-specific control guide on desktop and phone", () => {
+it("shows supported input devices without a duplicate control guide button on desktop and phone", () => {
   state.platforms = [{id: "platform", name: "NES"}];
   state.cores = [
     {id: "first", name: "First Core", fingerprint: null},
@@ -109,25 +109,18 @@ it("shows supported input devices and opens the core-specific control guide on d
   const view = render(editor(value));
 
   expect(screen.getByText("键盘 · 手柄")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
-  expect(screen.getByRole("dialog", {name: "按键说明"})).toBeInTheDocument();
-  expect(screen.getByText("First layout")).toBeInTheDocument();
-  fireEvent.click(document.querySelector(".responsive-sheet-close")!);
+  expect(screen.queryByRole("button", {name: "按键说明"})).toBeNull();
 
   fireEvent.click(screen.getByRole("button", {name: "启动选项"}));
   fireEvent.change(screen.getByRole("combobox", {name: "运行核心"}), {target: {value: "second"}});
   fireEvent.click(document.querySelector(".responsive-sheet-close")!);
 
   expect(screen.getByText("键盘 · 触屏")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
-  expect(screen.getByText("Second layout")).toBeInTheDocument();
-  fireEvent.click(document.querySelector(".responsive-sheet-close")!);
+  expect(screen.queryByRole("button", {name: "按键说明"})).toBeNull();
 
   state.phone = true;
   view.rerender(editor(value));
   fireEvent.click(screen.getByRole("button", {name: "启动选项"}));
   expect(screen.getByText("支持操作：键盘 · 触屏")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", {name: "按键说明"}));
-  expect(screen.getByRole("dialog", {name: "按键说明"})).toBeInTheDocument();
-  expect(screen.getByRole("tab", {name: "触屏"})).toHaveAttribute("aria-selected", "true");
+  expect(screen.queryByRole("button", {name: "按键说明"})).toBeNull();
 });

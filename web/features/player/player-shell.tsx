@@ -33,7 +33,6 @@ import { usePlayerSurfacePause } from "./use-player-surface-pause";
 import { createPlayerHostNetworkTracker, type PlayerHostNetworkTracker } from "./player-network-debug";
 import { AppIcon } from "@/components/app-icon";
 import { useGameLinkShare } from "@/components/share-game-link";
-import { usePlayerControlGuide } from "./use-player-control-guide";
 import { usePlayerInputProfiles, useSyncPlayerInputRuntime } from "./use-player-input-profiles";
 import { PlayerSecondaryOverlays } from "./player-input-mapping-layer";
 import { useInputProfileEditable } from "@/features/input-profiles/use-input-editable";
@@ -133,7 +132,7 @@ function PlayerContent({
   const exitDismiss = useRef<() => boolean>(() => false);
   const [saveChoice, setSaveChoice] = useState(false);
   const [activeLoading, setActiveLoading] = useState<ContentLoading>(contentLoading);
-  const controlGuide = usePlayerControlGuide(envelope, run);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const inputProfiles = usePlayerInputProfiles(envelope, run.gameId, run);
   const inputEditable = useInputProfileEditable();
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);
@@ -228,7 +227,7 @@ function PlayerContent({
     exitRequest.current = () => void exit.request();
     exitDismiss.current = exit.dismiss;
   }, [exit]);
-  const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: controlGuide.open || inputProfiles.open, stickNotice: stick.dialog.open, shareFallbackOpen: Boolean(gameShare.fallbackUrl), settings, debugOpen, editor, orientationBlocked: orientation.blocked });
+  const overlays = playerOverlayState({ exit, menu, saveChoice, controlsOpen: inputProfiles.open, stickNotice: stick.dialog.open, shareFallbackOpen: Boolean(gameShare.fallbackUrl), settings, debugOpen, editor, orientationBlocked: orientation.blocked });
   const orientationPause = useOrientationPause(runtime, state, orientation.blocked, overlays.pinned || saves.busy, reportError);
   const surface = usePlayerSurfacePause(runtime, !desktopPointer || orientation.blocked, orientationPause.manualPause, reportError, networkWaiting);
   const hud = usePlayerHud(state, playerHudPinned(desktopPointer, overlays, settings.open, menu), desktopPointer);
@@ -248,7 +247,6 @@ function PlayerContent({
   const inputSuppressed = overlays.suppressInput;
   function openInputMapping() {
     setMenu(false);
-    controlGuide.close();
     if (hostRoom.active) { inputProfiles.show(); }
     else { command(surface.pause().then(inputProfiles.show)); }
   }
@@ -265,7 +263,7 @@ function PlayerContent({
     menuOpen: immersive ? exit.open : menu,
     immersive,
     dialogOpen: overlays.dialogOpen,
-    onCancel: () => cancelPlayerOverlay({ editor, controlGuide, inputProfiles: { open: inputProfiles.open, close: closeInputMapping }, shareFallback: { open: Boolean(gameShare.fallbackUrl), close: gameShare.closeFallback }, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
+    onCancel: () => cancelPlayerOverlay({ editor, inputProfiles: { open: inputProfiles.open, close: closeInputMapping }, shareFallback: { open: Boolean(gameShare.fallbackUrl), close: gameShare.closeFallback }, exit, allowExitCancel: state !== "EXITED" || Boolean(saves.draft), closeSaveChoice: () => setSaveChoice(false) }),
     onFailure: reportError,
   });
   useEffect(() => { if (menu) { focusPlayerMenu(); } }, [menu]);
@@ -290,12 +288,11 @@ function PlayerContent({
           immersive, envelope, state, availability, status: saves.status, visible: hud.visible,
           desktopPointer, touchGamepad, touchStick: stick.touchStick, debugOpen,
           busy: saves.busy || reviewCover.busy, menu: !immersive && menu,
-          moreButtonRef: controlGuide.triggerRef, roomActive: hostRoom.active, onRoom: hostRoom.onRoom,
+          moreButtonRef, roomActive: hostRoom.active, onRoom: hostRoom.onRoom,
           onMenu: toggleMenu, onControlError: reportError, onInteract: surface.pause,
           onReveal: () => { hud.show(); pauseForTouch(); }, onHover: hud.onHover, onFocus: hud.onFocus,
           onSurfaceClick: resumeFromSurface, onPause: () => command(pause()), onSave: triggerSave,
           onExit: () => command(surface.pause().then(requestExitMenu)),
-          onControls: controlGuideAction(controlGuide.guide, () => { setMenu(false); command(surface.pause().then(controlGuide.show)); }),
           onInputMapping: optionalAction(canEditInput, openInputMapping),
           onSettings: () => { setMenu(false); command(surface.pause().then(settings.show)); },
           onGameEditor: optionalAction(Boolean(editor.editor), () => { setMenu(false); command(surface.pause().then(editor.show)); }),
@@ -310,7 +307,7 @@ function PlayerContent({
         {...{
           run, ownerId, envelope, runtime, state, mobile, immersive, native, availability, saves,
           debugOpen, hostNetwork, networkWaiting, contentLoading: activeLoading, settings, volume, toggleMute,
-          hud, saveChoice, setSaveChoice, controlGuide, inputProfiles, routingSnapshot,
+          hud, saveChoice, setSaveChoice, moreButtonRef, inputProfiles, routingSnapshot,
           canEditInput, openInputMapping, restoreGameFocus, stick, editor, exit, ended, hostRoom,
           shareFallbackUrl: gameShare.fallbackUrl, onCloseShareFallback: gameShare.closeFallback,
           resumeFromSurface,
@@ -348,9 +345,8 @@ async function closeRunBestEffort(runId: string) {
   }
 }
 
-function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, shareFallback, exit, allowExitCancel, closeSaveChoice }: {
+function cancelPlayerOverlay({ editor, inputProfiles, shareFallback, exit, allowExitCancel, closeSaveChoice }: {
   editor: { open: boolean; close: () => void };
-  controlGuide: { open: boolean; close: () => void };
   inputProfiles: { open: boolean; close: () => void };
   shareFallback: { open: boolean; close: () => void };
   exit: { open: boolean; cancel: () => Promise<void> };
@@ -359,14 +355,9 @@ function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, shareFallbac
 }) {
   if (editor.open) { editor.close(); }
   else if (inputProfiles.open) { inputProfiles.close(); }
-  else if (controlGuide.open) { controlGuide.close(); }
   else if (shareFallback.open) { shareFallback.close(); }
   else if (exit.open) { if (allowExitCancel) { void exit.cancel(); } }
   else { closeSaveChoice(); }
-}
-
-function controlGuideAction(guide: ReturnType<typeof usePlayerControlGuide>["guide"], action: () => void) {
-  return guide ? action : undefined;
 }
 
 function useHostNetworkTracker(runId: string): RefObject<PlayerHostNetworkTracker | null> {

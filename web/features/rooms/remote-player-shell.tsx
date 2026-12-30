@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/auth-provider";
 import { api, result } from "@/lib/api/client";
-import { resolveControlGuide, resolveRemoteKeyMap } from "@/lib/control-guide";
+import { resolveRemoteKeyMap } from "@/lib/control-guide";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useInputProfileEditable } from "@/features/input-profiles/use-input-editable";
 import type { RuntimePortInputMappingV1 } from "@/features/input-profiles/types";
@@ -29,7 +29,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const managerRef = useRef<RoomGuestWebRTCManager | null>(null);
-  const controlsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const inputMappingButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [mediaState, setMediaState] = useState<GuestMediaState>("connecting");
   const [diagnostics, setDiagnostics] = useState<GuestDiagnostics | null>(null);
@@ -37,7 +37,6 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [videoStyle, setVideoStyle] = useState<RoomVideoStyle>({ pixelated: false, displayAspect: null, chromaAligned2x: null });
   const [panelOpen, setPanelOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   const inputEditable = useInputProfileEditable();
   const { coarsePointer, touchEnabled, toggleTouch } = useGuestTouchPreference();
@@ -81,7 +80,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
     }
   }, [socket, derived.isHost]);
 
-  const inputSuppressed = panelOpen || controlsOpen || mappingOpen;
+  const inputSuppressed = panelOpen || mappingOpen;
   const setVirtualButton = useRemoteInputSampler(managerRef, {
     enabled: derived.isSeatedGuest,
     suppressed: inputSuppressed,
@@ -90,7 +89,7 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   });
 
   const streamStats = useGuestStreamStats(managerRef, statsOpen && !derived.isHost, videoControls);
-  const { joiningSeat, joinSeat } = useQuickJoinSeat(socket, derived.nextFreePort, notify);
+  const { joiningSeat, joinSeat } = useQuickJoinSeat(socket, derived.nextFreePort, guestInput.canEdit, notify);
 
   async function handleCloseAsHost() {
     try {
@@ -108,17 +107,14 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
         joiningSeat={joiningSeat}
         muted={videoControls.muted}
         statsOpen={statsOpen}
-        controlsAvailable={derived.controlsAvailable}
-        controlsOpen={controlsOpen}
-        controlsButtonRef={controlsButtonRef}
         inputMappingAvailable={guestInput.canEdit}
         inputMappingOpen={mappingOpen}
+        inputMappingButtonRef={inputMappingButtonRef}
         touchAvailable={coarsePointer && derived.isSeatedGuest}
         touchEnabled={touchEnabled}
         onBack={() => router.push("/rooms")}
         onQuickJoin={() => void joinSeat()}
-        onToggleControls={() => { setControlsOpen((prev) => !prev); blurActiveButton(); }}
-        onToggleInputMapping={() => { setControlsOpen(false); setMappingOpen((prev) => !prev); blurActiveButton(); }}
+        onToggleInputMapping={() => { setMappingOpen((prev) => !prev); blurActiveButton(); }}
         onToggleTouch={() => { toggleTouch(); blurActiveButton(); }}
         onToggleStats={() => { setStatsOpen((prev) => !prev); blurActiveButton(); }}
         onToggleMute={() => { videoControls.toggleMute(); blurActiveButton(); }}
@@ -180,16 +176,11 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
       </div>
 
       <RemoteControlSheets
-        controlsOpen={controlsOpen}
         mappingOpen={mappingOpen}
-        coarsePointer={coarsePointer}
-        controlsButtonRef={controlsButtonRef}
-        guide={derived.guide}
+        inputMappingButtonRef={inputMappingButtonRef}
         coreName={derived.coreName}
         room={socket.room}
         guestInput={guestInput}
-        onCloseControls={() => setControlsOpen(false)}
-        onOpenMapping={() => { setControlsOpen(false); setMappingOpen(true); }}
         onCloseMapping={() => setMappingOpen(false)}
       />
 
@@ -242,10 +233,6 @@ function deriveGuestRoomState(
   const effectivePort = resolveUserPort(socket.room, userId);
   const nextFreePort = findNextFreePort(socket.room, isHost, effectivePort);
   const target = resolveSamplerTarget(socket.room);
-  const guide = resolveControlGuide(catalogData, {
-    coreId: socket.room?.coreId ?? "",
-    targetId: socket.room?.frozenContext.targetId,
-  });
   const remoteKeyMap = resolveRemoteKeyMap(catalogData, {
     coreId: socket.room?.coreId ?? "",
     targetId: socket.room?.frozenContext.targetId,
@@ -257,11 +244,9 @@ function deriveGuestRoomState(
     effectivePort,
     nextFreePort,
     target,
-    guide,
     remoteKeyMap,
     coreName,
     isSeatedGuest,
-    controlsAvailable: Boolean(guide) && !isHost,
     touchRenderable: isSeatedGuest && !socket.closedReason,
     hostRunId: socket.room?.hostRunId ?? null,
     barLabels: resolveBarLabels(socket, isHost, effectivePort, rttMs),
@@ -327,6 +312,7 @@ function useGuestStreamStats(
 function useQuickJoinSeat(
   socket: ReturnType<typeof useRoomSocket>,
   nextFreePort: number | null,
+  canEditInput: boolean,
   notify: ReturnType<typeof useToast>["notify"],
 ) {
   const [joiningSeat, setJoiningSeat] = useState(false);
@@ -341,7 +327,12 @@ function useQuickJoinSeat(
         }),
       );
       socket.setRoom(updated);
-      notify({ tone: "good", message: `已入座 ${nextFreePort + 1}P，可点击右上角「按键说明」查看当前核心键位` });
+      notify({
+        tone: "good",
+        message: canEditInput
+          ? `已入座 ${nextFreePort + 1}P，可点击右上角「自定义按键」查看或调整键位`
+          : `已入座 ${nextFreePort + 1}P，现在可以开始操控游戏`,
+      });
     } catch (error) {
       notify({ tone: "bad", message: error instanceof Error ? error.message : "入座失败。" });
     } finally {
