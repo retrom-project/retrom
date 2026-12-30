@@ -16,5 +16,5 @@ func (s *Server) launchOptions(w http.ResponseWriter, r *http.Request, p model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, options)
+	return respond(w, r, options)
 }

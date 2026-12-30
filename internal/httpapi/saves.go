@@ -21,7 +21,7 @@ func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -59,7 +59,7 @@ func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, save)
+	return respond(w, r, save)
 }
 
 func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -74,7 +74,7 @@ func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) deleteSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -91,10 +91,14 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
+	etag := ""
 	if file.SHA256 != "" {
-		w.Header().Set("ETag", "\"sha256-"+file.SHA256+"\"")
+		etag = "\"sha256-" + file.SHA256 + "\""
 	}
-	return s.serveManaged(w, r, file.Key)
+	if image {
+		return s.serveManagedFile(w, r, file.Key, "private, max-age=300, must-revalidate, no-transform", "", etag)
+	}
+	return s.serveManagedFile(w, r, file.Key, "private, no-store, no-transform", "", etag)
 }
 
 func removeMultipart(form *multipart.Form) {

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,8 @@ import (
 	"retrom/internal/storage"
 )
 
+const minCompressedJSONBytes = 1024
+
 func (s *Server) createRun(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	var input model.RunInput
 	if err := decode(r, &input); err != nil {
@@ -32,7 +36,7 @@ func (s *Server) createRun(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, run)
+	return respond(w, r, run)
 }
 
 func (s *Server) getRun(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -40,7 +44,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request, p model.Principa
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, run.Run)
+	return respond(w, r, run.Run)
 }
 
 func (s *Server) closeRun(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -115,17 +119,25 @@ func respondCompressedJSON(w http.ResponseWriter, r *http.Request, value any) er
 	if err != nil {
 		return fmt.Errorf("encode response: %w", err)
 	}
-	w.Header().Add("Vary", "Accept-Encoding")
 	w.Header().Set("Content-Type", "application/json")
-	encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding"))
-	payload, encoded, err := compressPayload(raw, encoding)
-	if err != nil {
-		return err
-	}
-	if encoded != "" {
-		w.Header().Set("Content-Encoding", encoded)
+	payload := raw
+	if r != nil && len(raw) >= minCompressedJSONBytes {
+		w.Header().Add("Vary", "Accept-Encoding")
+		encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding"))
+		compressed, encoded, compErr := compressPayload(raw, encoding)
+		if compErr != nil {
+			return compErr
+		}
+		if encoded != "" && len(compressed) < len(raw) {
+			w.Header().Set("Content-Encoding", encoded)
+			payload = compressed
+		}
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	if r != nil && r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return nil
+	}
 	if _, err := w.Write(payload); err != nil {
 		return fmt.Errorf("write response: %w", err)
 	}
@@ -286,10 +298,54 @@ func (s *Server) isolationAsset(w http.ResponseWriter, r *http.Request, _ model.
 	w.Header().Set("Content-Security-Policy",
 		"default-src 'none'; script-src 'unsafe-inline' 'self'; worker-src 'self'; "+
 			"connect-src 'self'; frame-ancestors "+s.Origin)
+	mediaType := "text/html; charset=utf-8"
 	if name == "service-worker.js" {
 		w.Header().Set("Service-Worker-Allowed", "/run/"+r.PathValue("runId")+"/")
+		mediaType = "text/javascript; charset=utf-8"
 	}
-	http.ServeFile(w, r, filepath.Join(s.WebRoot, "public/runtime-isolation", name))
+	return serveCompressedStaticFile(w, r, filepath.Join(s.WebRoot, "public/runtime-isolation", name), mediaType)
+}
+
+func serveCompressedStaticFile(w http.ResponseWriter, r *http.Request, path, mediaType string) error {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return model.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("read static resource: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	digest := hex.EncodeToString(sum[:])
+	encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding"))
+	payload := raw
+	encoded := ""
+	if len(raw) >= minCompressedJSONBytes && encoding != "" {
+		compressed, gotEncoding, compErr := compressPayload(raw, encoding)
+		if compErr == nil && gotEncoding != "" && len(compressed) < len(raw) {
+			payload = compressed
+			encoded = gotEncoding
+		}
+	}
+	etag := providerAssetETag(digest, encoded)
+	w.Header().Set("Cache-Control", "private, max-age=300, must-revalidate")
+	w.Header().Set("Vary", "Accept-Encoding")
+	w.Header().Set("ETag", etag)
+	if ifNoneMatchMatches(r.Header.Values("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	w.Header().Set("Content-Type", mediaType)
+	if encoded != "" {
+		w.Header().Set("Content-Encoding", encoded)
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return nil
+	}
+	if _, err := w.Write(payload); err != nil {
+		return fmt.Errorf("write static resource: %w", err)
+	}
 	return nil
 }
 

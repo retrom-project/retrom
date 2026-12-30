@@ -59,11 +59,12 @@ type (
 		Version   int64  `json:"version"`
 	}
 	Home struct {
-		Summary     HomeSummary `json:"summary"`
-		Recent      []Recent    `json:"recent"`
-		Saves       []Save      `json:"saves"`
-		Favorites   []Game      `json:"favorites"`
-		Directories []Directory `json:"directories"`
+		Summary      HomeSummary `json:"summary"`
+		Recent       []Recent    `json:"recent"`
+		Saves        []Save      `json:"saves"`
+		FeaturedSave *Save       `json:"featuredSave,omitempty"`
+		Favorites    []Game      `json:"favorites"`
+		Directories  []Directory `json:"directories"`
 	}
 )
 

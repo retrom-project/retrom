@@ -6,7 +6,7 @@ const (
 	UploadMaximumTotalBytes int64 = 20 * 1024 * 1024 * 1024
 	UploadMaximumFiles            = 100_000
 	UploadMaximumSessions         = 2
-	UploadChunkBytes        int64 = 64 * 1024 * 1024
+	UploadChunkBytes        int64 = 4 * 1024 * 1024
 )
 
 type (

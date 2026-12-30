@@ -16,6 +16,9 @@ type Run struct {
 	ExpiresAtMs       int64           `json:"expiresAtMs"`
 	Extinfo           Extinfo         `json:"extinfo"`
 	Save              *Save           `json:"save"`
+	CoreName          string          `json:"coreName,omitempty"`
+	ControlGuide      json.RawMessage `json:"controlGuide,omitempty"`
+	InputSchema       json.RawMessage `json:"inputSchema,omitempty"`
 }
 type RunInput struct {
 	GameID  string `json:"gameId"`

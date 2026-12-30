@@ -11,7 +11,7 @@ func (s *Server) contentReplacement(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) cancelContentReplacement(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -19,5 +19,5 @@ func (s *Server) cancelContentReplacement(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }

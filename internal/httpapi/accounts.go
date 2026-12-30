@@ -39,7 +39,7 @@ func (s *Server) authContext(w http.ResponseWriter, r *http.Request, _ model.Pri
 	} else if !errors.Is(err, model.ErrUnauthorized) {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -55,7 +55,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, _ model.Principal
 		return wrap(err)
 	}
 	s.setCookie(w, token)
-	return respond(w, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
+	return respond(w, r, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
 }
 
 func (s *Server) initialize(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -78,7 +78,7 @@ func (s *Server) initialize(w http.ResponseWriter, r *http.Request, _ model.Prin
 		return wrap(err)
 	}
 	s.setCookie(w, token)
-	return respond(w, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
+	return respond(w, r, authContext{Initialized: true, User: &user, CSRFToken: csrf(token)})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ model.Principal) error {
@@ -127,7 +127,7 @@ func (s *Server) updatePreferences(w http.ResponseWriter, r *http.Request, p mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, user)
+	return respond(w, r, user)
 }
 
 func (s *Server) users(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -139,7 +139,7 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -159,7 +159,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, user)
+	return respond(w, r, user)
 }
 
 func query(r *http.Request) (model.Query, error) {

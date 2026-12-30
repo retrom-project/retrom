@@ -128,6 +128,7 @@ func (s *Service) Create(ctx context.Context, p model.Principal, input model.Run
 		s.releaseTemporary(context.TemporaryKeys)
 		return model.Run{}, err
 	}
+	s.enrichRunTargetInput(&context.Run)
 	return context.Run, nil
 }
 
@@ -156,7 +157,24 @@ func (s *Service) Get(ctx context.Context, p model.Principal, id string) (Contex
 	}
 	result.Run.ExpiresAtMs = s.Now().Add(lifetime).UnixMilli()
 	s.renewResources(result.TemporaryKeys)
+	s.enrichRunTargetInput(&result.Run)
 	return result, nil
+}
+
+func (s *Service) enrichRunTargetInput(run *model.Run) {
+	if s.Runtime == nil || run == nil {
+		return
+	}
+	var envelope struct {
+		Session struct {
+			PlatformName string `json:"platformName"`
+		} `json:"session"`
+	}
+	_ = json.Unmarshal(run.Envelope, &envelope)
+	coreName, guide, schema := s.Runtime.ResolveTargetInput(run.CoreID, run.TargetID, envelope.Session.PlatformName)
+	run.CoreName = coreName
+	run.ControlGuide = guide
+	run.InputSchema = schema
 }
 
 // renewResources never blocks reading or closing a Run: a resource already reclaimed is

@@ -11,7 +11,7 @@ func (s *Server) listInputProfiles(w http.ResponseWriter, r *http.Request, p mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.UserInputProfile]{Items: items})
+	return respond(w, r, model.List[model.UserInputProfile]{Items: items})
 }
 
 func (s *Server) effectiveInputProfiles(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -20,7 +20,7 @@ func (s *Server) effectiveInputProfiles(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, effective)
+	return respond(w, r, effective)
 }
 
 func (s *Server) upsertInputProfile(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -32,7 +32,7 @@ func (s *Server) upsertInputProfile(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) deleteInputProfile(w http.ResponseWriter, r *http.Request, p model.Principal) error {

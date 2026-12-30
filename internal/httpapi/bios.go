@@ -12,7 +12,7 @@ func (s *Server) bios(w http.ResponseWriter, r *http.Request, _ model.Principal)
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.BiosRequirement]{Items: items})
+	return respond(w, r, model.List[model.BiosRequirement]{Items: items})
 }
 
 func (s *Server) uploadBios(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -31,7 +31,7 @@ func (s *Server) uploadBios(w http.ResponseWriter, r *http.Request, p model.Prin
 		return wrap(err)
 	}
 	s.notifyBackup()
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) deleteBios(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -48,6 +48,6 @@ func (s *Server) sourceDirectories(w http.ResponseWriter, r *http.Request, _ mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.SourceDirectory]{Items: items})
+	return respond(w, r, model.List[model.SourceDirectory]{Items: items})
 }
 func logMultipart(err error) { slog.Error("remove multipart temporary files", "error", err) }
