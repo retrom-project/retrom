@@ -902,7 +902,7 @@
         ]
       }
     },
-    "/api/v1/saves/uploads": {
+    "/api/v1/save-uploads": {
       "post": {
         "operationId": "CreateSaveUpload",
         "tags": [
@@ -1003,7 +1003,7 @@
         }
       }
     },
-    "/api/v1/saves/uploads/{uploadId}": {
+    "/api/v1/save-uploads/{uploadId}": {
       "parameters": [
         {
           "name": "uploadId",
@@ -1147,7 +1147,7 @@
         }
       }
     },
-    "/api/v1/saves/uploads/{uploadId}/chunks": {
+    "/api/v1/save-uploads/{uploadId}/chunks": {
       "parameters": [
         {
           "name": "uploadId",
@@ -1262,7 +1262,7 @@
         }
       }
     },
-    "/api/v1/saves/uploads/{uploadId}/commit": {
+    "/api/v1/save-uploads/{uploadId}/commit": {
       "parameters": [
         {
           "name": "uploadId",

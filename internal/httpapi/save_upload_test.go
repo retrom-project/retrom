@@ -40,6 +40,14 @@ func (m stubSaveTemporary) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+func TestServerHandlerRegistersAllRoutesWithoutConflict(t *testing.T) {
+	t.Parallel()
+	handler, err := (&Server{}).Handler()
+	if err != nil || handler == nil {
+		t.Fatalf("Server.Handler() handler=%v err=%v", handler, err)
+	}
+}
+
 func TestSaveUploadOpenAPIContractValidation(t *testing.T) {
 	t.Parallel()
 	validate, err := contractValidator()
@@ -57,12 +65,12 @@ func TestSaveUploadOpenAPIContractValidation(t *testing.T) {
 		contentType string
 		body        string
 	}{
-		{"create", http.MethodPost, "/api/v1/saves/uploads", "application/json", validCreate},
-		{"create-overwrite", http.MethodPost, "/api/v1/saves/uploads", "application/json", validOverwrite},
-		{"get", http.MethodGet, "/api/v1/saves/uploads/" + uploadID, "", ""},
-		{"delete", http.MethodDelete, "/api/v1/saves/uploads/" + uploadID, "", ""},
-		{"chunk", http.MethodPut, "/api/v1/saves/uploads/" + uploadID + "/chunks?offset=0", "application/octet-stream", "bytes"},
-		{"commit", http.MethodPost, "/api/v1/saves/uploads/" + uploadID + "/commit", "multipart/form-data; boundary=abc", ""},
+		{"create", http.MethodPost, "/api/v1/save-uploads", "application/json", validCreate},
+		{"create-overwrite", http.MethodPost, "/api/v1/save-uploads", "application/json", validOverwrite},
+		{"get", http.MethodGet, "/api/v1/save-uploads/" + uploadID, "", ""},
+		{"delete", http.MethodDelete, "/api/v1/save-uploads/" + uploadID, "", ""},
+		{"chunk", http.MethodPut, "/api/v1/save-uploads/" + uploadID + "/chunks?offset=0", "application/octet-stream", "bytes"},
+		{"commit", http.MethodPost, "/api/v1/save-uploads/" + uploadID + "/commit", "multipart/form-data; boundary=abc", ""},
 	}
 	for _, tc := range validRequests {
 		t.Run("valid-"+tc.name, func(t *testing.T) {
@@ -84,11 +92,11 @@ func TestSaveUploadOpenAPIContractValidation(t *testing.T) {
 		contentType string
 		body        string
 	}{
-		{"bad-uuid", http.MethodGet, "/api/v1/saves/uploads/not-a-uuid", "", ""},
-		{"oversized-save", http.MethodPost, "/api/v1/saves/uploads", "application/json", oversized},
-		{"zero-size", http.MethodPost, "/api/v1/saves/uploads", "application/json", `{"metadata":` + validSaveMetadata + `,"sizeBytes":0}`},
-		{"missing-offset", http.MethodPut, "/api/v1/saves/uploads/" + uploadID + "/chunks", "application/octet-stream", "x"},
-		{"negative-offset", http.MethodPut, "/api/v1/saves/uploads/" + uploadID + "/chunks?offset=-1", "application/octet-stream", "x"},
+		{"bad-uuid", http.MethodGet, "/api/v1/save-uploads/not-a-uuid", "", ""},
+		{"oversized-save", http.MethodPost, "/api/v1/save-uploads", "application/json", oversized},
+		{"zero-size", http.MethodPost, "/api/v1/save-uploads", "application/json", `{"metadata":` + validSaveMetadata + `,"sizeBytes":0}`},
+		{"missing-offset", http.MethodPut, "/api/v1/save-uploads/" + uploadID + "/chunks", "application/octet-stream", "x"},
+		{"negative-offset", http.MethodPut, "/api/v1/save-uploads/" + uploadID + "/chunks?offset=-1", "application/octet-stream", "x"},
 	}
 	for _, tc := range invalidRequests {
 		t.Run("invalid-"+tc.name, func(t *testing.T) {
@@ -130,7 +138,7 @@ func TestWriteSaveUploadChunkAndCommitHTTPBoundaries(t *testing.T) {
 
 	// Invalid offset query rejected.
 	badOffsetReq := httptest.NewRequestWithContext(
-		t.Context(), http.MethodPut, "/api/v1/saves/uploads/"+uploadID+"/chunks?offset=bad", bytes.NewReader([]byte("x")),
+		t.Context(), http.MethodPut, "/api/v1/save-uploads/"+uploadID+"/chunks?offset=bad", bytes.NewReader([]byte("x")),
 	)
 	badOffsetReq.SetPathValue("uploadId", uploadID)
 	if err = s.writeSaveUploadChunk(httptest.NewRecorder(), badOffsetReq, principal); !errors.Is(err, model.ErrInvalid) {
@@ -140,7 +148,7 @@ func TestWriteSaveUploadChunkAndCommitHTTPBoundaries(t *testing.T) {
 	// Oversized chunk exceeding SaveUploadChunkBytes rejected via MaxBytesReader.
 	oversized := bytes.Repeat([]byte("z"), int(model.SaveUploadChunkBytes)+1)
 	overReq := httptest.NewRequestWithContext(
-		t.Context(), http.MethodPut, "/api/v1/saves/uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(oversized),
+		t.Context(), http.MethodPut, "/api/v1/save-uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(oversized),
 	)
 	overReq.SetPathValue("uploadId", uploadID)
 	if err = s.writeSaveUploadChunk(httptest.NewRecorder(), overReq, principal); !errors.Is(err, model.ErrInvalid) {
@@ -150,7 +158,7 @@ func TestWriteSaveUploadChunkAndCommitHTTPBoundaries(t *testing.T) {
 	// Valid chunk succeeds, stale offset returns 409 UPLOAD_OFFSET_CONFLICT, GET reports exact receivedBytes.
 	chunk := bytes.Repeat([]byte("a"), 1024)
 	okReq := httptest.NewRequestWithContext(
-		t.Context(), http.MethodPut, "/api/v1/saves/uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(chunk),
+		t.Context(), http.MethodPut, "/api/v1/save-uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(chunk),
 	)
 	okReq.SetPathValue("uploadId", uploadID)
 	okRec := httptest.NewRecorder()
@@ -158,13 +166,13 @@ func TestWriteSaveUploadChunkAndCommitHTTPBoundaries(t *testing.T) {
 		t.Fatalf("valid chunk failed: %v", err)
 	}
 	staleReq := httptest.NewRequestWithContext(
-		t.Context(), http.MethodPut, "/api/v1/saves/uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(chunk),
+		t.Context(), http.MethodPut, "/api/v1/save-uploads/"+uploadID+"/chunks?offset=0", bytes.NewReader(chunk),
 	)
 	staleReq.SetPathValue("uploadId", uploadID)
 	if err = s.writeSaveUploadChunk(httptest.NewRecorder(), staleReq, principal); !errors.Is(err, model.ErrUploadOffset) {
 		t.Fatalf("stale offset err=%v want ErrUploadOffset", err)
 	}
-	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/saves/uploads/"+uploadID, http.NoBody)
+	getReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/save-uploads/"+uploadID, http.NoBody)
 	getReq.SetPathValue("uploadId", uploadID)
 	getRec := httptest.NewRecorder()
 	if err = s.getSaveUpload(getRec, getReq, principal); err != nil {
@@ -180,7 +188,7 @@ func TestWriteSaveUploadChunkAndCommitHTTPBoundaries(t *testing.T) {
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("unexpected", "value")
 	_ = mw.Close()
-	commitReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/saves/uploads/"+uploadID+"/commit", &body)
+	commitReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/save-uploads/"+uploadID+"/commit", &body)
 	commitReq.Header.Set("Content-Type", mw.FormDataContentType())
 	commitReq.SetPathValue("uploadId", uploadID)
 	if err = s.commitSaveUpload(httptest.NewRecorder(), commitReq, principal); !errors.Is(err, model.ErrInvalid) {

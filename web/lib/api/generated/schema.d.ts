@@ -713,7 +713,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/saves/uploads": {
+    "/api/v1/save-uploads": {
         parameters: {
             query?: never;
             header?: never;
@@ -730,7 +730,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/saves/uploads/{uploadId}": {
+    "/api/v1/save-uploads/{uploadId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -750,7 +750,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/saves/uploads/{uploadId}/chunks": {
+    "/api/v1/save-uploads/{uploadId}/chunks": {
         parameters: {
             query?: never;
             header?: never;
@@ -769,7 +769,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/saves/uploads/{uploadId}/commit": {
+    "/api/v1/save-uploads/{uploadId}/commit": {
         parameters: {
             query?: never;
             header?: never;

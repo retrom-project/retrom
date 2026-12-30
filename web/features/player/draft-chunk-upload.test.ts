@@ -82,16 +82,16 @@ describe("chunked resumable save upload", () => {
     };
 
     const routes: Record<string, (url: URL, init?: RequestInit) => Promise<Response>> = {
-      "POST /api/v1/saves/uploads": () => Promise.resolve(jsonResponse({
+      "POST /api/v1/save-uploads": () => Promise.resolve(jsonResponse({
         id: uploadId, sizeBytes: size, receivedBytes: chunkSize, chunkSizeBytes: chunkSize,
         expiresAtMs: Date.now() + 60_000, completed: false,
       })),
-      [`PUT /api/v1/saves/uploads/${uploadId}/chunks`]: (url) => handleChunk(Number(url.searchParams.get("offset"))),
-      [`GET /api/v1/saves/uploads/${uploadId}`]: () => Promise.resolve(jsonResponse({
+      [`PUT /api/v1/save-uploads/${uploadId}/chunks`]: (url) => handleChunk(Number(url.searchParams.get("offset"))),
+      [`GET /api/v1/save-uploads/${uploadId}`]: () => Promise.resolve(jsonResponse({
         id: uploadId, sizeBytes: size, receivedBytes: 3 * chunkSize, chunkSizeBytes: chunkSize,
         expiresAtMs: Date.now() + 60_000, completed: false,
       })),
-      [`POST /api/v1/saves/uploads/${uploadId}/commit`]: (_url, init) => {
+      [`POST /api/v1/save-uploads/${uploadId}/commit`]: (_url, init) => {
         expect(init?.body).toBeInstanceOf(FormData);
         expect((init?.body as FormData).get("screenshot")).toBeInstanceOf(File);
         return Promise.resolve(jsonResponse({ id: draft.id, version: 1 }));
@@ -126,19 +126,19 @@ describe("chunked resumable save upload", () => {
     let commitCount = 0;
 
     const routes: Record<string, (url: URL) => Promise<Response>> = {
-      "POST /api/v1/saves/uploads": () => {
+      "POST /api/v1/save-uploads": () => {
         createCount += 1;
         return Promise.resolve(jsonResponse({
           id: uploadId, sizeBytes: size, receivedBytes: createCount === 1 ? 0 : size,
           chunkSizeBytes: chunkSize, expiresAtMs: Date.now() + 60_000, completed: createCount > 1,
         }));
       },
-      [`PUT /api/v1/saves/uploads/${uploadId}/chunks`]: (url) => {
+      [`PUT /api/v1/save-uploads/${uploadId}/chunks`]: (url) => {
         putCount += 1;
         const next = Math.min(size, Number(url.searchParams.get("offset")) + chunkSize);
         return Promise.resolve(jsonResponse({ receivedBytes: next, completed: next === size }));
       },
-      [`POST /api/v1/saves/uploads/${uploadId}/commit`]: () => {
+      [`POST /api/v1/save-uploads/${uploadId}/commit`]: () => {
         commitCount += 1;
         if (commitCount === 1) {
           return Promise.resolve(jsonResponse({ code: "CONTEXT_EXPIRED", message: "expired" }, 409));

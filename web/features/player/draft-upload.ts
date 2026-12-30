@@ -95,7 +95,7 @@ async function commitChunked(
   onProgress?: (progress: SaveUploadProgress) => void,
 ) {
   const session = result(
-    await api.POST("/api/v1/saves/uploads", {
+    await api.POST("/api/v1/save-uploads", {
       body: {
         metadata: { ...draft.metadata, runId },
         saveId: draft.saveId,
@@ -111,11 +111,11 @@ async function commitChunked(
     const end = Math.min(session.sizeBytes, received + session.chunkSizeBytes);
     const chunk = draft.payload.slice(received, end);
     const next = await sendBinaryChunk({
-      url: `/api/v1/saves/uploads/${encodeURIComponent(session.id)}/chunks?offset=${received}`,
+      url: `/api/v1/save-uploads/${encodeURIComponent(session.id)}/chunks?offset=${received}`,
       chunk,
       onConflict: async () =>
         result(
-          await api.GET("/api/v1/saves/uploads/{uploadId}", {
+          await api.GET("/api/v1/save-uploads/{uploadId}", {
             params: { path: { uploadId: session.id } },
           }),
         ).receivedBytes,
@@ -141,7 +141,7 @@ async function commitChunked(
     );
   }
   return upload<Schema<"Save">>(
-    `/api/v1/saves/uploads/${encodeURIComponent(session.id)}/commit`,
+    `/api/v1/save-uploads/${encodeURIComponent(session.id)}/commit`,
     form,
     "POST",
   );
