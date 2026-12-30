@@ -233,7 +233,8 @@ describe("BackupManager", () => {
     fireEvent.click(screen.getByRole("button", { name: "前往存储与配置" }));
 
     expect(await screen.findByText("1. 远程存储（S3）配置")).toBeInTheDocument();
-    // Save button stays hidden until connection test passes.
+    // Path-Style defaults to checked; Save button stays hidden until connection test passes.
+    expect(screen.getByLabelText(/使用 Path-Style/)).toBeChecked();
     expect(screen.queryByRole("button", { name: "保存 S3 配置" })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Bucket 名称（必填）"), { target: { value: "my-bucket" } });

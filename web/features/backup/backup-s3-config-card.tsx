@@ -267,7 +267,7 @@ export function S3StorageSetupCard({
   const [prefix, setPrefix] = useState("retrom");
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecretAccessKey] = useState("");
-  const [forcePathStyle, setForcePathStyle] = useState(false);
+  const [forcePathStyle, setForcePathStyle] = useState(true);
   const [testedSignature, setTestedSignature] = useState("");
 
   const normalizedPrefix = prefix.trim().replace(/^\/+|\/+$/g, "") || "retrom";
