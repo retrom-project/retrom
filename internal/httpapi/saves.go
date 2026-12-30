@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +11,7 @@ import (
 	"strings"
 
 	"retrom/internal/model"
+	"retrom/internal/storage"
 )
 
 func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -91,14 +94,22 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
-	etag := ""
-	if file.SHA256 != "" {
-		etag = "\"sha256-" + file.SHA256 + "\""
-	}
+	etag := saveFileETag(file, image)
 	if image {
 		return s.serveManagedFile(w, r, file.Key, "private, max-age=300, must-revalidate, no-transform", "", etag)
 	}
 	return s.serveManagedFile(w, r, file.Key, "private, no-store, no-transform", "", etag)
+}
+
+func saveFileETag(file storage.File, image bool) string {
+	if file.SHA256 != "" {
+		return "\"sha256-" + file.SHA256 + "\""
+	}
+	if image && file.Key != "" {
+		sum := sha256.Sum256([]byte(file.Key))
+		return "\"key-" + hex.EncodeToString(sum[:16]) + "\""
+	}
+	return ""
 }
 
 func removeMultipart(form *multipart.Form) {

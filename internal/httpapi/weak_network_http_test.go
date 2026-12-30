@@ -14,6 +14,7 @@ import (
 	"retrom/internal/model"
 	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
+	"retrom/internal/storage"
 )
 
 func TestRespondCompressesLargeJSONAndSkipsSmallJSON(t *testing.T) {
@@ -159,5 +160,23 @@ func TestUC2AllowlistAndUploadChunkSize(t *testing.T) {
 	}
 	if model.UploadChunkBytes != 4*1024*1024 {
 		t.Fatalf("UploadChunkBytes=%d want 4 MiB", model.UploadChunkBytes)
+	}
+}
+
+func TestSaveScreenshotETagFallbackFromImmutableStorageKey(t *testing.T) {
+	t.Parallel()
+	tagA := saveFileETag(storage.File{Key: "saves/save-1/uuid-a"}, true)
+	tagB := saveFileETag(storage.File{Key: "saves/save-1/uuid-b"}, true)
+	if tagA == "" || tagB == "" || tagA == tagB {
+		t.Fatalf("expected distinct non-empty key ETags, got %q and %q", tagA, tagB)
+	}
+	if !strings.HasPrefix(tagA, "\"key-") || !strings.HasSuffix(tagA, "\"") {
+		t.Fatalf("unexpected screenshot ETag format: %q", tagA)
+	}
+	if shaTag := saveFileETag(storage.File{Key: "saves/save-1/uuid-a", SHA256: "abc"}, true); shaTag != "\"sha256-abc\"" {
+		t.Fatalf("expected sha256 ETag when present, got %q", shaTag)
+	}
+	if payloadTag := saveFileETag(storage.File{Key: "saves/save-1/uuid-a"}, false); payloadTag != "" {
+		t.Fatalf("expected empty ETag for non-image without sha256, got %q", payloadTag)
 	}
 }
