@@ -11,16 +11,13 @@ export function RemotePlayerBar({
   joiningSeat,
   muted,
   statsOpen,
-  controlsAvailable,
-  controlsOpen,
-  controlsButtonRef,
   inputMappingAvailable,
   inputMappingOpen,
+  inputMappingButtonRef,
   touchAvailable,
   touchEnabled,
   onBack,
   onQuickJoin,
-  onToggleControls,
   onToggleInputMapping,
   onToggleTouch,
   onToggleStats,
@@ -34,16 +31,13 @@ export function RemotePlayerBar({
   joiningSeat: boolean;
   muted: boolean;
   statsOpen: boolean;
-  controlsAvailable: boolean;
-  controlsOpen: boolean;
-  controlsButtonRef: RefObject<HTMLButtonElement | null>;
   inputMappingAvailable?: boolean;
   inputMappingOpen?: boolean;
+  inputMappingButtonRef?: RefObject<HTMLButtonElement | null>;
   touchAvailable: boolean;
   touchEnabled: boolean;
   onBack: () => void;
   onQuickJoin: () => void;
-  onToggleControls: () => void;
   onToggleInputMapping?: () => void;
   onToggleTouch: () => void;
   onToggleStats: () => void;
@@ -74,27 +68,16 @@ export function RemotePlayerBar({
             <span className="remote-btn-label">{joiningSeat ? "入座中…" : `加入 ${nextFreePort + 1}P`}</span>
           </button>
         ) : null}
-        {controlsAvailable ? (
-          <button
-            ref={controlsButtonRef}
-            className="button secondary"
-            aria-pressed={controlsOpen}
-            onClick={onToggleControls}
-            aria-label="按键说明"
-          >
-            <AppIcon name="keyboard" />
-            <span className="remote-btn-label">按键说明</span>
-          </button>
-        ) : null}
         {inputMappingAvailable && onToggleInputMapping ? (
           <button
+            ref={inputMappingButtonRef}
             className="button secondary"
             aria-pressed={Boolean(inputMappingOpen)}
             onClick={onToggleInputMapping}
-            aria-label="按键设置"
+            aria-label="自定义按键"
           >
-            <AppIcon name="settings" />
-            <span className="remote-btn-label">按键设置</span>
+            <AppIcon name="gamepad-2" />
+            <span className="remote-btn-label">自定义按键</span>
           </button>
         ) : null}
         {touchAvailable ? (
