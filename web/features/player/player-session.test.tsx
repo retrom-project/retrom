@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type {
   PlayerRuntimeV1,
   RuntimeEventV1,
   RuntimeStateV1,
 } from "./runtime/contract";
+import { api } from "@/lib/api/client";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { runFixture, runtimeFixture } from "./player-test-fixture";
 import { formatStartupTransfer, STARTUP_RATE_STALL_MS } from "./startup-task-model";
@@ -486,4 +487,31 @@ it("keeps running state without calling pause when a non-pausable runtime return
   expect(instance.pause).not.toHaveBeenCalled();
   expect(view.container.textContent).toContain("RUNNING");
   view.unmount();
+});
+
+it("keeps startup RUNNING even when POST /api/v1/runs/{runId}/events fails transiently and retries in background", async () => {
+  vi.useFakeTimers();
+  try {
+    const instance = runningRuntime();
+    vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
+    vi.mocked(api.POST)
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValueOnce({ data: undefined, error: { code: "UNAVAILABLE", message: "retry" }, response: new Response(null, { status: 503 }) } as never)
+      .mockResolvedValueOnce({ data: {}, response: new Response(null, { status: 200 }) } as never);
+    const view = render(<Session run={sessionRun()} userId="owner-a" onSnapshot={async () => undefined} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(instance.mount).toHaveBeenCalledOnce();
+    expect(view.container.textContent).toContain("RUNNING");
+    expect(within(view.container).queryByRole("alert")).toBeNull();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(api.POST).toHaveBeenCalledTimes(3);
+    expect(within(view.container).queryByRole("alert")).toBeNull();
+    view.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });

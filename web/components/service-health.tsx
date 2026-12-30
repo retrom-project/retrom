@@ -9,8 +9,10 @@ type Health = {
   detail: string;
 };
 
-async function checkHealth(signal: AbortSignal): Promise<Health> {
-  const response = await fetch("/health/ready", { cache: "no-store", signal });
+let inflightHealthCheck: Promise<Health> | null = null;
+
+async function checkHealth(): Promise<Health> {
+  const response = await fetch("/api/v1/health/ready", { cache: "no-store" });
   if (response.ok) {
     return { state: "ready", detail: "服务已通过就绪检查。" };
   }
@@ -26,6 +28,15 @@ async function checkHealth(signal: AbortSignal): Promise<Health> {
   };
 }
 
+function loadSharedHealth(): Promise<Health> {
+  if (!inflightHealthCheck) {
+    inflightHealthCheck = checkHealth().finally(() => {
+      inflightHealthCheck = null;
+    });
+  }
+  return inflightHealthCheck;
+}
+
 export function ServiceHealth({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [health, setHealth] = useState<Health>({
@@ -33,20 +44,20 @@ export function ServiceHealth({ compact = false }: { compact?: boolean }) {
   });
   const buttonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const controller = new AbortController();
-    void checkHealth(controller.signal).then(
+    let active = true;
+    void loadSharedHealth().then(
       (next) => {
-        if (!controller.signal.aborted) {
+        if (active) {
           setHealth(next);
         }
       },
       () => {
-        if (!controller.signal.aborted) {
+        if (active) {
           setHealth({ state: "unavailable", detail: "服务连接失败，请检查网络后刷新页面。" });
         }
       },
     );
-    return () => controller.abort();
+    return () => { active = false; };
   }, []);
   const label = health.state === "checking"
     ? "正在检查服务" : health.state === "ready" ? "服务正常" : "服务存在异常";

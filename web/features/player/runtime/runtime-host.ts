@@ -7,6 +7,7 @@ import type {
 } from "./contract";
 import { prepareIsolatedFrame } from "./isolated-frame";
 import { prepareBlankFrame } from "./blank-frame";
+import { isRetryableHttpStatus, retryTransient } from "./retry";
 import type { ContentLoading } from "../content-loading";
 import {readTouchGamepadPreference} from "../touch-gamepad-preference";
 import {readTouchStickPreference} from "../touch-stick-preference";
@@ -117,16 +118,29 @@ export function createRuntimeHost(
       ) {
         throw new Error("PLAYER_RUNTIME_RESTORE_INVALID");
       }
-      const response = await fetch(descriptor.url, {
-        credentials: "same-origin",
+      const bytes = await retryTransient(
+        async () => {
+          const response = await fetch(descriptor.url, {
+            credentials: "same-origin",
+            signal,
+            cache: "no-store",
+            redirect: "error",
+          });
+          if (!response.ok) {
+            const err = new Error("PLAYER_RUNTIME_RESTORE_UNAVAILABLE") as Error & { retryable?: boolean };
+            err.retryable = isRetryableHttpStatus(response.status);
+            throw err;
+          }
+          return new Uint8Array(await response.arrayBuffer());
+        },
+        (error) => {
+          if (error instanceof Error && "retryable" in error) {
+            return (error as Error & { retryable?: boolean }).retryable === true;
+          }
+          return true;
+        },
         signal,
-        cache: "no-store",
-        redirect: "error",
-      });
-      if (!response.ok) {
-        throw new Error("PLAYER_RUNTIME_RESTORE_UNAVAILABLE");
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      );
       if (
         bytes.length !== descriptor.sizeBytes ||
         (await digest(bytes)) !== descriptor.sha256

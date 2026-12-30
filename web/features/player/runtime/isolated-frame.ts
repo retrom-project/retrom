@@ -1,4 +1,8 @@
 import type { LaunchEnvelopeV1, RuntimeWebResourceV1 } from "./contract";
+import { isRetryableHttpStatus, retryTransient } from "./retry";
+
+const ISOLATION_HANDSHAKE_TIMEOUT_MS = 30_000;
+
 export async function prepareIsolatedFrame(
   frame: HTMLIFrameElement,
   envelope: LaunchEnvelopeV1,
@@ -10,15 +14,28 @@ export async function prepareIsolatedFrame(
     `/__retrom/runtime-isolation/${runId}/shell.html`,
     resource.origin,
   );
-  const bridgeResponse = await fetch(resource.bridgeUrl, {
-    credentials: "same-origin",
+  const bridge = await retryTransient(
+    async () => {
+      const bridgeResponse = await fetch(resource.bridgeUrl, {
+        credentials: "same-origin",
+        signal,
+        redirect: "error",
+      });
+      if (!bridgeResponse.ok) {
+        const err = new Error("PLAYER_RUNTIME_BRIDGE_UNAVAILABLE") as Error & { retryable?: boolean };
+        err.retryable = isRetryableHttpStatus(bridgeResponse.status);
+        throw err;
+      }
+      return bridgeResponse.text();
+    },
+    (error) => {
+      if (error instanceof Error && "retryable" in error) {
+        return (error as Error & { retryable?: boolean }).retryable === true;
+      }
+      return true;
+    },
     signal,
-    redirect: "error",
-  });
-  if (!bridgeResponse.ok) {
-    throw new Error("PLAYER_RUNTIME_BRIDGE_UNAVAILABLE");
-  }
-  const bridge = await bridgeResponse.text();
+  );
   if (bridge.length > 2 * 1024 * 1024) {
     throw new Error("PLAYER_RUNTIME_BRIDGE_INVALID");
   }
@@ -31,7 +48,7 @@ export async function prepareIsolatedFrame(
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(
       () => finish(new Error("PLAYER_RUNTIME_FRAME_TIMEOUT")),
-      10_000,
+      ISOLATION_HANDSHAKE_TIMEOUT_MS,
     );
     function finish(error?: Error) {
       clearTimeout(timeout);

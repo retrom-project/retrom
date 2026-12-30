@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
-import { api, result, ApiError } from "@/lib/api/client";
+import { api, result } from "@/lib/api/client";
 import { useResource } from "@/lib/use-resource";
 import { ResourceState } from "@/components/resource-state";
 import { useAuth } from "@/features/auth/auth-provider";
@@ -132,11 +132,22 @@ function PlayerContent({
   const exitRequest = useRef<() => void>(() => {});
   const exitDismiss = useRef<() => boolean>(() => false);
   const [saveChoice, setSaveChoice] = useState(false);
-  const controlGuide = usePlayerControlGuide(envelope);
-  const inputProfiles = usePlayerInputProfiles(envelope, run.gameId);
+  const [activeLoading, setActiveLoading] = useState<ContentLoading>(contentLoading);
+  const controlGuide = usePlayerControlGuide(envelope, run);
+  const inputProfiles = usePlayerInputProfiles(envelope, run.gameId, run);
   const inputEditable = useInputProfileEditable();
   const [restore, setRestore] = useState<RuntimeFinalSnapshotV1 | null>(null);
   const [restartKey, setRestartKey] = useState(0);
+  const canSwitchToOnDemand =
+    activeLoading === "PRELOAD" &&
+    envelope.runtime.capabilities.contentLoading !== "PRELOAD_ONLY";
+  const retryStartup = useCallback(() => {
+    setRestartKey((value) => value + 1);
+  }, []);
+  const switchToOnDemand = useCallback(() => {
+    setActiveLoading("ON_DEMAND");
+    setRestartKey((value) => value + 1);
+  }, []);
   const hostRoom = usePlayerHostRoom(run, envelope, initialRoomId, reportError);
   const { commit, settle } = saves;
   const openExitMenu = useCallback(() => exitRequest.current(), []);
@@ -170,7 +181,7 @@ function PlayerContent({
     restore,
     unmountSnapshot,
     ownerId,
-    contentLoading,
+    activeLoading,
     saves.settle,
     !orientation.blocked && inputProfiles.ready,
     restartKey,
@@ -208,16 +219,9 @@ function PlayerContent({
     presentation.stop();
     try {await runtime.current?.exit();}
     finally {await presentation.restore();}
-    if (!saves.draft) {
-      const response = await api.DELETE("/api/v1/runs/{runId}", { params: { path: { runId: run.id } } });
-      if (response.error) { throw new ApiError(response.error.code, response.error.message, response.response.status); }
-    }
+    if (!saves.draft) { await closeRunBestEffort(run.id); }
     if (immersive) { markImmersivePlayerReturn(); }
-    router.replace(
-      returnTo.startsWith("/") && !returnTo.startsWith("//")
-        ? returnTo
-        : "/library",
-    );
+    router.replace(returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/library");
   }
   const exit = usePlayerExit({ runtime, immersive, native, hasDraft: !!saves.draft, saving: saves.busy, retry: saves.retry, capture: saves.capture, leave, reportError });
   useEffect(() => {
@@ -305,7 +309,7 @@ function PlayerContent({
       <PlayerSecondaryOverlays
         {...{
           run, ownerId, envelope, runtime, state, mobile, immersive, native, availability, saves,
-          debugOpen, hostNetwork, networkWaiting, contentLoading, settings, volume, toggleMute,
+          debugOpen, hostNetwork, networkWaiting, contentLoading: activeLoading, settings, volume, toggleMute,
           hud, saveChoice, setSaveChoice, controlGuide, inputProfiles, routingSnapshot,
           canEditInput, openInputMapping, restoreGameFocus, stick, editor, exit, ended, hostRoom,
           shareFallbackUrl: gameShare.fallbackUrl, onCloseShareFallback: gameShare.closeFallback,
@@ -322,6 +326,8 @@ function PlayerContent({
             void runtime.current?.respondToStartupInteraction?.(startupInteraction.id, choiceId).catch(failure => reportError(failure.message));
           },
           onCancelStartup: () => { void runtime.current?.exit().then(() => leave()).catch(failure => reportError(failure.message)); },
+          onRetryStartup: retryStartup,
+          onSwitchToOnDemand: canSwitchToOnDemand ? switchToOnDemand : undefined,
           onRetry: () => void saves.retry(runtime.current),
           onRestore: () => setRestore(saves.preview),
           onReturn: requestExitMenu,
@@ -329,6 +335,17 @@ function PlayerContent({
       />
     </div>
   );
+}
+
+async function closeRunBestEffort(runId: string) {
+  try {
+    await api.DELETE("/api/v1/runs/{runId}", {
+      params: { path: { runId } },
+      signal: AbortSignal.timeout(4_000),
+    });
+  } catch {
+    // Best-effort run close must never trap the player on an offline or flaky link.
+  }
 }
 
 function cancelPlayerOverlay({ editor, controlGuide, inputProfiles, shareFallback, exit, allowExitCancel, closeSaveChoice }: {

@@ -9,6 +9,7 @@ import { ResourceState } from "@/components/resource-state";
 import { useResource } from "@/lib/use-resource";
 import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { rememberGameReturnPath } from "@/lib/return-path";
+import { coverThumbUrl } from "@/lib/media-url";
 import { resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import type { Game, Directory, Schema } from "@/lib/api/types";
 import { loadCatalog, loadDirectories, loadGames, loadTags } from "@/features/library/api";
@@ -241,7 +242,7 @@ export function AdminGameCover({ game, platformLabel }: { game: Game; platformLa
   return (
     <div className="admin-game-thumb">
       {cover ? (
-        <Image src={cover.url} alt={`${game.title} 封面`} fill sizes="102px" unoptimized />
+        <Image src={coverThumbUrl(cover.url)} alt={`${game.title} 封面`} fill sizes="102px" unoptimized />
       ) : (
         <span><strong>{game.title}</strong><small>{platformLabel ?? game.platformId}</small></span>
       )}

@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { api, configureClient, result } from "@/lib/api/client";
+import { api, ApiError, configureClient, result } from "@/lib/api/client";
+import { isRetryableHttpStatus, retryTransient } from "@/features/player/runtime/retry";
 import { clearListScrollCache } from "@/lib/list-scroll-cache";
 import { clearRuntimeCatalogCache } from "@/lib/runtime-catalog";
 import { clearViewCache, syncViewCacheScope } from "@/lib/view-cache";
@@ -49,7 +50,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let pending: Promise<void> | null = null;
     pending = (async () => {
       try {
-        const next = result(await api.GET("/api/v1/auth/context"));
+        const next = await retryTransient(
+          async () => result(await api.GET("/api/v1/auth/context")),
+          (failure) =>
+            mounted.current &&
+            syncGeneration.current === generation &&
+            (!(failure instanceof ApiError) || isRetryableHttpStatus(failure.status)),
+          undefined,
+          [500, 1_500],
+        );
         if (mounted.current && syncGeneration.current === generation) {
           accept(next);
         }

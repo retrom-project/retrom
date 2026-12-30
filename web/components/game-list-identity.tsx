@@ -2,6 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
+import { coverThumbUrl } from "@/lib/media-url";
 import type { Game } from "@/lib/api/types";
 
 export function GameListIdentity({
@@ -18,7 +19,7 @@ export function GameListIdentity({
     <Link className="library-list-main" href={href} onClick={onClick}>
       <span className="library-list-thumb">
         {cover ? (
-          <Image src={cover.url} alt="" fill sizes="48px" unoptimized />
+          <Image src={coverThumbUrl(cover.url)} alt="" fill sizes="48px" unoptimized />
         ) : (
           <BrandMark variant="glyph" className="library-list-thumb-fallback" />
         )}
