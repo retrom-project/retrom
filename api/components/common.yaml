@@ -1331,7 +1331,12 @@
             }
           },
           "featuredSave": {
-            "$ref": "#/components/schemas/Save"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Save"
+              }
+            ],
+            "nullable": true
           },
           "favorites": {
             "type": "array",

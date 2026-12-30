@@ -2013,7 +2013,7 @@ export interface components {
         Home: {
             recent: components["schemas"]["RecentGame"][];
             saves: components["schemas"]["Save"][];
-            featuredSave?: components["schemas"]["Save"];
+            featuredSave?: components["schemas"]["Save"] | null;
             favorites: components["schemas"]["Game"][];
             directories: components["schemas"]["Directory"][];
             summary: {

@@ -62,7 +62,7 @@ type (
 		Summary      HomeSummary `json:"summary"`
 		Recent       []Recent    `json:"recent"`
 		Saves        []Save      `json:"saves"`
-		FeaturedSave *Save       `json:"featuredSave,omitempty"`
+		FeaturedSave *Save       `json:"featuredSave"`
 		Favorites    []Game      `json:"favorites"`
 		Directories  []Directory `json:"directories"`
 	}
