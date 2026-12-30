@@ -102,3 +102,66 @@ func TestParentFileSetPreservesEachOriginalArchive(t *testing.T) {
 		}
 	}
 }
+
+func TestTreePlaintextCompressiblePolicy(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		path string
+		size int64
+		want bool
+	}{
+		{"json in range", "data/Map001.json", 4096, true},
+		{"uppercase json", "DATA/SYSTEM.JSON", 1024, true},
+		{"js at max limit", "js/plugins.js", 2 * 1024 * 1024, true},
+		{"ks script", "scenario/first.ks", 8192, true},
+		{"tjs script", "startup.tjs", 2048, true},
+		{"lua script", "script/main.lua", 4096, true},
+		{"css stylesheet", "css/game.css", 2048, true},
+		{"html entry", "index.html", 2048, true},
+		{"txt script", "nscript.txt", 4096, true},
+		{"too small json", "data/tiny.json", 1023, false},
+		{"too large json", "data/huge.json", 2*1024*1024 + 1, false},
+		{"binary png", "img/title.png", 65536, false},
+		{"binary ogg", "audio/bgm.ogg", 65536, false},
+		{"binary wasm", "engine.wasm", 65536, false},
+		{"binary archive", "data.xp3", 65536, false},
+	}
+
+	byKey := make(map[string]model.ContentFile, len(cases))
+	keys := make([]string, 0, len(cases))
+	for _, tc := range cases {
+		byKey[tc.path] = model.ContentFile{LogicalKey: tc.path, SizeBytes: tc.size, SHA256: "abc"}
+		keys = append(keys, tc.path)
+	}
+
+	for _, kind := range []string{"FILE_TREE", "NATIVE_WEB", "ISOLATED_WEB"} {
+		t.Run(kind, func(t *testing.T) {
+			plan := runtimeclient.Resource{Kind: kind, Files: keys}
+			selected, err := selectPlanFiles(byKey, plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotByPath := make(map[string]bool, len(selected))
+			for _, item := range selected {
+				gotByPath[item.LogicalPath] = item.Compressible
+			}
+			for _, tc := range cases {
+				if got := gotByPath[tc.path]; got != tc.want {
+					t.Errorf("%s %s (%s, %d bytes): Compressible=%v, want %v",
+						kind, tc.name, tc.path, tc.size, got, tc.want)
+				}
+			}
+		})
+	}
+
+	// Non-tree ROM blobs must never be marked compressible even when named .json.
+	romPlan := runtimeclient.Resource{Kind: "ROM_BLOB", Files: []string{"data/Map001.json"}}
+	romSelected, err := selectPlanFiles(byKey, romPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(romSelected) != 1 || romSelected[0].Compressible {
+		t.Fatalf("ROM_BLOB unexpectedly marked compressible: %+v", romSelected)
+	}
+}

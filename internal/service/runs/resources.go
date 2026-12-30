@@ -4,10 +4,18 @@ import (
 	"context"
 	"path"
 	"sort"
+	"strings"
 
 	"retrom/internal/model"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/storage"
+)
+
+const (
+	// MinCompressibleTreeBlobBytes skips tiny plaintext project files where HTTP compression overhead outweighs savings.
+	MinCompressibleTreeBlobBytes = 1024
+	// MaxCompressibleTreeBlobBytes bounds inline whole-file HTTP compression for project-tree plaintext assets.
+	MaxCompressibleTreeBlobBytes = 2 * 1024 * 1024
 )
 
 func (s *Service) resources(ctx context.Context, run *Context, files []model.ContentFile,
@@ -143,6 +151,20 @@ func prepareTreeBlobs(selected []Blob, plan runtimeclient.Resource) {
 	sort.Slice(selected, func(i, j int) bool { return selected[i].LogicalPath < selected[j].LogicalPath })
 	for i := range selected {
 		selected[i].ID = treeBlobID(plan.Role, plan.Ordinal, selected[i])
+		selected[i].Compressible = compressibleTreeBlob(selected[i].LogicalPath, selected[i].SizeBytes)
+	}
+}
+
+func compressibleTreeBlob(logicalPath string, sizeBytes int64) bool {
+	if sizeBytes < MinCompressibleTreeBlobBytes || sizeBytes > MaxCompressibleTreeBlobBytes {
+		return false
+	}
+	switch strings.ToLower(path.Ext(logicalPath)) {
+	case ".json", ".js", ".mjs", ".ks", ".tjs", ".lua", ".css", ".html", ".htm",
+		".txt", ".xml", ".svg", ".csv", ".ini", ".cfg", ".yaml", ".yml", ".rpy":
+		return true
+	default:
+		return false
 	}
 }
 
