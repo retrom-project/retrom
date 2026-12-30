@@ -148,6 +148,18 @@
     "/api/v1/saves/{saveId}/screenshot": {
       "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1{saveId}~1screenshot"
     },
+    "/api/v1/saves/uploads": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1uploads"
+    },
+    "/api/v1/saves/uploads/{uploadId}": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1uploads~1{uploadId}"
+    },
+    "/api/v1/saves/uploads/{uploadId}/chunks": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1uploads~1{uploadId}~1chunks"
+    },
+    "/api/v1/saves/uploads/{uploadId}/commit": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1uploads~1{uploadId}~1commit"
+    },
     "/api/v1/recent-games": {
       "$ref": "./domains/recent.yaml#/paths/~1api~1v1~1recent-games"
     },
@@ -526,6 +538,12 @@
       },
       "SaveCommitMetadata": {
         "$ref": "./components/common.yaml#/components/schemas/SaveCommitMetadata"
+      },
+      "SaveUploadRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/SaveUploadRequest"
+      },
+      "SaveUpload": {
+        "$ref": "./components/common.yaml#/components/schemas/SaveUpload"
       },
       "UserPage": {
         "$ref": "./components/common.yaml#/components/schemas/UserPage"

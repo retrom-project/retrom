@@ -1,5 +1,9 @@
 import type { Schema } from "@/lib/api/types";
-import { DraftIdentityMismatch, uploadWithRenewal } from "./draft-upload";
+import {
+  DraftIdentityMismatch,
+  uploadWithRenewal,
+  type SaveUploadProgress,
+} from "./draft-upload";
 import type { ProviderModuleV1, RuntimeCheckpointV1 } from "./runtime/contract";
 type ReclaimContentCache = ProviderModuleV1["reclaimContentCache"];
 export type SaveDraft = {
@@ -116,12 +120,17 @@ export async function listDrafts(userId: string): Promise<SaveDraft[]> {
     .filter((draft) => draft.userId === userId)
     .sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
-export async function uploadDraft(draft: SaveDraft, currentUserId: string, reclaim?: ReclaimContentCache) {
+export async function uploadDraft(
+  draft: SaveDraft,
+  currentUserId: string,
+  reclaim?: ReclaimContentCache,
+  onProgress?: (progress: SaveUploadProgress) => void,
+) {
   if (draft.userId !== currentUserId) {
     throw new Error("无法上传其他账号的存档。");
   }
   try {
-    const save = await uploadWithRenewal(draft);
+    const save = await uploadWithRenewal(draft, onProgress);
     await removeDraft(currentUserId, draft.id);
     return save;
   } catch (failure) {

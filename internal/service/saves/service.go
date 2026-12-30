@@ -24,10 +24,13 @@ import (
 )
 
 type Service struct {
-	Repository *persistence.Repository
-	Runs       *runs.Service
-	Storage    *storage.Store
-	Now        func() time.Time
+	Repository  *persistence.Repository
+	Runs        *runs.Service
+	Storage     *storage.Store
+	Uploads     storage.SaveUploads
+	Redis       Temporary
+	Now         func() time.Time
+	uploadState saveUploadState
 }
 
 func (s *Service) List(ctx context.Context,
