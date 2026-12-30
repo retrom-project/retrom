@@ -7,6 +7,7 @@ import { api, result } from "@/lib/api/client";
 import { formatTime } from "@/lib/format-time";
 import { useBrowserTimeZone } from "@/lib/use-browser-time-zone";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
+import { LogDetailSheet } from "./log-detail-sheet";
 import {
   APP_LOG_CATALOG_OPTIONS,
   APP_LOG_LEVEL_OPTIONS,
@@ -65,42 +66,57 @@ function RecentAnomalyChips({
   );
 }
 
-function LogEntryRow({ item, timeZone }: { item: AppLogEntry; timeZone: string }) {
+function LogEntryRow({
+  item,
+  timeZone,
+  selected,
+  onSelect,
+}: {
+  item: AppLogEntry;
+  timeZone: string;
+  selected: boolean;
+  onSelect: (entry: AppLogEntry) => void;
+}) {
   const badge = levelBadge(item.level);
   const repeated = item.repeatCount > 1;
+  const metaLine = [item.eventCode, item.targetKey].filter(Boolean).join(" · ");
 
   return (
-    <tr>
-      <td className="logs-col-time">
-        <div className="logs-time-stack">
-          <span>{formatTime(item.lastSeenAtMs, timeZone, "compact")}</span>
-          {repeated ? (
-            <small className="logs-meta-mono">
-              首次 {formatTime(item.firstSeenAtMs, timeZone, "compact")}
-            </small>
-          ) : null}
-        </div>
+    <tr
+      className={selected ? "is-selected" : undefined}
+      onClick={() => onSelect(item)}
+    >
+      <td className="logs-cell-nowrap">
+        {formatTime(item.lastSeenAtMs, timeZone, "compact")}
       </td>
-      <td className="logs-col-catalog">{catalogLabel(item.catalog)}</td>
-      <td className="logs-col-level">
+      <td className="logs-cell-nowrap">{catalogLabel(item.catalog)}</td>
+      <td className="logs-cell-nowrap">
         <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
       </td>
-      <td className="logs-col-content">
+      <td className="logs-cell-summary">
         <div className="logs-summary-line">
-          <strong>{item.summary}</strong>
+          <strong className="logs-summary-text" title={item.summary}>
+            {item.summary}
+          </strong>
           {repeated ? <span className="logs-repeat-pill">×{item.repeatCount}</span> : null}
         </div>
-        {item.eventCode || item.targetKey ? (
-          <div className="logs-meta-mono">
-            {[item.eventCode, item.targetKey].filter(Boolean).join(" · ")}
+        {metaLine ? (
+          <div className="logs-meta-line" title={metaLine}>
+            {metaLine}
           </div>
         ) : null}
-        {item.detail ? (
-          <details className="logs-detail-disclosure">
-            <summary>查看原始详情</summary>
-            <pre className="logs-detail-pre">{item.detail}</pre>
-          </details>
-        ) : null}
+      </td>
+      <td className="logs-cell-action">
+        <button
+          type="button"
+          className="button secondary"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(item);
+          }}
+        >
+          详情
+        </button>
       </td>
     </tr>
   );
@@ -111,7 +127,9 @@ function LogTableSection({
   loading,
   timeZone,
   offset,
+  selectedLogId,
   hasActiveFilters,
+  onSelectEntry,
   onPageChange,
   onResetFilters,
 }: {
@@ -119,7 +137,9 @@ function LogTableSection({
   loading: boolean;
   timeZone: string;
   offset: number;
+  selectedLogId: number | null;
   hasActiveFilters: boolean;
+  onSelectEntry: (entry: AppLogEntry) => void;
   onPageChange: (nextOffset: number) => void;
   onResetFilters: () => void;
 }) {
@@ -163,24 +183,38 @@ function LogTableSection({
           <p>
             {truncated
               ? `仅展示最新 ${total} 条记录（超过单页检索上限，请按模块、级别或关键字缩小范围）`
-              : `共 ${total} 条匹配记录 · 自动保留近 7 天`}
+              : `共 ${total} 条匹配记录 · 点击任意行查看完整错误详情 · 自动保留近 7 天`}
           </p>
         </div>
       </div>
       <div className="panel-body">
         <div className="table-wrap">
-          <table>
+          <table className="logs-table">
+            <colgroup>
+              <col className="logs-col-time" />
+              <col className="logs-col-catalog" />
+              <col className="logs-col-level" />
+              <col />
+              <col className="logs-col-action" />
+            </colgroup>
             <thead>
               <tr>
                 <th>最近发生</th>
                 <th>模块分类</th>
                 <th>级别</th>
-                <th>异常摘要与详情</th>
+                <th>异常摘要</th>
+                <th className="logs-th-action">操作</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <LogEntryRow key={item.id} item={item} timeZone={timeZone} />
+                <LogEntryRow
+                  key={item.id}
+                  item={item}
+                  timeZone={timeZone}
+                  selected={item.id === selectedLogId}
+                  onSelect={onSelectEntry}
+                />
               ))}
             </tbody>
           </table>
@@ -215,6 +249,83 @@ function LogTableSection({
   );
 }
 
+function LogFilterBar({
+  searchQuery,
+  catalogFilter,
+  levelFilter,
+  hasActiveFilters,
+  onSearchChange,
+  onCatalogChange,
+  onLevelChange,
+  onReset,
+}: {
+  searchQuery: string;
+  catalogFilter: AppLogCatalog | "";
+  levelFilter: AppLogLevel | "";
+  hasActiveFilters: boolean;
+  onSearchChange: (value: string) => void;
+  onCatalogChange: (value: AppLogCatalog | "") => void;
+  onLevelChange: (value: AppLogLevel | "") => void;
+  onReset: () => void;
+}) {
+  return (
+    <div className="filter-bar">
+      <div className="filter-controls">
+        <label className="filter-control filter-search">
+          <span className="filter-label">搜索摘要、事件码或对象</span>
+          <div className="search">
+            <input
+              type="search"
+              value={searchQuery}
+              placeholder="例如 connection refused、upload_failed 或路径关键字"
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </div>
+        </label>
+        <label className="filter-control">
+          <span className="filter-label">模块分类</span>
+          <select
+            value={catalogFilter}
+            onChange={(event) => {
+              const value = event.target.value;
+              onCatalogChange(isAppLogCatalog(value) ? value : "");
+            }}
+          >
+            <option value="">全部分类</option>
+            {APP_LOG_CATALOG_OPTIONS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="filter-control">
+          <span className="filter-label">日志级别</span>
+          <select
+            value={levelFilter}
+            onChange={(event) => {
+              const value = event.target.value;
+              onLevelChange(isAppLogLevel(value) ? value : "");
+            }}
+          >
+            <option value="">全部级别</option>
+            {APP_LOG_LEVEL_OPTIONS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {hasActiveFilters ? (
+          <button type="button" className="button secondary" onClick={onReset}>
+            重置筛选
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function AppLogsManager() {
   const { notify } = useToast();
   const timeZone = useBrowserTimeZone();
@@ -235,6 +346,7 @@ export function AppLogsManager() {
   const debouncedSearch = useDebouncedValue(searchQuery, 250);
   const [offset, setOffset] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
+  const [selectedLogId, setSelectedLogId] = useState<number | null>(null);
 
   const [page, setPage] = useState<AppLogPage | null>(null);
   const [loading, setLoading] = useState(true);
@@ -245,6 +357,7 @@ export function AppLogsManager() {
     setCatalogFilter(isAppLogCatalog(urlCatalog) ? urlCatalog : "");
     setLevelFilter(isAppLogLevel(urlLevel) ? urlLevel : "");
     setOffset(0);
+    setSelectedLogId(null);
   }
 
   const syncRouteFilters = useCallback(
@@ -266,6 +379,7 @@ export function AppLogsManager() {
     (nextCatalog: AppLogCatalog | "") => {
       setCatalogFilter(nextCatalog);
       setOffset(0);
+      setSelectedLogId(null);
       syncRouteFilters(nextCatalog, levelFilter);
     },
     [levelFilter, syncRouteFilters],
@@ -275,6 +389,7 @@ export function AppLogsManager() {
     (nextLevel: AppLogLevel | "") => {
       setLevelFilter(nextLevel);
       setOffset(0);
+      setSelectedLogId(null);
       syncRouteFilters(catalogFilter, nextLevel);
     },
     [catalogFilter, syncRouteFilters],
@@ -285,6 +400,7 @@ export function AppLogsManager() {
     setLevelFilter("");
     setSearchQuery("");
     setOffset(0);
+    setSelectedLogId(null);
     syncRouteFilters("", "");
   }, [syncRouteFilters]);
 
@@ -349,6 +465,10 @@ export function AppLogsManager() {
     };
   }, [catalogFilter, levelFilter, debouncedSearch, offset, reloadTick, notify]);
 
+  const items = page?.items ?? [];
+  const selectedIndex =
+    selectedLogId === null ? -1 : items.findIndex((item) => item.id === selectedLogId);
+  const selectedEntry = selectedIndex >= 0 ? items[selectedIndex] : null;
   const hasActiveFilters = Boolean(catalogFilter || levelFilter || searchQuery.trim());
 
   return (
@@ -374,72 +494,52 @@ export function AppLogsManager() {
         onSelectCatalog={updateCatalog}
       />
 
-      <div className="filter-bar">
-        <div className="filter-controls">
-          <label className="filter-control filter-search">
-            <span className="filter-label">搜索摘要、事件码或对象</span>
-            <div className="search">
-              <input
-                type="search"
-                value={searchQuery}
-                placeholder="例如 connection refused、upload_failed 或路径关键字"
-                onChange={(event) => {
-                  setOffset(0);
-                  setSearchQuery(event.target.value);
-                }}
-              />
-            </div>
-          </label>
-          <label className="filter-control">
-            <span className="filter-label">模块分类</span>
-            <select
-              value={catalogFilter}
-              onChange={(event) => {
-                const value = event.target.value;
-                updateCatalog(isAppLogCatalog(value) ? value : "");
-              }}
-            >
-              <option value="">全部分类</option>
-              {APP_LOG_CATALOG_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="filter-control">
-            <span className="filter-label">日志级别</span>
-            <select
-              value={levelFilter}
-              onChange={(event) => {
-                const value = event.target.value;
-                updateLevel(isAppLogLevel(value) ? value : "");
-              }}
-            >
-              <option value="">全部级别</option>
-              {APP_LOG_LEVEL_OPTIONS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {hasActiveFilters ? (
-            <button type="button" className="button secondary" onClick={resetFilters}>
-              重置筛选
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <LogFilterBar
+        searchQuery={searchQuery}
+        catalogFilter={catalogFilter}
+        levelFilter={levelFilter}
+        hasActiveFilters={hasActiveFilters}
+        onSearchChange={(value) => {
+          setOffset(0);
+          setSelectedLogId(null);
+          setSearchQuery(value);
+        }}
+        onCatalogChange={updateCatalog}
+        onLevelChange={updateLevel}
+        onReset={resetFilters}
+      />
 
       <LogTableSection
         page={page}
         loading={loading}
         timeZone={timeZone}
         offset={offset}
+        selectedLogId={selectedLogId}
         hasActiveFilters={hasActiveFilters}
-        onPageChange={setOffset}
+        onSelectEntry={(entry) => setSelectedLogId(entry.id)}
+        onPageChange={(nextOffset) => {
+          setSelectedLogId(null);
+          setOffset(nextOffset);
+        }}
         onResetFilters={resetFilters}
+      />
+
+      <LogDetailSheet
+        entry={selectedEntry}
+        timeZone={timeZone}
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < items.length - 1}
+        onPrev={() => {
+          if (selectedIndex > 0) {
+            setSelectedLogId(items[selectedIndex - 1].id);
+          }
+        }}
+        onNext={() => {
+          if (selectedIndex >= 0 && selectedIndex < items.length - 1) {
+            setSelectedLogId(items[selectedIndex + 1].id);
+          }
+        }}
+        onClose={() => setSelectedLogId(null)}
       />
     </div>
   );

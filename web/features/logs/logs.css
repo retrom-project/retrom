@@ -113,38 +113,70 @@
   font-weight: var(--weight-semibold);
 }
 
-.logs-col-time,
-.logs-col-catalog,
+.logs-table {
+  table-layout: fixed;
+}
+
+.logs-col-time {
+  width: 148px;
+}
+
+.logs-col-catalog {
+  width: 112px;
+}
+
 .logs-col-level {
+  width: 92px;
+}
+
+.logs-col-action {
+  width: 96px;
+}
+
+.logs-table tbody tr {
+  cursor: pointer;
+}
+
+.logs-table tbody tr.is-selected {
+  background: var(--surface-subtle);
+}
+
+.logs-cell-nowrap {
   white-space: nowrap;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
-.logs-time-stack {
-  display: grid;
-  gap: 2px;
+.logs-cell-summary {
+  min-width: 0;
+  vertical-align: middle;
 }
 
-.logs-col-content {
-  min-width: 320px;
-  vertical-align: top;
+.logs-th-action,
+.logs-cell-action {
+  text-align: right;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .logs-summary-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
 }
 
-.logs-summary-line strong {
+.logs-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
-  overflow-wrap: anywhere;
 }
 
 .logs-repeat-pill {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
@@ -157,40 +189,14 @@
   font-weight: var(--weight-semibold);
 }
 
-.logs-meta-mono {
+.logs-meta-line {
   margin-top: 2px;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--text-caption);
-  overflow-wrap: anywhere;
-}
-
-.logs-detail-disclosure {
-  margin-top: var(--space-2);
-}
-
-.logs-detail-disclosure summary {
-  cursor: pointer;
-  color: var(--purple-dark);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  user-select: none;
-}
-
-.logs-detail-pre {
-  margin: var(--space-2) 0 0;
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--navy-950);
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow-y: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .logs-pager {
@@ -206,6 +212,117 @@
 }
 
 .logs-pager-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.logs-detail-sheet {
+  width: min(620px, 92vw);
+}
+
+.logs-sheet-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.logs-sheet-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.logs-sheet-summary {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.logs-sheet-meta {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.logs-sheet-meta > div {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.logs-sheet-meta-wide {
+  grid-column: 1 / -1;
+}
+
+.logs-sheet-meta dt {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+}
+
+.logs-sheet-meta dd {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.logs-mono-inline {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+
+.logs-sheet-detail-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.logs-sheet-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.logs-sheet-detail-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.logs-sheet-detail-pre {
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--navy-950);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+
+.logs-sheet-footer-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.logs-sheet-footer-nav {
   display: flex;
   align-items: center;
   gap: var(--space-2);
