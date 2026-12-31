@@ -320,6 +320,24 @@ func TestReplacementRetainsLivemakerOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsQlieOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"gbk","gbkWrappers":true,"relaxedRuby":true}}},` +
+		`"content":{"kind":"QLIE_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"QLIE_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("GameData/data0.pack", "GameData/data1.pack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	options := cores["qlie"]["options"]
+	if content["kind"] != "QLIE_PROJECT" || content["entryFile"] != "" ||
+		options["textEncoding"] != "gbk" || options["gbkWrappers"] != true || options["relaxedRuby"] != true {
+		t.Fatalf("QLIE reviewer options lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
@@ -393,6 +411,18 @@ func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
 		options := retainedCoreOptions(t, manualPrev, manualNext, "kirikiri2", "data.xp3", "localization/patch.xp3")
 		assertOptionEquals(t, options, "overlayRoot", "localization")
 		assertOptionEquals(t, options, "engineMode", "KIRIKIRI_Z")
+	})
+
+	t.Run("qlie managed overlay change does not leak gbkWrappers across schemes", func(t *testing.T) {
+		qliePatched := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto",` +
+			`"gbkWrappers":true,"relaxedRuby":true,"overlayRoot":"game/.retrom/patches/cn"}}},` +
+			`"content":{"kind":"QLIE_PROJECT"}}`)
+		qlieUnpatched := json.RawMessage(`{"cores":{"qlie":{"options":{"textEncoding":"auto"}}},` +
+			`"content":{"kind":"QLIE_PROJECT"}}`)
+		options := retainedCoreOptions(t, qliePatched, qlieUnpatched, "qlie", "game/GameData/data0.pack")
+		assertOptionEquals(t, options, "overlayRoot", nil)
+		assertOptionEquals(t, options, "gbkWrappers", nil)
+		assertOptionEquals(t, options, "relaxedRuby", true)
 	})
 }
 

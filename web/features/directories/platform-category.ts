@@ -104,6 +104,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   psp: "handheld",
   psx: "console",
   pv1000: "console",
+  qlie: "visual-novel",
   reallive: "visual-novel",
   renpy: "visual-novel",
   rpgmaker: "runtime",

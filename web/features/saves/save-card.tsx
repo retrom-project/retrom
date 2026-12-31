@@ -207,6 +207,7 @@ function SaveResumeAction({
 }
 
 function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
+  const loading = compact ? "eager" : undefined;
   return (
     <div className={compact ? "game-detail-save-media" : "save-library-shot"}>
       {save.screenshotUrl ? (
@@ -218,6 +219,7 @@ function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
             aria-hidden="true"
             fill
             sizes="280px"
+            loading={loading}
             unoptimized
           />
           <Image
@@ -226,6 +228,7 @@ function SaveImage({ save, compact }: { save: Save; compact: boolean }) {
             alt={`${save.name}的截图`}
             fill
             sizes="280px"
+            loading={loading}
             unoptimized
           />
         </>

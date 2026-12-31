@@ -161,7 +161,7 @@ func shouldSkipManagedOverlayOption(key string, managedOverlay, overlayChanged b
 	if key == "overlayFontPath" {
 		return true
 	}
-	return overlayChanged && (key == "overlayRoot" || key == "textEncoding")
+	return overlayChanged && (key == "overlayRoot" || key == "textEncoding" || key == "gbkWrappers")
 }
 
 func optionalStringOption(raw json.RawMessage) string {
@@ -173,7 +173,7 @@ func optionalStringOption(raw json.RawMessage) string {
 }
 
 func isManagedPatchOverlay(path string) bool {
-	return strings.HasPrefix(path, ".retrom/patches/")
+	return strings.HasPrefix(path, ".retrom/patches/") || strings.Contains(path, "/.retrom/patches/")
 }
 
 func decodeObjects(firstRaw json.RawMessage, first any, secondRaw json.RawMessage, second any) error {

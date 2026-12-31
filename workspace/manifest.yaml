@@ -100,6 +100,7 @@
         "lavaxemu",
         "livenyan",
         "eka2l1",
+        "crysirror",
         "emulatorjs-frontend"
       ]
     },
@@ -958,6 +959,16 @@
       "gitlink": "git@github.com:retrom-project/EKA2L1.git",
       "defaultBranch": "retrom/g847a4d6b309b",
       "submodules": true,
+      "dependsOn": []
+    },
+    {
+      "id": "crysirror",
+      "path": "project/retrom-core/CrySirror",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/CrySirror.git",
+      "defaultBranch": "retrom/g673bb4977612",
+      "submodules": false,
+      "shallowClone": true,
       "dependsOn": []
     },
     {
