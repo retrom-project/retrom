@@ -232,6 +232,7 @@ const optionChoices: Record<string, Record<string, string>> = {
     wiimote: "Wii 遥控器（直握）",
     "wiimote-sideways": "Wii 遥控器（横握）",
     classic: "经典手柄（Classic Controller）",
+    "wiimote-motionplus": "Wii 遥控器 Plus（右摇杆体感）",
     "wiimote-motionplus-nunchuk": "Wii 遥控器 Plus + 双节棍（右摇杆体感）",
   },
   biosRegion: {
