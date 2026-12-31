@@ -228,10 +228,11 @@ const optionChoices: Record<string, Record<string, string>> = {
   },
   wiiController: {
     "wiimote-nunchuk": "Wii 遥控器 + 双节棍（默认）",
+    "wiimote-nunchuk-motion": "Wii 遥控器 + 双节棍（双摇杆体感姿态）",
     wiimote: "Wii 遥控器（直握）",
     "wiimote-sideways": "Wii 遥控器（横握）",
     classic: "经典手柄（Classic Controller）",
-    "wiimote-motionplus-nunchuk": "Wii 遥控器 Plus + 双节棍",
+    "wiimote-motionplus-nunchuk": "Wii 遥控器 Plus + 双节棍（右摇杆体感）",
   },
   biosRegion: {
     auto: "自动识别（默认）",
