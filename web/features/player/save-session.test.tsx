@@ -499,3 +499,46 @@ it("flushes a scheduled coalesced background sync immediately on explicit captur
     vi.useRealTimers();
   }
 });
+
+it("automatically retries uploading an unsynced draft when the browser regains connectivity", async () => {
+  const runtime = runtimeFixture();
+  vi.spyOn(runtime, "getCheckpointAvailability").mockReturnValue({ available: false, reason: "UNCHANGED" });
+  vi.mocked(uploadDraft)
+    .mockRejectedValueOnce(new Error("离线"))
+    .mockResolvedValueOnce({ id: "native-id", version: 1 } as Awaited<ReturnType<typeof uploadDraft>>);
+  const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
+  await act(() => result.current.capture(runtime, "EXPORT"));
+  expect(result.current.draft).not.toBeNull();
+
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+    await Promise.resolve();
+  });
+  expect(uploadDraft).toHaveBeenCalledTimes(2);
+  expect(result.current.draft).toBeNull();
+});
+
+it("exposes live chunked save upload progress and clears it once persistence settles", async () => {
+  const runtime = runtimeFixture();
+  vi.spyOn(runtime, "getCheckpointAvailability").mockReturnValue({ available: false, reason: "UNCHANGED" });
+  let finish!: (save: Awaited<ReturnType<typeof uploadDraft>>) => void;
+  vi.mocked(uploadDraft).mockImplementationOnce((_draft, _userId, _reclaim, onProgress) => {
+    onProgress?.({ uploadedBytes: 3 * 1024 * 1024, totalBytes: 6 * 1024 * 1024 });
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  const { result } = renderHook(() => useSaveSession(runFixture(), "user-a", true));
+  let pending!: Promise<boolean>;
+  await act(async () => {
+    pending = result.current.capture(runtime, "EXPORT");
+    await Promise.resolve();
+  });
+  expect(result.current.uploadProgress).toEqual({
+    uploadedBytes: 3 * 1024 * 1024,
+    totalBytes: 6 * 1024 * 1024,
+  });
+  await act(async () => {
+    finish({ id: "native-id", version: 1 } as Awaited<ReturnType<typeof uploadDraft>>);
+    expect(await pending).toBe(true);
+  });
+  expect(result.current.uploadProgress).toBeNull();
+});

@@ -1,14 +1,18 @@
 package httpapi
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"retrom/internal/model"
+	"retrom/internal/storage"
 )
 
 func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -21,7 +25,7 @@ func (s *Server) saves(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, page)
+	return respond(w, r, page)
 }
 
 func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -59,7 +63,7 @@ func (s *Server) writeSave(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, save)
+	return respond(w, r, save)
 }
 
 func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -74,7 +78,7 @@ func (s *Server) renameSave(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, value)
+	return respond(w, r, value)
 }
 
 func (s *Server) deleteSave(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -91,10 +95,22 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
-	if file.SHA256 != "" {
-		w.Header().Set("ETag", "\"sha256-"+file.SHA256+"\"")
+	etag := saveFileETag(file, image)
+	if image {
+		return s.serveManagedFile(w, r, file.Key, "private, max-age=300, must-revalidate, no-transform", "", etag)
 	}
-	return s.serveManaged(w, r, file.Key)
+	return s.serveManagedFile(w, r, file.Key, "private, no-store, no-transform", "", etag)
+}
+
+func saveFileETag(file storage.File, image bool) string {
+	if file.SHA256 != "" {
+		return "\"sha256-" + file.SHA256 + "\""
+	}
+	if image && file.Key != "" {
+		sum := sha256.Sum256([]byte(file.Key))
+		return "\"key-" + hex.EncodeToString(sum[:16]) + "\""
+	}
+	return ""
 }
 
 func removeMultipart(form *multipart.Form) {
@@ -103,4 +119,73 @@ func removeMultipart(form *multipart.Form) {
 			logMultipart(err)
 		}
 	}
+}
+
+func (s *Server) createSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.SaveUploadInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	upload, err := s.Saves.CreateUpload(r.Context(), p, input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, upload)
+}
+
+func (s *Server) getSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	upload, err := s.Saves.GetUpload(r.Context(), p, r.PathValue("uploadId"))
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, upload)
+}
+
+func (s *Server) writeSaveUploadChunk(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || offset < 0 {
+		return model.ErrInvalid
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, model.SaveUploadChunkBytes)
+	progress, err := s.Saves.WriteUploadChunk(r.Context(), p, r.PathValue("uploadId"), offset, r.Body)
+	if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
+		return model.ErrInvalid
+	}
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, progress)
+}
+
+func (s *Server) commitSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 11*1024*1024)
+	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
+		return fmt.Errorf("multipart save upload commit: %w", model.ErrInvalid)
+	}
+	defer removeMultipart(r.MultipartForm)
+	if len(r.MultipartForm.Value) != 0 {
+		return model.ErrInvalid
+	}
+	for name, parts := range r.MultipartForm.File {
+		if name != "screenshot" || len(parts) != 1 {
+			return model.ErrInvalid
+		}
+	}
+	var screenshot io.Reader
+	image, _, imageErr := r.FormFile("screenshot")
+	if imageErr == nil {
+		defer closeFile(image)
+		screenshot = image
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		return fmt.Errorf("save upload screenshot: %w", imageErr)
+	}
+	save, err := s.Saves.CommitUpload(r.Context(), p, r.PathValue("uploadId"), screenshot)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, save)
+}
+
+func (s *Server) deleteSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	return noContent(w, s.Saves.DeleteUpload(r.Context(), p, r.PathValue("uploadId")))
 }

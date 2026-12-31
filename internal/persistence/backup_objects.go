@@ -217,6 +217,37 @@ func (r *Repository) UpdateBackupObjectUploading(ctx context.Context, storageKey
  WHERE storage_key=$1`, storageKey, now)
 }
 
+func (r *Repository) ResetUploadingBackupObject(ctx context.Context, storageKey string, now int64) error {
+	return r.Execute(ctx, `UPDATE backup_object_tab SET status='pending',updated_at_ms=$2
+ WHERE storage_key=$1 AND status='uploading'`, storageKey, now)
+}
+
+func (r *Repository) ResetUploadingBackupObjects(ctx context.Context, now int64) (int64, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE backup_object_tab SET status='pending',updated_at_ms=$1
+ WHERE status='uploading'`, now)
+	if err != nil {
+		return 0, failure("reset uploading backup objects", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+func (r *Repository) HasBackupObjectsWithDifferentKeyID(ctx context.Context, keyID string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS(
+ SELECT 1 FROM backup_object_tab WHERE status<>'deleted' AND key_id<>$1
+)`, keyID).Scan(&exists)
+	return exists, failure("check backup key id conflict", err)
+}
+
+func (r *Repository) ClearAllBackupSyncIndex(ctx context.Context) error {
+	return r.Transaction(ctx, func(tx *Repository) error {
+		if err := tx.Execute(ctx, `DELETE FROM backup_object_chunk_tab`); err != nil {
+			return err
+		}
+		return tx.Execute(ctx, `DELETE FROM backup_object_tab`)
+	})
+}
+
 func (r *Repository) UpsertBackupObjectChunk(ctx context.Context, chunk model.BackupObjectChunk) error {
 	return r.Transaction(ctx, func(tx *Repository) error {
 		if err := tx.Execute(ctx, `INSERT INTO backup_object_chunk_tab (
@@ -302,34 +333,45 @@ func (r *Repository) ListBackupObjectChunksByKeys(ctx context.Context, keys []st
 }
 
 func (r *Repository) BackupStatusSummary(ctx context.Context) (model.BackupStatusSummary, error) {
-	rows, err := r.db.Query(ctx, `SELECT status,count(*),COALESCE(sum(plain_size_bytes),0)
+	summary, _, err := r.BackupStatusSummaryWithRemaining(ctx)
+	return summary, err
+}
+
+func (r *Repository) BackupStatusSummaryWithRemaining(ctx context.Context,
+) (model.BackupStatusSummary, int64, error) {
+	rows, err := r.db.Query(ctx, `SELECT status,count(*),COALESCE(sum(plain_size_bytes),0),
+ COALESCE(sum(GREATEST(0, plain_size_bytes - LEAST(plain_size_bytes, uploaded_chunks * chunk_size_bytes))),0)
  FROM backup_object_tab GROUP BY status`)
 	if err != nil {
-		return model.BackupStatusSummary{}, failure("summarize backup objects", err)
+		return model.BackupStatusSummary{}, 0, failure("summarize backup objects", err)
 	}
 	defer rows.Close()
 	var summary model.BackupStatusSummary
+	var remainingBytes int64
 	for rows.Next() {
 		var status string
-		var count, totalBytes int64
-		if err = rows.Scan(&status, &count, &totalBytes); err != nil {
-			return summary, failure("scan backup summary", err)
+		var count, totalBytes, remBytes int64
+		if err = rows.Scan(&status, &count, &totalBytes, &remBytes); err != nil {
+			return summary, 0, failure("scan backup summary", err)
 		}
 		bucket := model.BackupStatusBucket{Count: count, Bytes: totalBytes}
 		switch status {
 		case model.BackupStatusPending:
 			summary.Pending = bucket
+			remainingBytes += remBytes
 		case model.BackupStatusUploading:
 			summary.Uploading = bucket
+			remainingBytes += remBytes
 		case model.BackupStatusSynced:
 			summary.Synced = bucket
 		case model.BackupStatusFailed:
 			summary.Failed = bucket
+			remainingBytes += remBytes
 		case model.BackupStatusDeleted:
 			summary.Deleted = bucket
 		}
 	}
-	return summary, failure("iterate backup summary", rows.Err())
+	return summary, remainingBytes, failure("iterate backup summary", rows.Err())
 }
 
 func (r *Repository) ListBackupObjects(ctx context.Context, q model.BackupObjectQuery,
@@ -417,13 +459,29 @@ func (r *Repository) ListGCCandidateBackupObjects(ctx context.Context, deletedBe
 	return items, next, nil
 }
 
-func (r *Repository) DeleteBackupObjectAndChunks(ctx context.Context, storageKey string) error {
-	return r.Transaction(ctx, func(tx *Repository) error {
+// DeleteBackupObjectAndChunks removes a GC-eligible deleted backup object and its chunks atomically.
+// It returns false without touching chunks if the row was concurrently revived, replaced, or removed.
+func (r *Repository) DeleteBackupObjectAndChunks(ctx context.Context,
+	storageKey, remotePrefix string, deletedBeforeMs int64,
+) (bool, error) {
+	var deleted bool
+	err := r.Transaction(ctx, func(tx *Repository) error {
+		tag, execErr := tx.db.Exec(ctx, `DELETE FROM backup_object_tab
+ WHERE storage_key=$1 AND status='deleted' AND remote_prefix=$2 AND deleted_at_ms<=$3`,
+			storageKey, remotePrefix, deletedBeforeMs)
+		if execErr != nil {
+			return failure("delete GC backup object", execErr)
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
+		}
 		if err := tx.Execute(ctx, `DELETE FROM backup_object_chunk_tab WHERE storage_key=$1`, storageKey); err != nil {
 			return err
 		}
-		return tx.Execute(ctx, `DELETE FROM backup_object_tab WHERE storage_key=$1`, storageKey)
+		deleted = true
+		return nil
 	})
+	return deleted, err
 }
 
 func (r *Repository) SaveSyncedBackupObjectWithChunks(ctx context.Context,

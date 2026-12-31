@@ -41,7 +41,7 @@ export function GameCard({
       data-letter-highlight-phase={isJumpTarget ? String(highlightPhase ?? 0) : undefined}
     >
       <div className="library-game-cover">
-        <Link href={target} aria-label={`打开${game.title}`} onClick={remember}>
+        <Link href={target} prefetch={false} aria-label={`打开${game.title}`} onClick={remember}>
           {cover ? (
             <Image
               src={cover.url}
@@ -87,7 +87,7 @@ export function GameCard({
       </div>
       <div className="library-game-body">
         <div className="library-game-title-row">
-          <Link href={target} onClick={remember}>
+          <Link href={target} prefetch={false} onClick={remember}>
             <h2 title={game.title}>{game.title}</h2>
           </Link>
           <button aria-label={`整理${game.title}的收藏夹`} onClick={() => setOrganizing(true)}>

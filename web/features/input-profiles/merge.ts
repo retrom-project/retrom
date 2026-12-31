@@ -1,6 +1,6 @@
 import type { Schema } from "@/lib/api/types";
 import { resolveBindingVariant, type ControlGuideLookup } from "@/lib/control-guide";
-import { formatGamepadSource, formatKeyCode, gamepadSourceKey } from "./key-labels";
+import { gamepadSourceKey } from "./key-labels";
 import type {
   BindingConflict,
   BindingSource,
@@ -421,52 +421,6 @@ export function detectBindingConflicts(
     ? detectKeyboardConflicts(schema, draft, targetPort, targetActionId, candidate as string, limit, actionLabels)
     : detectGamepadConflicts(schema, draft, targetPort, targetActionId, gamepadSourceKey(candidate as GamepadSource), actionLabels);
   return conflicts.length > 0 ? { kind: "conflicts", conflicts } : { kind: "none" };
-}
-
-export function applyResolvedBindingsToGuide(
-  guide: Schema<"ControlGuideVariant"> | null,
-  schema: InputSchemaVariant | null,
-  resolved: ResolvedInputBindings | null,
-): Schema<"ControlGuideVariant"> | null {
-  if (!guide || !schema || !resolved) {
-    return guide;
-  }
-  const buildGroups = (port: PortIndex, device: InputDeviceKind): Schema<"ControlGroup">[] => {
-    const byGroup = new Map<InputActionSpec["group"], Schema<"ControlBindingEntry">[]>();
-    for (const action of schema.actions) {
-      const keys = device === "keyboard"
-        ? (resolved.ports[port].keyboard[action.id] ?? []).map(formatKeyCode)
-        : (resolved.ports[port].gamepad[action.id] ?? []).map(formatGamepadSource);
-      if (!keys.length) { continue; }
-      const list = byGroup.get(action.group) ?? [];
-      list.push({ action: action.label, keys, ...(action.note ? { note: action.note } : {}) });
-      byGroup.set(action.group, list);
-    }
-    const groups: Schema<"ControlGroup">[] = [];
-    for (const [groupKey, bindings] of byGroup) {
-      const prefix = port > 0 ? `${port + 1}P · ` : "";
-      groups.push({ title: `${prefix}${ACTION_GROUP_LABELS[groupKey]}`, bindings });
-    }
-    return groups;
-  };
-
-  const schemes = guide.schemes.map((scheme): Schema<"ControlScheme"> => {
-    if (scheme.device === "keyboard" && schema.mode === "STANDARD_PAD") {
-      const groups: Schema<"ControlGroup">[] = [];
-      for (const port of ALL_PORTS) {
-        if (port >= schema.maxLocalPorts) { continue; }
-        groups.push(...buildGroups(port, "keyboard"));
-      }
-      return groups.length > 0 ? { ...scheme, groups } : scheme;
-    }
-    if (scheme.device === "gamepad") {
-      const groups = buildGroups(0, "gamepad");
-      return groups.length > 0 ? { ...scheme, groups } : scheme;
-    }
-    return scheme;
-  });
-
-  return { ...guide, schemes };
 }
 
 export function isDraftDirty(

@@ -229,3 +229,27 @@ func assertS3StoreDeleteAndNotFound(t *testing.T, store *S3Store) {
 		t.Fatalf("expected ErrNotFound on head missing, got %v", err)
 	}
 }
+
+func TestS3StoreClassifiesUnreachableAndMissingBucketAsRemoteUnavailable(t *testing.T) {
+	fake := &fakeS3Server{bucket: "other-bucket", objects: make(map[string][]byte)}
+	srv := httptest.NewServer(fake)
+	missingBucketStore, err := NewS3(S3Config{
+		Endpoint: srv.URL, Region: "auto", Bucket: "wrong-bucket",
+		AccessKeyID: "ak", SecretAccessKey: "sk", ForcePathStyle: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, listErr := missingBucketStore.ListObjects(t.Context(), "retrom/snapshots/"); !errors.Is(
+		listErr, ErrRemoteUnavailable,
+	) {
+		t.Fatalf("expected ErrRemoteUnavailable for missing bucket, got %v", listErr)
+	}
+	// Close the server to simulate connection refused.
+	srv.Close()
+	if _, listErr := missingBucketStore.ListObjects(t.Context(), "retrom/snapshots/"); !errors.Is(
+		listErr, ErrRemoteUnavailable,
+	) {
+		t.Fatalf("expected ErrRemoteUnavailable for connection refused, got %v", listErr)
+	}
+}

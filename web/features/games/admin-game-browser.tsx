@@ -2,11 +2,14 @@
 import { useHorizontalWheel } from "@/lib/use-horizontal-wheel";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { BrowserTime } from "@/components/browser-time";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
 import { useResource } from "@/lib/use-resource";
+import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
+import { rememberGameReturnPath } from "@/lib/return-path";
+import { coverThumbUrl } from "@/lib/media-url";
 import { resolveCoreDisplayName, resolvePlatformDisplayName } from "@/lib/runtime-catalog";
 import type { Game, Directory, Schema } from "@/lib/api/types";
 import { loadCatalog, loadDirectories, loadGames, loadTags } from "@/features/library/api";
@@ -20,17 +23,38 @@ import { ReviewApprovalStatus } from "./review-approval-status";
 type AdminKind = "admin" | "review";
 
 export function AdminGameBrowser({ kind, initial }: { kind: AdminKind; initial: ListFilters }) {
-  const { values, query, update } = useLibraryQuery(initial);
+  const { values, query, update, currentHref } = useLibraryQuery(initial);
+  const href = currentHref();
+  const listRef = useRef<HTMLDivElement>(null);
+  const restore = useListScrollRestoreTarget<Schema<"GamePage">>(href, true);
   const loader = useCallback(() => loadGames(kind, query), [kind, query]);
-  const games = useResource(loader);
+  const games = useResource(loader, {
+    initialData: restore.restoreTarget?.kind === "snapshot" ? restore.restoreTarget.page : null,
+  });
   const directories = useResource(loadDirectories);
   const tags = useResource(loadTags);
   const catalog = useResource(loadCatalog);
   const review = kind === "review";
   const approval = useReviewApproval(query, () => { update({ offset: 0 }, false); games.reload(); });
+  const captureBeforeNavigate = useListScrollRestoreSync({
+    restoreTarget: restore.restoreTarget,
+    href,
+    viewMode: "list",
+    enabled: true,
+    page: games.data,
+    loading: games.loading,
+    containerRef: listRef,
+  });
+  const handleOpenGame = useCallback(
+    (gameId: string) => {
+      rememberGameReturnPath(gameId, href);
+      captureBeforeNavigate(gameId);
+    },
+    [href, captureBeforeNavigate],
+  );
 
   return (
-    <div className={review ? "review-library" : "admin-game-library"}>
+    <div className={review ? "review-library" : "admin-game-library"} ref={listRef}>
       <AdminGameHeading
         scanId={initial.scanId}
         onProgress={games.reload}
@@ -53,7 +77,7 @@ export function AdminGameBrowser({ kind, initial }: { kind: AdminKind; initial: 
       {directories.error || tags.error ? <p role="alert">{directories.error || tags.error}</p> : null}
       <ResourceState resource={games}>
         {(data) => <>
-          <AdminGameResults review={review} data={data} directories={directories.data?.items ?? []} catalog={catalog.data} />
+          <AdminGameResults review={review} data={data} directories={directories.data?.items ?? []} catalog={catalog.data} onOpen={handleOpenGame} />
           <footer className="list-pagination">
             <span>当前展示 {data.items.length} / {data.total} 款游戏</span>
             <div>
@@ -73,18 +97,20 @@ function AdminGameResults({
   data,
   directories,
   catalog,
+  onOpen,
 }: {
   review: boolean;
   data: Schema<"GamePage">;
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
+  onOpen: (gameId: string) => void;
 }) {
   if (!data.items.length) {
     return <EmptyState title={review ? "没有待审核的游戏" : "没有可管理的游戏"} description="当前搜索和筛选条件没有匹配项，请调整后重试。" />;
   }
   return review
-    ? <div className="review-queue-list">{data.items.map((game) => <ReviewRow key={game.id} game={game} catalog={catalog} />)}</div>
-    : <AdminGameTable games={data.items} directories={directories} catalog={catalog} />;
+    ? <div className="review-queue-list">{data.items.map((game) => <ReviewRow key={game.id} game={game} catalog={catalog} onOpen={onOpen} />)}</div>
+    : <AdminGameTable games={data.items} directories={directories} catalog={catalog} onOpen={onOpen} />;
 }
 
 function AdminGameHeading({
@@ -119,10 +145,12 @@ function AdminGameTable({
   games,
   directories,
   catalog,
+  onOpen,
 }: {
   games: Game[];
   directories: Directory[];
-  catalog: Schema<"RuntimeCatalog"> | null;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
+  onOpen: (gameId: string) => void;
 }) {
   const tableRail = useHorizontalWheel<HTMLDivElement>();
   return (
@@ -136,16 +164,17 @@ function AdminGameTable({
             const directory = directories.find((item) => item.id === game.platformInstanceId);
             const platformLabel = resolvePlatformDisplayName(catalog, game.platformId);
             const coreLabel = directory?.defaultCoreId ? resolveCoreDisplayName(catalog, directory.defaultCoreId) : "—";
+            const open = () => onOpen(game.id);
             return (
-              <tr key={game.id}>
+              <tr key={game.id} data-window-item={game.id}>
                 <td>
-                  <Link href={`/admin/games/${game.id}`} aria-label={`管理 ${game.title}`}>
+                  <Link href={`/admin/games/${game.id}`} prefetch={false} aria-label={`管理 ${game.title}`} onClick={open}>
                     <AdminGameCover game={game} platformLabel={platformLabel} />
                   </Link>
                 </td>
                 <td>
                   <div className="admin-game-identity">
-                    <Link href={`/admin/games/${game.id}`}>{game.title}</Link>
+                    <Link href={`/admin/games/${game.id}`} prefetch={false} onClick={open}>{game.title}</Link>
                     <p>{platformLabel}{game.releaseYear ? ` · ${game.releaseYear}` : ""}</p>
                     {game.tags.length ? (
                       <div className="admin-game-row-tags">
@@ -167,7 +196,7 @@ function AdminGameTable({
                 <td>
                   <strong><BrowserTime value={game.updatedAtMs} /></strong>
                 </td>
-                <td><Link className="button secondary" href={`/admin/games/${game.id}`}>管理</Link></td>
+                <td><Link className="button secondary" href={`/admin/games/${game.id}`} prefetch={false} onClick={open}>管理</Link></td>
               </tr>
             );
           })}
@@ -177,16 +206,25 @@ function AdminGameTable({
   );
 }
 
-function ReviewRow({ game, catalog }: { game: Game; catalog: Schema<"RuntimeCatalog"> | null }) {
+function ReviewRow({
+  game,
+  catalog,
+  onOpen,
+}: {
+  game: Game;
+  catalog: Schema<"RuntimeCatalogSummary"> | null;
+  onOpen: (gameId: string) => void;
+}) {
   const platformLabel = resolvePlatformDisplayName(catalog, game.platformId);
+  const open = () => onOpen(game.id);
   return (
-    <article className="review-queue-row">
+    <article className="review-queue-row" data-window-item={game.id}>
       <div className="review-source">
-        <Link href={`/admin/reviews/${game.id}`} aria-label={`审核 ${game.title}`}>
+        <Link href={`/admin/reviews/${game.id}`} prefetch={false} aria-label={`审核 ${game.title}`} onClick={open}>
           <AdminGameCover game={game} platformLabel={platformLabel} />
         </Link>
         <div>
-          <Link href={`/admin/reviews/${game.id}`}><strong>{game.title}</strong></Link>
+          <Link href={`/admin/reviews/${game.id}`} prefetch={false} onClick={open}><strong>{game.title}</strong></Link>
           <small>{game.tags.length ? game.tags.map((tag) => tag.name).join(" · ") : platformLabel}</small>
         </div>
       </div>
@@ -194,7 +232,7 @@ function ReviewRow({ game, catalog }: { game: Game; catalog: Schema<"RuntimeCata
       <span className="status warn">待审核</span>
       <div className="review-queue-note"><strong>待核对资料</strong><small>确认后发布或丢弃</small></div>
       <div className="review-queue-note"><strong><BrowserTime value={game.updatedAtMs} /></strong><small>更新时间</small></div>
-      <Link className="button" href={`/admin/reviews/${game.id}`}>审核</Link>
+      <Link className="button" href={`/admin/reviews/${game.id}`} prefetch={false} onClick={open}>审核</Link>
     </article>
   );
 }
@@ -204,7 +242,7 @@ export function AdminGameCover({ game, platformLabel }: { game: Game; platformLa
   return (
     <div className="admin-game-thumb">
       {cover ? (
-        <Image src={cover.url} alt={`${game.title} 封面`} fill sizes="102px" unoptimized />
+        <Image src={coverThumbUrl(cover.url)} alt={`${game.title} 封面`} fill sizes="102px" unoptimized />
       ) : (
         <span><strong>{game.title}</strong><small>{platformLabel ?? game.platformId}</small></span>
       )}

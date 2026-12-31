@@ -85,12 +85,14 @@ it("retries a chunk after a network failure or server error and stops on a clien
   const files = [entry("rom.nes", 4)];
   fetchMock
     .mockRejectedValueOnce(new TypeError("network down"))
+    .mockResolvedValueOnce(new Response("{}", { status: 408 }))
+    .mockResolvedValueOnce(new Response("{}", { status: 429 }))
     .mockResolvedValueOnce(new Response("{}", { status: 503 }))
     .mockResolvedValueOnce(progress(4));
   const done = transferUpload(session(files, 4), files, () => undefined, new AbortController().signal);
   await vi.runAllTimersAsync();
   await expect(done).resolves.toBeUndefined();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
 
   fetchMock.mockReset();
   fetchMock.mockResolvedValue(new Response(JSON.stringify({ code: "NOT_FOUND", message: "Item is unavailable" }), { status: 404 }));
@@ -109,4 +111,33 @@ it("treats one folder of plain files as loose games and a folder with subfolders
   expect(looksLikeLooseFolder(rpg, "Quest")).toBe(false);
   expect(singleFolder([...rpg, entry("Other.nes", 1)])).toBe("");
   expect(looseTitles([entry("Lonely.webp", 1), entry(".DS_Store", 1)])).toEqual(["Lonely"]);
+});
+
+it("aborts a stalled chunk after the per-chunk timeout and degrades concurrency to 1 after retries", async () => {
+  vi.useFakeTimers();
+  const files = [entry("a.bin", 4), entry("b.bin", 4), entry("c.bin", 4), entry("d.bin", 4)];
+  let inFlight = 0;
+  let maxInFlightAfterTimeout = 0;
+  let timedOut = false;
+  fetchMock.mockImplementation((_url, init) => {
+    if (!timedOut) {
+      timedOut = true;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      });
+    }
+    inFlight += 1;
+    maxInFlightAfterTimeout = Math.max(maxInFlightAfterTimeout, inFlight);
+    return new Promise<Response>((resolve) => {
+      setTimeout(() => {
+        inFlight -= 1;
+        resolve(progress(4));
+      }, 50);
+    });
+  });
+  const done = transferUpload(session(files, 4), files, () => undefined, new AbortController().signal);
+  await vi.runAllTimersAsync();
+  await expect(done).resolves.toBeUndefined();
+  expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(5);
+  expect(maxInFlightAfterTimeout).toBe(1);
 });

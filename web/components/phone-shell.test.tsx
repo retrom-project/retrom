@@ -1,5 +1,12 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  clearListScrollCache,
+  hasListScrollSnapshot,
+  peekListScrollRestore,
+  registerActiveScrollCapture,
+  saveListScrollSnapshot,
+} from "@/lib/list-scroll-cache";
 import { consumeInAppGameReturn, rememberGameReturnPath } from "@/lib/return-path";
 import { PhoneShell } from "./phone-shell";
 
@@ -150,4 +157,38 @@ it("keeps the mobile header transparent at scroll top and marks scrolled once sc
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
   fireEvent.scroll(window);
   expect(header).not.toHaveAttribute("data-scrolled");
+});
+
+it("captures active list scroll before opening /account from the avatar and requests restore on back", () => {
+  clearListScrollCache();
+  window.history.pushState(null, "", "/library?tagId=hack");
+  const unregister = registerActiveScrollCapture(() => {
+    saveListScrollSnapshot({
+      href: "/library?tagId=hack",
+      page: { items: [{ id: "g-1" }], total: 100, offset: 0, limit: 24 },
+      scrollY: 3200,
+      gameId: "g-1",
+      viewMode: "grid",
+    });
+  });
+
+  const view = render(
+    <PhoneShell pathname="/library" search="tagId=hack">
+      <div>library</div>
+    </PhoneShell>,
+  );
+  fireEvent.click(screen.getByRole("link", { name: "账户设置" }));
+  expect(hasListScrollSnapshot("/library?tagId=hack")).toBe(true);
+  unregister();
+
+  window.history.pushState(null, "", "/account");
+  view.rerender(
+    <PhoneShell pathname="/account" search="">
+      <div>account</div>
+    </PhoneShell>,
+  );
+  const backLink = within(screen.getByRole("banner")).getByRole("link", { name: "游戏库" });
+  expect(fireEvent.click(backLink)).toBe(false);
+  expect(nav.back).toHaveBeenCalledOnce();
+  expect(peekListScrollRestore("/library?tagId=hack")?.scrollY).toBe(3200);
 });

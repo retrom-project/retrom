@@ -40,3 +40,18 @@ it("shows a connection failure without claiming backend readiness", async () => 
   fireEvent.click(await screen.findByRole("button", { name: "服务器状态：服务存在异常" }));
   expect(screen.getByRole("status")).toHaveTextContent("服务连接失败，请检查网络后刷新页面。");
 });
+
+it("queries /api/v1/health/ready and deduplicates concurrent mounts", async () => {
+  const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+  vi.stubGlobal("fetch", fetchSpy);
+  render(
+    <>
+      <ServiceHealth />
+      <ServiceHealth compact />
+    </>,
+  );
+  await screen.findByText("服务正常");
+  await screen.findByRole("button", { name: "服务器状态：服务正常" });
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(fetchSpy).toHaveBeenCalledWith("/api/v1/health/ready", { cache: "no-store" });
+});

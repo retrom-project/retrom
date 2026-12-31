@@ -237,11 +237,15 @@
 .mobile-pull-refresh.is-ready svg { transform: rotate(180deg); }
 .game-detail-preview-launch { margin-top: auto; padding-top: 12px; display: grid; gap: 8px; }
 /* Offscreen paint/layout skipping for smooth 120Hz mobile scrolling on long libraries. */
-.phone-app-frame .library-game-card:not(.is-letter-jump-target),
-.phone-app-frame .favorite-game-card:not(.is-letter-jump-target):not(:has(.favorite-select.is-selected)) { content-visibility: auto; contain-intrinsic-size: auto 290px; }
-.phone-app-frame .library-list-row { content-visibility: auto; contain-intrinsic-size: auto 74px; }
-.phone-app-frame .recent-history-row { content-visibility: auto; contain-intrinsic-size: auto 156px; }
-.phone-app-frame .library-directory-card { content-visibility: auto; contain-intrinsic-size: auto 76px; }
+.phone-app-frame .library-game-card:not(.is-letter-jump-target) { content-visibility: auto; contain-intrinsic-block-size: auto calc((100vw - 58px) * 2 / 3 + 52px); }
+.phone-app-frame .favorite-game-card:not(.is-letter-jump-target):not(:has(.favorite-select.is-selected)) { content-visibility: auto; contain-intrinsic-block-size: auto calc((100vw - 46px) * 7 / 10 + 58px); }
+.phone-app-frame .library-list-row { content-visibility: auto; contain-intrinsic-block-size: auto 56px; }
+.phone-app-frame .recent-history-row { content-visibility: auto; contain-intrinsic-block-size: auto 173px; }
+.phone-app-frame .library-directory-card { content-visibility: auto; contain-intrinsic-block-size: auto 54px; }
+@media (min-width: 480px) {
+  .phone-app-frame .library-game-card:not(.is-letter-jump-target) { contain-intrinsic-block-size: auto calc((100vw - 72px) * 4 / 9 + 52px); }
+  .phone-app-frame .favorite-game-card:not(.is-letter-jump-target):not(:has(.favorite-select.is-selected)) { contain-intrinsic-block-size: auto calc((100vw - 60px) * 7 / 15 + 58px); }
+}
 @media (prefers-reduced-motion: reduce) {
   .phone-app-header,
   .phone-back,

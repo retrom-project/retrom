@@ -8,6 +8,7 @@ import type {
 } from "./runtime/contract";
 import type { SaveDraft } from "./save-drafts";
 import { exportDraft } from "./save-drafts";
+import { formatSaveUploadProgress, type SaveUploadProgress } from "./draft-upload";
 import { PlayerStartupTasks } from "./player-startup-tasks";
 import {
   formatStartupTransfer,
@@ -30,9 +31,12 @@ export function PlayerFeedback({
   status,
   busy,
   background = false,
+  uploadProgress = null,
   preview,
   review,
   onRetry,
+  onRetryStartup,
+  onSwitchToOnDemand,
   onRestore,
   onReturn,
 }: {
@@ -49,41 +53,36 @@ export function PlayerFeedback({
   status: string;
   busy: boolean;
   background?: boolean;
+  uploadProgress?: SaveUploadProgress | null;
   preview: RuntimeFinalSnapshotV1 | null;
   review: boolean;
   onRetry: () => void;
+  onRetryStartup?: () => void;
+  onSwitchToOnDemand?: () => void;
   onRestore: () => void;
   onReturn: () => void;
 }) {
   return (
     <>
       {error ? (
-        <div className="player-loading-layer"><section className="player-loading player-failure" role="alert">
-          <strong>游戏无法运行</strong>
-          <p className="player-loading-error">{error}</p>
-          <button className="button" onClick={onReturn}>
-            返回
-          </button>
-        </section></div>
+        <PlayerFailureAlert
+          error={error}
+          onRetryStartup={onRetryStartup}
+          onSwitchToOnDemand={onSwitchToOnDemand}
+          onReturn={onReturn}
+        />
       ) : null}
       {!error ? <PlayerStartupFeedback state={state} step={step} tasks={tasks} startupTransfer={startupTransfer}
         networkWaiting={networkWaiting} interaction={startupInteraction}
         onChoose={onStartupChoice} onCancel={onCancelStartup} onReturn={onReturn} /> : null}
-      {draft && (!background || !busy) ? (
-        <div className="player-save-upload-progress">
-          <p>{busy ? "正在同步存档…" : draft.recoveryError || status || "同步失败，存档已保留在浏览器。"}</p>
-          <button
-            className="player-control"
-            disabled={busy || !!draft.recoveryError}
-            onClick={onRetry}
-          >
-            重新同步
-          </button>
-          <button className="player-control" onClick={() => exportDraft(draft)}>
-            导出备份
-          </button>
-        </div>
-      ) : null}
+      <PlayerDraftFeedback
+        draft={draft}
+        status={status}
+        busy={busy}
+        background={background}
+        uploadProgress={uploadProgress}
+        onRetry={onRetry}
+      />
       {review && preview ? (
         <div className="player-save-upload-progress">
           <button
@@ -97,6 +96,80 @@ export function PlayerFeedback({
         </div>
       ) : null}
     </>
+  );
+}
+
+function PlayerDraftFeedback({
+  draft,
+  status,
+  busy,
+  background,
+  uploadProgress,
+  onRetry,
+}: {
+  draft: SaveDraft | null;
+  status: string;
+  busy: boolean;
+  background: boolean;
+  uploadProgress: SaveUploadProgress | null;
+  onRetry: () => void;
+}) {
+  if (!draft || (background && busy && uploadProgress === null)) {
+    return null;
+  }
+  const message = busy
+    ? formatSaveUploadProgress(uploadProgress)
+    : draft.recoveryError || status || "同步失败，存档已保留在浏览器。";
+  return (
+    <div className="player-save-upload-progress">
+      <p>{message}</p>
+      <button
+        className="player-control"
+        disabled={busy || !!draft.recoveryError}
+        onClick={onRetry}
+      >
+        重新同步
+      </button>
+      <button className="player-control" onClick={() => exportDraft(draft)}>
+        导出备份
+      </button>
+    </div>
+  );
+}
+
+function PlayerFailureAlert({
+  error,
+  onRetryStartup,
+  onSwitchToOnDemand,
+  onReturn,
+}: {
+  error: string;
+  onRetryStartup?: () => void;
+  onSwitchToOnDemand?: () => void;
+  onReturn: () => void;
+}) {
+  return (
+    <div className="player-loading-layer">
+      <section className="player-loading player-failure" role="alert">
+        <strong>游戏无法运行</strong>
+        <p className="player-loading-error">{error}</p>
+        <div className="player-failure-actions">
+          {onRetryStartup ? (
+            <button className="button" onClick={onRetryStartup}>
+              重试
+            </button>
+          ) : null}
+          {onSwitchToOnDemand ? (
+            <button className="button secondary" onClick={onSwitchToOnDemand}>
+              切回按需加载
+            </button>
+          ) : null}
+          <button className={onRetryStartup ? "button secondary" : "button"} onClick={onReturn}>
+            返回
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

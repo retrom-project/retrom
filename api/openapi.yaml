@@ -22,6 +22,9 @@
     "/health/ready": {
       "$ref": "./domains/identity.yaml#/paths/~1health~1ready"
     },
+    "/api/v1/health/ready": {
+      "$ref": "./domains/identity.yaml#/paths/~1api~1v1~1health~1ready"
+    },
     "/api/v1/auth/context": {
       "$ref": "./domains/identity.yaml#/paths/~1api~1v1~1auth~1context"
     },
@@ -66,6 +69,9 @@
     },
     "/api/v1/runtime/catalog": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1catalog"
+    },
+    "/api/v1/runtime/catalog/summary": {
+      "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1runtime~1catalog~1summary"
     },
     "/api/v1/platform-instances": {
       "$ref": "./domains/catalog.yaml#/paths/~1api~1v1~1platform-instances"
@@ -141,6 +147,18 @@
     },
     "/api/v1/saves/{saveId}/screenshot": {
       "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1saves~1{saveId}~1screenshot"
+    },
+    "/api/v1/save-uploads": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1save-uploads"
+    },
+    "/api/v1/save-uploads/{uploadId}": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1save-uploads~1{uploadId}"
+    },
+    "/api/v1/save-uploads/{uploadId}/chunks": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1save-uploads~1{uploadId}~1chunks"
+    },
+    "/api/v1/save-uploads/{uploadId}/commit": {
+      "$ref": "./domains/saves.yaml#/paths/~1api~1v1~1save-uploads~1{uploadId}~1commit"
     },
     "/api/v1/recent-games": {
       "$ref": "./domains/recent.yaml#/paths/~1api~1v1~1recent-games"
@@ -277,6 +295,18 @@
     "/api/v1/admin/backup/status": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1status"
     },
+    "/api/v1/admin/backup/s3/test": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1s3~1test"
+    },
+    "/api/v1/admin/backup/s3": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1s3"
+    },
+    "/api/v1/admin/backup/config": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1config"
+    },
+    "/api/v1/admin/backup/control": {
+      "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1control"
+    },
     "/api/v1/admin/backup/objects": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1objects"
     },
@@ -306,6 +336,12 @@
     },
     "/api/v1/admin/backup/task/dismiss": {
       "$ref": "./domains/backup.yaml#/paths/~1api~1v1~1admin~1backup~1task~1dismiss"
+    },
+    "/api/v1/admin/logs": {
+      "$ref": "./domains/logs.yaml#/paths/~1api~1v1~1admin~1logs"
+    },
+    "/api/v1/admin/logs/summary": {
+      "$ref": "./domains/logs.yaml#/paths/~1api~1v1~1admin~1logs~1summary"
     },
     "/api/v1/input-profiles": {
       "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles"
@@ -379,6 +415,9 @@
       },
       "RuntimeCatalog": {
         "$ref": "./components/common.yaml#/components/schemas/RuntimeCatalog"
+      },
+      "RuntimeCatalogSummary": {
+        "$ref": "./components/common.yaml#/components/schemas/RuntimeCatalogSummary"
       },
       "Directory": {
         "$ref": "./components/common.yaml#/components/schemas/Directory"
@@ -499,6 +538,12 @@
       },
       "SaveCommitMetadata": {
         "$ref": "./components/common.yaml#/components/schemas/SaveCommitMetadata"
+      },
+      "SaveUploadRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/SaveUploadRequest"
+      },
+      "SaveUpload": {
+        "$ref": "./components/common.yaml#/components/schemas/SaveUpload"
       },
       "UserPage": {
         "$ref": "./components/common.yaml#/components/schemas/UserPage"
@@ -725,6 +770,21 @@
       "BackupActiveUpload": {
         "$ref": "./components/common.yaml#/components/schemas/BackupActiveUpload"
       },
+      "BackupSyncStatus": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupSyncStatus"
+      },
+      "BackupS3ConfigRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupS3ConfigRequest"
+      },
+      "BackupS3TestResult": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupS3TestResult"
+      },
+      "BackupConfigRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupConfigRequest"
+      },
+      "BackupControlRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/BackupControlRequest"
+      },
       "BackupSnapshotMeta": {
         "$ref": "./components/common.yaml#/components/schemas/BackupSnapshotMeta"
       },
@@ -808,6 +868,24 @@
       },
       "UpsertUserInputProfileRequest": {
         "$ref": "./components/common.yaml#/components/schemas/UpsertUserInputProfileRequest"
+      },
+      "AppLogCatalog": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogCatalog"
+      },
+      "AppLogLevel": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogLevel"
+      },
+      "AppLogEntry": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogEntry"
+      },
+      "AppLogPage": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogPage"
+      },
+      "AppLogCatalogSummary": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogCatalogSummary"
+      },
+      "AppLogSummaryResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/AppLogSummaryResponse"
       }
     }
   }

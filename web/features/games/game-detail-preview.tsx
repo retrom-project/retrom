@@ -91,7 +91,7 @@ export function GameDetailPreview({
             {game.tags.map((tag) => (
               <Link
                 className="status neutral"
-                href={`/library?tagId=${tag.id}`}
+                href={`/library?tagId=${encodeURIComponent(tag.id)}`}
                 title={tag.name}
                 key={tag.id}
               >

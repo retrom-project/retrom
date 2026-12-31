@@ -15,7 +15,7 @@ func (s *Server) inspectSource(w http.ResponseWriter, r *http.Request, p model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.SourceEntry]{Items: items})
+	return respond(w, r, model.List[model.SourceEntry]{Items: items})
 }
 
 func (s *Server) createScan(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -27,7 +27,7 @@ func (s *Server) createScan(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, scan)
+	return respond(w, r, scan)
 }
 
 func (s *Server) scans(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -39,7 +39,7 @@ func (s *Server) scans(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) cancelScan(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -55,5 +55,5 @@ func (s *Server) createBiosScan(w http.ResponseWriter, r *http.Request, p model.
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, scan)
+	return respond(w, r, scan)
 }

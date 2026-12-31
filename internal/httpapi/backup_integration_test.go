@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -40,7 +41,8 @@ func testHTTPBackupConfig(t *testing.T) model.BackupConfig {
 		t.Fatal(err)
 	}
 	return model.BackupConfig{
-		Enabled: true, Endpoint: "http://127.0.0.1:9000", Region: "auto",
+		Enabled: true, S3Configured: true, SyncEnabled: true,
+		Endpoint: "http://127.0.0.1:9000", Region: "auto",
 		Bucket: "retrom-http-test", AccessKeyID: "ak", SecretAccessKey: "sk",
 		Prefix: "retrom", ForcePathStyle: true, MasterKey: master, KeyID: backupcrypto.KeyID(master),
 		ChunkSizeBytes: 64 * 1024, SyncInterval: 5 * time.Minute, Concurrency: 2,
@@ -303,5 +305,127 @@ func assertDisabledBackupEndpoints(t *testing.T) {
 	if rec := doBackupReq(t, dis.handler, http.MethodPost, "/api/v1/admin/backup/sync",
 		dis.adminTok, "application/json", strings.NewReader(`{}`)); rec.Code != 503 {
 		t.Fatalf("expected 503 for disabled backup sync, got %d", rec.Code)
+	}
+	assertHTTPKVConfigAndControlEndpoints(t, dis)
+}
+
+func assertHTTPKVConfigAndControlEndpoints(t *testing.T, dis backupHTTPFixture) {
+	t.Helper()
+	mem := remotestore.NewMemory()
+	dis.mgr.StoreFactory = func(_ remotestore.S3Config) (remotestore.Store, error) { return mem, nil }
+	assertHTTPS3TestAndSave(t, dis)
+	assertHTTPBackupConfigAndControl(t, dis)
+}
+
+func assertHTTPS3TestAndSave(t *testing.T, dis backupHTTPFixture) {
+	t.Helper()
+	s3Payload := `{"endpoint":"https://s3.example.com","region":"auto","bucket":"http-kv","prefix":"retrom","forcePathStyle":true,"accessKeyId":"ak1","secretAccessKey":"sk1-hidden"}`
+	if rec := doBackupReq(t, dis.handler, http.MethodPut, "/api/v1/admin/backup/s3",
+		dis.memberTok, "application/json", strings.NewReader(s3Payload)); rec.Code != 403 {
+		t.Fatalf("expected 403 for member PUT /s3, got %d", rec.Code)
+	}
+	testRec := doBackupReq(t, dis.handler, http.MethodPost, "/api/v1/admin/backup/s3/test",
+		dis.adminTok, "application/json", strings.NewReader(s3Payload))
+	var testRes model.BackupS3TestResult
+	if testRec.Code != 200 || json.Unmarshal(testRec.Body.Bytes(), &testRes) != nil || !testRes.OK {
+		t.Fatalf("s3/test=%d body=%s", testRec.Code, testRec.Body.String())
+	}
+	saveS3Rec := doBackupReq(t, dis.handler, http.MethodPut, "/api/v1/admin/backup/s3",
+		dis.adminTok, "application/json", strings.NewReader(s3Payload))
+	if saveS3Rec.Code != 200 || strings.Contains(saveS3Rec.Body.String(), "sk1-hidden") {
+		t.Fatalf("PUT /s3=%d body=%s", saveS3Rec.Code, saveS3Rec.Body.String())
+	}
+}
+
+func assertHTTPBackupConfigAndControl(t *testing.T, dis backupHTTPFixture) {
+	t.Helper()
+	cfgPayload := `{"encryptionKey":"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210","chunkSizeMiB":128,"syncIntervalSeconds":300,"concurrency":2,"snapshotIntervalDays":7,"snapshotKeep":10,"gcGraceDays":30}`
+	saveCfgRec := doBackupReq(t, dis.handler, http.MethodPut, "/api/v1/admin/backup/config",
+		dis.adminTok, "application/json", strings.NewReader(cfgPayload))
+	var st model.BackupStatusResponse
+	if saveCfgRec.Code != 200 || json.Unmarshal(saveCfgRec.Body.Bytes(), &st) != nil ||
+		!st.Enabled || st.Sync.Enabled || strings.Contains(saveCfgRec.Body.String(), "fedcba9876543210") {
+		t.Fatalf("PUT /config=%d st=%+v body=%s", saveCfgRec.Code, st, saveCfgRec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodPost, "/api/v1/admin/backup/sync",
+		dis.adminTok, "application/json", strings.NewReader(`{}`)); rec.Code != 409 {
+		t.Fatalf("expected 409 when sync paused, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrlRec := doBackupReq(t, dis.handler, http.MethodPatch, "/api/v1/admin/backup/control",
+		dis.adminTok, "application/json", strings.NewReader(`{"syncEnabled":true,"uploadRateLimitBytesPerSec":5242880}`))
+	if ctrlRec.Code != 200 || json.Unmarshal(ctrlRec.Body.Bytes(), &st) != nil ||
+		!st.Sync.Enabled || st.UploadRateLimitBytesPerSec != 5242880 {
+		t.Fatalf("PATCH /control=%d st=%+v body=%s", ctrlRec.Code, st, ctrlRec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodPost, "/api/v1/admin/backup/sync",
+		dis.adminTok, "application/json", strings.NewReader(`{}`)); rec.Code != 200 {
+		t.Fatalf("expected 200 sync after enabling, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	assertHTTPS3ImmutableAndDeleteFlow(t, dis)
+}
+
+func assertHTTPS3ImmutableAndDeleteFlow(t *testing.T, dis backupHTTPFixture) {
+	t.Helper()
+	s3Payload := `{"endpoint":"https://s3.example.com","region":"auto","bucket":"http-kv-2","prefix":"retrom","forcePathStyle":true,"accessKeyId":"ak1","secretAccessKey":"sk1"}`
+	if rec := doBackupReq(t, dis.handler, http.MethodPut, "/api/v1/admin/backup/s3",
+		dis.adminTok, "application/json", strings.NewReader(s3Payload)); rec.Code != 409 {
+		t.Fatalf("expected 409 on PUT /s3 when already configured, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3",
+		dis.memberTok, "", nil); rec.Code != 403 {
+		t.Fatalf("expected 403 for member DELETE /s3, got %d", rec.Code)
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3",
+		dis.adminTok, "", nil); rec.Code != 409 {
+		t.Fatalf("expected 409 on DELETE /s3 while sync enabled, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doBackupReq(t, dis.handler, http.MethodPatch, "/api/v1/admin/backup/control",
+		dis.adminTok, "application/json", strings.NewReader(`{"syncEnabled":false}`)); rec.Code != 200 {
+		t.Fatalf("pause before delete failed: %d body=%s", rec.Code, rec.Body.String())
+	}
+	delRec := doBackupReq(t, dis.handler, http.MethodDelete, "/api/v1/admin/backup/s3", dis.adminTok, "", nil)
+	var st model.BackupStatusResponse
+	if delRec.Code != 200 || json.Unmarshal(delRec.Body.Bytes(), &st) != nil || st.S3Configured {
+		t.Fatalf("expected 200 and s3Configured=false after DELETE /s3, got %d body=%s", delRec.Code, delRec.Body.String())
+	}
+}
+
+func TestBackupHTTPConcurrentGCAndSnapshotReturn409Busy(t *testing.T) {
+	remote := remotestore.NewMemory()
+	src := setupBackupHTTPFixture(t, remote, true)
+	if err := src.mgr.RunSyncCycle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	enteredGC := make(chan struct{})
+	releaseGC := make(chan struct{})
+	var once sync.Once
+	remote.GetHook = func(key string) error {
+		if strings.Contains(key, "/snapshots/") {
+			once.Do(func() { close(enteredGC) })
+			<-releaseGC
+		}
+		return nil
+	}
+
+	gcDone := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		gcDone <- doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/gc",
+			src.adminTok, "application/json", strings.NewReader(`{"dryRun":false}`))
+	}()
+	<-enteredGC
+
+	snapRec := doBackupReq(t, src.handler, http.MethodPost, "/api/v1/admin/backup/snapshots",
+		src.adminTok, "", nil)
+	if snapRec.Code != http.StatusConflict || !strings.Contains(snapRec.Body.String(), "BACKUP_BUSY") {
+		t.Fatalf("expected 409 BACKUP_BUSY for concurrent snapshot during GC, got %d body=%s",
+			snapRec.Code, snapRec.Body.String())
+	}
+
+	close(releaseGC)
+	gcRec := <-gcDone
+	remote.GetHook = nil
+	if gcRec.Code != http.StatusOK {
+		t.Fatalf("expected GC to succeed after release, got %d body=%s", gcRec.Code, gcRec.Body.String())
 	}
 }

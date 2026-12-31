@@ -1,4 +1,5 @@
-import { api, ApiError, readError, result, writeHeaders } from "@/lib/api/client";
+import { api, ApiError, result } from "@/lib/api/client";
+import { sendBinaryChunk } from "@/lib/api/chunk-upload";
 import type { Schema } from "@/lib/api/types";
 
 /** One file chosen in the browser, keyed by its path inside the upload. */
@@ -14,7 +15,7 @@ export const uploadLimits = {
 };
 
 const parallelFiles = 2;
-const retryDelaysMs = [1_000, 2_000, 4_000, 8_000, 16_000];
+const slowChunkThresholdMs = 10_000;
 
 /** Returns a user-facing reason when the selection exceeds a server limit, else "". */
 export function uploadProblem(entries: UploadEntry[]): string {
@@ -91,62 +92,59 @@ export async function transferUpload(
   });
   report();
   const pending = session.files.map((_, index) => index).filter((index) => received[index] < session.files[index].sizeBytes);
-  const worker = async () => {
-    for (let index = pending.shift(); index !== undefined; index = pending.shift()) {
-      await transferFile(session, entries[index].file, index, received, report, signal);
+  let degraded = false;
+  const onSlowOrRetry = () => { degraded = true; };
+  const worker = async (workerId: number) => {
+    for (;;) {
+      if (workerId > 0 && degraded) { return; }
+      const index = pending.shift();
+      if (index === undefined) { return; }
+      await transferFile(session, entries[index].file, index, received, report, signal, onSlowOrRetry);
     }
   };
-  await Promise.all(Array.from({ length: parallelFiles }, worker));
+  await Promise.all(Array.from({ length: parallelFiles }, (_, workerId) => worker(workerId)));
 }
 
 async function transferFile(
-  session: UploadSession, file: File, index: number, received: number[], report: () => void, signal: AbortSignal,
+  session: UploadSession,
+  file: File,
+  index: number,
+  received: number[],
+  report: () => void,
+  signal: AbortSignal,
+  onSlowOrRetry: () => void,
 ) {
   while (received[index] < file.size) {
     const offset = received[index];
     const chunk = file.slice(offset, Math.min(file.size, offset + session.chunkSizeBytes));
-    received[index] = await sendChunk(session.id, index, offset, chunk, signal);
+    const startedAt = Date.now();
+    received[index] = await sendChunk(session.id, index, offset, chunk, signal, onSlowOrRetry);
+    if (Date.now() - startedAt >= slowChunkThresholdMs) {
+      onSlowOrRetry();
+    }
     report();
   }
 }
 
 /** Sends one chunk with retries; a 409 re-reads the server's offset instead of failing. */
-async function sendChunk(id: string, index: number, offset: number, chunk: Blob, signal: AbortSignal): Promise<number> {
-  for (let attempt = 0; ; attempt += 1) {
-    signal.throwIfAborted();
-    let response: Response;
-    try {
-      response = await fetch(`/api/v1/admin/uploads/${encodeURIComponent(id)}/files/${index}?offset=${offset}`, {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { ...writeHeaders(), "Content-Type": "application/octet-stream" },
-        body: chunk,
-        signal,
-      });
-    } catch (failure) {
-      if (signal.aborted || attempt >= retryDelaysMs.length) { throw failure; }
-      await wait(retryDelaysMs[attempt], signal);
-      continue;
-    }
-    const payload: unknown = await response.json().catch(() => null);
-    if (response.ok) { return (payload as Schema<"UploadProgress">).receivedBytes; }
-    if (response.status === 409) { return receivedBytes(id, index); }
-    if (response.status < 500 || attempt >= retryDelaysMs.length) {
-      const error = readError(payload);
-      throw new ApiError(error.code, error.message, response.status);
-    }
-    await wait(retryDelaysMs[attempt], signal);
-  }
+async function sendChunk(
+  id: string,
+  index: number,
+  offset: number,
+  chunk: Blob,
+  signal: AbortSignal,
+  onSlowOrRetry: () => void,
+): Promise<number> {
+  return sendBinaryChunk({
+    url: `/api/v1/admin/uploads/${encodeURIComponent(id)}/files/${index}?offset=${offset}`,
+    chunk,
+    signal,
+    onConflict: () => receivedBytes(id, index),
+    onRetry: onSlowOrRetry,
+  });
 }
 
 async function receivedBytes(id: string, index: number) {
   const session = result(await api.GET("/api/v1/admin/uploads/{uploadId}", { params: { path: { uploadId: id } } }));
   return session.files[index].receivedBytes;
-}
-
-function wait(milliseconds: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, milliseconds);
-    signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
-  });
 }

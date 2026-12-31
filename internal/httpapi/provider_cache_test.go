@@ -15,7 +15,10 @@ import (
 func providerCacheTestServer(t *testing.T) (*Server, string, string) {
 	t.Helper()
 	root := t.TempDir()
-	for name, data := range map[string]string{"client.mjs": "formal", "core.wasm": "binary", "style.css": "static"} {
+	for name, data := range map[string]string{
+		"client.mjs": "formal", "core.wasm": "binary", "core.data": "data-bytes",
+		"pack.zip": "zip-bytes", "style.css": "static",
+	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -32,7 +35,9 @@ func providerCacheTestServer(t *testing.T) (*Server, string, string) {
 		Providers: map[string]runtimeclient.Provider{"test": {
 			ProviderID: "test", BundleSHA256: bundle, ModuleSHA256: revision, Root: root,
 		}},
-		Assets: map[string]map[string]bool{"test": {"client.mjs": true, "core.wasm": true, "style.css": true}},
+		Assets: map[string]map[string]bool{"test": {
+			"client.mjs": true, "core.wasm": true, "core.data": true, "pack.zip": true, "style.css": true,
+		}},
 		Overrides: map[string]map[string]runtimeclient.DevelopmentAsset{"test": {
 			"client.mjs": {Root: devRoot, Name: "module"}, "core.wasm": {Root: devRoot, Name: "wasm"},
 		}},
@@ -46,7 +51,9 @@ func TestProviderAssetsSeparateImmutableAndDevelopmentBytes(t *testing.T) {
 		{"client.mjs", "formal", "private, max-age=31536000, immutable, no-transform"},
 		{"dev/" + revision + "/client.mjs", "development", "private, no-store, no-transform"},
 		{"dev/" + revision + "/core.wasm", "new-binary", "private, no-store, no-transform"},
-		{"core.wasm", "binary", "private, no-store, no-transform"},
+		{"core.wasm", "binary", "private, max-age=31536000, immutable, no-transform"},
+		{"core.data", "data-bytes", "private, max-age=31536000, immutable, no-transform"},
+		{"pack.zip", "zip-bytes", "private, max-age=31536000, immutable, no-transform"},
 		{"style.css", "static", "private, max-age=31536000, immutable, no-transform"},
 		{"dev/" + revision + "/style.css", "static", "private, no-store, no-transform"},
 	} {
@@ -72,9 +79,20 @@ func TestProviderAssetsSeparateImmutableAndDevelopmentBytes(t *testing.T) {
 	}
 }
 
-func TestProviderLargeScriptsDoNotDuplicatePersistentAssets(t *testing.T) {
-	if got := providerAssetCacheControl("large.js", 8*1024*1024+1, false); got != "private, no-store, no-transform" {
-		t.Fatalf("large script cache: %s", got)
+func TestProviderImmutableBundleCachesLargeAndBinaryAssets(t *testing.T) {
+	const immutable = "private, max-age=31536000, immutable, no-transform"
+	const noStore = "private, no-store, no-transform"
+	for _, tc := range []struct {
+		name string
+		dev  bool
+		want string
+	}{
+		{"formal-immutable-bundle", false, immutable},
+		{"development-override", true, noStore},
+	} {
+		if got := providerAssetCacheControl(tc.dev); got != tc.want {
+			t.Fatalf("%s: providerAssetCacheControl(%v)=%q want %q", tc.name, tc.dev, got, tc.want)
+		}
 	}
 }
 

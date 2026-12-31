@@ -20,6 +20,7 @@ import (
 	"retrom/internal/providersync"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/applogs"
 	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
@@ -38,30 +39,34 @@ import (
 
 type (
 	Server struct {
-		Accounts           *accounts.Service
-		Directory          *directory.Service
-		Tags               *tags.Service
-		Library            *library.Service
-		Favorites          *favorites.Service
-		InputProfiles      *inputprofiles.Service
-		Recent             *recent.Service
-		Runs               *runs.Service
-		Rooms              *rooms.Service
-		Saves              *saves.Service
-		Home               *home.Service
-		Bios               *bios.Service
-		Scans              *scans.Service
-		Backup             *backup.Manager
-		Runtime            *runtimeclient.Client
-		Storage            *storage.Store
-		Sources            storage.Sources
-		WebRoot            string
-		Origin             string
-		CookieName         string
-		validate           func(*http.Request) error
-		decodeSaveMetadata func(string, *model.SaveInput) error
-		compressedOnce     sync.Once
-		compressed         *providersync.CompressedStore
+		Accounts            *accounts.Service
+		Directory           *directory.Service
+		Tags                *tags.Service
+		Library             *library.Service
+		Favorites           *favorites.Service
+		InputProfiles       *inputprofiles.Service
+		Recent              *recent.Service
+		Runs                *runs.Service
+		Rooms               *rooms.Service
+		Saves               *saves.Service
+		Home                *home.Service
+		Bios                *bios.Service
+		Scans               *scans.Service
+		Backup              *backup.Manager
+		AppLogs             *applogs.Service
+		Runtime             *runtimeclient.Client
+		Storage             *storage.Store
+		Sources             storage.Sources
+		WebRoot             string
+		Origin              string
+		CookieName          string
+		validate            func(*http.Request) error
+		decodeSaveMetadata  func(string, *model.SaveInput) error
+		compressedOnce      sync.Once
+		compressed          *providersync.CompressedStore
+		catalogCacheOnce    sync.Once
+		fullCatalogCache    *cachedJSONPayload
+		summaryCatalogCache *cachedJSONPayload
 	}
 	handler func(http.ResponseWriter, *http.Request, model.Principal) error
 )
@@ -79,6 +84,7 @@ func (s *Server) Handler() (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("GET /health/ready", s.public(s.ready))
+	mux.HandleFunc("GET /api/v1/health/ready", s.open(s.ready))
 	mux.HandleFunc("GET /api/v1/auth/context", s.open(s.authContext))
 	mux.HandleFunc("POST /api/v1/auth/login", s.open(s.login))
 	mux.HandleFunc("POST /api/v1/auth/initialize", s.open(s.initialize))
@@ -197,12 +203,12 @@ func decode(r *http.Request, value any) error {
 	return strictJSON(http.MaxBytesReader(nil, r.Body, 1024*1024), value)
 }
 
-func respond(w http.ResponseWriter, value any) error {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(value); err != nil {
-		return fmt.Errorf("write response: %w", err)
-	}
-	return nil
+func respond(w http.ResponseWriter, r *http.Request, value any) error {
+	return respondCompressedJSON(w, r, value)
+}
+
+func respondStatus(w http.ResponseWriter, r *http.Request, status int, value any) error {
+	return respondCompressedJSONStatus(w, r, status, value)
 }
 
 // errorResponses maps domain errors to responses; the first match wins.
@@ -225,7 +231,25 @@ var errorResponses = []struct {
 	{model.ErrUploadLimit, 409, "UPLOAD_LIMIT", "Too many uploads are in progress"},
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
-	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore or repair task is running"},
+	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
+	{
+		backup.ErrBackupRemoteUnavailable, 503, "BACKUP_REMOTE_UNAVAILABLE",
+		"Remote S3 storage is unreachable; check S3 endpoint, credentials, or system logs",
+	},
+	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup operation is already in progress"},
+	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
+	{
+		backup.ErrBackupSyncActive, 409, "BACKUP_SYNC_ACTIVE",
+		"Pause backup sync before deleting the S3 storage configuration",
+	},
+	{
+		backup.ErrBackupS3AlreadyConfigured, 409, "BACKUP_S3_ALREADY_CONFIGURED",
+		"S3 remote storage is already configured; delete the current configuration before reconfiguring",
+	},
+	{
+		backup.ErrBackupKeyChangeConflict, 409, "BACKUP_KEY_CHANGE_CONFLICT",
+		"Cannot change encryption key while objects synced with a different key exist",
+	},
 	{
 		backup.ErrSnapshotNotReady, 409, "BACKUP_SNAPSHOT_NOT_READY",
 		"Wait until all active library files are synced before creating a snapshot",

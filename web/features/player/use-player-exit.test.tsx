@@ -321,3 +321,39 @@ it("cancels pending post-cancel focusGame frame when the exit menu reopens immed
     dialogButton.remove();
   }
 });
+
+it("opens exit menu immediately when networkWaiting is active or starts mid-pause and exits cleanly", async () => {
+  const f = fixture(false, false, "RUNNING");
+  let rejectPause!: (error: Error) => void;
+  f.pause.mockImplementationOnce(() => new Promise<void>((_, reject) => { rejectPause = reject; }));
+  const view = renderHook(({ networkWaiting }) => usePlayerExit({ ...f.options, networkWaiting }), {
+    initialProps: { networkWaiting: false },
+  });
+  let requested!: Promise<void>;
+  act(() => { requested = view.result.current.request(); });
+  await act(async () => { await Promise.resolve(); });
+  expect(view.result.current.open).toBe(false);
+  view.rerender({ networkWaiting: true });
+  await act(async () => { await requested; });
+  expect(view.result.current.open).toBe(true);
+  await act(async () => {
+    rejectPause(new Error("PPSSPP_RUNTIME_EXITED"));
+    await view.result.current.confirm();
+  });
+  expect(f.options.leave).toHaveBeenCalledOnce();
+  expect(f.options.reportError).not.toHaveBeenCalled();
+
+  // Also verify already-waiting entry never blocks on pause or native requestClose.
+  const f2 = fixture(false, true, "RUNNING");
+  const requestClose = vi.fn(async () => new Promise<void>(() => {}));
+  Object.assign(f2.instance, { requestClose });
+  f2.pause.mockImplementationOnce(() => new Promise<void>(() => {}));
+  vi.spyOn(f2.instance, "getCheckpointAvailability").mockReturnValue({ available: false, reason: "NOT_READY" });
+  const view2 = renderHook(() => usePlayerExit({ ...f2.options, networkWaiting: true }));
+  await act(async () => { await view2.result.current.request(); });
+  expect(view2.result.current.open).toBe(true);
+  expect(f2.pause).not.toHaveBeenCalled();
+  await act(async () => { await view2.result.current.confirm(); });
+  expect(requestClose).not.toHaveBeenCalled();
+  expect(f2.options.leave).toHaveBeenCalledOnce();
+});

@@ -252,3 +252,22 @@ it("resolves initial auth sync cleanly under React StrictMode double-mount with 
   expect(screen.getByTestId("user")).toHaveTextContent("player");
   expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-strict");
 });
+
+it("retries transient 503 and network errors during initial auth context load", async () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch")
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(Response.json({ code: "SERVICE_UNAVAILABLE", message: "busy" }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(signedInContext("csrf-recovered")));
+  render(
+    <AuthProvider>
+      <AuthProbe />
+    </AuthProvider>,
+  );
+  await act(async () => {
+    await vi.runAllTimersAsync();
+  });
+  expect(fetchSpy).toHaveBeenCalledTimes(3);
+  expect(screen.getByTestId("user")).toHaveTextContent("player");
+  expect(screen.getByTestId("csrf")).toHaveTextContent("csrf-recovered");
+  expect(screen.getByTestId("error")).toHaveTextContent("");
+});

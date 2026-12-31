@@ -12,7 +12,7 @@ func (s *Server) arcadeParentOptions(w http.ResponseWriter, r *http.Request, p m
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) romSetOptions(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -36,7 +36,7 @@ func (s *Server) romSetOptions(w http.ResponseWriter, r *http.Request, p model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) uploadParent(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -59,5 +59,5 @@ func (s *Server) uploadParent(w http.ResponseWriter, r *http.Request, p model.Pr
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   clearRuntimeCatalogCache,
   loadRuntimeCatalog,
+  loadRuntimeCatalogSummary,
   RUNTIME_CATALOG_CACHE_TTL_MS,
 } from "./runtime-catalog";
 
@@ -58,4 +59,26 @@ it("does not cache failed requests and refetches after clearing the cache", asyn
   clearRuntimeCatalogCache();
   await loadRuntimeCatalog();
   expect(fetchSpy).toHaveBeenCalledTimes(3);
+});
+
+it("loads /api/v1/runtime/catalog/summary with caching and reuses a warm full catalog without refetching", async () => {
+  const summary = { platforms: sampleCatalog.platforms, cores: [], bindings: [] };
+  const fetchSpy = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      return Response.json(url.endsWith("/summary") ? summary : sampleCatalog);
+    });
+
+  const [first, second] = await Promise.all([loadRuntimeCatalogSummary(), loadRuntimeCatalogSummary()]);
+  expect(first).toEqual(summary);
+  expect(second).toEqual(summary);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(new URL((fetchSpy.mock.calls[0][0] as Request).url).pathname).toBe("/api/v1/runtime/catalog/summary");
+
+  clearRuntimeCatalogCache();
+  await loadRuntimeCatalog();
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
+  expect(await loadRuntimeCatalogSummary()).toEqual(sampleCatalog);
+  expect(fetchSpy).toHaveBeenCalledTimes(2);
 });

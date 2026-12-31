@@ -62,20 +62,7 @@ services:
       # RETROM_WEBRTC_TURN_TTL_SECONDS: "600"
       # 可选：Provider 组件的镜像源或本地目录，包含清单引用的 SHA256 命名资产及描述 JSON。
       # RETROM_RUNTIME_INPUT_BASE_URL: "https://mirror.example.com/retrom-runtime/assets"
-      # 可选：内建 S3 旁路加密分块备份（纯游戏库资产；未配置 BUCKET 时关闭）。
-      # RETROM_BACKUP_S3_BUCKET: "retrom-backup"
-      # RETROM_BACKUP_S3_ENDPOINT: "https://<account>.r2.cloudflarestorage.com"
-      # RETROM_BACKUP_S3_REGION: "auto"
-      # RETROM_BACKUP_S3_ACCESS_KEY_ID: ""
-      # RETROM_BACKUP_S3_SECRET_ACCESS_KEY: ""
-      # RETROM_BACKUP_S3_PREFIX: "retrom"
-      # RETROM_BACKUP_S3_FORCE_PATH_STYLE: "false"
-      # RETROM_BACKUP_ENCRYPTION_KEY: "" # 32-byte key: 64 hex chars or base64:<value>
-      # RETROM_BACKUP_CHUNK_SIZE_MIB: "128"
-      # RETROM_BACKUP_UPLOAD_LIMIT_MIB_PER_SEC: "1" # 上传总限速（MiB/s），默认 1，0 表示不限速
-      # RETROM_BACKUP_SNAPSHOT_INTERVAL_DAYS: "7"
-      # RETROM_BACKUP_SNAPSHOT_KEEP: "10"
-      # RETROM_BACKUP_GC_GRACE_DAYS: "30"
+      # 内建 S3 旁路加密分块备份与恢复直接在管理后台 /admin/backup 可视化配置，不再使用 RETROM_BACKUP_* 环境变量。
     volumes:
       # 数据卷同时保存 Provider（providers/）。首次启动或升级镜像时只下载缺失或变化的组件，
       # 日志显示进度；之后重启不再下载。providers/ 可再生，可不纳入备份。

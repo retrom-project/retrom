@@ -7,6 +7,7 @@ import { PlayerHudHandle } from "./player-hud-handle";
 import { useMobilePlayerLayout } from "./player-layout";
 import { hasEmulatorSettings } from "./player-settings";
 import type { PlayerTouchStick } from "./use-player-touch-stick";
+import type { SaveUploadProgress } from "./draft-upload";
 
 type Props = {
   immersive?: boolean;
@@ -15,6 +16,7 @@ type Props = {
   availability: RuntimeCheckpointAvailabilityV1;
   busy: boolean;
   status: string;
+  uploadProgress?: SaveUploadProgress | null;
   visible: boolean;
   desktopPointer?: boolean;
   menu: boolean;
@@ -31,7 +33,6 @@ type Props = {
   touchStick?: PlayerTouchStick | null;
   onSave: () => void;
   onExit: () => void;
-  onControls?: () => void;
   onInputMapping?: () => void;
   onSettings: () => void;
   onSurfaceClick?: () => void;
@@ -96,7 +97,6 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       <div className="player-menu-runtime"><i /><span><strong>{playerStatus(props).label}</strong><small>{props.state === "PAUSED" ? "当前已暂停" : props.envelope.session.coreName}</small></span></div>
       {onUseCover ? <button role="menuitem" aria-label="选用当前截图为封面" disabled={controls.coverDisabled} onClick={onUseCover}><AppIcon name="library" /><span>选用当前截图为封面</span></button> : null}
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
-      {props.onControls ? <button role="menuitem" aria-label="按键说明" onClick={props.onControls}><AppIcon name="keyboard" /><span>按键说明</span></button> : null}
       {props.onInputMapping ? <button role="menuitem" data-player-no-pause={noPause} aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
       {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
@@ -132,15 +132,18 @@ function PlayerSyncStatus(props: StatusProps) {
   return <div className={`player-sync-status${pending ? " is-busy" : ""}`} role="status" aria-label={label}><i /><span>{label}</span></div>;
 }
 
-type StatusProps = Pick<Props, "busy" | "status" | "state" | "availability" | "envelope">;
-function playerStatus({ busy, status, state, availability, envelope }: StatusProps) {
+type StatusProps = Pick<Props, "busy" | "status" | "uploadProgress" | "state" | "availability" | "envelope">;
+function playerStatus({ busy, status, uploadProgress, state, availability, envelope }: StatusProps) {
   switch (state) {
     case "FAILED": return {label: "游戏运行失败", pending: false};
     case "EXITING": return {label: "正在退出…", pending: false};
     case "EXITED": return {label: "游戏已结束", pending: false};
   }
   const starting = state === "CREATED" || state === "MOUNTING";
-  const label = busy ? "正在同步…" : status || (starting ? "正在连接…" : checkpointStatus(envelope, availability));
+  const busyLabel = uploadProgress && uploadProgress.totalBytes > 0
+    ? `正在同步… ${Math.min(100, Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100))}%`
+    : "正在同步…";
+  const label = busy ? busyLabel : status || (starting ? "正在连接…" : checkpointStatus(envelope, availability));
   return {label, pending: busy || starting};
 }
 

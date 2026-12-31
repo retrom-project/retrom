@@ -23,14 +23,15 @@ const restoreFreeSpaceBufferBytes int64 = 1024 * 1024 * 1024 // 1 GiB
 // PreviewRestoreFromS3 inspects an S3 snapshot without modifying DB or managed files.
 func (m *Manager) PreviewRestoreFromS3(ctx context.Context, snapshotID string,
 ) (model.BackupRestorePreview, error) {
-	if !m.Enabled() {
+	cfg, remote := m.runtimeSnapshot()
+	if !cfg.Enabled || remote == nil {
 		return model.BackupRestorePreview{}, fmt.Errorf("preview S3 restore: %w", ErrBackupDisabled)
 	}
 	meta, err := m.resolveSnapshotMeta(ctx, snapshotID)
 	if err != nil {
 		return model.BackupRestorePreview{}, err
 	}
-	rc, _, err := m.Remote.GetObject(ctx, meta.ObjectKey)
+	rc, _, err := remote.GetObject(ctx, meta.ObjectKey)
 	if err != nil {
 		return model.BackupRestorePreview{}, fmt.Errorf("open S3 snapshot %s: %w", meta.ObjectKey, err)
 	}
@@ -146,12 +147,13 @@ type previewCollector struct {
 func (m *Manager) inspectSnapshotStream(ctx context.Context, src io.Reader,
 	source, snapshotID, uploadToken string,
 ) (model.BackupRestorePreview, error) {
+	cfg, _ := m.runtimeSnapshot()
 	// Check key match before full decrypt so mismatched keys still return structured feedback.
 	headerKeyID, wrapped, err := backupcrypto.InspectSnapshotEnvelope(src)
 	if err != nil {
 		return model.BackupRestorePreview{}, fmt.Errorf("inspect snapshot envelope: %w", err)
 	}
-	if headerKeyID != m.Config.KeyID {
+	if headerKeyID != cfg.KeyID {
 		return model.BackupRestorePreview{
 			Source:      source,
 			SnapshotID:  snapshotID,
@@ -160,7 +162,7 @@ func (m *Manager) inspectSnapshotStream(ctx context.Context, src io.Reader,
 			KeyMatches:  false,
 		}, nil
 	}
-	dek, err := backupcrypto.UnwrapDEK(m.Config.MasterKey, wrapped)
+	dek, err := backupcrypto.UnwrapDEK(cfg.MasterKey, wrapped)
 	if err != nil {
 		return model.BackupRestorePreview{}, fmt.Errorf("unwrap snapshot DEK: %w", err)
 	}
@@ -303,27 +305,11 @@ func (m *Manager) StartRestore(ctx context.Context, adminUserID, snapshotID, upl
 		(snapshotID != "" && uploadToken != "") {
 		return model.ErrInvalid
 	}
-	if m.isTaskRunning() {
-		return fmt.Errorf("start restore task: %w", ErrBackupBusy)
-	}
-	jobID := uuid.NewString()
-	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, uploadToken)
-	if err != nil {
-		return err
-	}
 	runCtx, cancel := m.detachedTaskContext(ctx)
-	rec := model.BackupTaskRecord{
-		JobID:                  jobID,
-		Source:                 source,
-		SnapshotID:             snapshotID,
-		SnapshotFileKey:        snapKey,
-		AdminUserID:            adminUserID,
-		SkipMissingAttachments: skipMissingAttachments,
-		State:                  model.BackupTaskState{Kind: model.BackupTaskKindRestore},
-	}
-	if err = m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
+	jobID, snapKey, err := m.acquireAndStartRestore(ctx, adminUserID, snapshotID, uploadToken,
+		skipMissingAttachments, cancel)
+	if err != nil {
 		cancel()
-		_ = m.Storage.RemoveBackupRestoreDir(jobID)
 		return err
 	}
 	m.backgroundWg.Add(1)
@@ -343,13 +329,41 @@ func (m *Manager) RunRestoreSync(ctx context.Context, adminUserID, snapshotID st
 	if !m.Enabled() {
 		return model.BackupTaskState{}, fmt.Errorf("sync restore: %w", ErrBackupDisabled)
 	}
-	jobID := uuid.NewString()
-	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, "")
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	jobID, snapKey, err := m.acquireAndStartRestore(ctx, adminUserID, snapshotID, "",
+		skipMissingAttachments, cancel)
 	if err != nil {
 		return model.BackupTaskState{}, err
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	execErr := m.executeRestoreFromPersistedFile(runCtx, jobID, adminUserID, snapKey, skipMissingAttachments)
+	m.finishTask(runCtx, execErr)
+	m.mu.Lock()
+	state := cloneTaskState(m.task)
+	m.mu.Unlock()
+	return state, execErr
+}
+
+func (m *Manager) acquireAndStartRestore(ctx context.Context, adminUserID, snapshotID, uploadToken string,
+	skipMissingAttachments bool, cancel context.CancelFunc,
+) (string, string, error) {
+	if !m.beginExclusiveOp(backupOpRestore) {
+		return "", "", fmt.Errorf("start restore task: %w", ErrBackupBusy)
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			m.endExclusiveOp(backupOpRestore)
+		}
+	}()
+	if !m.Enabled() {
+		return "", "", fmt.Errorf("start restore: %w", ErrBackupDisabled)
+	}
+	jobID := uuid.NewString()
+	source, snapKey, err := m.preparePersistedSnapshotForJob(ctx, jobID, snapshotID, uploadToken)
+	if err != nil {
+		return "", "", err
+	}
 	rec := model.BackupTaskRecord{
 		JobID:                  jobID,
 		Source:                 source,
@@ -361,14 +375,10 @@ func (m *Manager) RunRestoreSync(ctx context.Context, adminUserID, snapshotID st
 	}
 	if err = m.beginTaskWithRecord(ctx, rec, cancel); err != nil {
 		_ = m.Storage.RemoveBackupRestoreDir(jobID)
-		return model.BackupTaskState{}, err
+		return "", "", err
 	}
-	execErr := m.executeRestoreFromPersistedFile(runCtx, jobID, adminUserID, snapKey, skipMissingAttachments)
-	m.finishTask(runCtx, execErr)
-	m.mu.Lock()
-	state := cloneTaskState(m.task)
-	m.mu.Unlock()
-	return state, execErr
+	handedOff = true
+	return jobID, snapKey, nil
 }
 
 func (m *Manager) preparePersistedSnapshotForJob(ctx context.Context, jobID, snapshotID, uploadToken string,
@@ -398,6 +408,10 @@ func (m *Manager) preparePersistedSnapshotForJob(ctx context.Context, jobID, sna
 }
 
 func (m *Manager) downloadS3SnapshotToJobDir(ctx context.Context, jobID, snapshotID string) (string, error) {
+	_, remote := m.runtimeSnapshot()
+	if remote == nil {
+		return "", fmt.Errorf("download snapshot: %w", ErrBackupDisabled)
+	}
 	meta, err := m.resolveSnapshotMeta(ctx, snapshotID)
 	if err != nil {
 		return "", err
@@ -406,7 +420,7 @@ func (m *Manager) downloadS3SnapshotToJobDir(ctx context.Context, jobID, snapsho
 	if err != nil {
 		return "", fmt.Errorf("allocate snapshot download path: %w", err)
 	}
-	rc, _, err := m.Remote.GetObject(ctx, meta.ObjectKey)
+	rc, _, err := remote.GetObject(ctx, meta.ObjectKey)
 	if err != nil {
 		_ = m.Storage.Remove(tempKey)
 		return "", fmt.Errorf("download snapshot %s: %w", meta.ObjectKey, err)
@@ -452,7 +466,8 @@ func (m *Manager) executeRestoreFromPersistedFile(ctx context.Context, jobID, ad
 	}
 	defer closeFile(file)
 
-	reader, err := backupcrypto.OpenSnapshotReader(file, m.Config.MasterKey)
+	cfg, _ := m.runtimeSnapshot()
+	reader, err := backupcrypto.OpenSnapshotReader(file, cfg.MasterKey)
 	if err != nil {
 		return fmt.Errorf("open snapshot for restore: %w", err)
 	}
@@ -886,15 +901,16 @@ func (m *Manager) applyPublishAndCommitGame(ctx context.Context, adminUserID str
 }
 
 func (m *Manager) prepareDownloadRef(ref model.SnapshotBackupRef) ([]byte, []model.BackupObjectChunk, error) {
-	if ref.KeyID != m.Config.KeyID {
+	cfg, _ := m.runtimeSnapshot()
+	if ref.KeyID != cfg.KeyID {
 		return nil, nil, fmt.Errorf("backup key %s != configured %s: %w",
-			ref.KeyID, m.Config.KeyID, backupcrypto.ErrKeyMismatch)
+			ref.KeyID, cfg.KeyID, backupcrypto.ErrKeyMismatch)
 	}
 	wrapped, err := base64.StdEncoding.DecodeString(ref.WrappedDEK)
 	if err != nil {
 		return nil, nil, fmt.Errorf("decode wrapped DEK: %w", err)
 	}
-	dek, err := backupcrypto.UnwrapDEK(m.Config.MasterKey, wrapped)
+	dek, err := backupcrypto.UnwrapDEK(cfg.MasterKey, wrapped)
 	if err != nil {
 		return nil, nil, fmt.Errorf("unwrap DEK for %s: %w", ref.StorageKey, err)
 	}

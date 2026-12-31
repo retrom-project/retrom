@@ -15,10 +15,11 @@ import (
 
 	"retrom/internal/authn"
 	"retrom/internal/httpapi"
+	"retrom/internal/model"
 	"retrom/internal/persistence"
-	"retrom/internal/remotestore"
 	"retrom/internal/runtimeclient"
 	"retrom/internal/service/accounts"
+	"retrom/internal/service/applogs"
 	"retrom/internal/service/backup"
 	"retrom/internal/service/bios"
 	"retrom/internal/service/directory"
@@ -105,42 +106,26 @@ func run(ctx context.Context) error {
 		return err
 	}
 	service.PublicOrigin = origin
-	runService := &runs.Service{
-		Storage:    managed,
-		Repository: repository,
-		Runtime:    runtime,
-		Redis:      redisClient,
-		Now:        time.Now,
-		Origin:     origin,
-		IsolationTemplate: environment("RETROM_RPG_RUNTIME_ORIGIN_TEMPLATE",
-			"http://{runId}.rpg.localhost:4000"),
-	}
-	saveService := &saves.Service{Repository: repository, Runs: runService, Storage: managed, Now: time.Now}
-	roomService := &rooms.Service{
-		Repository:       repository,
-		Runs:             runService,
-		Redis:            redisClient,
-		Hub:              rooms.NewHub(time.Now),
-		Ice:              iceConfigFromEnv(),
-		Now:              time.Now,
-		DisableRateLimit: disableRateLimitForMode(mode),
-	}
-	var background sync.WaitGroup
-	background.Add(1)
-	go func() { defer background.Done(); roomService.RunCleanup(ctx) }()
-	scanService, err := openScanService(ctx, dataRoot, repository, runtime, managed, redisClient)
+	runService, saveService, roomService, scanService, err := openCoreServices(
+		ctx, dataRoot, mode, origin, repository, runtime, managed, redisClient,
+	)
 	if err != nil {
 		return err
 	}
-	background.Add(1)
+	var background sync.WaitGroup
+	background.Add(3)
+	go func() { defer background.Done(); roomService.RunCleanup(ctx) }()
+	go func() { defer background.Done(); saveService.RunUploadCleanup(ctx) }()
 	go func() { defer background.Done(); scanService.RunUploadCleanup(ctx) }()
-	backupManager, err := startBackupManager(ctx, &background, repository, managed, scanService)
+	appLogService := &applogs.Service{Repository: repository, Now: time.Now}
+	backupManager, err := startBackupManager(ctx, &background, repository, managed, scanService, appLogService)
 	if err != nil {
 		return err
 	}
 	defer func() { stop(); background.Wait(); backupManager.Wait() }()
 	transport := buildTransport(
-		repository, service, managed, runtime, runService, roomService, saveService, scanService, backupManager,
+		repository, service, managed, runtime, runService, roomService, saveService, scanService,
+		backupManager, appLogService,
 	)
 	defer func() { stop(); scanService.Wait() }()
 	cleaner := &files.Service{Repository: repository, Storage: managed, Now: time.Now, Grace: 24 * time.Hour}
@@ -169,6 +154,7 @@ func buildTransport(
 	saveService *saves.Service,
 	scanService *scans.Service,
 	backupManager *backup.Manager,
+	appLogService *applogs.Service,
 ) *httpapi.Server {
 	return &httpapi.Server{
 		Accounts: accountService, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
@@ -186,10 +172,11 @@ func buildTransport(
 			Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now,
 		},
 		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
-		Bios:   &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
-		Scans:  scanService,
-		Backup: backupManager,
-		Home:   &home.Service{Repository: repository, Saves: saveService},
+		Bios:    &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
+		Scans:   scanService,
+		Backup:  backupManager,
+		AppLogs: appLogService,
+		Home:    &home.Service{Repository: repository, Saves: saveService},
 	}
 }
 
@@ -260,6 +247,58 @@ func openRepository(ctx context.Context) (*persistence.Repository, error) {
 	return repository, nil
 }
 
+func openCoreServices(
+	ctx context.Context, dataRoot, mode, origin string, repository *persistence.Repository,
+	runtime *runtimeclient.Client, managed *storage.Store, redisClient *temporary.Redis,
+) (*runs.Service, *saves.Service, *rooms.Service, *scans.Service, error) {
+	runService := &runs.Service{
+		Storage:    managed,
+		Repository: repository,
+		Runtime:    runtime,
+		Redis:      redisClient,
+		Now:        time.Now,
+		Origin:     origin,
+		IsolationTemplate: environment("RETROM_RPG_RUNTIME_ORIGIN_TEMPLATE",
+			"http://{runId}.rpg.localhost:4000"),
+	}
+	saveService, err := openSaveService(dataRoot, repository, runService, managed, redisClient)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	roomService := &rooms.Service{
+		Repository:       repository,
+		Runs:             runService,
+		Redis:            redisClient,
+		Hub:              rooms.NewHub(time.Now),
+		Ice:              iceConfigFromEnv(),
+		Now:              time.Now,
+		DisableRateLimit: disableRateLimitForMode(mode),
+	}
+	scanService, err := openScanService(ctx, dataRoot, repository, runtime, managed, redisClient)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return runService, saveService, roomService, scanService, nil
+}
+
+func openSaveService(
+	dataRoot string, repository *persistence.Repository, runService *runs.Service,
+	managed *storage.Store, redisClient saves.Temporary,
+) (*saves.Service, error) {
+	saveUploads, err := storage.OpenSaveUploads(dataRoot + "/work/save-uploads")
+	if err != nil {
+		return nil, fmt.Errorf("initialize save upload staging: %w", err)
+	}
+	return &saves.Service{
+		Repository: repository,
+		Runs:       runService,
+		Storage:    managed,
+		Uploads:    saveUploads,
+		Redis:      redisClient,
+		Now:        time.Now,
+	}, nil
+}
+
 func openScanService(ctx context.Context, dataRoot string, repository *persistence.Repository,
 	runtime *runtimeclient.Client, managed *storage.Store, redisClient scans.Temporary,
 ) (*scans.Service, error) {
@@ -284,43 +323,28 @@ func openScanService(ctx context.Context, dataRoot string, repository *persisten
 
 func startBackupManager(ctx context.Context, background *sync.WaitGroup,
 	repo *persistence.Repository, managed *storage.Store, scanService *scans.Service,
+	appLogService *applogs.Service,
 ) (*backup.Manager, error) {
-	mgr, err := openBackupManager(ctx, repo, managed)
+	mgr, err := openBackupManager(ctx, repo, managed, appLogService)
 	if err != nil {
 		return nil, err
 	}
 	scanService.OnLibraryChange = mgr.Notify
-	if mgr.Enabled() {
-		background.Add(1)
-		go func() { defer background.Done(); mgr.Run(ctx) }()
-	}
+	background.Add(1)
+	go func() { defer background.Done(); mgr.Run(ctx) }()
 	return mgr, nil
 }
 
 func openBackupManager(ctx context.Context, repo *persistence.Repository, managed *storage.Store,
+	appLogService *applogs.Service,
 ) (*backup.Manager, error) {
-	cfg, err := backup.ConfigFromEnv(os.Getenv)
-	if err != nil {
-		return nil, fmt.Errorf("initialize S3 backup config: %w", err)
-	}
-	var remote remotestore.Store
-	if cfg.Enabled {
-		remote, err = remotestore.NewS3(remotestore.S3Config{
-			Endpoint:        cfg.Endpoint,
-			Region:          cfg.Region,
-			Bucket:          cfg.Bucket,
-			AccessKeyID:     cfg.AccessKeyID,
-			SecretAccessKey: cfg.SecretAccessKey,
-			ForcePathStyle:  cfg.ForcePathStyle,
-		})
-		if err != nil {
-			return nil, fmt.Errorf("initialize S3 backup store: %w", err)
-		}
-		slog.Info("S3 sidecar backup enabled", "bucket", cfg.Bucket, "prefix", cfg.Prefix, "keyId", cfg.KeyID)
-	}
-	mgr := backup.NewManager(cfg, repo, managed, remote, time.Now)
+	mgr := backup.NewManager(model.BackupConfig{}, repo, managed, nil, time.Now)
 	mgr.BaseCtx = ctx
-	if err = mgr.RecoverPersistedTask(ctx); err != nil {
+	mgr.Logs = appLogService
+	if err := mgr.LoadPersistedConfig(ctx); err != nil {
+		return nil, fmt.Errorf("load persisted backup config: %w", err)
+	}
+	if err := mgr.RecoverPersistedTask(ctx); err != nil {
 		return nil, fmt.Errorf("recover persisted backup task: %w", err)
 	}
 	return mgr, nil

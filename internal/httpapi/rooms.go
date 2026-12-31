@@ -40,7 +40,7 @@ func (s *Server) createRoom(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, room)
+	return respond(w, r, room)
 }
 
 func (s *Server) listRooms(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -48,7 +48,7 @@ func (s *Server) listRooms(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, map[string]any{"items": items})
+	return respond(w, r, map[string]any{"items": items})
 }
 
 func (s *Server) getRoom(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -56,7 +56,7 @@ func (s *Server) getRoom(w http.ResponseWriter, r *http.Request, p model.Princip
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, room)
+	return respond(w, r, room)
 }
 
 func (s *Server) joinRoomByCode(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -68,7 +68,7 @@ func (s *Server) joinRoomByCode(w http.ResponseWriter, r *http.Request, p model.
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, room)
+	return respond(w, r, room)
 }
 
 func (s *Server) updateRoom(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -80,7 +80,7 @@ func (s *Server) updateRoom(w http.ResponseWriter, r *http.Request, p model.Prin
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, room)
+	return respond(w, r, room)
 }
 
 func (s *Server) closeRoom(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -96,7 +96,7 @@ func (s *Server) roomIceConfig(w http.ResponseWriter, r *http.Request, p model.P
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, config)
+	return respond(w, r, config)
 }
 
 func (s *Server) roomWebSocket(w http.ResponseWriter, r *http.Request) {

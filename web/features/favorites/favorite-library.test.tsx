@@ -170,3 +170,68 @@ it("restores loaded favorites and scroll position on return and drops games unfa
   raf.mockRestore();
   scrollTo.mockRestore();
 });
+
+it("aligns to the neighboring favorite card when the clicked favorite was removed and remount heights drifted", async () => {
+  const pageOne = Array.from({ length: 24 }, (_, index) =>
+    makeFavorite(`fav-${index}`, `Fav ${String(index).padStart(2, "0")}`, "A"),
+  );
+  const pageTwo = Array.from({ length: 6 }, (_, index) =>
+    makeFavorite(`fav-${24 + index}`, `Fav ${String(24 + index).padStart(2, "0")}`, "Z"),
+  );
+  mocks.loadGames.mockImplementation(async (_kind, query: { offset: number }) => ({
+    items: query.offset >= 24 ? pageTwo : pageOne,
+    offset: query.offset,
+    limit: 24,
+    total: 30,
+  }));
+
+  let simulatedScrollY = 4000;
+  let fav28DocTop = 4270;
+  let fav29DocTop = 4270;
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    get: () => simulatedScrollY,
+    set: (value: number) => {
+      simulatedScrollY = value;
+    },
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation((_x, y) => {
+    if (typeof y === "number") {
+      simulatedScrollY = y;
+    }
+  });
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  const origRect = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const id = this.getAttribute("data-window-item");
+    if (id === "fav-28" || id === "fav-29") {
+      const top = (id === "fav-28" ? fav28DocTop : fav29DocTop) - simulatedScrollY;
+      return { x: 0, y: top, top, bottom: top + 300, left: 0, right: 172, width: 172, height: 300, toJSON: () => ({}) };
+    }
+    return origRect.call(this);
+  };
+
+  const first = render(<FavoriteLibrary initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 00" })).toBeVisible());
+  fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Fav 28" })).toBeVisible());
+  fireEvent.click(screen.getByRole("link", { name: "Fav 28" }));
+  first.unmount();
+
+  updateCachedListGameFavorite("fav-28", false);
+  simulatedScrollY = 0;
+  fav28DocTop = 0;
+  fav29DocTop = 4270 - 750;
+  requestListScrollRestore("/favorites");
+  render(<FavoriteLibrary initial={{}} />);
+  expect(screen.getByRole("heading", { name: "Fav 29" })).toBeVisible();
+  expect(simulatedScrollY).toBe(4000 - 750);
+  expect(document.querySelector('[data-window-item="fav-29"]')!.getBoundingClientRect().top).toBe(270);
+
+  HTMLElement.prototype.getBoundingClientRect = origRect;
+  raf.mockRestore();
+  scrollTo.mockRestore();
+});

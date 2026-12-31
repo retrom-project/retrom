@@ -27,7 +27,7 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request, p model.Pri
 		return wrap(err)
 	}
 	s.notifyBackup()
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -55,7 +55,5 @@ func (s *Server) replaceContent(w http.ResponseWriter, r *http.Request, p model.
 	if err != nil {
 		return wrap(err)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	return respond(w, value)
+	return respondStatus(w, r, http.StatusAccepted, value)
 }

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"retrom/internal/model"
@@ -25,7 +24,7 @@ func (s *Server) games(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -38,7 +37,7 @@ func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.TitleLetters{Items: items})
+	return respond(w, r, model.TitleLetters{Items: items})
 }
 
 func (s *Server) game(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -56,7 +55,7 @@ func (s *Server) game(w http.ResponseWriter, r *http.Request, p model.Principal)
 		return wrap(err)
 	}
 	result.FavoriteFolderIDs = folders
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) writeGame(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -68,7 +67,7 @@ func (s *Server) writeGame(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) deleteGame(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -94,7 +93,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request, p model.Princip
 		return wrap(err)
 	}
 	s.notifyBackup()
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -106,7 +105,7 @@ func (s *Server) withdraw(w http.ResponseWriter, r *http.Request, p model.Princi
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -118,17 +117,14 @@ func (s *Server) reviewReadiness(w http.ResponseWriter, r *http.Request, p model
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	resolved, err := s.Library.Media(r.Context(), p, r.PathValue("gameId"), r.PathValue("mediaId"),
-		r.URL.Query().Get("variant"), acceptsWebP(r))
+		r.URL.Query().Get("variant"))
 	if err != nil {
 		return wrap(err)
-	}
-	if resolved.VaryAccept {
-		w.Header().Add("Vary", "Accept")
 	}
 	if resolved.Immutable {
 		return s.serveManagedImmutable(w, r, resolved.StorageKey, resolved.MediaType, resolved.ETag)
@@ -136,39 +132,12 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request, p model.Principal
 	return s.serveManaged(w, r, resolved.StorageKey)
 }
 
-func acceptsWebP(r *http.Request) bool {
-	for _, header := range r.Header.Values("Accept") {
-		for token := range strings.SplitSeq(header, ",") {
-			if acceptTokenMatchesWebP(token) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func acceptTokenMatchesWebP(token string) bool {
-	mediaRange, params, _ := strings.Cut(token, ";")
-	if !strings.EqualFold(strings.TrimSpace(mediaRange), "image/webp") {
-		return false
-	}
-	for param := range strings.SplitSeq(params, ";") {
-		key, val, ok := strings.Cut(param, "=")
-		if !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
-			continue
-		}
-		q, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
-		return err == nil && q > 0
-	}
-	return true
-}
-
 func (s *Server) home(w http.ResponseWriter, r *http.Request, p model.Principal) error {
 	result, err := s.Home.Get(r.Context(), p)
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) recent(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -180,7 +149,7 @@ func (s *Server) recent(w http.ResponseWriter, r *http.Request, p model.Principa
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) scummvmCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -188,7 +157,7 @@ func (s *Server) scummvmCandidates(w http.ResponseWriter, r *http.Request, p mod
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) dosEntryCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -196,7 +165,7 @@ func (s *Server) dosEntryCandidates(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }
 
 func (s *Server) rpgEntryCandidates(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -204,5 +173,5 @@ func (s *Server) rpgEntryCandidates(w http.ResponseWriter, r *http.Request, p mo
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, result)
+	return respond(w, r, result)
 }

@@ -1,9 +1,7 @@
 "use client";
 import type { RefObject } from "react";
 import type { Schema } from "@/lib/api/types";
-import { ControlGuideSheet } from "@/components/control-guide-sheet";
 import { ManualCopyLinkDialog } from "@/components/share-game-link";
-import { applyResolvedBindingsToGuide } from "@/features/input-profiles/merge";
 import { InputMappingSheet } from "@/features/input-profiles/input-mapping-sheet";
 import type { RuntimePortRoutingSnapshotV1 } from "@/features/input-profiles/types";
 import { HostRoomBridge, type usePlayerHostRoom } from "@/features/rooms/host-room-bridge";
@@ -16,7 +14,6 @@ import { PlayerSaveChoice } from "./player-save-choice";
 import { EmulatorSettingsLayer, type EmulatorSettingsCapabilities } from "./player-settings";
 import { PlayerStickRestartDialog, type usePlayerStickRestart } from "./player-stick-restart";
 import type { LaunchEnvelopeV1, PlayerRuntimeV1 } from "./runtime/contract";
-import type { usePlayerControlGuide } from "./use-player-control-guide";
 import type { usePlayerEditor } from "./use-player-editor";
 import type { usePlayerExit } from "./use-player-exit";
 import type { usePlayerHud } from "./use-player-hud";
@@ -30,7 +27,7 @@ import type { useSaveSession } from "./use-save-session";
 export function PlayerSecondaryOverlays({
   run, ownerId, envelope, runtime, state, mobile, immersive, native, availability, saves, debugOpen,
   hostNetwork, networkWaiting, contentLoading, settings, volume, toggleMute, hud, saveChoice, setSaveChoice,
-  controlGuide, inputProfiles, routingSnapshot, canEditInput, openInputMapping, restoreGameFocus, stick,
+  moreButtonRef, inputProfiles, routingSnapshot, canEditInput, openInputMapping, restoreGameFocus, stick,
   editor, exit, ended, hostRoom, shareFallbackUrl, onCloseShareFallback, resumeFromSurface,
 }: {
   run: Schema<"Run">;
@@ -53,7 +50,7 @@ export function PlayerSecondaryOverlays({
   hud: ReturnType<typeof usePlayerHud>;
   saveChoice: boolean;
   setSaveChoice: (v: boolean) => void;
-  controlGuide: ReturnType<typeof usePlayerControlGuide>;
+  moreButtonRef: RefObject<HTMLButtonElement | null>;
   inputProfiles: ReturnType<typeof usePlayerInputProfiles>;
   routingSnapshot: RuntimePortRoutingSnapshotV1 | null;
   canEditInput: boolean;
@@ -68,11 +65,6 @@ export function PlayerSecondaryOverlays({
   onCloseShareFallback: () => void;
   resumeFromSurface: () => void;
 }) {
-  const effectiveGuide = applyResolvedBindingsToGuide(
-    controlGuide.guide,
-    inputProfiles.schema,
-    inputProfiles.resolved,
-  );
   return (
     <>
       <PlayerDebugPanel
@@ -125,17 +117,6 @@ export function PlayerSecondaryOverlays({
           }
         }}
       />
-      <ControlGuideSheet
-        open={controlGuide.open}
-        onClose={controlGuide.close}
-        guide={effectiveGuide ?? controlGuide.guide}
-        coreName={controlGuide.coreName}
-        platformName={envelope.session.platformName}
-        placement={mobile ? "bottom" : "right"}
-        defaultDevice={mobile ? "touch" : "keyboard"}
-        returnFocusRef={controlGuide.triggerRef}
-        onCustomize={canEditInput ? openInputMapping : undefined}
-      />
       {inputProfiles.schema ? (
         <InputMappingSheet
           open={inputProfiles.open}
@@ -145,7 +126,7 @@ export function PlayerSecondaryOverlays({
             else { resumeFromSurface(); }
           }}
           title="自定义按键"
-          subtitle={`${controlGuide.coreName} · ${envelope.session.title}`}
+          subtitle={`${inputProfiles.coreName} · ${envelope.session.title}`}
           schema={inputProfiles.schema}
           effective={inputProfiles.effective}
           availableScopes={["game", "core", "global"]}
@@ -157,7 +138,7 @@ export function PlayerSecondaryOverlays({
           portRoutingSnapshot={routingSnapshot}
           onPortRoutingChange={inputProfiles.handlePortRoutingChange}
           onProfilesChanged={inputProfiles.setEffective}
-          returnFocusRef={controlGuide.triggerRef}
+          returnFocusRef={moreButtonRef}
         />
       ) : null}
       <PlayerStickRestartDialog

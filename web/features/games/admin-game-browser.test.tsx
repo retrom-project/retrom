@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render } from "@/components/toast-test-utils";
 import type * as ApiClient from "@/lib/api/client";
 import type { Schema } from "@/lib/api/types";
+import { requestListScrollRestore } from "@/lib/list-scroll-cache";
+import { readGameReturnPath } from "@/lib/return-path";
 import { AdminGameBrowser } from "./admin-game-browser";
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), games: vi.fn(), directories: vi.fn(), tags: vi.fn(), catalog: vi.fn(), replace: vi.fn() }));
@@ -105,4 +107,37 @@ it("syncs admin tag select with URL tagId after async tags load", async () => {
   });
   expect(tagSelect.value).toBe("t1");
   expect(tagSelect.selectedOptions[0]?.textContent).toBe("角色扮演");
+});
+
+it("remembers filtered admin list return path and restores scroll position when returning from detail", async () => {
+  calls.games.mockResolvedValue({
+    items: [{ ...game, id: "g-65", title: "测试条目 65" }],
+    total: 80,
+    offset: 48,
+    limit: 24,
+  });
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    cb(0);
+    return 1;
+  });
+  Object.defineProperty(window, "scrollY", { value: 1420, configurable: true, writable: true });
+
+  let first!: ReturnType<typeof render>;
+  await act(async () => {
+    first = render(<AdminGameBrowser kind="review" initial={{ tagId: "t1", offset: "48" }} />);
+  });
+  fireEvent.click(screen.getByRole("link", { name: "测试条目 65" }));
+  expect(readGameReturnPath("g-65")).toBe("/admin/reviews?tagId=t1&offset=48");
+  first.unmount();
+
+  scrollTo.mockClear();
+  requestListScrollRestore("/admin/reviews?tagId=t1&offset=48");
+  await act(async () => {
+    render(<AdminGameBrowser kind="review" initial={{ tagId: "t1", offset: "48" }} />);
+  });
+  expect(scrollTo).toHaveBeenCalledWith(0, 1420);
+
+  raf.mockRestore();
+  scrollTo.mockRestore();
 });

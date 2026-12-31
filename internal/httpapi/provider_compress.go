@@ -38,12 +38,12 @@ func (s *Server) providerCompressedStore() *providersync.CompressedStore {
 }
 
 func (s *Server) serveProviderAsset(w http.ResponseWriter, r *http.Request, asset providerAssetFile) {
-	w.Header().Set("Cache-Control", providerAssetCacheControl(asset.name, asset.info.Size(), asset.development))
+	w.Header().Set("Cache-Control", providerAssetCacheControl(asset.development))
 	compressible := providersync.CompressibleAsset(asset.name, asset.info.Size())
 	if compressible {
 		w.Header().Set("Vary", "Accept-Encoding")
 	}
-	if compressible && len(r.Header.Values("Range")) == 0 {
+	if compressible && len(r.Header.Values("Range")) == 0 && r.Header.Get("If-Match") == "" {
 		if encoding := negotiateProviderEncoding(r.Header.Values("Accept-Encoding")); encoding != "" {
 			if s.serveCompressedProviderAsset(w, r, asset, encoding) {
 				return

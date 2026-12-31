@@ -3,7 +3,7 @@ import type { Directory, Schema } from "@/lib/api/types";
 import { recommendedDirectoryTemplates } from "./recommended-directory-templates";
 
 type DirectoryInput = Schema<"DirectoryWriteRequest">;
-export function recommendedDirectories(catalog: Schema<"RuntimeCatalog">): DirectoryInput[] {
+export function recommendedDirectories(catalog: Schema<"RuntimeCatalogSummary">): DirectoryInput[] {
   return recommendedDirectoryTemplates.flatMap(([platformId, defaultCoreId, name, description = ""]) => {
     const available = catalog.platforms.some((platform) => platform.id === platformId)
       && catalog.cores.some((core) => core.id === defaultCoreId && core.fingerprint !== "" && core.platformIds.includes(platformId));

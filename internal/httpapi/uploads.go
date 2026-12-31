@@ -17,7 +17,7 @@ func (s *Server) createUpload(w http.ResponseWriter, r *http.Request, p model.Pr
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, upload)
+	return respond(w, r, upload)
 }
 
 func (s *Server) uploads(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -25,7 +25,7 @@ func (s *Server) uploads(w http.ResponseWriter, r *http.Request, p model.Princip
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.Upload]{Items: items})
+	return respond(w, r, model.List[model.Upload]{Items: items})
 }
 
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -33,7 +33,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, p model.Principa
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, upload)
+	return respond(w, r, upload)
 }
 
 func (s *Server) writeUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -53,7 +53,7 @@ func (s *Server) writeUpload(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, progress)
+	return respond(w, r, progress)
 }
 
 func (s *Server) deleteUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {

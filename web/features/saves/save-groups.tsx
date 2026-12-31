@@ -14,7 +14,7 @@ export function SaveGroups({
   onChange,
 }: {
   saves: Save[];
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   returnTo?: string;
   onOpenGame?: (gameId: string) => void;
   onChange: () => void;
@@ -48,7 +48,7 @@ function SaveGroup({
   onChange,
 }: {
   items: Save[];
-  catalog?: Schema<"RuntimeCatalog"> | null;
+  catalog?: Schema<"RuntimeCatalogSummary"> | null;
   returnTo: string;
   onOpenGame?: (gameId: string) => void;
   onChange: () => void;

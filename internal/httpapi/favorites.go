@@ -15,7 +15,7 @@ func (s *Server) favorites(w http.ResponseWriter, r *http.Request, p model.Princ
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, items)
+	return respond(w, r, items)
 }
 
 func (s *Server) favoriteLetters(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -27,7 +27,7 @@ func (s *Server) favoriteLetters(w http.ResponseWriter, r *http.Request, p model
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.TitleLetters{Items: items})
+	return respond(w, r, model.TitleLetters{Items: items})
 }
 
 func (s *Server) setFavorite(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -49,7 +49,7 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request, p model.Princip
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, model.List[model.Folder]{Items: items})
+	return respond(w, r, model.List[model.Folder]{Items: items})
 }
 
 func (s *Server) writeFolder(w http.ResponseWriter, r *http.Request, p model.Principal) error {
@@ -64,7 +64,7 @@ func (s *Server) writeFolder(w http.ResponseWriter, r *http.Request, p model.Pri
 	if err != nil {
 		return wrap(err)
 	}
-	return respond(w, item)
+	return respond(w, r, item)
 }
 
 func (s *Server) deleteFolder(w http.ResponseWriter, r *http.Request, p model.Principal) error {

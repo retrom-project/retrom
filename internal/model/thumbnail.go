@@ -4,15 +4,29 @@ import "strings"
 
 const (
 	CoverSmallThumbnailVariant = "cover-sm"
-	CoverOptimizedVariant      = "cover-opt"
+	CoverDisplayVariant        = "cover-lg"
+	ScreenshotDisplayVariant   = "screen-lg"
 )
 
-// ValidThumbnailVariant reports whether variant is a managed derived cover cache variant.
-func ValidThumbnailVariant(variant string) bool {
-	return variant == CoverSmallThumbnailVariant || variant == CoverOptimizedVariant
+// ThumbnailMediaKind maps a derived media cache variant to its owning game_media_tab kind.
+func ThumbnailMediaKind(variant string) (string, bool) {
+	switch variant {
+	case CoverSmallThumbnailVariant, CoverDisplayVariant:
+		return "cover", true
+	case ScreenshotDisplayVariant:
+		return "screenshot", true
+	default:
+		return "", false
+	}
 }
 
-// ThumbnailStorageKey builds the deterministic managed-cache path for a derived cover cache file.
+// ValidThumbnailVariant reports whether variant is a managed derived media cache variant.
+func ValidThumbnailVariant(variant string) bool {
+	_, ok := ThumbnailMediaKind(variant)
+	return ok
+}
+
+// ThumbnailStorageKey builds the deterministic managed-cache path for a derived media cache file.
 func ThumbnailStorageKey(variant, sha256 string) (string, error) {
 	if !ValidThumbnailVariant(variant) || !Hash(sha256) {
 		return "", ErrInvalid
@@ -20,7 +34,7 @@ func ThumbnailStorageKey(variant, sha256 string) (string, error) {
 	return "thumbnails/" + variant + "/" + sha256[:2] + "/" + sha256 + ".webp", nil
 }
 
-// ParseThumbnailStorageKey parses and validates a managed cover-cache key.
+// ParseThumbnailStorageKey parses and validates a managed derived media cache key.
 func ParseThumbnailStorageKey(key string) (string, string, bool) {
 	parts := strings.Split(key, "/")
 	if len(parts) != 4 || parts[0] != "thumbnails" || !ValidThumbnailVariant(parts[1]) {
