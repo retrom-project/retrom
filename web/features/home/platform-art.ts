@@ -56,6 +56,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "mrp": "mrp",
   "msx": "msx",
   "multivision": "multivision",
+  "n2system": "n2system",
   "n64": "n64",
   "naomi": "naomi",
   "naomi2": "naomi2",

@@ -495,3 +495,32 @@ func TestContractAcceptsQlieConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsN2SystemConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "N2SYSTEM_PROJECT",
+	}); err != nil {
+		t.Fatalf("N2System content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "sjis", "gbk", "utf8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "N2SYSTEM_PROJECT"},
+			"cores": map[string]any{
+				"n2system": map[string]any{
+					"options": map[string]any{
+						"textEncoding":    encoding,
+						"overlayRoot":     ".retrom/patches/chs",
+						"overlayFontPath": ".retrom/patches/chs/font.ttf",
+					},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("N2System textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

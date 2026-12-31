@@ -79,6 +79,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   mrp: "runtime",
   msx: "computer",
   multivision: "console",
+  n2system: "visual-novel",
   n64: "console",
   naomi: "arcade",
   naomi2: "arcade",

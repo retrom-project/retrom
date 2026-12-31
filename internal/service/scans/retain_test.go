@@ -338,6 +338,23 @@ func TestReplacementRetainsQlieOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsN2SystemOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"n2system":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"N2SYSTEM_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"n2system":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"N2SYSTEM_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("nss.npa", "system.npa", "cg.npa"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	options := cores["n2system"]["options"]
+	if content["kind"] != "N2SYSTEM_PROJECT" || content["entryFile"] != "" || options["textEncoding"] != "gbk" {
+		t.Fatalf("N2System reviewer options lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
@@ -423,6 +440,18 @@ func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
 		assertOptionEquals(t, options, "overlayRoot", nil)
 		assertOptionEquals(t, options, "gbkWrappers", nil)
 		assertOptionEquals(t, options, "relaxedRuby", true)
+	})
+
+	t.Run("n2system managed overlay change drops stale overlay options across schemes", func(t *testing.T) {
+		n2Patched := json.RawMessage(`{"cores":{"n2system":{"options":{"textEncoding":"gbk",` +
+			`"overlayRoot":"game/.retrom/patches/cn","overlayFontPath":"game/.retrom/patches/cn/font.ttf"}}},` +
+			`"content":{"kind":"N2SYSTEM_PROJECT"}}`)
+		n2Unpatched := json.RawMessage(`{"cores":{"n2system":{"options":{"textEncoding":"auto"}}},` +
+			`"content":{"kind":"N2SYSTEM_PROJECT"}}`)
+		options := retainedCoreOptions(t, n2Patched, n2Unpatched, "n2system", "game/nss.npa")
+		assertOptionEquals(t, options, "textEncoding", "auto")
+		assertOptionEquals(t, options, "overlayRoot", nil)
+		assertOptionEquals(t, options, "overlayFontPath", nil)
 	})
 }
 
