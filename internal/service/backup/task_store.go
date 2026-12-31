@@ -144,7 +144,7 @@ func (m *Manager) ensurePersistedSnapshotForJob(ctx context.Context, rec model.B
 // DismissTask clears a terminal (non-running) backup restore/repair task record back to idle.
 func (m *Manager) DismissTask(ctx context.Context) error {
 	m.mu.Lock()
-	if m.task.Status == model.BackupTaskStateRunning {
+	if m.task.Status == model.BackupTaskStateRunning || m.activeOp == backupOpRestore {
 		m.mu.Unlock()
 		return fmt.Errorf("dismiss backup task: %w", ErrBackupBusy)
 	}
@@ -180,10 +180,12 @@ func (m *Manager) beginTaskWithRecord(ctx context.Context, rec model.BackupTaskR
 	cancel context.CancelFunc,
 ) error {
 	m.mu.Lock()
-	if m.task.Status == model.BackupTaskStateRunning {
+	if m.task.Status == model.BackupTaskStateRunning ||
+		(m.activeOp != "" && m.activeOp != backupOpRestore) {
 		m.mu.Unlock()
 		return fmt.Errorf("start %s task: %w", rec.State.Kind, ErrBackupBusy)
 	}
+	m.activeOp = ""
 	prevJobID := m.taskRecord.JobID
 	now := m.Now().UnixMilli()
 	rec.State.Status = model.BackupTaskStateRunning

@@ -257,6 +257,8 @@ const optionLabels: Record<string, string> = {
   screenSize: "屏幕分辨率",
   soundApi: "音效接口",
   textEncoding: "脚本文字编码",
+  gbkWrappers: "GBK 兼容包装符",
+  relaxedRuby: "宽松注音（Ruby）解析",
   engineProfile: "引擎构建版本",
   nls: "脚本文字编码",
   engineVersion: "引擎版本",

@@ -64,6 +64,7 @@ export function GameDetailContent(props: DetailProps) {
                   src={cover.url}
                   alt={`${game.title}封面`}
                   fill
+                  loading="eager"
                   unoptimized
                   sizes="260px"
                 />
@@ -266,6 +267,7 @@ function DetailPreview({
                 alt=""
                 aria-hidden="true"
                 fill
+                loading="eager"
                 unoptimized
                 sizes="640px"
               />
@@ -274,6 +276,7 @@ function DetailPreview({
                 src={save.screenshotUrl}
                 alt="最近存档画面"
                 fill
+                loading="eager"
                 unoptimized
                 sizes="640px"
               />

@@ -213,7 +213,7 @@ func assertProviderBrotli(t *testing.T, f providerCompressFixture) {
 	if w.Header().Get("ETag") != "\"sha256-"+f.wasmSHA+"-br\"" || w.Header().Get("Content-Type") != "application/wasm" {
 		t.Fatalf("metadata: etag=%q type=%q", w.Header().Get("ETag"), w.Header().Get("Content-Type"))
 	}
-	if w.Header().Get("Cache-Control") != "private, no-store, no-transform" ||
+	if w.Header().Get("Cache-Control") != "private, max-age=31536000, immutable, no-transform" ||
 		w.Header().Get("Cross-Origin-Embedder-Policy") != "require-corp" ||
 		w.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
 		t.Fatalf("isolation/cache headers changed: %v", w.Header())

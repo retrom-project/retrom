@@ -236,7 +236,7 @@ var errorResponses = []struct {
 		backup.ErrBackupRemoteUnavailable, 503, "BACKUP_REMOTE_UNAVAILABLE",
 		"Remote S3 storage is unreachable; check S3 endpoint, credentials, or system logs",
 	},
-	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup restore task is running"},
+	{backup.ErrBackupBusy, 409, "BACKUP_BUSY", "Another backup operation is already in progress"},
 	{backup.ErrBackupSyncPaused, 409, "BACKUP_SYNC_PAUSED", "Backup sync is paused; resume sync before triggering"},
 	{
 		backup.ErrBackupSyncActive, 409, "BACKUP_SYNC_ACTIVE",

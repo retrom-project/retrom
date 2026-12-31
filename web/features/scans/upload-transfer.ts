@@ -1,4 +1,5 @@
-import { api, ApiError, readError, result, writeHeaders } from "@/lib/api/client";
+import { api, ApiError, result } from "@/lib/api/client";
+import { sendBinaryChunk } from "@/lib/api/chunk-upload";
 import type { Schema } from "@/lib/api/types";
 
 /** One file chosen in the browser, keyed by its path inside the upload. */
@@ -14,8 +15,6 @@ export const uploadLimits = {
 };
 
 const parallelFiles = 2;
-const retryDelaysMs = [1_000, 2_000, 4_000, 8_000, 16_000];
-const chunkTimeoutMs = 120_000;
 const slowChunkThresholdMs = 10_000;
 
 /** Returns a user-facing reason when the selection exceeds a server limit, else "". */
@@ -136,52 +135,16 @@ async function sendChunk(
   signal: AbortSignal,
   onSlowOrRetry: () => void,
 ): Promise<number> {
-  for (let attempt = 0; ; attempt += 1) {
-    signal.throwIfAborted();
-    const timeoutController = new AbortController();
-    const timeoutHandle = setTimeout(
-      () => timeoutController.abort(new DOMException("Chunk upload timed out", "TimeoutError")),
-      chunkTimeoutMs,
-    );
-    const attemptSignal = AbortSignal.any([signal, timeoutController.signal]);
-    let response: Response;
-    try {
-      response = await fetch(`/api/v1/admin/uploads/${encodeURIComponent(id)}/files/${index}?offset=${offset}`, {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { ...writeHeaders(), "Content-Type": "application/octet-stream" },
-        body: chunk,
-        signal: attemptSignal,
-      });
-    } catch (failure) {
-      if (signal.aborted || attempt >= retryDelaysMs.length) { throw failure; }
-      onSlowOrRetry();
-      await wait(retryDelaysMs[attempt], signal);
-      continue;
-    } finally {
-      clearTimeout(timeoutHandle);
-    }
-    const payload: unknown = await response.json().catch(() => null);
-    if (response.ok) { return (payload as Schema<"UploadProgress">).receivedBytes; }
-    if (response.status === 409) { return receivedBytes(id, index); }
-    const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
-    if (!retryableStatus || attempt >= retryDelaysMs.length) {
-      const error = readError(payload);
-      throw new ApiError(error.code, error.message, response.status);
-    }
-    onSlowOrRetry();
-    await wait(retryDelaysMs[attempt], signal);
-  }
+  return sendBinaryChunk({
+    url: `/api/v1/admin/uploads/${encodeURIComponent(id)}/files/${index}?offset=${offset}`,
+    chunk,
+    signal,
+    onConflict: () => receivedBytes(id, index),
+    onRetry: onSlowOrRetry,
+  });
 }
 
 async function receivedBytes(id: string, index: number) {
   const session = result(await api.GET("/api/v1/admin/uploads/{uploadId}", { params: { path: { uploadId: id } } }));
   return session.files[index].receivedBytes;
-}
-
-function wait(milliseconds: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, milliseconds);
-    signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
-  });
 }

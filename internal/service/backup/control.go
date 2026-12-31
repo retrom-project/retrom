@@ -147,9 +147,10 @@ func (m *Manager) resolveS3TestConfig(input model.S3StorageConfigInput) (model.S
 func (m *Manager) SaveS3Config(ctx context.Context, actorUserID string,
 	input model.S3StorageConfigInput,
 ) (model.BackupStatusResponse, error) {
-	if m.isTaskRunning() {
+	if !m.beginExclusiveOp(backupOpConfig) {
 		return model.BackupStatusResponse{}, fmt.Errorf("save S3 config: %w", ErrBackupBusy)
 	}
+	defer m.endExclusiveOp(backupOpConfig)
 	prevS3, settings, control := m.snapshotControlConfigs()
 	if prevS3 != nil {
 		return model.BackupStatusResponse{}, fmt.Errorf("save S3 config: %w", ErrBackupS3AlreadyConfigured)
@@ -171,9 +172,10 @@ func (m *Manager) SaveS3Config(ctx context.Context, actorUserID string,
 // DeleteS3Config removes storage.s3 from app_kv_tab and clears the local backup sync index.
 // Callers must pause background sync and have no running restore task before deleting S3 configuration.
 func (m *Manager) DeleteS3Config(ctx context.Context) (model.BackupStatusResponse, error) {
-	if m.isTaskRunning() {
+	if !m.beginExclusiveOp(backupOpConfig) {
 		return model.BackupStatusResponse{}, fmt.Errorf("delete S3 config: %w", ErrBackupBusy)
 	}
+	defer m.endExclusiveOp(backupOpConfig)
 	_, settings, control := m.snapshotControlConfigs()
 	if control.SyncEnabled {
 		return model.BackupStatusResponse{}, fmt.Errorf("delete S3 config: %w", ErrBackupSyncActive)
@@ -255,9 +257,10 @@ func (m *Manager) commitS3Config(ctx context.Context, actorUserID string, normS3
 func (m *Manager) SaveBackupSettings(ctx context.Context, actorUserID string,
 	input model.BackupSettingsInput,
 ) (model.BackupStatusResponse, error) {
-	if m.isTaskRunning() {
+	if !m.beginExclusiveOp(backupOpConfig) {
 		return model.BackupStatusResponse{}, fmt.Errorf("save backup settings: %w", ErrBackupBusy)
 	}
+	defer m.endExclusiveOp(backupOpConfig)
 	m.mu.Lock()
 	s3Ptr := m.s3Config
 	prevSettings := m.settingsConfig

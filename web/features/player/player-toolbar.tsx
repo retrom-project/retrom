@@ -7,6 +7,7 @@ import { PlayerHudHandle } from "./player-hud-handle";
 import { useMobilePlayerLayout } from "./player-layout";
 import { hasEmulatorSettings } from "./player-settings";
 import type { PlayerTouchStick } from "./use-player-touch-stick";
+import type { SaveUploadProgress } from "./draft-upload";
 
 type Props = {
   immersive?: boolean;
@@ -15,6 +16,7 @@ type Props = {
   availability: RuntimeCheckpointAvailabilityV1;
   busy: boolean;
   status: string;
+  uploadProgress?: SaveUploadProgress | null;
   visible: boolean;
   desktopPointer?: boolean;
   menu: boolean;
@@ -130,15 +132,18 @@ function PlayerSyncStatus(props: StatusProps) {
   return <div className={`player-sync-status${pending ? " is-busy" : ""}`} role="status" aria-label={label}><i /><span>{label}</span></div>;
 }
 
-type StatusProps = Pick<Props, "busy" | "status" | "state" | "availability" | "envelope">;
-function playerStatus({ busy, status, state, availability, envelope }: StatusProps) {
+type StatusProps = Pick<Props, "busy" | "status" | "uploadProgress" | "state" | "availability" | "envelope">;
+function playerStatus({ busy, status, uploadProgress, state, availability, envelope }: StatusProps) {
   switch (state) {
     case "FAILED": return {label: "游戏运行失败", pending: false};
     case "EXITING": return {label: "正在退出…", pending: false};
     case "EXITED": return {label: "游戏已结束", pending: false};
   }
   const starting = state === "CREATED" || state === "MOUNTING";
-  const label = busy ? "正在同步…" : status || (starting ? "正在连接…" : checkpointStatus(envelope, availability));
+  const busyLabel = uploadProgress && uploadProgress.totalBytes > 0
+    ? `正在同步… ${Math.min(100, Math.round((uploadProgress.uploadedBytes / uploadProgress.totalBytes) * 100))}%`
+    : "正在同步…";
+  const label = busy ? busyLabel : status || (starting ? "正在连接…" : checkpointStatus(envelope, availability));
   return {label, pending: busy || starting};
 }
 

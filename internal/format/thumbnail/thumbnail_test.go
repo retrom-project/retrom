@@ -31,60 +31,59 @@ func makeGradientImage(w, h int, alpha uint8) *image.NRGBA {
 	return img
 }
 
-func TestRenderCoverSmallScalesPNGJPEGWebPAndGIFToWebP(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name   string
-		encode func(img image.Image) []byte
-	}{
-		{
-			name: "png-with-alpha",
-			encode: func(img image.Image) []byte {
-				var buf bytes.Buffer
-				if err := png.Encode(&buf, img); err != nil {
-					t.Fatal(err)
-				}
-				return buf.Bytes()
-			},
-		},
-		{
-			name: "jpeg",
-			encode: func(img image.Image) []byte {
-				var buf bytes.Buffer
-				if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
-					t.Fatal(err)
-				}
-				return buf.Bytes()
-			},
-		},
-		{
-			name: "webp",
-			encode: func(img image.Image) []byte {
-				var buf bytes.Buffer
-				if err := webp.Encode(&buf, img, &webp.Options{Quality: 85}); err != nil {
-					t.Fatal(err)
-				}
-				return buf.Bytes()
-			},
-		},
-		{
-			name: "gif",
-			encode: func(img image.Image) []byte {
-				var buf bytes.Buffer
-				if err := gif.Encode(&buf, img, nil); err != nil {
-					t.Fatal(err)
-				}
-				return buf.Bytes()
-			},
-		},
+func encodeTestGIF(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := gif.Encode(&buf, img, nil); err != nil {
+		t.Fatal(err)
 	}
+	return buf.Bytes()
+}
 
+func encodeTestPNG(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func encodeTestJPEG(t *testing.T, img image.Image, quality int) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func encodeTestWebP(t *testing.T, img image.Image, quality float32) []byte {
+	t.Helper()
+	opts := webp.DefaultOptions()
+	opts.Quality = quality
+	var buf bytes.Buffer
+	if err := webp.Encode(&buf, img, opts); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestRenderCoverSmallScalesPNGJPEGAndWebPAndRejectsGIF(t *testing.T) {
+	t.Parallel()
 	srcImg := makeGradientImage(500, 700, 180)
+	cases := []struct {
+		name string
+		raw  []byte
+	}{
+		{"png-with-alpha", encodeTestPNG(t, srcImg)},
+		{"jpeg", encodeTestJPEG(t, srcImg, 90)},
+		{"webp", encodeTestWebP(t, srcImg, 85)},
+	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			raw := tc.encode(srcImg)
-			out, err := thumbnail.RenderCoverSmall(bytes.NewReader(raw))
+			out, err := thumbnail.RenderCoverSmall(bytes.NewReader(tc.raw))
 			if err != nil {
 				t.Fatalf("render failed: %v", err)
 			}
@@ -100,15 +99,15 @@ func TestRenderCoverSmallScalesPNGJPEGWebPAndGIFToWebP(t *testing.T) {
 			}
 		})
 	}
+	if _, err := thumbnail.RenderCoverSmall(bytes.NewReader(encodeTestGIF(t, srcImg))); !errors.Is(err, thumbnail.ErrUnsupportedFormat) {
+		t.Fatalf("gif cover-sm err=%v, want ErrUnsupportedFormat", err)
+	}
 }
 
 func TestRenderCoverSmallDoesNotUpscaleSmallImage(t *testing.T) {
 	t.Parallel()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, makeGradientImage(60, 84, 255)); err != nil {
-		t.Fatal(err)
-	}
-	out, err := thumbnail.RenderCoverSmall(bytes.NewReader(buf.Bytes()))
+	raw := encodeTestPNG(t, makeGradientImage(60, 84, 255))
+	out, err := thumbnail.RenderCoverSmall(bytes.NewReader(raw))
 	if err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
@@ -137,9 +136,9 @@ func makeTexturedAlphaImage(w, h int) *image.NRGBA {
 			state = state*1664525 + 1013904223
 			noise := uint8((state >> 24) & 0x3f)
 			alpha := uint8(255)
-			if x < 16 && y < 16 {
+			if x < w/8 && y < h/8 {
 				alpha = 0
-			} else if y >= 16 && y < 32 {
+			} else if y >= h/8 && y < h/4 {
 				alpha = 128
 			}
 			img.SetNRGBA(x, y, color.NRGBA{
@@ -153,68 +152,146 @@ func makeTexturedAlphaImage(w, h int) *image.NRGBA {
 	return img
 }
 
-func TestRenderCoverOptimizedPreservesResolutionAndAlphaAndShrinksPNG(t *testing.T) {
+func TestRenderCoverDisplayScalesPNGAndPreservesAlpha(t *testing.T) {
 	t.Parallel()
-	srcImg := makeTexturedAlphaImage(320, 448)
-	var pngBuf bytes.Buffer
-	if err := png.Encode(&pngBuf, srcImg); err != nil {
-		t.Fatal(err)
-	}
-	out, err := thumbnail.RenderCoverOptimized(bytes.NewReader(pngBuf.Bytes()))
+	raw := encodeTestPNG(t, makeTexturedAlphaImage(1080, 1512))
+	out, err := thumbnail.RenderCoverDisplay(bytes.NewReader(raw))
 	if err != nil {
-		t.Fatalf("optimize failed: %v", err)
+		t.Fatalf("render cover display: %v", err)
 	}
-	if gotType := http.DetectContentType(out); gotType != "image/webp" {
-		t.Fatalf("got content-type=%s want image/webp", gotType)
-	}
-	if len(out) >= pngBuf.Len() {
-		t.Fatalf("optimized webp (%d) did not shrink png (%d)", len(out), pngBuf.Len())
+	if http.DetectContentType(out) != "image/webp" {
+		t.Fatalf("got content-type=%s want image/webp", http.DetectContentType(out))
 	}
 	decoded, err := webp.Decode(bytes.NewReader(out))
 	if err != nil {
-		t.Fatalf("decode optimized webp: %v", err)
+		t.Fatal(err)
 	}
-	if decoded.Bounds().Dx() != 320 || decoded.Bounds().Dy() != 448 {
-		t.Fatalf("got %dx%d, want 320x448", decoded.Bounds().Dx(), decoded.Bounds().Dy())
+	if decoded.Bounds().Dx() != thumbnail.CoverDisplayMaxWidth ||
+		decoded.Bounds().Dy() != thumbnail.CoverDisplayMaxHeight {
+		t.Fatalf("got %dx%d want %dx%d", decoded.Bounds().Dx(), decoded.Bounds().Dy(),
+			thumbnail.CoverDisplayMaxWidth, thumbnail.CoverDisplayMaxHeight)
 	}
-	_, _, _, cornerAlpha := decoded.At(4, 4).RGBA()
+	_, _, _, cornerAlpha := decoded.At(8, 8).RGBA()
 	if cornerAlpha>>8 > 16 {
-		t.Fatalf("transparent corner lost alpha: %d", cornerAlpha>>8)
+		t.Fatalf("scaled transparent corner lost alpha: %d", cornerAlpha>>8)
 	}
-	_, _, _, bandAlpha := decoded.At(40, 24).RGBA()
+	_, _, _, bandAlpha := decoded.At(120, 180).RGBA()
 	if bandAlpha>>8 < 96 || bandAlpha>>8 > 160 {
-		t.Fatalf("semi-transparent band alpha=%d, want ~128", bandAlpha>>8)
+		t.Fatalf("scaled semi-transparent band alpha=%d want ~128", bandAlpha>>8)
 	}
 }
 
-func TestRenderCoverOptimizedSkipsNonPNGAndUnshrinkablePNG(t *testing.T) {
+func TestRenderCoverDisplayTranscodesJPEGWebPAndRejectsGIF(t *testing.T) {
 	t.Parallel()
-	srcImg := makeTexturedAlphaImage(128, 128)
-	var jpgBuf, webpBuf, gifBuf bytes.Buffer
-	if err := jpeg.Encode(&jpgBuf, srcImg, &jpeg.Options{Quality: 85}); err != nil {
-		t.Fatal(err)
-	}
-	if err := webp.Encode(&webpBuf, srcImg, &webp.Options{Quality: 85}); err != nil {
-		t.Fatal(err)
-	}
-	if err := gif.Encode(&gifBuf, srcImg, nil); err != nil {
-		t.Fatal(err)
-	}
-	for name, raw := range map[string][]byte{
-		"jpeg": jpgBuf.Bytes(),
-		"webp": webpBuf.Bytes(),
-		"gif":  gifBuf.Bytes(),
-	} {
-		if _, err := thumbnail.RenderCoverOptimized(bytes.NewReader(raw)); !errors.Is(err, thumbnail.ErrOptimizationSkipped) {
-			t.Fatalf("%s: got err=%v, want ErrOptimizationSkipped", name, err)
+	t.Run("transcodes-jpeg-and-caps-720x1008", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestJPEG(t, makeGradientImage(1440, 2016, 255), 95)
+		out, err := thumbnail.RenderCoverDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render jpeg cover: %v", err)
 		}
+		assertWebPDimensions(t, out, 720, 1008)
+	})
+
+	t.Run("keeps-compact-webp-within-bounds-unchanged", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestWebP(t, makeTexturedAlphaImage(400, 560), 30)
+		out, err := thumbnail.RenderCoverDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render small webp cover: %v", err)
+		}
+		if !bytes.Equal(out, raw) {
+			t.Fatalf("expected original compact WebP bytes (%d) to be kept, got %d bytes", len(raw), len(out))
+		}
+	})
+
+	t.Run("scales-oversized-webp", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestWebP(t, makeGradientImage(1440, 2016, 255), 80)
+		out, err := thumbnail.RenderCoverDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render oversized webp cover: %v", err)
+		}
+		assertWebPDimensions(t, out, 720, 1008)
+	})
+
+	t.Run("rejects-gif", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestGIF(t, makeGradientImage(200, 280, 255))
+		if _, err := thumbnail.RenderCoverDisplay(bytes.NewReader(raw)); !errors.Is(err, thumbnail.ErrUnsupportedFormat) {
+			t.Fatalf("gif cover display err=%v, want ErrUnsupportedFormat", err)
+		}
+	})
+}
+
+func assertWebPDimensions(t *testing.T, out []byte, wantW, wantH int) {
+	t.Helper()
+	if http.DetectContentType(out) != "image/webp" {
+		t.Fatalf("got content-type=%s want image/webp", http.DetectContentType(out))
 	}
-	tiny := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	var tinyPNG bytes.Buffer
-	if err := png.Encode(&tinyPNG, tiny); err != nil {
+	cfg, err := webp.DecodeConfig(bytes.NewReader(out))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := thumbnail.RenderCoverOptimized(bytes.NewReader(tinyPNG.Bytes())); !errors.Is(err, thumbnail.ErrOptimizationSkipped) {
-		t.Fatalf("tiny png: got err=%v, want ErrOptimizationSkipped", err)
+	if cfg.Width != wantW || cfg.Height != wantH {
+		t.Fatalf("got %dx%d want %dx%d", cfg.Width, cfg.Height, wantW, wantH)
 	}
+}
+
+func TestRenderScreenshotDisplayTranscodesToMaxLongEdge1280(t *testing.T) {
+	t.Parallel()
+	t.Run("landscape-1920x1080-scales-to-1280x720", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestJPEG(t, makeGradientImage(1920, 1080, 255), 92)
+		out, err := thumbnail.RenderScreenshotDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render landscape screenshot: %v", err)
+		}
+		if http.DetectContentType(out) != "image/webp" {
+			t.Fatalf("got content-type=%s want image/webp", http.DetectContentType(out))
+		}
+		cfg, err := webp.DecodeConfig(bytes.NewReader(out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Width != 1280 || cfg.Height != 720 {
+			t.Fatalf("got %dx%d want 1280x720", cfg.Width, cfg.Height)
+		}
+	})
+
+	t.Run("portrait-1080x1920-scales-to-720x1280", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestPNG(t, makeGradientImage(1080, 1920, 255))
+		out, err := thumbnail.RenderScreenshotDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render portrait screenshot: %v", err)
+		}
+		cfg, err := webp.DecodeConfig(bytes.NewReader(out))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Width != 720 || cfg.Height != 1280 {
+			t.Fatalf("got %dx%d want 720x1280", cfg.Width, cfg.Height)
+		}
+	})
+
+	t.Run("keeps-small-compact-webp-unchanged", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestWebP(t, makeTexturedAlphaImage(640, 480), 30)
+		out, err := thumbnail.RenderScreenshotDisplay(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("render compact webp screenshot: %v", err)
+		}
+		if !bytes.Equal(out, raw) {
+			t.Fatalf("expected compact WebP screenshot (%d) kept, got %d", len(raw), len(out))
+		}
+	})
+
+	t.Run("rejects-gif", func(t *testing.T) {
+		t.Parallel()
+		raw := encodeTestGIF(t, makeGradientImage(320, 240, 255))
+		if _, err := thumbnail.RenderScreenshotDisplay(bytes.NewReader(raw)); !errors.Is(err, thumbnail.ErrUnsupportedFormat) {
+			t.Fatalf("gif screenshot err=%v want ErrUnsupportedFormat", err)
+		}
+	})
 }

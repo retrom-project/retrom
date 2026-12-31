@@ -81,6 +81,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "psp": "psp",
   "psx": "psx",
   "pv1000": "pv1000",
+  "qlie": "qlie",
   "reallive": "reallive",
   "renpy": "renpy",
   "rpgmaker": "rpgmaker",

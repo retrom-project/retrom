@@ -60,6 +60,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["ai5win", "ai5", "AI5WIN"],
   ["shiina", "openshiina", "ShiinaRio"],
   ["livemaker", "livenyan", "LiveMaker"],
+  ["qlie", "qlie", "QLIE"],
   ["wasm4", "wasm4", "WASM-4"],
   ["j2me", "j2me", "Java ME"],
   ["mrp", "vmrp", "Mythroad (MRP)"],

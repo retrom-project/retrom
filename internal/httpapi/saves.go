@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"retrom/internal/model"
@@ -118,4 +119,73 @@ func removeMultipart(form *multipart.Form) {
 			logMultipart(err)
 		}
 	}
+}
+
+func (s *Server) createSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.SaveUploadInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	upload, err := s.Saves.CreateUpload(r.Context(), p, input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, upload)
+}
+
+func (s *Server) getSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	upload, err := s.Saves.GetUpload(r.Context(), p, r.PathValue("uploadId"))
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, upload)
+}
+
+func (s *Server) writeSaveUploadChunk(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || offset < 0 {
+		return model.ErrInvalid
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, model.SaveUploadChunkBytes)
+	progress, err := s.Saves.WriteUploadChunk(r.Context(), p, r.PathValue("uploadId"), offset, r.Body)
+	if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
+		return model.ErrInvalid
+	}
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, progress)
+}
+
+func (s *Server) commitSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 11*1024*1024)
+	if err := r.ParseMultipartForm(1024 * 1024); err != nil {
+		return fmt.Errorf("multipart save upload commit: %w", model.ErrInvalid)
+	}
+	defer removeMultipart(r.MultipartForm)
+	if len(r.MultipartForm.Value) != 0 {
+		return model.ErrInvalid
+	}
+	for name, parts := range r.MultipartForm.File {
+		if name != "screenshot" || len(parts) != 1 {
+			return model.ErrInvalid
+		}
+	}
+	var screenshot io.Reader
+	image, _, imageErr := r.FormFile("screenshot")
+	if imageErr == nil {
+		defer closeFile(image)
+		screenshot = image
+	} else if !errors.Is(imageErr, http.ErrMissingFile) {
+		return fmt.Errorf("save upload screenshot: %w", imageErr)
+	}
+	save, err := s.Saves.CommitUpload(r.Context(), p, r.PathValue("uploadId"), screenshot)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, save)
+}
+
+func (s *Server) deleteSaveUpload(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	return noContent(w, s.Saves.DeleteUpload(r.Context(), p, r.PathValue("uploadId")))
 }

@@ -186,3 +186,23 @@ it("classifies wii under consoles and recommends the Nintendo Wii directory when
     slug: "wii-dolphin",
   }]);
 });
+
+it("classifies qlie under visual novels and recommends the QLIE directory when installed", () => {
+  expect(categoryForPlatform("qlie")).toBe("visual-novel");
+  expect(categoryLabelForPlatform("qlie")).toBe("视觉小说");
+  const qlieCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "qlie", name: "QLIE" }],
+    cores: [{ id: "qlie", name: "QLIE (CrySirror)", fingerprint: "installed", platformIds: ["qlie"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(qlieCatalog)).toEqual([{
+    platformId: "qlie",
+    defaultCoreId: "qlie",
+    name: "QLIE",
+    description: "",
+    coreIds: ["qlie"],
+    enabled: true,
+    slug: "qlie-qlie",
+  }]);
+});
