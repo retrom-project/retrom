@@ -133,6 +133,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   vic20: "computer",
   virtualboy: "console",
   wasm4: "runtime",
+  wii: "console",
   wolf: "runtime",
   wonderswan: "handheld",
   x68000: "computer",

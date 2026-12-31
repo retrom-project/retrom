@@ -25,6 +25,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["ngpc", "mednafen_ngp", "Neo Geo Pocket"],
   ["n64", "mupen64plus_next", "Nintendo 64"],
   ["gamecube", "dolphin", "Nintendo GameCube"],
+  ["wii", "dolphin", "Nintendo Wii"],
   ["psx", "pcsx_rearmed", "PlayStation"],
   ["saturn", "yabause", "Sega Saturn"],
   ["dreamcast", "flycast", "Dreamcast"],
