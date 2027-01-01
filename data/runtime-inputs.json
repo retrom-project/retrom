@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "703f9bbb6c2d7b83b92173ed1668af690d0f649ab6d921c6624490d7703b5b21",
+  "sourceTreeSha256": "17bc95df978d249278981fdf21cc015bc78026ec6b6a324737e5e5b5d9be3557",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.236.0",
-    "commit": "0e1532c427cdf7efa6c023cc71301f1a45f0f3ba"
+    "tag": "v0.237.0",
+    "commit": "7491f677262c2d439921778254a743fa95ae8939"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.236.0.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.237.0.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12580218,
-    "sha256": "aedc67de028782cfa75a2f0fdd5d0cfc4801819ecdf74d44436d51320e0a1499"
+    "sizeBytes": 12586275,
+    "sha256": "0c66307955e854b871478b22c7b3356f6120d219fd5986e20634ee3301522ef8"
   },
   "components": [
     {
@@ -1204,18 +1204,18 @@
     },
     {
       "id": "native-ai5",
-      "version": "retrom-core-gad7a703f1c9f-r4",
+      "version": "retrom-core-gad7a703f1c9f-r5",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/ai5-sdl2",
-          "tag": "retrom-core-gad7a703f1c9f-r4",
-          "commit": "d893f354b2f937330116be248fb3daf4b72c9882",
+          "tag": "retrom-core-gad7a703f1c9f-r5",
+          "commit": "fbbffe23aa14bd36ed85aafd26142a2fe90322d8",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1867,
-        "sha256": "78e6527051d170b74a41fca318eddab8d5bbc3a8a5f26c9dd2302f0a5d668938"
+        "sha256": "6e15e13b486664f71d7a44532ed0b5196a131135aabf745eb1253b4c580f79bb"
       }
     },
     {
@@ -1300,18 +1300,18 @@
     },
     {
       "id": "native-crysirror",
-      "version": "retrom-core-g673bb4977612-r3",
+      "version": "retrom-core-g673bb4977612-r4",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/CrySirror",
-          "tag": "retrom-core-g673bb4977612-r3",
-          "commit": "7f68bdd9569a85c7c5cb6b3c7e03a8a926876539",
+          "tag": "retrom-core-g673bb4977612-r4",
+          "commit": "e58197163d8ec5f9ecea9effcd25951ada3514d9",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 2470,
-        "sha256": "c0875b5960a4c92ced6615eddc8819683401c34223154521aec1660d3d40b0c6"
+        "sha256": "132f01d512389bd85d85647079f48cd11a05278cb5cdedc62661ef35ad40ec3c"
       }
     },
     {
@@ -1364,18 +1364,18 @@
     },
     {
       "id": "native-ethornell",
-      "version": "retrom-core-gf789215aec81-r9",
+      "version": "retrom-core-gf789215aec81-r10",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/ethornell-rs",
-          "tag": "retrom-core-gf789215aec81-r9",
-          "commit": "765e3f33a6342cc03752b55f80b40c97b6dead23",
+          "tag": "retrom-core-gf789215aec81-r10",
+          "commit": "78ea2e0e36767661628203fcb15909c13a514441",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
-        "sizeBytes": 1990,
-        "sha256": "549854d35a4a7a398c0ee2df91f08619a56ba636d5556b71182b9b56fd407ff4"
+        "sizeBytes": 1992,
+        "sha256": "d282cd19533b49bfcd58e5ab980e5ca9de3c6dcbdb9c51aea96819354b400402"
       }
     },
     {
@@ -1444,34 +1444,34 @@
     },
     {
       "id": "native-kirikiri2",
-      "version": "retrom-core-g13dda190f837-r35",
+      "version": "retrom-core-g13dda190f837-r37",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/kirikiroid2-web",
-          "tag": "retrom-core-g13dda190f837-r35",
-          "commit": "e888439989cc294af47107d3397cf9a1796c1283",
+          "tag": "retrom-core-g13dda190f837-r37",
+          "commit": "b2337e2951eb4172a9e5a206a1c7a6769e0c6bbd",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-assets-v1",
         "sizeBytes": 1194,
-        "sha256": "a2141cc473fad2f28b07a91f067fac605df6056df42fd391d61a251bb1f2aa70"
+        "sha256": "5f0f171b12e24f7947f73f101ef0c18ef9ddc16c8ad4d220b4bf285999112a0b"
       }
     },
     {
       "id": "native-livenyan",
-      "version": "retrom-core-g7b898829e69c-r3",
+      "version": "retrom-core-g7b898829e69c-r4",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/livenyan",
-          "tag": "retrom-core-g7b898829e69c-r3",
-          "commit": "f3b9159121095164cf0d4c6a34d217aba89e8855",
+          "tag": "retrom-core-g7b898829e69c-r4",
+          "commit": "9db5f58a3f21b3d7f449ab4226ce8527b5082f80",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1972,
-        "sha256": "e952f646256b4c18a3edb466d528a054fc58f321f544429005047e8a310fccad"
+        "sha256": "29dcf375305ddfba633f9c27640c905e1ba4e9c89bafddc368f5efcb8582c8ab"
       }
     },
     {
@@ -1572,18 +1572,18 @@
     },
     {
       "id": "native-onsyuri",
-      "version": "retrom-core-0.7.7beta-r12",
+      "version": "retrom-core-0.7.7beta-r14",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/OnscripterYuri",
-          "tag": "retrom-core-0.7.7beta-r12",
-          "commit": "c84d8208ca640405b8429a220afe7fc988333b89",
+          "tag": "retrom-core-0.7.7beta-r14",
+          "commit": "db16a433ae5e19ca7c1e4afca5b81276947758e8",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-assets-v1",
         "sizeBytes": 1193,
-        "sha256": "200b0ef8553e4c55ced5815702dce3f209c6061e620eeafc56f068ed52861b04"
+        "sha256": "6708b91cd58df486cc3d28a40f656237401402a44ff4349643fd6e95f7af1694"
       }
     },
     {
@@ -1700,18 +1700,18 @@
     },
     {
       "id": "native-rfvp",
-      "version": "retrom-core-g1f0c2795f26e-r4",
+      "version": "retrom-core-g1f0c2795f26e-r5",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/rfvp",
-          "tag": "retrom-core-g1f0c2795f26e-r4",
-          "commit": "de4c2aec5f1c9e091d519ab110375fd2493b41bd",
+          "tag": "retrom-core-g1f0c2795f26e-r5",
+          "commit": "57d6f240cc676858cf4f75feba98ea9516c6aa0f",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1954,
-        "sha256": "ae61f834596af2fc892dd82fe94f18d81027b3b1397c5d86ca5f5ca2a364f713"
+        "sha256": "6a7b17412c2ac71a4a4aa16013de3128e725187965eec9a9f3c6fd682a5decf9"
       }
     },
     {
@@ -1764,50 +1764,50 @@
     },
     {
       "id": "native-siglus",
-      "version": "retrom-core-g88f9cee3c650-r6",
+      "version": "retrom-core-g88f9cee3c650-r7",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/siglus_rs",
-          "tag": "retrom-core-g88f9cee3c650-r6",
-          "commit": "d47dd1c4264b7e22262028041c7c6622d2afa523",
+          "tag": "retrom-core-g88f9cee3c650-r7",
+          "commit": "00a871b9b35b0a01c976fcb2c653c67db7c30963",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1977,
-        "sha256": "070d3cb75ad6d702ef7f46c88d2328d8cd226acb584de0d8ec8ec0fbd1c00fff"
+        "sha256": "a0817a1bdd64f7580041f47ddb63cbd935e8ab9eb07d9192c3bf25369ece1ca7"
       }
     },
     {
       "id": "native-softpal",
-      "version": "retrom-core-g5ea58b0a02bd-r5",
+      "version": "retrom-core-g5ea58b0a02bd-r6",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/softpal-rs",
-          "tag": "retrom-core-g5ea58b0a02bd-r5",
-          "commit": "b9803bc8e4cdfef18e4e94888e6deba584591e33",
+          "tag": "retrom-core-g5ea58b0a02bd-r6",
+          "commit": "1147febc16e37934df007a89c44884e97da1189c",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 2076,
-        "sha256": "1a16a6a466fb148eab74a24cdf97bc6b25bd476057e5c9d1339f5cc599d25265"
+        "sha256": "f5eb76ec44481b302421ac6cc7b95813bbbb2b5f42a5445f61df55072af61e5d"
       }
     },
     {
       "id": "native-system3",
-      "version": "retrom-core-gf29b13658a2b-r2",
+      "version": "retrom-core-gf29b13658a2b-r3",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/system3-sdl2",
-          "tag": "retrom-core-gf29b13658a2b-r2",
-          "commit": "0a7f2f6cb121aa39d8db5a57f7510d8a21e0fccb",
+          "tag": "retrom-core-gf29b13658a2b-r3",
+          "commit": "18135fe5adde35ef09ed59d82a010731422e5e8d",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1833,
-        "sha256": "708067e6e4f1c99f7c7f1744efe3f3a5e227c3c6f064ae2182b204b0af9aff1f"
+        "sha256": "9ba1fd2e0e3791ad929e1cb31b68c98ed7dd414913ae764c143e8f1f8d14fa88"
       }
     },
     {
@@ -1924,71 +1924,71 @@
     },
     {
       "id": "native-xsystem35",
-      "version": "retrom-core-g4cabebfdfe97-r5",
+      "version": "retrom-core-g4cabebfdfe97-r6",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/xsystem35-sdl2",
-          "tag": "retrom-core-g4cabebfdfe97-r5",
-          "commit": "2d0c86a9276ebf5a707622caa10701af39f5a501",
+          "tag": "retrom-core-g4cabebfdfe97-r6",
+          "commit": "b7d7b61fadab818e0e35888e2592d6b7621fb1fb",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1945,
-        "sha256": "cf41f4506615f879dce900e25811f1a6aca8cf6c0f6315eb0fce925d51ee4ec1"
+        "sha256": "e95ac2aa86e16d4f8b357748cb61da6c2c8c3dc8b74f007fd8b34fd2c534f9f2"
       }
     },
     {
       "id": "native-xsystem4",
-      "version": "retrom-core-g4caecfd7a524-r3",
+      "version": "retrom-core-g4caecfd7a524-r4",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/xsystem4",
-          "tag": "retrom-core-g4caecfd7a524-r3",
-          "commit": "7e2f22fac02df297c3b45c12b17f2bf3b4633899",
+          "tag": "retrom-core-g4caecfd7a524-r4",
+          "commit": "dacea978e9a3c5b6a0c66b35a60ccf6dfe3ca523",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1834,
-        "sha256": "7439994c052ea4d0d9184c85be376078f0b439cb176aa569973437befa9a5e60"
+        "sha256": "f0441422bb3dcdd1848e18d6d59094489d1b422eab304cea5387fcf8c0cf2868"
       }
     },
     {
       "id": "native-yuris",
-      "version": "retrom-core-v0.5.9-r5",
+      "version": "retrom-core-v0.5.9-r6",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/yuris-kernel",
-          "tag": "retrom-core-v0.5.9-r5",
-          "commit": "074754d69c44e2a5a0b7b838cfd9045019c24512",
+          "tag": "retrom-core-v0.5.9-r6",
+          "commit": "9dfe9701706a02d999057b9e70f29ec6193bd72d",
           "asset": "rpg-runtime-release.json"
         },
         "format": "retrom-release-files-v1",
-        "sizeBytes": 1952,
-        "sha256": "73af884af2145d3cb314b2e6d9822150f984e4266df19cff219cbb53adf5f3bb"
+        "sizeBytes": 1953,
+        "sha256": "dec49146eaa60f54518340bc3f5db9fc85e4ccc3e96f1c785cf2f0d6c53a3dc8"
       }
     }
   ],
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.236.0",
-      "bundleSha256": "cffb67ff1d16bb91da4c7ff620959816919b359a84533ae2c41b3f8592dfb256",
-      "manifestSha256": "5953440d721c87e4df09bfbe149a5c106068a61dfd1d4e2b4e2094c056921047",
-      "moduleSha256": "5d3891db6ce566d93d833ccf2d0bfe7ca9ac1cef0d406c53243f48e8c9a4c0c7",
+      "providerVersion": "0.237.0",
+      "bundleSha256": "be732ee03a162395880ba8175b98ad529d8c527a7a1d7ccff8699cea3adf0fcc",
+      "manifestSha256": "9eb8532499690f9612c8d687f8d37fb16ea45b89401a00e36307fdb44b7969e5",
+      "moduleSha256": "58c50eb1f38168fbf833ffdd158452624561a4dd665becf81dd27111e483c526",
       "fileCount": 367,
-      "unpackedSizeBytes": 397916082,
+      "unpackedSizeBytes": 397920145,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.236.0.tar.gz"
+          "asset": "emulatorjs-own-0.237.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 257869,
-        "sha256": "dfb1b9da6e090510a287c9ba5d26f83283f2648b5c3eefb1b48a09b36cc1f7a0"
+        "sizeBytes": 259112,
+        "sha256": "ebdc2093f668f99b81ca7d954c0ea3bee3e37baf371b7fa63bfd133e3183b384"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -2069,21 +2069,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.236.0",
-      "bundleSha256": "bf077720aca25beea93e82190e85690bda88e5472db80cf2183f139eb8b73182",
-      "manifestSha256": "4d163c6eabc70eaac77fa1d43ebce0082265adc8aecc84c577eb098f4eb85440",
-      "moduleSha256": "0579736ee6b9d6a4af46e2f23e438d78f09be5456eed69691cfbac66f6af49ef",
+      "providerVersion": "0.237.0",
+      "bundleSha256": "443fb62d496f6f256d45485d834f6574b91444cbf6a6697ea65f22ce9f5d0178",
+      "manifestSha256": "4c18b6f9d2dc81f0785bce4acc75d1c34aa65093d5af927258693498225d2de7",
+      "moduleSha256": "fe646d3b8cbc039d0aa58c9b7cad7da2c8ee438ba7d8fd0bfb081db50c5ef4ed",
       "fileCount": 834,
-      "unpackedSizeBytes": 1569028468,
+      "unpackedSizeBytes": 1569109072,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.236.0.tar.gz"
+          "asset": "retrom-runtime-own-0.237.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 636073,
-        "sha256": "5401652e5972170cc2cd901d4c42f479a870dc982aaa452306aed5bb3d628308"
+        "sizeBytes": 635786,
+        "sha256": "f4252d1217d63bf02555aea344edfa774a9013ac8d80b14d51ec71eb4fc8bd55"
       },
       "components": [
         "native-ai5",
