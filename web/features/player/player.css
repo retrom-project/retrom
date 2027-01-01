@@ -107,7 +107,8 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
 .player-pause-overlay.is-settings-passthrough { pointer-events: none; }
 .player-hud-dismiss { position: absolute; z-index: 14; inset: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .player-pause-pill { min-width: 150px; padding: 18px 24px; display: grid; justify-items: center; gap: 8px; border: 1px solid var(--player-line); border-radius: var(--radius-panel); background: rgb(17 23 34 / 88%); box-shadow: 0 18px 48px rgb(0 0 0 / 35%); backdrop-filter: blur(10px); }
-.player-network-notice { position: absolute; z-index: 15; inset: calc(58px + var(--space-3)) var(--space-4) auto; display: flex; justify-content: center; pointer-events: none; }
+.player-network-notice { position: absolute; z-index: 15; inset: max(18px, calc(env(safe-area-inset-top) + 16px)) var(--space-4) auto; display: flex; justify-content: center; pointer-events: none; transition: top 160ms ease; }
+.player-network-notice.is-hud-visible { top: calc(58px + var(--space-3)); }
 .player-network-pill { max-width: min(520px, 100%); padding: var(--space-3) var(--space-4); display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--space-3); row-gap: var(--space-1); border: 1px solid var(--player-line); border-radius: var(--radius-panel); background: rgb(17 23 34 / 92%); box-shadow: 0 18px 48px rgb(0 0 0 / 35%); backdrop-filter: blur(10px); }
 .player-network-pill svg { grid-row: span 2; width: 22px; height: 22px; color: var(--player-amber); }
 .player-network-pill strong { color: var(--player-text); font-size: var(--text-small); }
@@ -365,6 +366,7 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
   .player-emulator-group button { justify-content: flex-start; padding: 0 12px; background: rgb(255 255 255 / 5%); border: 1px solid rgb(255 255 255 / 10%); }
   .player-native-settings { height: calc(48px + env(safe-area-inset-top)); padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
   .player-shell:has(.player-native-settings) .player-stage { top: calc(48px + env(safe-area-inset-top)); }
+  .player-network-notice.is-hud-visible { top: calc(48px + env(safe-area-inset-top) + var(--space-2)); }
   .player-native-back { min-height: 38px; }
   .player-native-close { width: 40px; height: 40px; }
 
@@ -374,8 +376,8 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
   .player-menu-backdrop { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .player-toolbar, .player-pause-overlay, .player-emulator-toolbar, .player-debug-panel, .player-toast, .player-controls-hint { transition: none; }
-  .player-sync-status.is-busy > i { animation: none; }
+  .player-toolbar, .player-pause-overlay, .player-emulator-toolbar, .player-debug-panel, .player-toast, .player-controls-hint, .player-network-notice { transition: none; }
+  .player-sync-status.is-busy > i, .player-loading-spinner { animation: none; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 

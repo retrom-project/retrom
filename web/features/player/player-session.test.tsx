@@ -326,6 +326,10 @@ it("tracks CONTENT_LOADING slow on-demand reads and renders a lightweight notice
 
   notice.rerender(<PlayerNetworkNotice waiting={false} slowLoading={true} state="RUNNING" />);
   expect(screen.getByTestId("player-slow-loading")).toHaveTextContent("正在加载资源…");
+  expect(screen.getByRole("status")).not.toHaveClass("is-hud-visible");
+
+  notice.rerender(<PlayerNetworkNotice waiting={false} slowLoading={true} state="RUNNING" hudVisible={true} />);
+  expect(screen.getByRole("status")).toHaveClass("is-hud-visible");
 
   notice.rerender(<PlayerNetworkNotice waiting={true} slowLoading={true} state="RUNNING" />);
   expect(screen.queryByTestId("player-slow-loading")).toBeNull();
