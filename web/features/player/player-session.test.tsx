@@ -12,6 +12,7 @@ import { api } from "@/lib/api/client";
 import { loadProviderRuntime } from "./runtime/provider-dispatcher";
 import { runFixture, runtimeFixture } from "./player-test-fixture";
 import { formatStartupTransfer, STARTUP_RATE_STALL_MS } from "./startup-task-model";
+import { PlayerNetworkNotice } from "./player-shell";
 import { usePlayerSession } from "./use-player-session";
 
 vi.mock("./runtime/provider-dispatcher", () => ({
@@ -65,7 +66,7 @@ function Session({
   restore = null,
   startAllowed = true,
 }: SessionProps) {
-  const { mount, state, error, networkWaiting, startupTransfer } = usePlayerSession(
+  const { mount, state, error, networkWaiting, slowLoading, startupTransfer } = usePlayerSession(
     run,
     onNativeChange,
     () => undefined,
@@ -81,6 +82,7 @@ function Session({
       {state}
       {error ? <p role="alert">{error}</p> : null}
       {networkWaiting ? <p>network-waiting</p> : null}
+      {slowLoading ? <p>slow-loading</p> : null}
       {startupTransfer ? <p data-testid="startup-transfer">{formatStartupTransfer(startupTransfer.loadedBytes, startupTransfer.rateBps)}</p> : null}
     </div>
   );
@@ -298,6 +300,40 @@ it("shows a network wait while content reads retry and clears it on recovery or 
   expect(screen.queryByText("network-waiting")).toBeNull();
   expect(instance.exit).not.toHaveBeenCalled();
   view.unmount();
+});
+
+it("tracks CONTENT_LOADING slow on-demand reads and renders a lightweight notice below network outage priority", async () => {
+  const instance = runningRuntime();
+  let receive: (event: RuntimeEventV1) => void = () => undefined;
+  instance.subscribe = listener => {receive = listener; return () => undefined;};
+  vi.mocked(loadProviderRuntime).mockResolvedValue(instance);
+  const view = render(<Session run={sessionRun()} userId="owner-a" onSnapshot={vi.fn(async () => undefined)} />);
+  await waitFor(() => expect(instance.mount).toHaveBeenCalledOnce());
+
+  act(() => receive({type: "CONTENT_LOADING", state: "LOADING"}));
+  expect(screen.getByText("slow-loading")).toBeInTheDocument();
+  act(() => receive({type: "CONTENT_LOADING", state: "IDLE"}));
+  expect(screen.queryByText("slow-loading")).toBeNull();
+
+  act(() => receive({type: "CONTENT_LOADING", state: "LOADING"}));
+  act(() => receive({type: "FATAL_ERROR", failure: {code: "PLAYER_CONTENT_REJECTED", category: "NETWORK", phase: "PLAYING", retryable: false,
+    diagnostics: []}}));
+  expect(screen.queryByText("slow-loading")).toBeNull();
+  view.unmount();
+
+  const notice = render(<PlayerNetworkNotice waiting={false} slowLoading={true} state="MOUNTING" />);
+  expect(screen.queryByTestId("player-slow-loading")).toBeNull();
+
+  notice.rerender(<PlayerNetworkNotice waiting={false} slowLoading={true} state="RUNNING" />);
+  expect(screen.getByTestId("player-slow-loading")).toHaveTextContent("正在加载资源…");
+
+  notice.rerender(<PlayerNetworkNotice waiting={true} slowLoading={true} state="RUNNING" />);
+  expect(screen.queryByTestId("player-slow-loading")).toBeNull();
+  expect(screen.getByText("网络连接中断，正在重新连接…")).toBeInTheDocument();
+
+  notice.rerender(<PlayerNetworkNotice waiting={false} slowLoading={false} state="RUNNING" />);
+  expect(screen.queryByTestId("player-slow-loading")).toBeNull();
+  notice.unmount();
 });
 
 it("tracks live indeterminate startup bytes, smooths speed, clears speed on stall/network wait, and resets on ready", async () => {

@@ -4,17 +4,8 @@ export type RuntimePurposeV1 = "PRODUCT" | "REVIEW_PREVIEW";
 export type RuntimeModeV1 = "SINGLE" | "MULTIPLAYER_HOST";
 export type RuntimeStateV1 = "CREATED" | "MOUNTING" | "RUNNING" | "PAUSED" |
   "CHECKPOINTING" | "EXITING" | "EXITED" | "FAILED";
-export type RuntimeFrameModeV1 =
-  | "NONE"
-  | "SAME_ORIGIN_BLANK"
-  | "SAME_ORIGIN_RESOURCE"
-  | "ISOLATED_ORIGIN_RESOURCE";
-export type RuntimeVideoModeV1 =
-  | "original"
-  | "pixel"
-  | "smooth"
-  | "sharp-bilinear"
-  | "adaptive-sharpen";
+export type RuntimeFrameModeV1 = "NONE" | "SAME_ORIGIN_BLANK" | "SAME_ORIGIN_RESOURCE" | "ISOLATED_ORIGIN_RESOURCE";
+export type RuntimeVideoModeV1 = "original" | "pixel" | "smooth" | "sharp-bilinear" | "adaptive-sharpen";
 
 export type RuntimeContentLoadingV1 = "ON_DEMAND_AND_PRELOAD" | "PRELOAD_ONLY";
 export type RuntimeRenderResolutionV1 = "auto" | "720p" | "1080p" | "1440p" | "native";
@@ -350,12 +341,10 @@ export type RuntimeEventV1 =
   /** Live runtime is closing; final files remain usable after exit without another checkpoint call. */
   | { type: "EXIT_REQUESTED"; finalSnapshot?: RuntimeFinalSnapshotV1 }
   | { type: "FATAL_ERROR"; failure: RuntimeFailureV1 }
-  /**
-   * On-demand game content is waiting for the network (WAITING): the core is blocked on a read that is
-   * retried until the network returns. RESTORED follows once every waiting read has succeeded again.
-   * Neither state ends the runtime; the Host decides whether to keep waiting or exit.
-   */
+  /** On-demand read waiting for network reconnect (WAITING) or recovered (RESTORED); non-fatal. */
   | { type: "CONTENT_NETWORK"; state: "WAITING" | "RESTORED" }
+  /** Foreground on-demand read exceeded slow-load threshold (LOADING) or finished (IDLE); excludes prefetch. */
+  | { type: "CONTENT_LOADING"; state: "LOADING" | "IDLE" }
   | { type: "DIAGNOSTIC"; code: string; message: string };
 
 export type RuntimeEventListenerV1 = (event: RuntimeEventV1) => void;

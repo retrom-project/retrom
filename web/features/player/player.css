@@ -112,6 +112,8 @@ body:has(.player-shell) [data-nextjs-dev-overlay] { display: none !important; po
 .player-network-pill svg { grid-row: span 2; width: 22px; height: 22px; color: var(--player-amber); }
 .player-network-pill strong { color: var(--player-text); font-size: var(--text-small); }
 .player-network-pill small { color: var(--player-muted); font-size: var(--text-caption); font-weight: var(--weight-semibold); }
+.player-loading-pill { padding: var(--space-2) var(--space-3); column-gap: var(--space-2); row-gap: 0; background: rgb(17 23 34 / 82%); }
+.player-loading-spinner { width: 15px; height: 15px; border: 2px solid rgb(255 255 255 / 24%); border-top-color: #8d7df1; border-radius: 50%; animation: spin 0.9s linear infinite; }
 .player-pause-pill svg { width: 29px; height: 29px; }
 .player-pause-pill strong { color: #d7dce5; font-size: var(--text-small); }
 .player-pause-pill small { color: #929cad; font-size: var(--text-caption); font-weight: var(--weight-semibold); }

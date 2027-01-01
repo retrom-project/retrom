@@ -173,7 +173,7 @@ function PlayerContent({
     },
     [commit],
   );
-  const { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction } = usePlayerSession(
+  const { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, slowLoading, startupInteraction } = usePlayerSession(
     run,
     saves.nativeChanged,
     selfExit.requestExit,
@@ -281,7 +281,7 @@ function PlayerContent({
     <div className={`player-shell${immersive ? " is-immersive" : ""}`}>
       <div className="player-stage" inert={orientation.blocked}>
         <div className="player-runtime-mount" ref={mount} />
-        <PlayerNetworkNotice waiting={networkWaiting} state={state} />
+        <PlayerNetworkNotice waiting={networkWaiting} slowLoading={slowLoading} state={state} />
       </div>
       {!orientation.blocked ? <PlayerToolbar
         {...{
@@ -418,10 +418,14 @@ function playerHudPinned(desktopPointer: boolean, overlays: {dialogOpen: boolean
 }
 
 /** Non-blocking: input still reaches the game, which continues once the network returns. */
-function PlayerNetworkNotice({ waiting, state }: { waiting: boolean; state: string }) {
-  const visible = waiting && ["RUNNING", "PAUSED", "CHECKPOINTING"].includes(state);
+export function PlayerNetworkNotice({ waiting, slowLoading = false, state }: { waiting: boolean; slowLoading?: boolean; state: string }) {
+  const active = ["RUNNING", "PAUSED", "CHECKPOINTING"].includes(state);
+  const showWaiting = active && waiting;
+  const showSlowLoading = active && !waiting && slowLoading;
   return <div className="player-network-notice" role="status" aria-live="polite">
-    {visible ? <span className="player-network-pill"><AppIcon name="warning" /><strong>网络连接中断，正在重新连接…</strong><small>恢复后会从这里继续，也可以退出游戏。</small></span> : null}
+    {showWaiting ? <span className="player-network-pill"><AppIcon name="warning" /><strong>网络连接中断，正在重新连接…</strong><small>恢复后会从这里继续，也可以退出游戏。</small></span>
+      : showSlowLoading ? <span className="player-network-pill player-loading-pill" data-testid="player-slow-loading"><span className="player-loading-spinner" aria-hidden="true" /><strong>正在加载资源…</strong></span>
+      : null}
   </div>;
 }
 
