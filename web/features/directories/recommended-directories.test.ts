@@ -206,3 +206,23 @@ it("classifies qlie under visual novels and recommends the QLIE directory when i
     slug: "qlie-qlie",
   }]);
 });
+
+it("classifies n2system under visual novels and recommends the N2System directory when installed", () => {
+  expect(categoryForPlatform("n2system")).toBe("visual-novel");
+  expect(categoryLabelForPlatform("n2system")).toBe("视觉小说");
+  const n2systemCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id: "n2system", name: "N2System" }],
+    cores: [{ id: "n2system", name: "N2System (CrySirror)", fingerprint: "installed", platformIds: ["n2system"] }],
+    providers: [],
+    bindings: [],
+  };
+  expect(recommendedDirectories(n2systemCatalog)).toEqual([{
+    platformId: "n2system",
+    defaultCoreId: "n2system",
+    name: "N2System",
+    description: "",
+    coreIds: ["n2system"],
+    enabled: true,
+    slug: "n2system-n2system",
+  }]);
+});
