@@ -120,6 +120,28 @@ it("presents QLIE text encoding and Chinese compatibility switches in Chinese", 
   expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", relaxedRuby: true});
 });
 
+it("presents Dolphin Wii controller choices in Chinese while preserving option values", () => {
+  const fields = optionDescriptors({properties: {
+    wiiController: {
+      type: "string",
+      enum: ["classic", "wiimote", "wiimote-motionplus", "wiimote-motionplus-nunchuk", "wiimote-nunchuk", "wiimote-nunchuk-motion", "wiimote-sideways"],
+    },
+  }});
+  const onChange = vi.fn();
+  render(<RuntimeOptionFields fields={fields} options={{wiiController: "wiimote-nunchuk"}} onChange={onChange} />);
+  const select = screen.getByRole("combobox", {name: "Wii 控制器模式"});
+  expect(within(select).getByRole("option", {name: "Wii 遥控器 + 双节棍（默认）"})).toHaveValue("wiimote-nunchuk");
+  expect(within(select).getByRole("option", {name: "Wii 遥控器 + 双节棍（双摇杆体感姿态）"})).toHaveValue("wiimote-nunchuk-motion");
+  expect(within(select).getByRole("option", {name: "Wii 遥控器（横握）"})).toHaveValue("wiimote-sideways");
+  expect(within(select).getByRole("option", {name: "经典手柄（Classic Controller）"})).toHaveValue("classic");
+  expect(within(select).getByRole("option", {name: "Wii 遥控器 Plus（右摇杆体感）"})).toHaveValue("wiimote-motionplus");
+  expect(within(select).getByRole("option", {name: "Wii 遥控器 Plus + 双节棍（右摇杆体感）"})).toHaveValue("wiimote-motionplus-nunchuk");
+  fireEvent.change(select, {target: {value: "wiimote-nunchuk-motion"}});
+  expect(onChange).toHaveBeenLastCalledWith({wiiController: "wiimote-nunchuk-motion"});
+  fireEvent.change(select, {target: {value: ""}});
+  expect(onChange).toHaveBeenLastCalledWith({});
+});
+
 it("presents N2System text encoding and overlay fields in Chinese", () => {
   const fields = optionDescriptors({
     required: ["textEncoding"],
