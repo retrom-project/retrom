@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "00529f041afad66351ae8ff20bda54e84a2805174dfb5a1b2a7c9c0c868d5df5",
+  "sourceTreeSha256": "703f9bbb6c2d7b83b92173ed1668af690d0f649ab6d921c6624490d7703b5b21",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.235.1",
-    "commit": "dd98775437f6666de4b9666d44e7ce98515fde73"
+    "tag": "v0.236.0",
+    "commit": "0e1532c427cdf7efa6c023cc71301f1a45f0f3ba"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.235.1.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.236.0.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12558460,
-    "sha256": "a0f19aaeaa772994c87a3db78bc289e452bdab1b2dbc69a92b51ff91def6928a"
+    "sizeBytes": 12580218,
+    "sha256": "aedc67de028782cfa75a2f0fdd5d0cfc4801819ecdf74d44436d51320e0a1499"
   },
   "components": [
     {
@@ -1299,6 +1299,22 @@
       }
     },
     {
+      "id": "native-crysirror",
+      "version": "retrom-core-g673bb4977612-r3",
+      "descriptor": {
+        "source": {
+          "kind": "github-release",
+          "repository": "https://github.com/retrom-project/CrySirror",
+          "tag": "retrom-core-g673bb4977612-r3",
+          "commit": "7f68bdd9569a85c7c5cb6b3c7e03a8a926876539",
+          "asset": "rpg-runtime-release.json"
+        },
+        "format": "retrom-release-files-v1",
+        "sizeBytes": 2470,
+        "sha256": "c0875b5960a4c92ced6615eddc8819683401c34223154521aec1660d3d40b0c6"
+      }
+    },
+    {
       "id": "native-dolphin",
       "version": "retrom-core-ga907b37f3b9d-r5",
       "descriptor": {
@@ -1667,22 +1683,6 @@
       }
     },
     {
-      "id": "native-qlie",
-      "version": "retrom-core-g673bb4977612-r2",
-      "descriptor": {
-        "source": {
-          "kind": "github-release",
-          "repository": "https://github.com/retrom-project/CrySirror",
-          "tag": "retrom-core-g673bb4977612-r2",
-          "commit": "da2ab88e9eb0ba9bd5f417bf7498856c052a15b2",
-          "asset": "rpg-runtime-release.json"
-        },
-        "format": "retrom-release-files-v1",
-        "sizeBytes": 1983,
-        "sha256": "8839f274bd725cd8d0d6552875f4e5f2856ba938361ac0c4345bde55b8bfe999"
-      }
-    },
-    {
       "id": "native-renpy_web",
       "version": "v0.6.0",
       "descriptor": {
@@ -1974,21 +1974,21 @@
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.235.1",
-      "bundleSha256": "187833104c53758ec39ed9a42a7c21175f573f28b36fd4f0866f29f7759c122b",
-      "manifestSha256": "0831760d6461885ed140d52a3570b00274100f8768827311bb6152ac109e9d23",
-      "moduleSha256": "78ac9fc9a32d25090bad532c9aa33e405eaa9bdfd658a957d17d697c2ed2024a",
+      "providerVersion": "0.236.0",
+      "bundleSha256": "cffb67ff1d16bb91da4c7ff620959816919b359a84533ae2c41b3f8592dfb256",
+      "manifestSha256": "5953440d721c87e4df09bfbe149a5c106068a61dfd1d4e2b4e2094c056921047",
+      "moduleSha256": "5d3891db6ce566d93d833ccf2d0bfe7ca9ac1cef0d406c53243f48e8c9a4c0c7",
       "fileCount": 367,
-      "unpackedSizeBytes": 397897610,
+      "unpackedSizeBytes": 397916082,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.235.1.tar.gz"
+          "asset": "emulatorjs-own-0.236.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 254128,
-        "sha256": "920b7592295e6c558f2e9dad02901b91c238206b95e773fde61cc88c77b295a0"
+        "sizeBytes": 257869,
+        "sha256": "dfb1b9da6e090510a287c9ba5d26f83283f2648b5c3eefb1b48a09b36cc1f7a0"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -2069,21 +2069,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.235.1",
-      "bundleSha256": "2436ff7f0b3f4e9cf627c539066c81eadd6ebe0f387b83bd19916242c7acf737",
-      "manifestSha256": "39a0ef5d8d2871b59e15f4936dc6d3c12e37fce6a8b593e121237629b02c7f1d",
-      "moduleSha256": "ed4c5e782505d55b2f940b40487804760f4b9bb1e6559c53f9ff7abbf4e2a0b9",
-      "fileCount": 830,
-      "unpackedSizeBytes": 1552439370,
+      "providerVersion": "0.236.0",
+      "bundleSha256": "bf077720aca25beea93e82190e85690bda88e5472db80cf2183f139eb8b73182",
+      "manifestSha256": "4d163c6eabc70eaac77fa1d43ebce0082265adc8aecc84c577eb098f4eb85440",
+      "moduleSha256": "0579736ee6b9d6a4af46e2f23e438d78f09be5456eed69691cfbac66f6af49ef",
+      "fileCount": 834,
+      "unpackedSizeBytes": 1569028468,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.235.1.tar.gz"
+          "asset": "retrom-runtime-own-0.236.0.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 624660,
-        "sha256": "669972bea19c2d59759382603047d2b1bf557a479320e1dedcfbaa02ab3d5d20"
+        "sizeBytes": 636073,
+        "sha256": "5401652e5972170cc2cd901d4c42f479a870dc982aaa452306aed5bb3d628308"
       },
       "components": [
         "native-ai5",
@@ -2092,6 +2092,7 @@
         "native-butterscotch",
         "native-catsystem2_web",
         "native-cmvs",
+        "native-crysirror",
         "native-dolphin",
         "native-easyrpg",
         "native-eka2l1",
@@ -2115,7 +2116,6 @@
         "native-play",
         "native-ppsspp",
         "native-px68k",
-        "native-qlie",
         "native-renpy_web",
         "native-rfvp",
         "native-ruffle",
