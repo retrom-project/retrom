@@ -187,42 +187,26 @@ it("classifies wii under consoles and recommends the Nintendo Wii directory when
   }]);
 });
 
-it("classifies qlie under visual novels and recommends the QLIE directory when installed", () => {
-  expect(categoryForPlatform("qlie")).toBe("visual-novel");
-  expect(categoryLabelForPlatform("qlie")).toBe("视觉小说");
-  const qlieCatalog: Schema<"RuntimeCatalog"> = {
-    platforms: [{ id: "qlie", name: "QLIE" }],
-    cores: [{ id: "qlie", name: "QLIE (CrySirror)", fingerprint: "installed", platformIds: ["qlie"] }],
+it.each([
+  ["qlie", "QLIE", "QLIE (CrySirror)"],
+  ["n2system", "N2System", "N2System (CrySirror)"],
+  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)"],
+])("classifies %s under visual novels and recommends its directory when installed", (id, name, coreName) => {
+  expect(categoryForPlatform(id)).toBe("visual-novel");
+  expect(categoryLabelForPlatform(id)).toBe("视觉小说");
+  const vnCatalog: Schema<"RuntimeCatalog"> = {
+    platforms: [{ id, name }],
+    cores: [{ id, name: coreName, fingerprint: "installed", platformIds: [id] }],
     providers: [],
     bindings: [],
   };
-  expect(recommendedDirectories(qlieCatalog)).toEqual([{
-    platformId: "qlie",
-    defaultCoreId: "qlie",
-    name: "QLIE",
+  expect(recommendedDirectories(vnCatalog)).toEqual([{
+    platformId: id,
+    defaultCoreId: id,
+    name,
     description: "",
-    coreIds: ["qlie"],
+    coreIds: [id],
     enabled: true,
-    slug: "qlie-qlie",
-  }]);
-});
-
-it("classifies n2system under visual novels and recommends the N2System directory when installed", () => {
-  expect(categoryForPlatform("n2system")).toBe("visual-novel");
-  expect(categoryLabelForPlatform("n2system")).toBe("视觉小说");
-  const n2systemCatalog: Schema<"RuntimeCatalog"> = {
-    platforms: [{ id: "n2system", name: "N2System" }],
-    cores: [{ id: "n2system", name: "N2System (CrySirror)", fingerprint: "installed", platformIds: ["n2system"] }],
-    providers: [],
-    bindings: [],
-  };
-  expect(recommendedDirectories(n2systemCatalog)).toEqual([{
-    platformId: "n2system",
-    defaultCoreId: "n2system",
-    name: "N2System",
-    description: "",
-    coreIds: ["n2system"],
-    enabled: true,
-    slug: "n2system-n2system",
+    slug: `${id}-${id}`,
   }]);
 });

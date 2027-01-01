@@ -101,6 +101,7 @@
         "livenyan",
         "eka2l1",
         "crysirror",
+        "tyranor-next-majiro",
         "emulatorjs-frontend"
       ]
     },
@@ -969,6 +970,15 @@
       "defaultBranch": "retrom/g673bb4977612",
       "submodules": false,
       "shallowClone": true,
+      "dependsOn": []
+    },
+    {
+      "id": "tyranor-next-majiro",
+      "path": "project/retrom-core/Tyranor-Next-Majiro",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/Tyranor-Next-Majiro.git",
+      "defaultBranch": "retrom/gfec21a99a119",
+      "submodules": false,
       "dependsOn": []
     },
     {

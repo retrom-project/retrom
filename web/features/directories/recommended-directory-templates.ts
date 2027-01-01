@@ -62,6 +62,7 @@ export const recommendedDirectoryTemplates: ReadonlyArray<readonly [platform: st
   ["livemaker", "livenyan", "LiveMaker"],
   ["qlie", "qlie", "QLIE"],
   ["n2system", "n2system", "N2System"],
+  ["majiro", "majiro", "Majiro"],
   ["wasm4", "wasm4", "WASM-4"],
   ["j2me", "j2me", "Java ME"],
   ["mrp", "vmrp", "Mythroad (MRP)"],

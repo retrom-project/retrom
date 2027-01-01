@@ -524,3 +524,32 @@ func TestContractAcceptsN2SystemConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsMajiroConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "MAJIRO_PROJECT",
+	}); err != nil {
+		t.Fatalf("Majiro content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "cp932", "gbk", "utf-8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "MAJIRO_PROJECT"},
+			"cores": map[string]any{
+				"majiro": map[string]any{
+					"options": map[string]any{
+						"textEncoding":    encoding,
+						"overlayRoot":     ".retrom/patches/chs",
+						"overlayFontPath": ".retrom/patches/chs/font.ttf",
+					},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("Majiro textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

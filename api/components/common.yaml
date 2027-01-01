@@ -2286,7 +2286,8 @@
               "WOLF_PROJECT",
               "LIVEMAKER_PROJECT",
               "QLIE_PROJECT",
-              "N2SYSTEM_PROJECT"
+              "N2SYSTEM_PROJECT",
+              "MAJIRO_PROJECT"
             ]
           },
           "entryFile": {

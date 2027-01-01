@@ -355,6 +355,23 @@ func TestReplacementRetainsN2SystemOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsMajiroOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"majiro":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"MAJIRO_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"majiro":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"MAJIRO_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("scenario.arc", "data.arc", "majiro.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	options := cores["majiro"]["options"]
+	if content["kind"] != "MAJIRO_PROJECT" || content["entryFile"] != "" || options["textEncoding"] != "gbk" {
+		t.Fatalf("Majiro reviewer options lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
@@ -449,6 +466,18 @@ func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
 		n2Unpatched := json.RawMessage(`{"cores":{"n2system":{"options":{"textEncoding":"auto"}}},` +
 			`"content":{"kind":"N2SYSTEM_PROJECT"}}`)
 		options := retainedCoreOptions(t, n2Patched, n2Unpatched, "n2system", "game/nss.npa")
+		assertOptionEquals(t, options, "textEncoding", "auto")
+		assertOptionEquals(t, options, "overlayRoot", nil)
+		assertOptionEquals(t, options, "overlayFontPath", nil)
+	})
+
+	t.Run("majiro managed overlay change drops stale overlay options across schemes", func(t *testing.T) {
+		majiroPatched := json.RawMessage(`{"cores":{"majiro":{"options":{"textEncoding":"gbk",` +
+			`"overlayRoot":"game/.retrom/patches/cn","overlayFontPath":"game/.retrom/patches/cn/font.ttf"}}},` +
+			`"content":{"kind":"MAJIRO_PROJECT"}}`)
+		majiroUnpatched := json.RawMessage(`{"cores":{"majiro":{"options":{"textEncoding":"auto"}}},` +
+			`"content":{"kind":"MAJIRO_PROJECT"}}`)
+		options := retainedCoreOptions(t, majiroPatched, majiroUnpatched, "majiro", "game/scenario.arc")
 		assertOptionEquals(t, options, "textEncoding", "auto")
 		assertOptionEquals(t, options, "overlayRoot", nil)
 		assertOptionEquals(t, options, "overlayFontPath", nil)
