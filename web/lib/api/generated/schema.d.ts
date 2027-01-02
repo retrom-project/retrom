@@ -1840,6 +1840,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/input-profiles/{scope}/{scopeKey}/ext-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PatchInputProfileExtInfo"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3298,12 +3314,24 @@ export interface components {
         };
         /** @enum {string} */
         InputProfileScope: "global" | "core" | "game";
+        /** @enum {string} */
+        TouchStickMode: "FLOATING" | "FIXED";
+        TouchControlPreferences: {
+            gamepadEnabled?: boolean;
+            stickMode?: components["schemas"]["TouchStickMode"];
+        };
+        InputProfileExtInfo: {
+            touch?: components["schemas"]["TouchControlPreferences"];
+        };
+        /** @enum {string} */
+        InputProfilePart: "all" | "bindings" | "extInfo";
         UserInputProfile: {
             /** Format: uuid */
             id: string;
             scope: components["schemas"]["InputProfileScope"];
             scopeKey: string;
             bindings: components["schemas"]["InputProfileBindings"];
+            extInfo: components["schemas"]["InputProfileExtInfo"];
             /** Format: int64 */
             version: number;
             /** Format: int64 */
@@ -3325,6 +3353,13 @@ export interface components {
             bindings: components["schemas"]["InputProfileBindings"];
             /** Format: int64 */
             expectedVersion?: number;
+        };
+        PatchUserInputProfileExtInfoRequest: {
+            touch?: {
+                gamepadEnabled?: boolean | null;
+                /** @enum {string|null} */
+                stickMode?: "FLOATING" | "FIXED" | null;
+            } | null;
         };
         /** @enum {string} */
         AppLogCatalog: "backup" | "scan" | "bios" | "cleanup" | "system";
@@ -13443,7 +13478,9 @@ export interface operations {
     };
     DeleteInputProfile: {
         parameters: {
-            query?: never;
+            query?: {
+                part?: components["schemas"]["InputProfilePart"];
+            };
             header?: never;
             path: {
                 scope: components["schemas"]["InputProfileScope"];
@@ -13480,6 +13517,69 @@ export interface operations {
             };
             /** @description Request failed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    PatchInputProfileExtInfo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: components["schemas"]["InputProfileScope"];
+                scopeKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchUserInputProfileExtInfoRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserInputProfile"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

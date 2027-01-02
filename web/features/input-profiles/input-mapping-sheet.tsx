@@ -4,6 +4,7 @@ import { ResponsiveSheet } from "@/components/responsive-sheet";
 import { useToast } from "@/components/toast-provider";
 import { AppIcon } from "@/components/app-icon";
 import { deleteInputProfile, upsertInputProfile } from "./api";
+import { hasCustomizedBindings, hasTouchControlOverrides } from "./touch-controls";
 import { formatGamepadSource, formatKeyCode } from "./key-labels";
 import { startGamepadSourceCapture } from "./input-mapping-capture";
 import { InputMappingActionList, type ActionCaptureTarget } from "./input-mapping-action-list";
@@ -357,9 +358,17 @@ function useInputMappingPersistence({
     if (!scopeKey || saving) { return; }
     setSaving(true);
     try {
-      await deleteInputProfile(scope, scopeKey);
+      await deleteInputProfile(scope, scopeKey, "bindings");
       const nextEffective: EffectiveInputProfiles = { ...(effective ?? {}) };
-      delete nextEffective[scope];
+      if (existingProfile && hasTouchControlOverrides(existingProfile)) {
+        nextEffective[scope] = {
+          ...existingProfile,
+          bindings: { ports: {} },
+          version: existingProfile.version + 1,
+        };
+      } else {
+        delete nextEffective[scope];
+      }
       onSaved();
       onProfilesChanged(nextEffective);
       notify({ tone: "good", message: `已重置「${SCOPE_LABELS[scope]}」方案，恢复继承上级配置。` });
@@ -534,7 +543,8 @@ function InputMappingSheetBody(props: InputMappingSheetProps) {
         returnFocusRef={returnFocusRef}
         footer={
           <InputMappingFooter
-            hasExisting={Boolean(state.persistence.existingProfile)} dirty={state.dirty} saving={state.persistence.saving}
+            hasExisting={Boolean(state.persistence.existingProfile && (hasCustomizedBindings(state.persistence.existingProfile) || !hasTouchControlOverrides(state.persistence.existingProfile)))}
+            dirty={state.dirty} saving={state.persistence.saving}
             canSave={state.dirty && !state.persistence.saving && Boolean(state.scopeKey)}
             onReset={() => void state.persistence.reset()} onDiscard={() => state.setDraftState(null)}
             onSave={() => void state.persistence.save()}

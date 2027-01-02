@@ -2,12 +2,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, result } from "@/lib/api/client";
 import { resolveEffectiveBindings, toRuntimeInputMapping } from "./merge";
+import { resolveEffectiveTouchControls } from "./touch-controls";
 import type {
   EffectiveInputProfiles,
   InputProfileBindings,
+  InputProfilePart,
   InputProfileScope,
   InputSchemaVariant,
+  PatchUserInputProfileExtInfoRequest,
   ResolvedInputBindings,
+  ResolvedTouchControls,
   RuntimeInputMappingV1,
   UserInputProfile,
 } from "./types";
@@ -52,9 +56,26 @@ export async function upsertInputProfile(
   );
 }
 
-export async function deleteInputProfile(scope: InputProfileScope, scopeKey: string): Promise<void> {
+export async function patchInputProfileExtInfo(
+  scope: InputProfileScope,
+  scopeKey: string,
+  patch: PatchUserInputProfileExtInfoRequest,
+): Promise<UserInputProfile> {
+  return result(
+    await api.PATCH("/api/v1/input-profiles/{scope}/{scopeKey}/ext-info", {
+      params: { path: { scope, scopeKey } },
+      body: patch,
+    }),
+  );
+}
+
+export async function deleteInputProfile(
+  scope: InputProfileScope,
+  scopeKey: string,
+  part?: InputProfilePart,
+): Promise<void> {
   const response = await api.DELETE("/api/v1/input-profiles/{scope}/{scopeKey}", {
-    params: { path: { scope, scopeKey } },
+    params: { path: { scope, scopeKey }, query: part ? { part } : {} },
   });
   if (response.error) {
     throw new Error(response.error.message || "删除按键方案失败。");
@@ -121,11 +142,17 @@ export function useEffectiveInputProfile({
     return toRuntimeInputMapping(resolved, schema);
   }, [schema, resolved]);
 
+  const touchControls: ResolvedTouchControls = useMemo(
+    () => resolveEffectiveTouchControls(effective),
+    [effective],
+  );
+
   return {
     effective,
     setEffective,
     resolved,
     runtimeMapping,
+    touchControls,
     loading,
     reload,
   };
