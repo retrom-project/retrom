@@ -25,6 +25,7 @@ export type AppIconName =
   | "arrow-up"
   | "chevron-down"
   | "search"
+  | "sparkles"
   | "share"
   | "pencil"
   | "x"
@@ -170,6 +171,12 @@ const paths: Record<AppIconName, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-4-4" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+      <path d="M5 3v4M3 5h4M19 17v4M17 19h4" />
     </>
   ),
   share: (

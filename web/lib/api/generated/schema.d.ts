@@ -1856,6 +1856,152 @@ export interface paths {
         patch: operations["PatchInputProfileExtInfo"];
         trace?: never;
     };
+    "/api/v1/search/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns whether opt-in semantic search is currently ready for authenticated users along with published indexing counts, without exposing provider URLs, model names, or secrets. */
+        get: operations["GetSearchCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/games/{gameId}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Returns similar published games computed locally from embedding vectors when available or metadata similarity otherwise, filtered authoritatively by the caller's visibility and NSFW preference. */
+        get: operations["ListSimilarGames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminSearchStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/embedding/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestSearchEmbeddingConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/embedding/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SaveSearchEmbeddingConfig"];
+        post?: never;
+        delete: operations["DeleteSearchEmbeddingConfig"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/embedding/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UpdateSearchEmbeddingControl"];
+        trace?: never;
+    };
+    "/api/v1/admin/search/embedding/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReindexSearchEmbeddings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/embedding/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurgeSearchEmbeddings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/search/debug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DebugSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2420,6 +2566,7 @@ export interface components {
             offset: number;
             /** Format: int64 */
             limit: number;
+            searchMeta?: components["schemas"]["SearchMeta"];
         };
         TitleLetter: {
             letter: string;
@@ -3362,7 +3509,7 @@ export interface components {
             } | null;
         };
         /** @enum {string} */
-        AppLogCatalog: "backup" | "scan" | "bios" | "cleanup" | "system";
+        AppLogCatalog: "backup" | "search" | "scan" | "bios" | "cleanup" | "system";
         /** @enum {string} */
         AppLogLevel: "error" | "warn" | "info";
         AppLogEntry: {
@@ -3401,6 +3548,140 @@ export interface components {
         AppLogSummaryResponse: {
             windowMinutes: number;
             items: components["schemas"]["AppLogCatalogSummary"][];
+        };
+        SearchMeta: {
+            /** @enum {string} */
+            requestedMode: "lexical" | "hybrid" | "semantic";
+            /** @enum {string} */
+            effectiveMode: "lexical" | "hybrid" | "semantic";
+            degraded: boolean;
+            /** Format: int64 */
+            tookMs: number;
+        };
+        SearchCapabilities: {
+            semanticAvailable: boolean;
+            /** Format: int64 */
+            indexedCount: number;
+            /** Format: int64 */
+            totalPublished: number;
+        };
+        SimilarGamesResponse: {
+            /** @enum {string} */
+            source: "semantic" | "metadata";
+            items: components["schemas"]["Game"][];
+        };
+        EmbeddingProviderConfigInput: {
+            enabled: boolean;
+            baseUrl: string;
+            apiKey?: string;
+            model: string;
+            dimensions?: number;
+            maxInputRunes?: number;
+            batchSize?: number;
+            concurrency?: number;
+            queryTimeoutMs?: number;
+            minSimilarity?: number;
+        };
+        EmbeddingConfigView: {
+            enabled: boolean;
+            baseUrl: string;
+            hasApiKey: boolean;
+            apiKeyMasked: string;
+            model: string;
+            dimensions: number;
+            maxInputRunes: number;
+            batchSize: number;
+            concurrency: number;
+            queryTimeoutMs: number;
+            minSimilarity: number;
+        };
+        EmbeddingControlInput: {
+            indexingEnabled: boolean;
+        };
+        EmbeddingControlConfig: {
+            indexingEnabled: boolean;
+            /** Format: int64 */
+            pausedAtMs: number | null;
+            /** Format: int64 */
+            generation: number;
+        };
+        EmbeddingStats: {
+            /** Format: int64 */
+            totalPublished: number;
+            /** Format: int64 */
+            readyCount: number;
+            /** Format: int64 */
+            pendingCount: number;
+            /** Format: int64 */
+            staleCount: number;
+            /** Format: int64 */
+            failedCount: number;
+            detectedDimensions: number;
+            /** Format: int64 */
+            memoryBytes: number;
+            /** Format: int64 */
+            lastSyncedAtMs: number | null;
+            workerRunning: boolean;
+        };
+        AdminSearchStatus: {
+            configured: boolean;
+            semanticAvailable: boolean;
+            config: components["schemas"]["EmbeddingConfigView"];
+            control: components["schemas"]["EmbeddingControlConfig"];
+            stats: components["schemas"]["EmbeddingStats"];
+        };
+        EmbeddingTestRequest: {
+            baseUrl: string;
+            apiKey?: string;
+            model: string;
+            dimensions?: number;
+            queryTimeoutMs?: number;
+        };
+        EmbeddingTestResponse: {
+            ok: boolean;
+            dimensions: number;
+            /** Format: int64 */
+            latencyMs: number;
+            error?: string;
+        };
+        EmbeddingReindexRequest: {
+            force?: boolean;
+        };
+        SearchDebugRequest: {
+            q: string;
+            /** Format: uuid */
+            platformInstanceId?: string | null;
+            tagIds?: string[];
+            excludeTagIds?: string[];
+            includeNsfw?: boolean;
+            limit?: number;
+        };
+        SearchDebugHit: {
+            /** Format: uuid */
+            gameId: string;
+            title: string;
+            directoryName: string;
+            isHack: boolean;
+            isNsfw: boolean;
+            score: number;
+            lexicalScore?: number;
+            semanticScore?: number;
+            tags: string[];
+        };
+        SearchDebugResponse: {
+            normalizedQuery: string;
+            tokens: string[];
+            /** Format: int64 */
+            lexicalTookMs: number;
+            /** Format: int64 */
+            semanticTookMs: number;
+            /** Format: int64 */
+            hybridTookMs: number;
+            semanticDegraded: boolean;
+            semanticError?: string;
+            lexical: components["schemas"]["SearchDebugHit"][];
+            semantic: components["schemas"]["SearchDebugHit"][];
+            hybrid: components["schemas"]["SearchDebugHit"][];
         };
     };
     responses: never;
@@ -5325,8 +5606,14 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
-                /** @description Random ordering samples the filtered games independently on each request. Items within one response are unique; separate requests may overlap. */
-                sort?: "title" | "recent" | "random";
+                /** @description Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
+                /** @description Search retrieval mode when q is non-empty. Defaults to lexical; hybrid and semantic degrade automatically to lexical when semantic search is unavailable. */
+                searchMode?: "lexical" | "hybrid" | "semantic";
+                /** @description Random ordering samples the filtered games independently on each request. Items within one response are unique; separate requests may overlap. Relevance ordering ranks multi-field/hybrid search matches when q is present. */
+                sort?: "title" | "recent" | "random" | "relevance";
                 /** @description Matches games in directories belonging to this platform; combines with directory and tag filters. */
                 platformId?: string;
             };
@@ -5407,6 +5694,10 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
+                /** @description Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
                 /** @description Matches games in directories belonging to this platform; combines with directory and tag filters. */
                 platformId?: string;
             };
@@ -5652,7 +5943,13 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
-                sort?: "title" | "recent";
+                /** @description Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
+                /** @description Search retrieval mode for administrator game listings (lexical only). */
+                searchMode?: "lexical";
+                sort?: "title" | "recent" | "relevance";
                 /** @description Matches games in directories belonging to this platform; combines with directory and tag filters. */
                 platformId?: string;
             };
@@ -6679,7 +6976,13 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
-                sort?: "title" | "recent";
+                /** @description Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
+                /** @description Search retrieval mode when q is non-empty. Defaults to lexical; hybrid and semantic degrade automatically to lexical when semantic search is unavailable. */
+                searchMode?: "lexical" | "hybrid" | "semantic";
+                sort?: "title" | "recent" | "relevance";
                 folderId?: string;
                 /** @description Return favorites without a folder. Cannot be combined with folderId. */
                 unclassified?: boolean;
@@ -6763,6 +7066,10 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
+                /** @description Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
                 folderId?: string;
                 /** @description Return favorites without a folder. Cannot be combined with folderId. */
                 unclassified?: boolean;
@@ -8829,7 +9136,13 @@ export interface operations {
                 q?: string;
                 platformInstanceId?: string;
                 tagId?: string;
-                sort?: "title" | "recent";
+                /** @description Filter pending games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility. */
+                tagIds?: string[];
+                /** @description Exclude pending games having any of the specified active tag UUIDs (up to 5). */
+                excludeTagIds?: string[];
+                /** @description Search retrieval mode for pending review listings (lexical only). */
+                searchMode?: "lexical";
+                sort?: "title" | "recent" | "relevance";
                 /** @description Matches games in directories belonging to this platform; combines with directory and tag filters. */
                 platformId?: string;
             };
@@ -13580,6 +13893,600 @@ export interface operations {
             };
             /** @description Request failed */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    GetSearchCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchCapabilities"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ListSimilarGames: {
+        parameters: {
+            query?: {
+                limit?: number;
+                excludeHack?: boolean;
+            };
+            header?: never;
+            path: {
+                gameId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimilarGamesResponse"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    GetAdminSearchStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    TestSearchEmbeddingConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Connectivity check result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbeddingTestResponse"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    SaveSearchEmbeddingConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingProviderConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DeleteSearchEmbeddingConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    UpdateSearchEmbeddingControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingControlInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    ReindexSearchEmbeddings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EmbeddingReindexRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    PurgeSearchEmbeddings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSearchStatus"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    DebugSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchDebugRequest"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchDebugResponse"];
+                };
+            };
+            /** @description Request failed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Request failed */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

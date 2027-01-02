@@ -13,9 +13,16 @@ import (
 )
 
 type Service struct {
-	Repository *persistence.Repository
-	Catalog    func(context.Context) (model.Catalog, error)
-	Now        func() time.Time
+	Repository      *persistence.Repository
+	Catalog         func(context.Context) (model.Catalog, error)
+	Now             func() time.Time
+	OnCatalogChange func(context.Context)
+}
+
+func (s *Service) notifyCatalogChange(ctx context.Context) {
+	if s != nil && s.OnCatalogChange != nil {
+		s.OnCatalogChange(ctx)
+	}
 }
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,79}$`)
@@ -88,6 +95,9 @@ func (s *Service) Write(ctx context.Context,
 	if err != nil {
 		return model.Directory{}, wrap(err)
 	}
+	if !create {
+		s.notifyCatalogChange(ctx)
+	}
 	item, err := s.Repository.Directory(ctx, id)
 	return item, wrap(err)
 }
@@ -99,12 +109,17 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id string, vers
 	if version < 1 {
 		return model.ErrInvalid
 	}
-	return wrap(s.Repository.Transaction(ctx,
+	err := s.Repository.Transaction(ctx,
 		func(r *persistence.Repository) error {
 			return wrap(r.DeleteDirectory(ctx,
 				id,
 				version))
-		}))
+		})
+	if err != nil {
+		return wrap(err)
+	}
+	s.notifyCatalogChange(ctx)
+	return nil
 }
 
 func wrap(err error) error {

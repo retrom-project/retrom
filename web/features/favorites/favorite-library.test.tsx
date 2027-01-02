@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   phone: false,
   loadGames: vi.fn(),
   loadGameLetters: vi.fn(),
+  loadSearchCapabilities: vi.fn(),
   GET: vi.fn(),
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@/features/library/api", async (original) => ({
   ...(await original<object>()),
   loadGames: mocks.loadGames,
   loadGameLetters: mocks.loadGameLetters,
+  loadSearchCapabilities: mocks.loadSearchCapabilities,
 }));
 vi.mock("@/lib/api/client", () => ({
   api: { GET: mocks.GET },
@@ -61,6 +63,11 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/favorites");
   mocks.phone = false;
   mocks.GET.mockResolvedValue({ data: { items: [], total: 30 } });
+  mocks.loadSearchCapabilities.mockResolvedValue({
+    semanticAvailable: false,
+    indexedCount: 0,
+    totalPublished: 30,
+  });
   mocks.loadGameLetters.mockResolvedValue([
     { letter: "A", offset: 0, count: 24 },
     { letter: "Z", offset: 24, count: 6 },

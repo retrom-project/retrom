@@ -12,6 +12,7 @@ import { requestListScrollRestore } from "@/lib/list-scroll-cache";
 import { useHasListScrollSnapshot } from "@/lib/use-list-scroll-restore";
 import { returnBackLabel, useGameReturnPath } from "@/lib/return-path";
 import { DetailLaunch } from "./detail-launch";
+import { DetailSimilarGames } from "./detail-similar-games";
 import { DetailTitle } from "./detail-title";
 import { SaveCard } from "@/features/saves/save-card";
 import type { ContentLoading } from "@/features/player/content-loading";
@@ -82,6 +83,7 @@ export function GameDetailContent(props: DetailProps) {
       </section>
       <DetailOverview game={game} catalog={catalog.data} />
       <DetailSaves detail={detail} catalog={catalog.data} onChange={onChange} contentLoading={contentLoading} />
+      {mode === "user" ? <DetailSimilarGames gameId={game.id} /> : null}
     </div>
   );
 }

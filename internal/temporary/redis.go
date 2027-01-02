@@ -47,7 +47,22 @@ func (r *Redis) Get(ctx context.Context, key string) (string, error) {
 	return value, temporaryError(err)
 }
 
+func (r *Redis) GetBytes(ctx context.Context, key string) ([]byte, error) {
+	value, err := r.client.Get(ctx, r.prefix+key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, model.ErrContextExpired
+	}
+	return value, temporaryError(err)
+}
+
 func (r *Redis) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	if len(value) > 8*1024*1024 || ttl <= 0 {
+		return model.ErrInvalid
+	}
+	return temporaryError(r.client.Set(ctx, r.prefix+key, value, ttl).Err())
+}
+
+func (r *Redis) SetBytes(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	if len(value) > 8*1024*1024 || ttl <= 0 {
 		return model.ErrInvalid
 	}
@@ -147,9 +162,18 @@ func (r *Redis) Exists(ctx context.Context, key string) (bool, error) {
 }
 func (r *Redis) Ping(ctx context.Context) error { return temporaryError(r.client.Ping(ctx).Err()) }
 func (r *Redis) Limit(ctx context.Context, subject string, maximum int) error {
+	return r.LimitWindow(ctx, subject, maximum, 15*time.Minute)
+}
+
+// LimitWindow increments a fixed-window counter for subject and returns model.ErrRateLimited
+// when the count exceeds maximum within window.
+func (r *Redis) LimitWindow(ctx context.Context, subject string, maximum int, window time.Duration) error {
+	if maximum <= 0 || window <= 0 {
+		return model.ErrInvalid
+	}
 	const script = `local n=redis.call('INCR',KEYS[1]);
  if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return n`
-	count, err := r.client.Eval(ctx, script, []string{r.prefix + "limit:" + subject}, 900000).Int64()
+	count, err := r.client.Eval(ctx, script, []string{r.prefix + "limit:" + subject}, window.Milliseconds()).Int64()
 	if err != nil {
 		return temporaryError(err)
 	}

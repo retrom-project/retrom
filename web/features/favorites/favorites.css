@@ -48,6 +48,7 @@
 .favorite-new-folder:hover { border-style: solid; background: var(--purple-soft); }
 .favorite-content { min-width: 0; }
 .favorite-toolbar { margin-bottom: var(--space-4); padding: 12px 14px; display: grid; grid-template-columns: minmax(260px, 1fr) 176px auto; gap: var(--space-3); align-items: end; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.favorite-search-chips { grid-column: 1 / -1; margin-top: 0; }
 .favorite-toolbar-folder { display: none; min-width: 0; gap: 6px; color: var(--muted); font-size: var(--text-caption); font-weight: var(--weight-medium); }
 .favorite-folder-trigger { display: none; min-width: 0; width: 100%; justify-content: flex-start; }
 .favorite-folder-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

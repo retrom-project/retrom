@@ -19,6 +19,13 @@ type Service struct {
 	Storage        *storage.Store
 	ValidateConfig func(context.Context, string, json.RawMessage, []model.ContentFile) error
 	Now            func() time.Time
+	OnGameChange   func(context.Context, ...string)
+}
+
+func (s *Service) notifyGameChange(ctx context.Context, gameIDs ...string) {
+	if s != nil && s.OnGameChange != nil && len(gameIDs) > 0 {
+		s.OnGameChange(ctx, gameIDs...)
+	}
 }
 
 func (s *Service) List(ctx context.Context,
@@ -131,6 +138,9 @@ func (s *Service) Update(ctx context.Context,
 	if err != nil {
 		return model.GameDetail{}, wrap(err)
 	}
+	if status == "published" {
+		s.notifyGameChange(ctx, id)
+	}
 	return s.Detail(ctx, p, id, status)
 }
 
@@ -163,6 +173,7 @@ func (s *Service) Approve(ctx context.Context, p model.Principal, id string, ver
 	if err != nil {
 		return model.GameDetail{}, wrap(err)
 	}
+	s.notifyGameChange(ctx, id)
 	return s.Detail(ctx, p, id, "published")
 }
 
@@ -170,7 +181,13 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id, status stri
 	if err := p.Admin(); err != nil {
 		return wrap(err)
 	}
-	return wrap(s.Repository.TransitionGame(ctx, id, status, "deleted", version, s.Now().UnixMilli()))
+	if err := s.Repository.TransitionGame(ctx, id, status, "deleted", version, s.Now().UnixMilli()); err != nil {
+		return wrap(err)
+	}
+	if status == "published" {
+		s.notifyGameChange(ctx, id)
+	}
+	return nil
 }
 
 func (s *Service) Media(ctx context.Context, p model.Principal, id, mediaID,

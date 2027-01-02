@@ -24,6 +24,7 @@ type ViewCacheState = {
   home: HomeData | null;
   directories: Schema<"DirectoryList"> | null;
   tags: Schema<"TagList"> | null;
+  searchCapabilities: Schema<"SearchCapabilities"> | null;
   discover: Record<DiscoverScope, Schema<"GamePage"> | null>;
   rooms: Schema<"RoomList"> | null;
   recent: Schema<"RecentPage"> | null;
@@ -42,6 +43,7 @@ const cache: ViewCacheState = {
   home: null,
   directories: null,
   tags: null,
+  searchCapabilities: null,
   discover: { phone: null, desktop: null },
   rooms: null,
   recent: null,
@@ -135,6 +137,7 @@ function clearMemoryCache(): void {
   cache.home = null;
   cache.directories = null;
   cache.tags = null;
+  cache.searchCapabilities = null;
   cache.discover.phone = null;
   cache.discover.desktop = null;
   cache.rooms = null;
@@ -211,6 +214,14 @@ export function getCachedTags(): Schema<"TagList"> | null {
 
 export function setCachedTags(data: Schema<"TagList">) {
   cache.tags = data;
+}
+
+export function getCachedSearchCapabilities(): Schema<"SearchCapabilities"> | null {
+  return cache.searchCapabilities;
+}
+
+export function setCachedSearchCapabilities(data: Schema<"SearchCapabilities">) {
+  cache.searchCapabilities = data;
 }
 
 export function getCachedDiscover(scope: DiscoverScope): Schema<"GamePage"> | null {

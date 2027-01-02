@@ -48,8 +48,10 @@ type BackupControlConfig struct {
 }
 
 var (
-	KVStorageS3         = KVSpec[S3StorageConfig]{Key: "storage.s3"}
-	KVBackupConfig      = KVSpec[BackupSettingsConfig]{Key: "backup.config"}
-	KVBackupControl     = KVSpec[BackupControlConfig]{Key: "backup.control"}
-	KVBackupRestoreTask = KVSpec[BackupTaskRecord]{Key: "backup.restore_task"}
+	KVStorageS3              = KVSpec[S3StorageConfig]{Key: "storage.s3"}
+	KVBackupConfig           = KVSpec[BackupSettingsConfig]{Key: "backup.config"}
+	KVBackupControl          = KVSpec[BackupControlConfig]{Key: "backup.control"}
+	KVBackupRestoreTask      = KVSpec[BackupTaskRecord]{Key: "backup.restore_task"}
+	KVSearchEmbeddingConfig  = KVSpec[EmbeddingProviderConfig]{Key: "search.embedding_config"}
+	KVSearchEmbeddingControl = KVSpec[EmbeddingControlConfig]{Key: "search.embedding_control"}
 )

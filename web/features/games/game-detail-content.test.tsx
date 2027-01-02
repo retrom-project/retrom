@@ -18,6 +18,9 @@ vi.mock("@/lib/use-resource", () => ({
 }));
 vi.mock("@/lib/use-phone-layout", () => ({usePhoneLayout: () => false}));
 vi.mock("./detail-title", () => ({DetailTitle: ({title}: {title: string}) => <h1>{title}</h1>}));
+vi.mock("./detail-similar-games", () => ({
+  DetailSimilarGames: ({gameId}: {gameId: string}) => <section data-testid="similar-games" data-game-id={gameId} />,
+}));
 vi.mock("@/features/player/content-loading", () => ({targetContentLoading: () => "ON_DEMAND_AND_PRELOAD"}));
 vi.mock("@/features/player/launch-button", () => ({
   LaunchButton: ({children, contentLoading = "ON_DEMAND", variant}: {children: ReactNode; contentLoading?: ContentLoading; variant?: string}) =>
@@ -173,4 +176,20 @@ it("hides the share link button in review mode", () => {
   render(<GameDetailContent detail={detail} mode="review" busy={false}
     onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
   expect(screen.queryByRole("button", { name: "复制游戏链接" })).not.toBeInTheDocument();
+});
+
+it("renders DetailSimilarGames only in user mode and never in admin or review modes", () => {
+  const userView = render(<GameDetailContent detail={detail} mode="user" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.getByTestId("similar-games")).toHaveAttribute("data-game-id", "game");
+  userView.unmount();
+
+  const adminView = render(<GameDetailContent detail={detail} mode="admin" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.queryByTestId("similar-games")).toBeNull();
+  adminView.unmount();
+
+  render(<GameDetailContent detail={detail} mode="review" busy={false}
+    onFavorite={vi.fn()} onReview={vi.fn()} onChange={vi.fn()} />);
+  expect(screen.queryByTestId("similar-games")).toBeNull();
 });

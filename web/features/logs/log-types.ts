@@ -10,6 +10,7 @@ export type AppLogSummaryResponse = components["schemas"]["AppLogSummaryResponse
 
 export const APP_LOG_CATALOG_OPTIONS: Array<[AppLogCatalog, string]> = [
   ["backup", "数据备份"],
+  ["search", "语义检索"],
   ["scan", "入库扫描"],
   ["bios", "运行依赖"],
   ["cleanup", "文件清理"],

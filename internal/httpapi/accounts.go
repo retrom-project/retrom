@@ -163,32 +163,55 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request, p model.Prin
 }
 
 func query(r *http.Request) (model.Query, error) {
+	values := r.URL.Query()
 	q := model.Query{
-		Limit: 30, Search: r.URL.Query().Get("q"), DirectoryID: r.URL.Query().Get("platformInstanceId"),
-		PlatformID: r.URL.Query().Get("platformId"), TagID: r.URL.Query().Get("tagId"),
-		FolderID:     r.URL.Query().Get("folderId"),
-		Unclassified: r.URL.Query().Get("unclassified") == "true",
-		Status:       r.URL.Query().Get("status"),
-		Kind:         r.URL.Query().Get("kind"), Sort: r.URL.Query().Get("sort"),
+		Limit: 30, Search: values.Get("q"), DirectoryID: values.Get("platformInstanceId"),
+		PlatformID: values.Get("platformId"), TagID: values.Get("tagId"),
+		TagIDs: values["tagIds"], ExcludeTagIDs: values["excludeTagIds"],
+		SearchMode:   values.Get("searchMode"),
+		FolderID:     values.Get("folderId"),
+		Unclassified: values.Get("unclassified") == "true",
+		Status:       values.Get("status"),
+		Kind:         values.Get("kind"), Sort: values.Get("sort"),
 	}
 	var err error
-	if value := r.URL.Query().Get("limit"); value != "" {
+	if value := values.Get("limit"); value != "" {
 		q.Limit, err = strconv.Atoi(value)
 		if err != nil {
 			return q, model.ErrInvalid
 		}
 	}
-	if value := r.URL.Query().Get("offset"); value != "" {
+	if value := values.Get("offset"); value != "" {
 		q.Offset, err = strconv.Atoi(value)
 		if err != nil {
 			return q, model.ErrInvalid
 		}
 	}
-	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 ||
-		!model.BoundedText(q.Search, 240) || !model.BoundedText(q.PlatformID, 64) {
-		return q, model.ErrInvalid
+	if err = validateQueryFilters(&q); err != nil {
+		return q, err
 	}
 	return q, queryTimes(r, &q)
+}
+
+func validateQueryFilters(q *model.Query) error {
+	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > 100000 ||
+		!model.BoundedText(q.Search, 240) || !model.BoundedText(q.PlatformID, 64) {
+		return model.ErrInvalid
+	}
+	if len(q.TagIDs) > 0 {
+		if err := model.ValidateSearchFilterTagIDs(q.TagIDs); err != nil {
+			return model.ErrInvalid
+		}
+	}
+	if len(q.ExcludeTagIDs) > 0 {
+		if err := model.ValidateSearchFilterTagIDs(q.ExcludeTagIDs); err != nil {
+			return model.ErrInvalid
+		}
+	}
+	if q.SearchMode != "" && !model.ValidSearchMode(q.SearchMode) {
+		return model.ErrInvalid
+	}
+	return nil
 }
 
 func queryTimes(r *http.Request, q *model.Query) error {
