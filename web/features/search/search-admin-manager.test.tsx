@@ -405,7 +405,7 @@ describe("SearchAdminManager — 接口配置", () => {
 });
 
 describe("SearchAdminManager — 数据管理", () => {
-  it("controls indexing pause/resume, incremental reindex, confirmed force reindex, confirmed purge, and failures", async () => {
+  it("controls sync via progress-row split button, dropdown menu items, confirm dialogs, Escape and outside click", async () => {
     let current = structuredClone(baseStatus);
     const actions: RecordedCall[] = [];
 
@@ -457,10 +457,48 @@ describe("SearchAdminManager — 数据管理", () => {
     expect(screen.getByText("最近失败记录（1）")).toBeVisible();
     expect(screen.getByText("异常测试游戏")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "暂停后台同步" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "开启后台同步" })).toBeVisible());
+    // Standalone bottom buttons are gone; menu items are hidden before opening dropdown.
+    expect(screen.queryByRole("button", { name: "暂停后台同步" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "增量补齐" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "全量重建" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "清空向量" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "增量补齐" }));
+    const trigger = screen.getByRole("button", { name: "更多向量操作" });
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    // Primary split-button segment toggles 暂停同步 <-> 开启后台同步.
+    fireEvent.click(screen.getByRole("button", { name: "暂停同步" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "开启后台同步" })).toBeVisible());
+    fireEvent.click(screen.getByRole("button", { name: "开启后台同步" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "暂停同步" })).toBeVisible());
+
+    // Opening dropdown reveals menu items and separator; Escape closes and returns focus.
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const openMenu = screen.getByRole("menu", { name: "更多向量操作" });
+    expect(within(openMenu).getByRole("menuitem", { name: "增量补齐" })).toBeVisible();
+    expect(within(openMenu).getByRole("menuitem", { name: "全量重建" })).toBeVisible();
+    expect(within(openMenu).getByRole("separator")).toBeInTheDocument();
+    expect(within(openMenu).getByRole("menuitem", { name: "清空向量" })).toBeVisible();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(trigger).toHaveFocus();
+
+    // Outside click closes open dropdown.
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeVisible();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    // 增量补齐 triggers incremental reindex and closes menu.
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "增量补齐" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     await waitFor(() =>
       expect(
         actions.some(
@@ -469,7 +507,10 @@ describe("SearchAdminManager — 数据管理", () => {
       ).toBe(true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "全量重建" }));
+    // 全量重建 closes menu and opens confirmation dialog.
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "全量重建" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "强制全量重建向量索引" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "确认全量重建" }));
     await waitFor(() =>
@@ -480,7 +521,10 @@ describe("SearchAdminManager — 数据管理", () => {
       ).toBe(true),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "清空向量" }));
+    // 清空向量 closes menu and opens danger confirmation dialog.
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "清空向量" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "清空向量索引" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "确认清空向量" }));
     await waitFor(() => expect(screen.getByText("0 / 480 (0%)")).toBeVisible());

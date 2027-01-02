@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusBadge } from "@/components/ui";
@@ -80,6 +81,141 @@ function progressToneClass(failedCount: number, percent: number, total: number):
   return percent >= 100 && total > 0 ? " is-good" : "";
 }
 
+function SyncSplitButton({
+  indexingEnabled,
+  configured,
+  busyAction,
+  onToggleSync,
+  onIncrementalReindex,
+  onOpenForceConfirm,
+  onOpenPurgeConfirm,
+}: {
+  indexingEnabled: boolean;
+  configured: boolean;
+  busyAction: string;
+  onToggleSync: () => void;
+  onIncrementalReindex: () => void;
+  onOpenForceConfirm: () => void;
+  onOpenPurgeConfirm: () => void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  const disabled = busyAction !== "";
+  const isMenuVisible = menuOpen && !disabled;
+
+  useEffect(() => {
+    if (!isMenuVisible) {
+      return;
+    }
+    function handleOutside(event: Event) {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("click", handleOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("click", handleOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMenuVisible]);
+
+  const controlLabel =
+    busyAction === "control"
+      ? "更新中…"
+      : indexingEnabled
+        ? "暂停同步"
+        : "开启后台同步";
+
+  function handlePrimaryClick() {
+    setMenuOpen(false);
+    onToggleSync();
+  }
+
+  function handleMenuAction(action: () => void) {
+    setMenuOpen(false);
+    action();
+  }
+
+  return (
+    <div
+      ref={containerRef}
+      className={`search-split-btn${indexingEnabled ? "" : " is-primary"}${isMenuVisible ? " is-open" : ""}`}
+      role="group"
+      aria-label="向量同步操作"
+    >
+      <button
+        type="button"
+        className="search-split-main"
+        disabled={disabled || !configured}
+        onClick={handlePrimaryClick}
+      >
+        {controlLabel}
+      </button>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="search-split-trigger"
+        aria-haspopup="menu"
+        aria-expanded={isMenuVisible}
+        aria-controls={isMenuVisible ? menuId : undefined}
+        aria-label="更多向量操作"
+        disabled={disabled}
+        onClick={() => setMenuOpen((prev) => !prev)}
+      >
+        <AppIcon name="chevron-down" className="search-split-chevron" />
+      </button>
+
+      {isMenuVisible ? (
+        <div id={menuId} className="search-split-menu" role="menu" aria-label="更多向量操作">
+          <button
+            type="button"
+            role="menuitem"
+            className="search-split-menu-item"
+            disabled={disabled || !configured}
+            onClick={() => handleMenuAction(onIncrementalReindex)}
+          >
+            增量补齐
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="search-split-menu-item"
+            disabled={disabled || !configured}
+            onClick={() => handleMenuAction(onOpenForceConfirm)}
+          >
+            全量重建
+          </button>
+          <div className="search-split-menu-sep" role="separator" />
+          <button
+            type="button"
+            role="menuitem"
+            className="search-split-menu-item is-danger"
+            disabled={disabled}
+            onClick={() => handleMenuAction(onOpenPurgeConfirm)}
+          >
+            清空向量
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function EmbeddingIndexPanel({
   status,
   busyAction,
@@ -100,7 +236,6 @@ export function EmbeddingIndexPanel({
   const total = stats.totalPublished;
   const percent = total > 0 ? Math.min(100, Math.round((stats.readyCount / total) * 100)) : 0;
   const progressTone = progressToneClass(stats.failedCount, percent, total);
-  const disabled = busyAction !== "";
 
   async function handleConfirmForce() {
     if (await onReindex(true)) {
@@ -114,15 +249,8 @@ export function EmbeddingIndexPanel({
     }
   }
 
-  const controlLabel =
-    busyAction === "control"
-      ? "更新中…"
-      : control.indexingEnabled
-        ? "暂停后台同步"
-        : "开启后台同步";
-
   return (
-    <section className="panel" aria-label="向量同步状态">
+    <section className="panel search-index-panel" aria-label="向量同步状态">
       <div className="panel-head">
         <div>
           <div className="search-admin-head-row">
@@ -139,64 +267,41 @@ export function EmbeddingIndexPanel({
       </div>
 
       <div className="panel-body search-admin-stack">
-        <div className="search-progress-card">
-          <div className="search-progress-head">
-            <strong>向量覆盖进度</strong>
-            <span className="search-progress-meta">
-              {stats.readyCount} / {total} ({percent}%)
-            </span>
-          </div>
-          <div
-            className="search-progress-track"
-            role="progressbar"
-            aria-label="向量索引进度"
-            aria-valuemin={0}
-            aria-valuemax={Math.max(total, 1)}
-            aria-valuenow={stats.readyCount}
-          >
+        <div className="search-progress-row">
+          <div className="search-progress-card">
+            <div className="search-progress-head">
+              <strong>向量覆盖进度</strong>
+              <span className="search-progress-meta">
+                {stats.readyCount} / {total} ({percent}%)
+              </span>
+            </div>
             <div
-              className={`search-progress-fill${progressTone}`}
-              style={{ width: `${percent}%` }}
-            />
+              className="search-progress-track"
+              role="progressbar"
+              aria-label="向量索引进度"
+              aria-valuemin={0}
+              aria-valuemax={Math.max(total, 1)}
+              aria-valuenow={stats.readyCount}
+            >
+              <div
+                className={`search-progress-fill${progressTone}`}
+                style={{ width: `${percent}%` }}
+              />
+            </div>
           </div>
+
+          <SyncSplitButton
+            indexingEnabled={control.indexingEnabled}
+            configured={status.configured}
+            busyAction={busyAction}
+            onToggleSync={() => void onUpdateControl({ indexingEnabled: !control.indexingEnabled })}
+            onIncrementalReindex={() => void onReindex(false)}
+            onOpenForceConfirm={() => setConfirmForceOpen(true)}
+            onOpenPurgeConfirm={() => setConfirmPurgeOpen(true)}
+          />
         </div>
 
         <IndexStatsGrid stats={stats} generation={control.generation} />
-
-        <div className="search-actions-row">
-          <button
-            type="button"
-            className={control.indexingEnabled ? "button secondary" : "button"}
-            disabled={disabled || !status.configured}
-            onClick={() => void onUpdateControl({ indexingEnabled: !control.indexingEnabled })}
-          >
-            {controlLabel}
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={disabled || !status.configured}
-            onClick={() => void onReindex(false)}
-          >
-            {busyAction === "reindex" ? "触发中…" : "增量补齐"}
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={disabled || !status.configured}
-            onClick={() => setConfirmForceOpen(true)}
-          >
-            {busyAction === "reindex-force" ? "触发中…" : "全量重建"}
-          </button>
-          <button
-            type="button"
-            className="button danger"
-            disabled={disabled}
-            onClick={() => setConfirmPurgeOpen(true)}
-          >
-            {busyAction === "purge" ? "清空中…" : "清空向量"}
-          </button>
-        </div>
 
         <FailuresDisclosure failures={recentFailures} />
       </div>
