@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"golang.org/x/text/encoding"
@@ -171,8 +172,10 @@ func writeZIPNameFixture(t *testing.T, headers ...zip.FileHeader) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = member.Write([]byte("image payload")); err != nil {
-			t.Fatal(err)
+		if !header.FileInfo().IsDir() {
+			if _, err = member.Write([]byte("image payload")); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if err := writer.Close(); err != nil {
@@ -180,7 +183,7 @@ func writeZIPNameFixture(t *testing.T, headers ...zip.FileHeader) string {
 	}
 	// archive/zip clears an inconsistent UTF-8 flag; set it in both records to test malformed input.
 	data := buffer.Bytes()
-	if len(headers) == 1 && headers[0].Flags&0x800 != 0 {
+	if len(headers) >= 1 && headers[0].Flags&0x800 != 0 {
 		central := bytes.Index(data, []byte{'P', 'K', 1, 2})
 		if central < 0 {
 			t.Fatal("missing ZIP directory fixture")
@@ -504,5 +507,117 @@ func TestZIPGoldenFilenameCases(t *testing.T) {
 	}
 	if !hasZIPNameMojibake("img/faces/僒僆儕僲乕儅儖.png") {
 		t.Fatal("expected GB18030 mojibake of CP932 filename to be flagged")
+	}
+}
+
+func decodeHexName(t *testing.T, value string) string {
+	t.Helper()
+	raw, err := hex.DecodeString(value)
+	if err != nil {
+		t.Fatalf("decode hex %q: %v", value, err)
+	}
+	return string(raw)
+}
+
+func entryNames(entries []entry) []string {
+	names := make([]string, len(entries))
+	for i, item := range entries {
+		names[i] = item.name
+	}
+	return names
+}
+
+func TestZIPArchiveFilenamePrecedenceAndConsistency(t *testing.T) {
+	t.Parallel()
+	rawUnicode := "\xc5\xad.png"
+	dirHeader := zip.FileHeader{
+		Name:    decodeHexName(t, "94778c692f"),
+		NonUTF8: true,
+	}
+	dirHeader.SetMode(os.ModeDir | 0o755)
+
+	cases := []struct {
+		name    string
+		headers []zip.FileHeader
+		want    []string
+	}{
+		{
+			name: "mixed explicit UTF8 flag, 0x7075 extra, and unmarked CP932",
+			headers: []zip.FileHeader{
+				{Name: "README_说明.txt"},
+				{
+					Name:    rawUnicode,
+					NonUTF8: true,
+					Extra:   unicodePathExtra(rawUnicode, []byte("説明/注意.txt")),
+				},
+				{
+					Name:    decodeHexName(t, "696d672f66616365732f83548349838a836d815b837d838b2e706e67"),
+					NonUTF8: true,
+				},
+				{Name: "data/Map001.json", NonUTF8: true},
+			},
+			want: []string{
+				"README_说明.txt",
+				"説明/注意.txt",
+				"img/faces/サオリノーマル.png",
+				"data/Map001.json",
+			},
+		},
+		{
+			// 0xC5 0xAD is both valid UTF-8 ("ŭ") and GB18030 ("怒").
+			// Paired with non-UTF-8 GB18030 sibling ("游戏.png"), the whole archive resolves as GB18030.
+			name: "archive-level legacy encoding overrides coincidental valid UTF8 entry",
+			headers: []zip.FileHeader{
+				{Name: "\xc5\xad.png", NonUTF8: true},
+				{Name: "\xd3\xce\xcf\xb7.png", NonUTF8: true},
+			},
+			want: []string{"怒.png", "游戏.png"},
+		},
+		{
+			name: "ASCII-only unmarked archive",
+			headers: []zip.FileHeader{
+				{Name: "data/Map001.json", NonUTF8: true},
+				{Name: "img/system/Window.png", NonUTF8: true},
+			},
+			want: []string{"data/Map001.json", "img/system/Window.png"},
+		},
+		{
+			name: "directory entries skipped while CP932 file entries decode cleanly",
+			headers: []zip.FileHeader{
+				dirHeader,
+				{
+					Name:    decodeHexName(t, "94778c692f8bb38eba2e706e67"),
+					NonUTF8: true,
+				},
+			},
+			want: []string{"背景/教室.png"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			entries, err := readZIPNameFixture(t, tc.headers...)
+			if err != nil {
+				t.Fatalf("readZIPNameFixture failed: %v", err)
+			}
+			if got := entryNames(entries); !slices.Equal(got, tc.want) {
+				t.Fatalf("decoded names = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestZIPArchiveRejectsInvalidUTF8FlagInMultiEntryArchive(t *testing.T) {
+	t.Parallel()
+	_, err := readZIPNameFixture(t,
+		zip.FileHeader{Name: "\xff.png", NonUTF8: true, Flags: 0x800},
+		zip.FileHeader{
+			Name:    decodeHexName(t, "696d672f66616365732f83548349838a836d815b837d838b2e706e67"),
+			NonUTF8: true,
+		},
+	)
+	if !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for malformed 0x800 entry, got %v", err)
 	}
 }

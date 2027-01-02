@@ -70,12 +70,13 @@ func buildRuneSet(chars string) map[rune]struct{} {
 }
 
 // resolveZIPMemberNames decodes non-directory ZIP member paths. Explicit UTF-8
-// metadata takes precedence; unmarked non-UTF-8 paths are disambiguated across
-// the entire archive (CP932 vs GB18030 vs Big5) before decoding.
+// metadata takes precedence; remaining unmarked non-ASCII paths are decoded as
+// UTF-8 only when every unmarked entry is valid UTF-8, otherwise disambiguated
+// across the entire archive (CP932 vs GB18030 vs Big5) before decoding.
 func resolveZIPMemberNames(members []*zip.File) ([]string, error) {
 	names := make([]string, len(members))
-	legacyIdx := make([]int, 0)
-	legacyRaw := make([][]byte, 0)
+	unmarkedIdx := make([]int, 0)
+	unmarkedRaw := make([][]byte, 0)
 	for i, member := range members {
 		if member.FileInfo().IsDir() {
 			continue
@@ -88,15 +89,40 @@ func resolveZIPMemberNames(members []*zip.File) ([]string, error) {
 			names[i] = name
 			continue
 		}
-		legacyIdx = append(legacyIdx, i)
-		legacyRaw = append(legacyRaw, []byte(member.Name))
+		unmarkedIdx = append(unmarkedIdx, i)
+		unmarkedRaw = append(unmarkedRaw, []byte(member.Name))
 	}
-	if len(legacyIdx) == 0 {
+	if len(unmarkedIdx) == 0 {
 		return names, nil
 	}
-	archiveEncoding := detectZIPLegacyEncoding(legacyRaw)
-	for pos, memberIndex := range legacyIdx {
-		decoded, err := decodeZIPLegacyName(legacyRaw[pos], archiveEncoding)
+	return resolveUnmarkedZIPNames(names, unmarkedIdx, unmarkedRaw)
+}
+
+func resolveUnmarkedZIPNames(names []string, unmarkedIdx []int, unmarkedRaw [][]byte) ([]string, error) {
+	nonASCIIIdx := make([]int, 0, len(unmarkedIdx))
+	nonASCIIRaw := make([][]byte, 0, len(unmarkedRaw))
+	allValidUTF8 := true
+	for pos, raw := range unmarkedRaw {
+		memberIndex := unmarkedIdx[pos]
+		if !hasNonASCIIBytes(raw) {
+			names[memberIndex] = string(raw)
+			continue
+		}
+		if !utf8.Valid(raw) {
+			allValidUTF8 = false
+		}
+		nonASCIIIdx = append(nonASCIIIdx, memberIndex)
+		nonASCIIRaw = append(nonASCIIRaw, raw)
+	}
+	if len(nonASCIIIdx) == 0 || allValidUTF8 {
+		for pos, memberIndex := range nonASCIIIdx {
+			names[memberIndex] = string(nonASCIIRaw[pos])
+		}
+		return names, nil
+	}
+	archiveEncoding := detectZIPLegacyEncoding(nonASCIIRaw)
+	for pos, memberIndex := range nonASCIIIdx {
+		decoded, err := decodeZIPLegacyName(nonASCIIRaw[pos], archiveEncoding)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +131,16 @@ func resolveZIPMemberNames(members []*zip.File) ([]string, error) {
 	return names, nil
 }
 
-// Explicit ZIP encoding metadata takes precedence over guessing from valid UTF-8 bytes.
+func hasNonASCIIBytes(raw []byte) bool {
+	for _, b := range raw {
+		if b >= utf8.RuneSelf {
+			return true
+		}
+	}
+	return false
+}
+
+// Explicit ZIP encoding metadata takes precedence over archive-level guessing.
 func explicitZIPMemberName(member *zip.File) (string, bool, error) {
 	if member.Flags&0x800 != 0 {
 		if !utf8.ValidString(member.Name) {
@@ -116,9 +151,6 @@ func explicitZIPMemberName(member *zip.File) (string, bool, error) {
 	name, err := zipUnicodePath(member.Name, member.Extra)
 	if err != nil || name != "" {
 		return name, name != "", err
-	}
-	if utf8.ValidString(member.Name) {
-		return member.Name, true, nil
 	}
 	return "", false, nil
 }
