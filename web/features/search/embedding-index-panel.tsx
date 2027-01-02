@@ -264,41 +264,39 @@ export function EmbeddingIndexPanel({
             仅对已发布游戏构建内存与 PostgreSQL 向量索引（不含待审核条目）；内容变更时事件驱动实时增量更新。
           </p>
         </div>
+
+        <SyncSplitButton
+          indexingEnabled={control.indexingEnabled}
+          configured={status.configured}
+          busyAction={busyAction}
+          onToggleSync={() => void onUpdateControl({ indexingEnabled: !control.indexingEnabled })}
+          onIncrementalReindex={() => void onReindex(false)}
+          onOpenForceConfirm={() => setConfirmForceOpen(true)}
+          onOpenPurgeConfirm={() => setConfirmPurgeOpen(true)}
+        />
       </div>
 
       <div className="panel-body search-admin-stack">
-        <div className="search-progress-row">
-          <div className="search-progress-card">
-            <div className="search-progress-head">
-              <strong>向量覆盖进度</strong>
-              <span className="search-progress-meta">
-                {stats.readyCount} / {total} ({percent}%)
-              </span>
-            </div>
-            <div
-              className="search-progress-track"
-              role="progressbar"
-              aria-label="向量索引进度"
-              aria-valuemin={0}
-              aria-valuemax={Math.max(total, 1)}
-              aria-valuenow={stats.readyCount}
-            >
-              <div
-                className={`search-progress-fill${progressTone}`}
-                style={{ width: `${percent}%` }}
-              />
-            </div>
+        <div className="search-progress-card">
+          <div className="search-progress-head">
+            <strong>向量覆盖进度</strong>
+            <span className="search-progress-meta">
+              {stats.readyCount} / {total} ({percent}%)
+            </span>
           </div>
-
-          <SyncSplitButton
-            indexingEnabled={control.indexingEnabled}
-            configured={status.configured}
-            busyAction={busyAction}
-            onToggleSync={() => void onUpdateControl({ indexingEnabled: !control.indexingEnabled })}
-            onIncrementalReindex={() => void onReindex(false)}
-            onOpenForceConfirm={() => setConfirmForceOpen(true)}
-            onOpenPurgeConfirm={() => setConfirmPurgeOpen(true)}
-          />
+          <div
+            className="search-progress-track"
+            role="progressbar"
+            aria-label="向量索引进度"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(total, 1)}
+            aria-valuenow={stats.readyCount}
+          >
+            <div
+              className={`search-progress-fill${progressTone}`}
+              style={{ width: `${percent}%` }}
+            />
+          </div>
         </div>
 
         <IndexStatsGrid stats={stats} generation={control.generation} />

@@ -405,7 +405,7 @@ describe("SearchAdminManager — 接口配置", () => {
 });
 
 describe("SearchAdminManager — 数据管理", () => {
-  it("controls sync via progress-row split button, dropdown menu items, confirm dialogs, Escape and outside click", async () => {
+  it("controls sync via panel-head split button, dropdown menu items, confirm dialogs, Escape and outside click", async () => {
     let current = structuredClone(baseStatus);
     const actions: RecordedCall[] = [];
 
@@ -451,11 +451,21 @@ describe("SearchAdminManager — 数据管理", () => {
 
     renderManager();
     fireEvent.click(await screen.findByRole("tab", { name: "数据管理" }));
-    expect(await screen.findByText("向量同步状态")).toBeVisible();
+    const indexHeading = await screen.findByRole("heading", { name: "向量同步状态" });
+    expect(indexHeading).toBeVisible();
     expect(screen.getByText("420 / 480 (88%)")).toBeVisible();
     expect(screen.getByText("1.7MB")).toBeVisible();
     expect(screen.getByText("最近失败记录（1）")).toBeVisible();
     expect(screen.getByText("异常测试游戏")).toBeInTheDocument();
+
+    // Split button lives in panel-head alongside the section heading; progress card sits directly in panel-body.
+    const splitGroup = screen.getByRole("group", { name: "向量同步操作" });
+    const panelHead = indexHeading.closest(".panel-head");
+    expect(panelHead).not.toBeNull();
+    expect(splitGroup.closest(".panel-head")).toBe(panelHead);
+    const progressBar = screen.getByRole("progressbar", { name: "向量索引进度" });
+    expect(progressBar.closest(".search-progress-row")).toBeNull();
+    expect(progressBar.closest(".search-progress-card")?.parentElement).toHaveClass("panel-body");
 
     // Standalone bottom buttons are gone; menu items are hidden before opening dropdown.
     expect(screen.queryByRole("button", { name: "暂停后台同步" })).not.toBeInTheDocument();

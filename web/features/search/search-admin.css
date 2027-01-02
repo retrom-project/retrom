@@ -200,19 +200,20 @@
 }
 
 .search-index-panel,
+.search-index-panel .panel-head,
 .search-index-panel .panel-body {
   overflow: visible;
 }
 
-.search-progress-row {
-  display: flex;
+.search-index-panel .panel-head {
   align-items: center;
-  gap: var(--space-4);
-  overflow: visible;
+}
+
+.search-index-panel .panel-head > div:first-child {
+  min-width: 0;
 }
 
 .search-progress-card {
-  flex: 1 1 auto;
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -758,13 +759,10 @@
 }
 
 @media (max-width: 767px) {
-  .search-progress-row {
+  .search-index-panel .panel-head {
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-3);
-  }
-  .search-progress-card {
-    flex: 0 0 auto;
   }
   .search-split-btn {
     width: 100%;
