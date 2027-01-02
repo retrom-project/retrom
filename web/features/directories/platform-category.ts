@@ -88,6 +88,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   nds: "handheld",
   neogeocd: "console",
   nes: "console",
+  nexas: "visual-novel",
   ngpc: "handheld",
   nintendo3ds: "handheld",
   odyssey2: "console",

@@ -233,6 +233,14 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "../components/common.yaml#/components/schemas/InputProfilePart"
+            }
           }
         ],
         "responses": {
@@ -260,6 +268,96 @@
             }
           },
           "403": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../components/common.yaml#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/input-profiles/{scope}/{scopeKey}/ext-info": {
+      "patch": {
+        "operationId": "PatchInputProfileExtInfo",
+        "tags": [
+          "input-profiles"
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../components/common.yaml#/components/schemas/InputProfileScope"
+            }
+          },
+          {
+            "name": "scopeKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "../components/common.yaml#/components/schemas/PatchUserInputProfileExtInfoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../components/common.yaml#/components/schemas/UserInputProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../components/common.yaml#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../components/common.yaml#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../components/common.yaml#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "Request failed",
             "content": {
               "application/json": {

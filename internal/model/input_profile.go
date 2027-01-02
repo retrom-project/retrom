@@ -1,8 +1,10 @@
 package model
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 )
 
@@ -12,7 +14,15 @@ const (
 	InputProfileScopeGame   = "game"
 	InputProfileGlobalKey   = "default"
 
+	InputProfilePartAll      = "all"
+	InputProfilePartBindings = "bindings"
+	InputProfilePartExtInfo  = "extInfo"
+
+	TouchStickModeFloating = "FLOATING"
+	TouchStickModeFixed    = "FIXED"
+
 	MaxInputProfileJSONBytes        = 32 * 1024
+	MaxInputProfileExtInfoJSONBytes = 16 * 1024
 	MaxInputKeysPerAction           = 4
 	MaxInputGamepadSourcesPerAction = 2
 )
@@ -51,11 +61,35 @@ type (
 		Ports map[string]PortInputBindings `json:"ports"`
 	}
 
+	TouchControlPreferences struct {
+		GamepadEnabled *bool   `json:"gamepadEnabled,omitempty"`
+		StickMode      *string `json:"stickMode,omitempty"`
+	}
+
+	InputProfileExtInfo struct {
+		Touch *TouchControlPreferences `json:"touch,omitempty"`
+	}
+
+	PatchField[T any] struct {
+		Set   bool
+		Value *T
+	}
+
+	TouchControlPreferencesPatch struct {
+		GamepadEnabled PatchField[bool]   `json:"gamepadEnabled"`
+		StickMode      PatchField[string] `json:"stickMode"`
+	}
+
+	PatchInputProfileExtInfoInput struct {
+		Touch PatchField[TouchControlPreferencesPatch] `json:"touch"`
+	}
+
 	UserInputProfile struct {
 		ID          string               `json:"id"`
 		Scope       string               `json:"scope"`
 		ScopeKey    string               `json:"scopeKey"`
 		Bindings    InputProfileBindings `json:"bindings"`
+		ExtInfo     InputProfileExtInfo  `json:"extInfo"`
 		Version     int64                `json:"version"`
 		CreatedAtMs int64                `json:"createdAtMs"`
 		UpdatedAtMs int64                `json:"updatedAtMs"`
@@ -74,6 +108,117 @@ type (
 		ExpectedVersion *int64               `json:"expectedVersion,omitempty"`
 	}
 )
+
+func (p *PatchField[T]) UnmarshalJSON(data []byte) error {
+	p.Set = true
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		p.Value = nil
+		return nil
+	}
+	var value T
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&value); err != nil {
+		return fmt.Errorf("decode patch field: %w", err)
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return Invalid("extInfo")
+	}
+	p.Value = &value
+	return nil
+}
+
+func ValidInputProfilePart(part string) bool {
+	return part == "" || OneOf(part, InputProfilePartAll, InputProfilePartBindings, InputProfilePartExtInfo)
+}
+
+func ValidTouchStickMode(mode string) bool {
+	return OneOf(mode, TouchStickModeFloating, TouchStickModeFixed)
+}
+
+func IsEmptyInputProfileBindings(bindings InputProfileBindings) bool {
+	for _, port := range bindings.Ports {
+		if len(port.Keyboard) > 0 || len(port.Gamepad) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func IsEmptyInputProfileExtInfo(ext InputProfileExtInfo) bool {
+	return ext.Touch == nil || (ext.Touch.GamepadEnabled == nil && ext.Touch.StickMode == nil)
+}
+
+func ValidateInputProfileExtInfo(ext InputProfileExtInfo) (json.RawMessage, error) {
+	normalized := normalizeInputProfileExtInfo(ext)
+	if normalized.Touch != nil && normalized.Touch.StickMode != nil {
+		if !ValidTouchStickMode(*normalized.Touch.StickMode) {
+			return nil, Invalid("extInfo.touch.stickMode")
+		}
+	}
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return nil, fmt.Errorf("encode input profile extInfo: %w", err)
+	}
+	if len(encoded) > MaxInputProfileExtInfoJSONBytes {
+		return nil, Invalid("extInfo")
+	}
+	return encoded, nil
+}
+
+func MergeInputProfileExtInfo(
+	current InputProfileExtInfo, patch PatchInputProfileExtInfoInput,
+) (InputProfileExtInfo, json.RawMessage, error) {
+	next := normalizeInputProfileExtInfo(current)
+	if patch.Touch.Set {
+		next.Touch = mergeTouchControlPreferences(next.Touch, patch.Touch.Value)
+	}
+	next = normalizeInputProfileExtInfo(next)
+	encoded, err := ValidateInputProfileExtInfo(next)
+	if err != nil {
+		return InputProfileExtInfo{}, nil, err
+	}
+	return next, encoded, nil
+}
+
+func mergeTouchControlPreferences(
+	current *TouchControlPreferences, patch *TouchControlPreferencesPatch,
+) *TouchControlPreferences {
+	if patch == nil {
+		return nil
+	}
+	touch := &TouchControlPreferences{}
+	if current != nil {
+		*touch = *current
+	}
+	if patch.GamepadEnabled.Set {
+		touch.GamepadEnabled = copyPtr(patch.GamepadEnabled.Value)
+	}
+	if patch.StickMode.Set {
+		touch.StickMode = copyPtr(patch.StickMode.Value)
+	}
+	return touch
+}
+
+func normalizeInputProfileExtInfo(ext InputProfileExtInfo) InputProfileExtInfo {
+	if ext.Touch == nil || (ext.Touch.GamepadEnabled == nil && ext.Touch.StickMode == nil) {
+		return InputProfileExtInfo{}
+	}
+	return InputProfileExtInfo{
+		Touch: &TouchControlPreferences{
+			GamepadEnabled: copyPtr(ext.Touch.GamepadEnabled),
+			StickMode:      copyPtr(ext.Touch.StickMode),
+		},
+	}
+}
+
+func copyPtr[T any](src *T) *T {
+	if src == nil {
+		return nil
+	}
+	v := *src
+	return &v
+}
 
 func ValidInputProfileScope(scope string) bool {
 	return OneOf(scope, InputProfileScopeGlobal, InputProfileScopeCore, InputProfileScopeGame)

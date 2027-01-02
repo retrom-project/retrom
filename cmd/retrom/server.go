@@ -33,6 +33,7 @@ import (
 	"retrom/internal/service/runs"
 	"retrom/internal/service/saves"
 	"retrom/internal/service/scans"
+	"retrom/internal/service/search"
 	"retrom/internal/service/tags"
 	"retrom/internal/storage"
 	"retrom/internal/temporary"
@@ -118,14 +119,16 @@ func run(ctx context.Context) error {
 	go func() { defer background.Done(); saveService.RunUploadCleanup(ctx) }()
 	go func() { defer background.Done(); scanService.RunUploadCleanup(ctx) }()
 	appLogService := &applogs.Service{Repository: repository, Now: time.Now}
-	backupManager, err := startBackupManager(ctx, &background, repository, managed, scanService, appLogService)
+	searchManager, backupManager, err := startBackgroundManagers(
+		ctx, &background, repository, managed, redisClient, scanService, appLogService, mode,
+	)
 	if err != nil {
 		return err
 	}
-	defer func() { stop(); background.Wait(); backupManager.Wait() }()
+	defer func() { stop(); background.Wait(); backupManager.Wait(); searchManager.Wait() }()
 	transport := buildTransport(
 		repository, service, managed, runtime, runService, roomService, saveService, scanService,
-		backupManager, appLogService,
+		searchManager, backupManager, appLogService,
 	)
 	defer func() { stop(); scanService.Wait() }()
 	cleaner := &files.Service{Repository: repository, Storage: managed, Now: time.Now, Grace: 24 * time.Hour}
@@ -153,20 +156,33 @@ func buildTransport(
 	roomService *rooms.Service,
 	saveService *saves.Service,
 	scanService *scans.Service,
+	searchManager *search.Manager,
 	backupManager *backup.Manager,
 	appLogService *applogs.Service,
 ) *httpapi.Server {
+	onGameChange := func(ctx context.Context, gameIDs ...string) {
+		if err := searchManager.NotifyGames(ctx, gameIDs...); err != nil {
+			slog.Warn("refresh search snapshot after game change failed", "error", err)
+		}
+	}
+	onCatalogChange := func(ctx context.Context) {
+		if err := searchManager.NotifyFullRefresh(ctx); err != nil {
+			slog.Warn("refresh search snapshot after catalog change failed", "error", err)
+		}
+	}
 	return &httpapi.Server{
 		Accounts: accountService, Origin: environment("RETROM_PUBLIC_ORIGIN", "http://localhost:4000"),
 		CookieName: "retrom_session",
 		Runtime:    runtime, Storage: managed, Sources: storage.Sources{},
-		WebRoot:   environment("RETROM_WEB_ROOT", "web"),
-		Directory: &directory.Service{Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now},
+		WebRoot: environment("RETROM_WEB_ROOT", "web"),
+		Directory: &directory.Service{
+			Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now, OnCatalogChange: onCatalogChange,
+		},
 		Library: &library.Service{
 			Repository: repository, Storage: managed, Runtime: runtime,
-			ValidateConfig: runtime.Validate, Now: time.Now,
+			ValidateConfig: runtime.Validate, Now: time.Now, OnGameChange: onGameChange,
 		},
-		Tags:      &tags.Service{Repository: repository, Now: time.Now},
+		Tags:      &tags.Service{Repository: repository, Now: time.Now, OnCatalogChange: onCatalogChange},
 		Favorites: &favorites.Service{Repository: repository, Now: time.Now},
 		InputProfiles: &inputprofiles.Service{
 			Repository: repository, Catalog: runtime.GetCatalog, Now: time.Now,
@@ -174,6 +190,7 @@ func buildTransport(
 		Recent: &recent.Service{Repository: repository}, Runs: runService, Rooms: roomService, Saves: saveService,
 		Bios:    &bios.Service{Repository: repository, Runtime: runtime, Storage: managed, Now: time.Now},
 		Scans:   scanService,
+		Search:  searchManager,
 		Backup:  backupManager,
 		AppLogs: appLogService,
 		Home:    &home.Service{Repository: repository, Saves: saveService},
@@ -321,13 +338,54 @@ func openScanService(ctx context.Context, dataRoot string, repository *persisten
 	}, nil
 }
 
+func startBackgroundManagers(
+	ctx context.Context,
+	background *sync.WaitGroup,
+	repo *persistence.Repository,
+	managed *storage.Store,
+	redisClient *temporary.Redis,
+	scanService *scans.Service,
+	appLogService *applogs.Service,
+	mode string,
+) (*search.Manager, *backup.Manager, error) {
+	searchManager, err := startSearchManager(ctx, background, repo, redisClient, appLogService, mode)
+	if err != nil {
+		return nil, nil, err
+	}
+	backupManager, err := startBackupManager(
+		ctx, background, repo, managed, scanService, appLogService, searchManager,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return searchManager, backupManager, nil
+}
+
+func startSearchManager(ctx context.Context, background *sync.WaitGroup,
+	repo *persistence.Repository, redisClient *temporary.Redis,
+	appLogService *applogs.Service, mode string,
+) (*search.Manager, error) {
+	mgr := search.NewManager(repo, redisClient, appLogService, time.Now, disableRateLimitForMode(mode))
+	if err := mgr.LoadPersistedState(ctx); err != nil {
+		return nil, fmt.Errorf("initialize search catalog: %w", err)
+	}
+	background.Add(1)
+	go func() { defer background.Done(); mgr.Run(ctx) }()
+	return mgr, nil
+}
+
 func startBackupManager(ctx context.Context, background *sync.WaitGroup,
 	repo *persistence.Repository, managed *storage.Store, scanService *scans.Service,
-	appLogService *applogs.Service,
+	appLogService *applogs.Service, searchManager *search.Manager,
 ) (*backup.Manager, error) {
 	mgr, err := openBackupManager(ctx, repo, managed, appLogService)
 	if err != nil {
 		return nil, err
+	}
+	mgr.OnLibraryRestored = func(restoreCtx context.Context) {
+		if refreshErr := searchManager.NotifyFullRefresh(restoreCtx); refreshErr != nil {
+			slog.Warn("refresh search snapshot after backup restore failed", "error", refreshErr)
+		}
 	}
 	scanService.OnLibraryChange = mgr.Notify
 	background.Add(1)

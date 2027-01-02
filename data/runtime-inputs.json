@@ -1,21 +1,21 @@
 {
   "schemaVersion": 3,
   "repository": "https://github.com/retrom-project/retrom-runtime",
-  "sourceTreeSha256": "ba69214f2eab9ddc3575ed4ab33da0fbb2938abac5c9bb308de982ced39bc8c2",
+  "sourceTreeSha256": "d70f361abcd0106c24ea3afc34a17c3d6165a5f3b4e72d3c5f09957573dba46e",
   "release": {
     "repository": "https://github.com/retrom-project/retrom-runtime",
-    "tag": "v0.238.0",
-    "commit": "6cef1a68e35e48be8c5c802977eac2af58a8ae0f"
+    "tag": "v0.240.1",
+    "commit": "dfaad02299a661cfffeb78c904170c8cfcd41dd1"
   },
   "tool": {
     "id": "runtime-host-tool",
     "source": {
       "kind": "runtime",
-      "asset": "retrom-runtime-host-tool-0.238.0.tar.gz"
+      "asset": "retrom-runtime-host-tool-0.240.1.tar.gz"
     },
     "format": "tar.gz",
-    "sizeBytes": 12594987,
-    "sha256": "850bf679003a811aac1c99fb7d7022e98e319dc26827ecc1373b6bbe53aec7a5"
+    "sizeBytes": 12684934,
+    "sha256": "232f37f05bc8bec7a9ee9cfc177710caf4532c9c92269bf48dbc814bc328e93e"
   },
   "components": [
     {
@@ -1619,6 +1619,22 @@
       }
     },
     {
+      "id": "native-opennexas",
+      "version": "retrom-core-g001df49c812c-r1",
+      "descriptor": {
+        "source": {
+          "kind": "github-release",
+          "repository": "https://github.com/retrom-project/OpenNeXAS",
+          "tag": "retrom-core-g001df49c812c-r1",
+          "commit": "8d913fd27cf15d98bba25c8919b37de700676c49",
+          "asset": "rpg-runtime-release.json"
+        },
+        "format": "retrom-release-files-v1",
+        "sizeBytes": 1938,
+        "sha256": "28bf9342fe45dd0979191cd1d9b03119e0accace81001dd9bb8ad5eaa41f6d03"
+      }
+    },
+    {
       "id": "native-openshiina",
       "version": "retrom-core-0.9.1.1-r4",
       "descriptor": {
@@ -1700,18 +1716,18 @@
     },
     {
       "id": "native-renpy_web",
-      "version": "v0.6.0",
+      "version": "v0.6.1",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/renpy-web",
-          "tag": "v0.6.0",
-          "commit": "48b1d8fefe818554c2c1d8c9ea0e26f7d7a4ad84",
+          "tag": "v0.6.1",
+          "commit": "45de95537ce3331841ce6ad1b5de8ba35084a6dc",
           "asset": "renpy-web-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1052,
-        "sha256": "3f99e30c9033fca31d7368c34e20e5ef8bba6f1515f803f59badf28e56b65155"
+        "sha256": "fc8e26547848b06bfc7fa81ef9de60555ee234738cb34d08f2430042ecfc449d"
       }
     },
     {
@@ -1924,18 +1940,18 @@
     },
     {
       "id": "native-wolf_web",
-      "version": "v0.9.8",
+      "version": "v0.9.9",
       "descriptor": {
         "source": {
           "kind": "github-release",
           "repository": "https://github.com/retrom-project/wolf-web",
-          "tag": "v0.9.8",
-          "commit": "7e30036247babba04d073058877c77fa96e55a9a",
+          "tag": "v0.9.9",
+          "commit": "5267e380183dc1002c932db52cbab2334afc7929",
           "asset": "wolf-web-release.json"
         },
         "format": "retrom-release-files-v1",
         "sizeBytes": 1052,
-        "sha256": "498318a2b5cbdf2f048e021393bf3691484f3fe2bac996f05b914c396c453ae7"
+        "sha256": "05ed11a67d6d17051739bee0da5d4c647eb050b21c2d00ab7a92aa35f7ca384c"
       }
     },
     {
@@ -1990,21 +2006,21 @@
   "providers": [
     {
       "providerId": "emulatorjs",
-      "providerVersion": "0.238.0",
-      "bundleSha256": "cf8b6ba86910d18a175c14aa85c6dbfb280a86c0dfd2ad9b6f1bc442be374b68",
-      "manifestSha256": "8350a268ad327034c14c59be365215f2201386a1447f95967f7d2791fa12c7d0",
-      "moduleSha256": "dbc64b955710dae5b5cae3a09438a2f99ace1ca697d95244123abc714194ba7c",
+      "providerVersion": "0.240.1",
+      "bundleSha256": "e32714f6e67b3b362cdc75fa4d793e98f54d981388efe07bceb30263521a1bca",
+      "manifestSha256": "28a58bce294b4b911a75cfcaf303ce3a2dc474e97ca81526346ecb466d82dd0f",
+      "moduleSha256": "4f13230c820f94e99a3a6d398a61dbfd75e776a3d4e7cbad9a59b36a5b4c8eb5",
       "fileCount": 367,
-      "unpackedSizeBytes": 397920145,
+      "unpackedSizeBytes": 397926311,
       "package": {
         "id": "runtime-emulatorjs",
         "source": {
           "kind": "runtime",
-          "asset": "emulatorjs-own-0.238.0.tar.gz"
+          "asset": "emulatorjs-own-0.240.1.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 259111,
-        "sha256": "e884770338ab260f0bddee8114510170e774d074f7e989c37a317967315b0a8d"
+        "sizeBytes": 260439,
+        "sha256": "d0e991e05ddbe741fae6bbbae10b0b4770556728a6aa2efc4b897e733133389e"
       },
       "components": [
         "emulatorjs-core-a5200",
@@ -2085,21 +2101,21 @@
     },
     {
       "providerId": "retrom-runtime",
-      "providerVersion": "0.238.0",
-      "bundleSha256": "91a5311a97ec0f6392971b22beae76335549fb0129c234eb972bc74336cd04d0",
-      "manifestSha256": "0ded24e9ef01e8066d81930f738d5d6b4fa07961f937e58537893f8dce04dcdd",
-      "moduleSha256": "078c905fd04e88acae93b41befa5f3d35694bb4ce93847918b461978b8a03bea",
-      "fileCount": 844,
-      "unpackedSizeBytes": 1601154963,
+      "providerVersion": "0.240.1",
+      "bundleSha256": "6932fcd6923f3b26e0da6924ba7b8276fb3437d8fa98dab63a0821eb44c658cd",
+      "manifestSha256": "189a9ed54ef9375d0e44d0bfa707d5ed7b98a91c6b95b9a5c8bd71a04e004a1b",
+      "moduleSha256": "a4ac0902bea4c07fe24fe26f43a49d8773afc0a9ef04ebb63f46446af4619591",
+      "fileCount": 854,
+      "unpackedSizeBytes": 1625462020,
       "package": {
         "id": "runtime-retrom-runtime",
         "source": {
           "kind": "runtime",
-          "asset": "retrom-runtime-own-0.238.0.tar.gz"
+          "asset": "retrom-runtime-own-0.240.1.tar.gz"
         },
         "format": "tar.gz",
-        "sizeBytes": 643106,
-        "sha256": "43f931887ee95bd84b71d0b8b10b8e2d9eb7a770095855bb852cc59e1fdb873c"
+        "sizeBytes": 681781,
+        "sha256": "435407829f20e99a44a4def8a9ee0cd5f8641a90b30671d461fc03cd3f724a7d"
       },
       "components": [
         "native-ai5",
@@ -2128,6 +2144,7 @@
         "native-nxengine",
         "native-onsyuri",
         "native-openbor",
+        "native-opennexas",
         "native-openshiina",
         "native-pcsx2",
         "native-play",

@@ -327,3 +327,48 @@ it("persists route scroll snapshots (e.g. Home) for request/popstate/reload and 
   captureActiveScrollSnapshot();
   expect(captured).toBe(1);
 });
+
+it("persists and restores desktop directory tree scroll state across memory snapshots, popstate, and sessionStorage reload fallback", () => {
+  saveListScrollSnapshot({
+    href: "/library?platformInstanceId=dir-20",
+    page: makePage(["g-1", "g-2"]),
+    scrollY: 0,
+    gameId: "g-1",
+    viewMode: "grid",
+    directoryTree: {
+      scrollTop: 432.6,
+      anchorDirectoryId: "dir-20",
+      anchorOffset: 156.4,
+      collapsedGroups: ["console", "console", ""],
+      filterText: "GBA",
+    },
+  });
+
+  requestListScrollRestore("/library?platformInstanceId=dir-20");
+  const fromMemory = peekListScrollRestore("/library?platformInstanceId=dir-20");
+  expect(fromMemory?.kind).toBe("snapshot");
+  expect(fromMemory?.directoryTree).toEqual({
+    scrollTop: 433,
+    anchorDirectoryId: "dir-20",
+    anchorOffset: 156,
+    collapsedGroups: ["console"],
+    filterText: "GBA",
+  });
+
+  const persisted = window.sessionStorage.getItem("retrom.listScroll.snapshot");
+  expect(persisted).not.toBeNull();
+  clearListScrollCache();
+  window.sessionStorage.setItem("retrom.listScroll.snapshot", persisted!);
+
+  window.history.replaceState(null, "", "/library?platformInstanceId=dir-20");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  const fromReload = peekListScrollRestore("/library?platformInstanceId=dir-20");
+  expect(fromReload?.kind).toBe("reload");
+  expect(fromReload?.directoryTree).toEqual({
+    scrollTop: 433,
+    anchorDirectoryId: "dir-20",
+    anchorOffset: 156,
+    collapsedGroups: ["console"],
+    filterText: "GBA",
+  });
+});

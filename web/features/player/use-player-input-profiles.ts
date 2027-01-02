@@ -2,17 +2,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useResource } from "@/lib/use-resource";
-import { fetchEffectiveInputProfiles } from "@/features/input-profiles/api";
+import { fetchEffectiveInputProfiles, patchInputProfileExtInfo } from "@/features/input-profiles/api";
 import {
   resolveEffectiveBindings,
   resolveInputSchema,
   toRuntimeInputMapping,
 } from "@/features/input-profiles/merge";
+import {
+  resolveEffectiveTouchControls,
+  resolveTouchWriteTarget,
+} from "@/features/input-profiles/touch-controls";
 import type {
   EffectiveInputProfiles,
   RuntimeInputMappingV1,
   RuntimePortRoutingSnapshotV1,
   RuntimePortRoutingV1,
+  TouchStickMode,
 } from "@/features/input-profiles/types";
 import type { Schema } from "@/lib/api/types";
 import type { LaunchEnvelopeV1, PlayerRuntimeV1, RuntimeStateV1 } from "./runtime/contract";
@@ -85,6 +90,33 @@ export function usePlayerInputProfiles(
     return toRuntimeInputMapping(resolved, schema);
   }, [schema, resolved]);
 
+  const touchControls = useMemo(
+    () => resolveEffectiveTouchControls(effective),
+    [effective],
+  );
+
+  const saveTouchGamepad = useCallback(async (enabled: boolean) => {
+    const target = resolveTouchWriteTarget(effective, coreId, gameId, "gamepadEnabled");
+    const saved = await patchInputProfileExtInfo(target.scope, target.scopeKey, {
+      touch: { gamepadEnabled: enabled },
+    });
+    setLoaded((prev) => ({
+      key: requestKey,
+      data: { ...(prev.key === requestKey ? (prev.data ?? {}) : {}), [saved.scope]: saved },
+    }));
+  }, [effective, coreId, gameId, requestKey]);
+
+  const saveTouchStickMode = useCallback(async (mode: TouchStickMode) => {
+    const target = resolveTouchWriteTarget(effective, coreId, gameId, "stickMode");
+    const saved = await patchInputProfileExtInfo(target.scope, target.scopeKey, {
+      touch: { stickMode: mode },
+    });
+    setLoaded((prev) => ({
+      key: requestKey,
+      data: { ...(prev.key === requestKey ? (prev.data ?? {}) : {}), [saved.scope]: saved },
+    }));
+  }, [effective, coreId, gameId, requestKey]);
+
   const portRouting: RuntimePortRoutingV1 = useMemo(
     () => ({
       gamepadAssignments,
@@ -119,6 +151,9 @@ export function usePlayerInputProfiles(
     effective,
     resolved,
     runtimeMapping,
+    touchControls,
+    saveTouchGamepad,
+    saveTouchStickMode,
     portRouting,
     hasCustomRouting,
     remoteOwnedPorts,

@@ -145,6 +145,7 @@ it("presents Dolphin Wii controller choices in Chinese while preserving option v
 it.each([
   ["N2System", ["auto", "gbk", "sjis", "utf8"], "sjis", "日文（Shift-JIS）", "utf8"],
   ["Majiro", ["auto", "cp932", "gbk", "utf-8"], "cp932", "日文（CP932）", "utf-8"],
+  ["NeXAS", ["auto", "big5", "cp932", "gbk", "utf8"], "cp932", "日文（CP932）", "utf8"],
   ["AdvHD", ["auto", "gbk", "sjis", "utf8"], "sjis", "日文（Shift-JIS）", "utf8"],
 ] as const)(
   "presents %s text encoding and overlay fields in Chinese",
@@ -162,6 +163,9 @@ it.each([
     const encoding = screen.getByRole("combobox", {name: "脚本文字编码"});
     expect(within(encoding).getByRole("option", {name: "自动识别（推荐）"})).toHaveValue("auto");
     expect(within(encoding).getByRole("option", {name: "简体中文（GBK）"})).toHaveValue("gbk");
+    if ((encodings as readonly string[]).includes("big5")) {
+      expect(within(encoding).getByRole("option", {name: "繁体中文（Big5）"})).toHaveValue("big5");
+    }
     expect(within(encoding).getByRole("option", {name: jpLabel})).toHaveValue(jpValue);
     expect(within(encoding).getByRole("option", {name: "UTF-8"})).toHaveValue(utf8Value);
     const overlayRoot = screen.getByRole("textbox", {name: "资源覆盖目录"});

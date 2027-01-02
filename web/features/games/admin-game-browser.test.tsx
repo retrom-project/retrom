@@ -128,11 +128,11 @@ it("remembers filtered admin list return path and restores scroll position when 
     first = render(<AdminGameBrowser kind="review" initial={{ tagId: "t1", offset: "48" }} />);
   });
   fireEvent.click(screen.getByRole("link", { name: "测试条目 65" }));
-  expect(readGameReturnPath("g-65")).toBe("/admin/reviews?tagId=t1&offset=48");
+  expect(readGameReturnPath("g-65")).toBe("/admin/reviews?offset=48&tagIds=t1");
   first.unmount();
 
   scrollTo.mockClear();
-  requestListScrollRestore("/admin/reviews?tagId=t1&offset=48");
+  requestListScrollRestore("/admin/reviews?offset=48&tagIds=t1");
   await act(async () => {
     render(<AdminGameBrowser kind="review" initial={{ tagId: "t1", offset: "48" }} />);
   });

@@ -99,7 +99,7 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
       {props.onGameEditor ? <button role="menuitem" aria-label="游戏修改" disabled={!controls.ready} onClick={props.onGameEditor}><AppIcon name="settings" /><span>游戏修改</span></button> : null}
       {props.onInputMapping ? <button role="menuitem" data-player-no-pause={noPause} aria-label="自定义按键" onClick={props.onInputMapping}><AppIcon name="gamepad-2" /><span>自定义按键</span></button> : null}
       {controls.settingsAvailable ? <button role="menuitem" aria-label="模拟器设置" disabled={!controls.ready} onClick={onSettings}><AppIcon name="settings" /><span>模拟器设置</span></button> : null}
-      {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} /> : null}
+      {!props.desktopPointer && props.touchStick ? <TouchStickMenuItem stick={props.touchStick} ready={controls.ready} /> : null}
       <PlayerFullscreenControl menu onError={onControlError} />
       {props.onShareLink ? <button role="menuitem" data-player-no-pause={noPause} aria-label="复制游戏链接" onClick={props.onShareLink}><AppIcon name="share" /><span>复制游戏链接</span></button> : null}
       <hr />
@@ -107,14 +107,12 @@ function PlayerMenu(props: Props & { controls: ReturnType<typeof controlState> }
     </div>
   </>;
 }
-/** The stick mode is fixed for a running game, so a changed choice says when it will apply. */
-function TouchStickMenuItem({stick}: {stick: PlayerTouchStick}) {
+function TouchStickMenuItem({stick, ready}: {stick: PlayerTouchStick; ready: boolean}) {
   const label = stick.mode === "FLOATING" ? "浮动摇杆" : "固定摇杆";
-  return <button role="menuitem" aria-label={`摇杆模式：${label}${stick.pending ? "，下次进入游戏生效" : ""}`}
-    title={stick.mode === "FLOATING" ? "按下处即为摇杆中心，切换为固定摇杆" : "摇杆中心固定，切换为浮动摇杆"} onClick={stick.toggle}>
+  return <button role="menuitem" aria-label={`摇杆模式：${label}`} disabled={!ready}
+    title={stick.mode === "FLOATING" ? "按下处即为摇杆中心，切换为固定摇杆" : "摇杆中心固定，切换为浮动摇杆"} onClick={() => { void stick.toggle(); }}>
     <AppIcon name="gamepad-2" />
-    <span className="player-menu-option"><span>摇杆模式：{label}</span>
-      {stick.pending ? <small role="status">下次进入游戏生效</small> : null}</span>
+    <span className="player-menu-option"><span>摇杆模式：{label}</span></span>
   </button>;
 }
 function controlState(capabilities: LaunchEnvelopeV1["runtime"]["capabilities"], state: RuntimeStateV1, availability: RuntimeCheckpointAvailabilityV1, busy: boolean) {

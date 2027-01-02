@@ -264,6 +264,11 @@ func (m *Manager) finishTask(ctx context.Context, fatalErr error) {
 	m.recordFinishedTaskLog(ctx, jobID, finalState, fatalErr)
 	m.persistTaskSnapshot(ctx, true)
 	m.signalConfigReload()
+	if m.OnLibraryRestored != nil && (finalState.CompletedItems > 0 ||
+		finalState.Status == model.BackupTaskStateCompleted ||
+		finalState.Status == model.BackupTaskStateCompletedWithIssues) {
+		m.OnLibraryRestored(context.WithoutCancel(ctx))
+	}
 	if m.Storage != nil && model.UUID(jobID) {
 		if rmErr := m.Storage.RemoveBackupRestoreDir(jobID); rmErr != nil {
 			slog.Warn("cleanup finished backup restore dir", "jobId", jobID, "error", rmErr)

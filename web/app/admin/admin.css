@@ -6,5 +6,6 @@
 @import "../../features/tags/tags.css" layer(app);
 @import "../../features/bios/runtime-dependencies.css" layer(app);
 @import "../../features/backup/backup.css" layer(app);
+@import "../../features/search/search-admin.css" layer(app);
 @import "../../features/logs/logs.css" layer(app);
 @import "./admin-mobile.css" layer(app);

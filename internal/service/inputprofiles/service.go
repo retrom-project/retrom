@@ -91,11 +91,39 @@ func (s *Service) Upsert(
 	return item, nil
 }
 
-func (s *Service) Delete(ctx context.Context, p model.Principal, scope, scopeKey string) error {
+func (s *Service) PatchExtInfo(
+	ctx context.Context,
+	p model.Principal,
+	scope, scopeKey string,
+	input model.PatchInputProfileExtInfoInput,
+) (model.UserInputProfile, error) {
 	if !model.ValidInputProfileScope(scope) || !model.ValidInputProfileScopeKey(scope, scopeKey) {
+		return model.UserInputProfile{}, model.ErrInvalid
+	}
+	if _, _, err := model.MergeInputProfileExtInfo(model.InputProfileExtInfo{}, input); err != nil {
+		return model.UserInputProfile{}, wrap(err)
+	}
+	coreName, gameTitle, err := s.verifyScopeTarget(ctx, p, scope, scopeKey)
+	if err != nil {
+		return model.UserInputProfile{}, err
+	}
+	item, err := s.Repository.PatchInputProfileExtInfo(
+		ctx, p.User.ID, uuid.NewString(), scope, scopeKey, input, s.Now().UnixMilli(),
+	)
+	if err != nil {
+		return model.UserInputProfile{}, wrap(err)
+	}
+	item.CoreName = coreName
+	item.GameTitle = gameTitle
+	return item, nil
+}
+
+func (s *Service) Delete(ctx context.Context, p model.Principal, scope, scopeKey, part string) error {
+	if !model.ValidInputProfileScope(scope) || !model.ValidInputProfileScopeKey(scope, scopeKey) ||
+		!model.ValidInputProfilePart(part) {
 		return model.ErrInvalid
 	}
-	return wrap(s.Repository.DeleteInputProfile(ctx, p.User.ID, scope, scopeKey))
+	return wrap(s.Repository.DeleteInputProfile(ctx, p.User.ID, scope, scopeKey, part, s.Now().UnixMilli()))
 }
 
 func (s *Service) verifyScopeTarget(

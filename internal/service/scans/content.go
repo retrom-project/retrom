@@ -264,18 +264,20 @@ func zipEntries(file *os.File, size int64) ([]entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read ZIP: %w", err)
 	}
-	entries := make([]entry, 0, len(archive.File))
 	for _, member := range archive.File {
 		if member.Flags&1 != 0 || member.Mode()&os.ModeSymlink != 0 {
 			return nil, model.ErrInvalid
 		}
+	}
+	names, err := resolveZIPMemberNames(archive.File)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]entry, 0, len(archive.File))
+	for index, member := range archive.File {
 		if !member.FileInfo().IsDir() {
-			name, nameErr := zipMemberName(member)
-			if nameErr != nil {
-				return nil, nameErr
-			}
 			entries = append(entries, entry{
-				name: name, size: int64(member.UncompressedSize64),
+				name: names[index], size: int64(member.UncompressedSize64),
 				open: member.Open,
 			})
 		}

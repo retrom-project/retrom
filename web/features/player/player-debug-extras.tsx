@@ -11,6 +11,7 @@ import {
   type SaveDiagnosticsInput,
   type StorageQuotaInfo,
 } from "./player-env-debug";
+import { describeTextDiagnostics, type TextDiagnosticsSnapshot } from "./player-text-debug";
 
 function valueClassName(tone: string): string | undefined {
   return tone === "muted" ? undefined : `player-debug-value is-${tone}`;
@@ -20,16 +21,19 @@ export function PlayerStorageSaveDebug({
   network,
   quota,
   save,
+  textDiagnostics = null,
   nowMs,
 }: {
   network: RuntimeNetworkDiagnosticsSnapshotV1 | null;
   quota: StorageQuotaInfo | null;
   save: SaveDiagnosticsInput;
+  textDiagnostics?: TextDiagnosticsSnapshot | null;
   nowMs: number;
 }) {
   const cache = describeCacheBackend(network);
   const quotaSummary = formatStorageQuota(quota);
   const saveSummary = describeSaveDiagnostics({ ...save, nowMs });
+  const textSummary = describeTextDiagnostics(textDiagnostics);
   const memoryBuffer =
     network?.memoryCacheBytes !== null && network?.memoryCacheBytes !== undefined
       ? formatByteSize(network.memoryCacheBytes)
@@ -76,6 +80,14 @@ export function PlayerStorageSaveDebug({
             <dt>核心触发</dt>
             <dd className={valueClassName(saveSummary.triggerTone)} title={saveSummary.triggerLabel}>
               {saveSummary.triggerLabel}
+            </dd>
+          </div>
+        ) : null}
+        {textSummary ? (
+          <div>
+            <dt>文本与编码</dt>
+            <dd className={valueClassName(textSummary.tone)} title={textSummary.detail}>
+              {textSummary.label}
             </dd>
           </div>
         ) : null}

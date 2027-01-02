@@ -95,7 +95,9 @@ describe("AppLogsManager & CatalogLogAlert", () => {
 
     expect(await screen.findByText(sampleBackupLog.summary)).toBeInTheDocument();
     expect(screen.getByText("×3")).toBeInTheDocument();
-    expect(screen.getByLabelText("模块分类")).toHaveValue("backup");
+    const catalogSelect = screen.getByLabelText("模块分类");
+    expect(catalogSelect).toHaveValue("backup");
+    expect(within(catalogSelect).getByRole("option", { name: "语义检索" })).toHaveValue("search");
     expect(seenUrls.some((u) => u.includes("/api/v1/admin/logs?") && u.includes("catalog=backup"))).toBe(true);
 
     // Raw detail is NOT rendered inline in the table before opening the drawer.
@@ -146,7 +148,10 @@ describe("AppLogsManager & CatalogLogAlert", () => {
       vi.fn(async () =>
         Response.json({
           windowMinutes: 60,
-          items: [{ catalog: "backup", errorCount: 2, warnCount: 1, latestAtMs: 1798464000000 }],
+          items: [
+            { catalog: "backup", errorCount: 2, warnCount: 1, latestAtMs: 1798464000000 },
+            { catalog: "search", errorCount: 1, warnCount: 0, latestAtMs: 1798464000000 },
+          ],
         }),
       ),
     );
@@ -154,6 +159,10 @@ describe("AppLogsManager & CatalogLogAlert", () => {
     const { rerender } = render(<CatalogLogAlert catalog="backup" />);
     const link = await screen.findByRole("link", { name: /近 1 小时有 3 条异常日志/ });
     expect(link).toHaveAttribute("href", "/admin/logs?catalog=backup");
+
+    rerender(<CatalogLogAlert catalog="search" />);
+    const searchLink = await screen.findByRole("link", { name: /近 1 小时有 1 条异常日志/ });
+    expect(searchLink).toHaveAttribute("href", "/admin/logs?catalog=search");
 
     rerender(<CatalogLogAlert catalog="scan" />);
     await waitFor(() => {

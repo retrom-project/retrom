@@ -157,6 +157,7 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "QLIE_PROJECT",
   "N2SYSTEM_PROJECT",
   "MAJIRO_PROJECT",
+  "NEXAS_PROJECT",
   "ADVHD_PROJECT",
 ]);
 
@@ -190,6 +191,7 @@ const projectKindsWithoutEntry = new Set([
   "QLIE_PROJECT",
   "N2SYSTEM_PROJECT",
   "MAJIRO_PROJECT",
+  "NEXAS_PROJECT",
   "ADVHD_PROJECT",
 ]);
 

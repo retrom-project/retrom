@@ -71,6 +71,18 @@ func TestOrdinaryTemporaryValueKeepsExistingByteLimit(t *testing.T) {
 	if !errors.Is(err, model.ErrInvalid) {
 		t.Fatalf("oversized ordinary value: %v", err)
 	}
+	if err = (&Redis{}).SetBytes(t.Context(), "bytes", make([]byte, 8*1024*1024+1), time.Minute); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("oversized byte value: %v", err)
+	}
+	if err = (&Redis{}).SetBytes(t.Context(), "bytes", []byte{1, 2}, 0); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("zero ttl byte value: %v", err)
+	}
+	if err = (&Redis{}).LimitWindow(t.Context(), "search:u", 0, time.Minute); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("invalid limit maximum: %v", err)
+	}
+	if err = (&Redis{}).LimitWindow(t.Context(), "search:u", 30, 0); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("invalid limit window: %v", err)
+	}
 }
 
 func hashFields(count int) map[string]string {

@@ -29,6 +29,7 @@ import {
   saveRouteScrollSnapshot,
   subscribeListScrollCache,
   type DirectoryLandingScrollSnapshot,
+  type DirectoryTreeScrollSnapshot,
   type ListScrollRestoreTarget,
   type RouteScrollSnapshot,
 } from "@/lib/list-scroll-cache";
@@ -41,6 +42,7 @@ type SyncOptions<P extends WindowedPage> = {
   page: P | null;
   letters?: readonly TitleLetter[];
   meta?: Record<string, unknown>;
+  captureDirectoryTree?: () => DirectoryTreeScrollSnapshot | undefined;
   loading: boolean;
   containerRef: RefObject<HTMLElement | null>;
 };
@@ -55,7 +57,7 @@ const USER_SCROLL_EVENTS: ReadonlyArray<keyof WindowEventMap> = [
 const MIN_RESTORE_FRAMES = 2;
 const MAX_RESTORE_FRAMES = 6;
 
-function findAttributeItem(root: HTMLElement | null, attribute: string, value: string): HTMLElement | null {
+export function findAttributeItem(root: HTMLElement | null, attribute: string, value: string): HTMLElement | null {
   if (!root || !value) {
     return null;
   }
@@ -126,7 +128,11 @@ function alignAnchorElement(element: HTMLElement, expectedTop: number): "settled
   return "adjusted";
 }
 
-function scheduleScrollRestore(apply: () => boolean, onFinish: () => void) {
+export function scheduleScrollRestore(
+  apply: () => boolean,
+  onFinish: () => void,
+  cancelTarget: EventTarget = window,
+) {
   apply();
   let cancelled = false;
   let frameCount = 0;
@@ -142,12 +148,12 @@ function scheduleScrollRestore(apply: () => boolean, onFinish: () => void) {
       rafId = 0;
     }
     for (const event of USER_SCROLL_EVENTS) {
-      window.removeEventListener(event, finish);
+      cancelTarget.removeEventListener(event, finish);
     }
     onFinish();
   };
   for (const event of USER_SCROLL_EVENTS) {
-    window.addEventListener(event, finish, { passive: true, once: true });
+    cancelTarget.addEventListener(event, finish, { passive: true, once: true });
   }
   const step = () => {
     if (cancelled) {
@@ -173,7 +179,7 @@ function scheduleScrollRestore(apply: () => boolean, onFinish: () => void) {
       rafId = 0;
     }
     for (const event of USER_SCROLL_EVENTS) {
-      window.removeEventListener(event, finish);
+      cancelTarget.removeEventListener(event, finish);
     }
   };
 }
@@ -278,14 +284,15 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
   page,
   letters = [],
   meta,
+  captureDirectoryTree,
   loading,
   containerRef,
 }: SyncOptions<P>) {
   const finishedRef = useRef(false);
-  const latestRef = useRef({ href, viewMode, page, letters, meta });
+  const latestRef = useRef({ href, viewMode, page, letters, meta, captureDirectoryTree });
   useLayoutEffect(() => {
-    latestRef.current = { href, viewMode, page, letters, meta };
-  }, [href, viewMode, page, letters, meta]);
+    latestRef.current = { href, viewMode, page, letters, meta, captureDirectoryTree };
+  }, [href, viewMode, page, letters, meta, captureDirectoryTree]);
 
   useLayoutEffect(() => {
     if (!enabled || !restoreTarget || finishedRef.current || loading || !page || !page.items.length) {
@@ -314,11 +321,13 @@ export function useListScrollRestoreSync<P extends WindowedPage>({
       }
       const anchorTop =
         anchorTopOverride ?? measureAnchorTop(containerRef.current, "data-window-item", gameId);
+      const directoryTree = current.captureDirectoryTree?.();
       saveListScrollSnapshot({
         href: current.href,
         page: current.page,
         letters: current.letters.length ? current.letters : undefined,
         meta: current.meta,
+        ...(directoryTree ? { directoryTree } : {}),
         scrollY: window.scrollY,
         gameId,
         ...(anchorTop !== undefined ? { anchorTop } : {}),

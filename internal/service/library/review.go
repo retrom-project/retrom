@@ -49,5 +49,6 @@ func (s *Service) Withdraw(ctx context.Context, p model.Principal, id string, ve
 		version, s.Now().UnixMilli()); err != nil {
 		return model.GameDetail{}, wrap(err)
 	}
+	s.notifyGameChange(ctx, id)
 	return s.Detail(ctx, p, id, "pending_review")
 }

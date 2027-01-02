@@ -28,6 +28,7 @@ func TestTranslationTargetMatchesEngineAndCapability(t *testing.T) {
 			{"id": "rpgmaker-mv", "inputs": [{"role": "game", "kind": "ISOLATED_WEB"}, {"role": "translation", "kind": "ROM_BLOB"}]},
 			{"id": "rpgmaker-mz", "inputs": [{"role": "game", "kind": "ISOLATED_WEB"}, {"role": "translation", "kind": "ROM_BLOB"}]},
 			{"id": "wolf", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
+			{"id": "nexas", "inputs": [{"role": "game", "kind": "FILE_TREE"}, {"role": "translation", "kind": "ROM_BLOB"}]},
 			{"id": "fceumm", "inputs": [{"role": "game", "kind": "ROM_BLOB"}]}
 		]
 	}`)
@@ -42,6 +43,7 @@ func TestTranslationTargetMatchesEngineAndCapability(t *testing.T) {
 			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-mv", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGMV"},
 			{CoreID: "rpgmaker", ProviderID: "retrom-runtime", TargetID: "rpgmaker-mz", PlatformIDs: []string{"rpgmaker"}, ContentKinds: []string{"RPG_MAKER_PROJECT"}, Engine: "RPGMZ"},
 			{CoreID: "wolf_web", ProviderID: "retrom-runtime", TargetID: "wolf", PlatformIDs: []string{"wolf"}, ContentKinds: []string{"WOLF_PROJECT"}},
+			{CoreID: "opennexas", ProviderID: "retrom-runtime", TargetID: "nexas", PlatformIDs: []string{"nexas"}, ContentKinds: []string{"NEXAS_PROJECT"}},
 			{CoreID: "fceumm", ProviderID: "retrom-runtime", TargetID: "fceumm", PlatformIDs: []string{"nes"}, ContentKinds: []string{"SINGLE_FILE"}},
 		},
 	}
@@ -68,6 +70,8 @@ func TestTranslationTargetMatchesEngineAndCapability(t *testing.T) {
 		{"rpg_wrong_kind", "rpgmaker", "rpgmaker", "WOLF_PROJECT", "RPGMV", "", false},
 		{"wolf_no_binding_engine", "wolf", "wolf_web", "WOLF_PROJECT", "", "wolf", true},
 		{"wolf_empty_kind", "wolf", "wolf_web", "", "", "wolf", true},
+		{"nexas_opennexas", "nexas", "opennexas", "NEXAS_PROJECT", "", "nexas", true},
+		{"nexas_empty_kind", "nexas", "opennexas", "", "", "nexas", true},
 		{"nes_unsupported", "nes", "fceumm", "SINGLE_FILE", "", "", false},
 	}
 	for _, tc := range cases {

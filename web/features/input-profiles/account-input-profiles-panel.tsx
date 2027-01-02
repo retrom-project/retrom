@@ -6,7 +6,9 @@ import { useResource } from "@/lib/use-resource";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { deleteInputProfile, fetchEffectiveInputProfiles, listInputProfiles } from "./api";
 import { GLOBAL_SCHEMA_VARIANT, resolveInputSchema } from "./merge";
+import { countCustomizedBindingActions, hasCustomizedBindings } from "./touch-controls";
 import { InputMappingSheet } from "./input-mapping-sheet";
+import { AccountTouchControlsPanel } from "./account-touch-controls-panel";
 import { useInputProfileEditable } from "./use-input-editable";
 import type {
   EffectiveInputProfiles,
@@ -55,16 +57,18 @@ export function AccountInputProfilesPanel() {
     return () => { cancelled = true; };
   }, []);
 
-  const globalProfile = profiles.find((item) => item.scope === "global");
-  const coreProfiles = profiles.filter((item) => item.scope === "core");
-  const gameProfiles = profiles.filter((item) => item.scope === "game");
+  const bindingProfiles = profiles.filter(hasCustomizedBindings);
+  const globalProfile = bindingProfiles.find((item) => item.scope === "global");
+  const rawGlobalProfile = profiles.find((item) => item.scope === "global");
+  const coreProfiles = bindingProfiles.filter((item) => item.scope === "core");
+  const gameProfiles = bindingProfiles.filter((item) => item.scope === "game");
 
   function openGlobalEditor() {
     setEditing({
       title: "全局默认按键方案",
       subtitle: "适用于所有支持自定义按键的游戏核心（可被核心/游戏层覆盖）",
       schema: GLOBAL_SCHEMA_VARIANT,
-      effective: globalProfile ? { global: globalProfile } : {},
+      effective: rawGlobalProfile ? { global: rawGlobalProfile } : {},
       availableScopes: ["global"],
       defaultScope: "global",
     });
@@ -87,7 +91,7 @@ export function AccountInputProfilesPanel() {
 
   async function handleDelete(profile: UserInputProfile) {
     try {
-      await deleteInputProfile(profile.scope, profile.scopeKey);
+      await deleteInputProfile(profile.scope, profile.scopeKey, "bindings");
       notify({ tone: "good", message: "已删除该按键方案。" });
       await reload();
     } catch (failure) {
@@ -96,7 +100,14 @@ export function AccountInputProfilesPanel() {
   }
 
   return (
-    <section className="panel account-preferences-panel" aria-label="按键方案管理">
+    <>
+      <AccountTouchControlsPanel
+        profiles={profiles}
+        loading={loading}
+        catalog={catalog.data}
+        onReload={reload}
+      />
+      <section className="panel account-preferences-panel" aria-label="按键方案管理">
       <div className="panel-head account-panel-head">
         <div>
           <h2>按键方案管理</h2>
@@ -120,7 +131,7 @@ export function AccountInputProfilesPanel() {
       <div className="panel-body">
         {loading ? (
           <p className={styles.notice}>正在读取已保存的按键方案…</p>
-        ) : profiles.length === 0 ? (
+        ) : bindingProfiles.length === 0 ? (
           <p className={styles.notice}>
             {editable
               ? "尚未保存自定义按键方案。可在此设置全局方案，或在游戏详情页与游戏中针对核心或单款游戏自定义。"
@@ -132,7 +143,7 @@ export function AccountInputProfilesPanel() {
               <div className={styles.profileItem}>
                 <div className={styles.profileMeta}>
                   <strong>全局默认方案</strong>
-                  <small>{`版本 v${globalProfile.version} · 已自定义 ${countCustomizedActions(globalProfile)} 项`}</small>
+                  <small>{`版本 v${globalProfile.version} · 已自定义 ${countCustomizedBindingActions(globalProfile)} 项`}</small>
                 </div>
                 {editable ? (
                   <div className={styles.profileActions}>
@@ -149,7 +160,7 @@ export function AccountInputProfilesPanel() {
                 <div className={styles.profileItem} key={profile.id}>
                   <div className={styles.profileMeta}>
                     <strong>{`核心方案 · ${name}`}</strong>
-                    <small>{`${profile.scopeKey} · 版本 v${profile.version} · 已自定义 ${countCustomizedActions(profile)} 项`}</small>
+                    <small>{`${profile.scopeKey} · 版本 v${profile.version} · 已自定义 ${countCustomizedBindingActions(profile)} 项`}</small>
                   </div>
                   {editable ? (
                     <div className={styles.profileActions}>
@@ -165,7 +176,7 @@ export function AccountInputProfilesPanel() {
               <div className={styles.profileItem} key={profile.id}>
                 <div className={styles.profileMeta}>
                   <strong>{`游戏方案 · ${profile.gameTitle || profile.scopeKey}`}</strong>
-                  <small>{`版本 v${profile.version} · 已自定义 ${countCustomizedActions(profile)} 项`}</small>
+                  <small>{`版本 v${profile.version} · 已自定义 ${countCustomizedBindingActions(profile)} 项`}</small>
                 </div>
                 {editable ? (
                   <div className={styles.profileActions}>
@@ -197,13 +208,6 @@ export function AccountInputProfilesPanel() {
         />
       ) : null}
     </section>
+    </>
   );
-}
-
-function countCustomizedActions(profile: UserInputProfile): number {
-  let total = 0;
-  for (const port of Object.values(profile.bindings.ports ?? {})) {
-    total += Object.keys(port.keyboard ?? {}).length + Object.keys(port.gamepad ?? {}).length;
-  }
-  return total;
 }

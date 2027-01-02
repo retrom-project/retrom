@@ -53,10 +53,8 @@ func (r *Repository) RefreshTitleOrder(ctx context.Context) (int, error) {
 func (r *Repository) GameLetters(ctx context.Context, userID, status string,
 	q model.Query,
 ) ([]model.TitleLetter, error) {
-	if q.TagID != "" {
-		if _, err := r.Tag(ctx, q.TagID); err != nil {
-			return nil, err
-		}
+	if err := r.ValidateSearchTags(ctx, mergedIncludeTagIDs(q), q.ExcludeTagIDs); err != nil {
+		return nil, err
 	}
 	filter := buildGameFilter(userID, status, q, false, false)
 	query := `SELECT g.title_initial,count(*) AS cnt,min(g.title_sort_key) AS first_key` +

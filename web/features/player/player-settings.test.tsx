@@ -153,42 +153,48 @@ describe("PlayerEmulatorSettings render resolution controls", () => {
     expect(result.current.renderResolution).toBe("auto");
   });
 
-  it("defaults visual novel video mode to 原始画面 and omits 锐利像素 when pixel is unsupported", async () => {
-    const vnCaps: RuntimeCapabilitiesV1 = {
-      ...runtimeFixture().getCapabilities(),
-      videoModes: ["original", "smooth"],
-    };
-    const setVideoMode = vi.fn(async () => undefined);
-    const instance: PlayerRuntimeV1 = {
-      ...runtimeFixture("RUNNING"),
-      getCapabilities: () => vnCaps,
-      setVideoMode,
-    };
-    const { result } = renderHook(() => {
-      const ref = useRef<PlayerRuntimeV1 | null>(instance);
-      return usePlayerSettings(ref, "RUNNING", "advhd", vnCaps, vi.fn());
-    });
-    expect(result.current.mode).toBe("original");
-    expect(setVideoMode).toHaveBeenCalledWith("original");
+  it.each(["opennexas", "advhd"])(
+    "defaults visual-novel videoModes without pixel to original and hides sharp pixel mode (%s)",
+    async (coreId) => {
+      const setVideoMode = vi.fn(async () => undefined);
+      const caps: RuntimeCapabilitiesV1 = {
+        ...runtimeFixture().getCapabilities(),
+        videoModes: ["original", "smooth"],
+      };
+      const instance: PlayerRuntimeV1 = {
+        ...runtimeFixture("RUNNING"),
+        getCapabilities: () => caps,
+        setVideoMode,
+      };
+      const { result } = renderHook(() => {
+        const ref = useRef<PlayerRuntimeV1 | null>(instance);
+        return usePlayerSettings(ref, "RUNNING", coreId, caps, vi.fn());
+      });
+      expect(result.current.mode).toBe("original");
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(setVideoMode).toHaveBeenCalledWith("original");
 
-    render(
-      <PlayerEmulatorSettings
-        mobile={false}
-        capabilities={capabilities({ videoModes: ["original", "smooth"] })}
-        volume={1}
-        muted={false}
-        renderingMode={result.current.mode}
-        onHold={() => undefined}
-        onOpenPanel={async () => true}
-        onClose={async () => true}
-        onVolume={() => undefined}
-        onRenderingMode={() => undefined}
-        onMute={() => undefined}
-      />,
-    );
-    const videoSelect = screen.getByLabelText("画面模式") as HTMLSelectElement;
-    expect(videoSelect.value).toBe("original");
-    expect([...videoSelect.options].map((option) => option.text)).toEqual(["平滑增强", "原始画面"]);
-    expect([...videoSelect.options].map((option) => option.text)).not.toContain("锐利像素");
-  });
+      render(
+        <PlayerEmulatorSettings
+          mobile={false}
+          capabilities={capabilities({ videoModes: ["original", "smooth"] })}
+          volume={1}
+          muted={false}
+          renderingMode="original"
+          onHold={() => undefined}
+          onOpenPanel={async () => true}
+          onClose={async () => true}
+          onVolume={() => undefined}
+          onRenderingMode={() => undefined}
+          onMute={() => undefined}
+        />,
+      );
+      const select = screen.getByLabelText("画面模式") as HTMLSelectElement;
+      expect(select.value).toBe("original");
+      expect([...select.options].map((option) => option.value)).toEqual(["smooth", "original"]);
+      expect(screen.queryByRole("option", { name: "锐利像素" })).toBeNull();
+    },
+  );
 });

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   loadDirectories: vi.fn(),
   loadCatalog: vi.fn(),
   loadTags: vi.fn(),
+  loadSearchCapabilities: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -34,6 +35,7 @@ vi.mock("./api", async (original) => ({
   loadDirectories: mocks.loadDirectories,
   loadCatalog: mocks.loadCatalog,
   loadTags: mocks.loadTags,
+  loadSearchCapabilities: mocks.loadSearchCapabilities,
 }));
 
 const directories: Directory[] = [
@@ -92,12 +94,18 @@ function makeGame(id: string, title: string, titleLetter: string, dir: Directory
 }
 
 beforeEach(() => {
+  clearViewCache();
   window.localStorage.clear();
   window.history.replaceState(null, "", "/library");
   mocks.phone = false;
   mocks.loadDirectories.mockResolvedValue({ items: directories });
   mocks.loadCatalog.mockResolvedValue({ platforms: [], cores: [] });
   mocks.loadTags.mockResolvedValue({ items: [] });
+  mocks.loadSearchCapabilities.mockResolvedValue({
+    semanticAvailable: false,
+    indexedCount: 0,
+    totalPublished: 30,
+  });
   mocks.loadGameLetters.mockResolvedValue([
     { letter: "A", offset: 0, count: 24 },
     { letter: "S", offset: 24, count: 6 },
@@ -209,8 +217,10 @@ it("hides letter navigation and group badges when total matching games is below 
   expect(document.querySelector(".letter-card-badge")).toBeNull();
 });
 
-it("syncs the tag select with URL tagId after tags finish loading and keeps it visible when selecting a directory", async () => {
-  let resolveTags!: (value: { items: Array<{ id: string; name: string; version: number; gameCount: number }> }) => void;
+it("hydrates legacy tagId, supports multi-tag include/exclude chips, quick hide-hack toggle, and hides LetterIndex on relevance sort", async () => {
+  let resolveTags!: (value: {
+    items: Array<{ id: string; name: string; nsfw?: boolean; version: number; gameCount: number }>;
+  }) => void;
   mocks.loadTags.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -220,38 +230,128 @@ it("syncs the tag select with URL tagId after tags finish loading and keeps it v
 
   render(<LibraryBrowser kind="library" initial={{ tagId: "tag-rpg" }} />);
 
-  const tagSelect = screen.getByRole("combobox", { name: "标签" }) as HTMLSelectElement;
-  expect(tagSelect.value).toBe("");
+  expect(screen.getByText("标签：加载中…")).toBeVisible();
 
   resolveTags({
     items: [
       { id: "tag-act", name: "动作", version: 1, gameCount: 10 },
       { id: "tag-rpg", name: "角色扮演", version: 1, gameCount: 5 },
+      { id: "tag-hack-uuid", name: "Hack", version: 1, gameCount: 8 },
     ],
   });
 
-  await waitFor(() => expect(tagSelect.value).toBe("tag-rpg"));
-  expect(tagSelect.selectedOptions[0]?.textContent).toBe("角色扮演");
+  await waitFor(() => expect(screen.getByText("标签：角色扮演")).toBeVisible());
 
+  const includeSelect = screen.getByRole("combobox", { name: "包含标签" });
+  fireEvent.change(includeSelect, { target: { value: "tag-act" } });
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({ tagIds: ["tag-rpg", "tag-act"] }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(screen.getByText("标签：动作")).toBeVisible();
+
+  // Dynamic "隐藏 Hack" button toggles the active Hack tag UUID into excludeTagIds.
+  const hideHackButton = screen.getByRole("button", { name: "隐藏 Hack" });
+  fireEvent.click(hideHackButton);
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({
+        tagIds: ["tag-rpg", "tag-act"],
+        excludeTagIds: ["tag-hack-uuid"],
+      }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(hideHackButton).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("排除：Hack")).toBeVisible();
+
+  // Remove one include tag chip and verify directory switch preserves remaining tags.
+  fireEvent.click(screen.getByRole("button", { name: "移除包含标签 动作" }));
   fireEvent.click(screen.getByRole("button", { name: /红白机经典/u }));
   await waitFor(() =>
     expect(mocks.loadGames).toHaveBeenLastCalledWith(
       "library",
-      expect.objectContaining({ platformInstanceId: "dir-nes", tagId: "tag-rpg" }),
+      expect.objectContaining({
+        platformInstanceId: "dir-nes",
+        tagIds: ["tag-rpg"],
+        excludeTagIds: ["tag-hack-uuid"],
+      }),
       expect.any(AbortSignal),
     ),
   );
-  expect(tagSelect.value).toBe("tag-rpg");
 
-  fireEvent.change(tagSelect, { target: { value: "" } });
+  // Searching switches default sort to relevance and hides LetterIndex.
+  const searchInput = screen.getByRole("searchbox", { name: "搜索游戏" });
+  fireEvent.change(searchInput, { target: { value: "塞尔达" } });
+  fireEvent.keyDown(searchInput, { key: "Enter" });
   await waitFor(() =>
     expect(mocks.loadGames).toHaveBeenLastCalledWith(
       "library",
-      expect.objectContaining({ platformInstanceId: "dir-nes", tagId: undefined }),
+      expect.objectContaining({ q: "塞尔达", sort: "relevance" }),
       expect.any(AbortSignal),
     ),
   );
-  expect(tagSelect.value).toBe("");
+  expect(screen.queryByRole("navigation", { name: "按字母跳转" })).toBeNull();
+});
+
+it("triggers progressive hybrid search on Enter, displays active AI chip, allows switching back to lexical, and shows degraded notice", async () => {
+  mocks.loadSearchCapabilities.mockResolvedValue({
+    semanticAvailable: true,
+    indexedCount: 30,
+    totalPublished: 30,
+  });
+  mocks.loadGames.mockImplementation(
+    async (_kind, query: { q: string; searchMode?: string }) => ({
+      items: [makeGame("g-ms", "合金弹头", "H", directories[0])],
+      offset: 0,
+      limit: 24,
+      total: 1,
+      searchMeta:
+        query.searchMode === "hybrid"
+          ? {
+              requestedMode: "hybrid",
+              effectiveMode: query.q === "degraded" ? "lexical" : "hybrid",
+              degraded: query.q === "degraded",
+              tookMs: 14,
+            }
+          : undefined,
+    }),
+  );
+
+  render(<LibraryBrowser kind="library" initial={{}} />);
+  await waitFor(() => expect(screen.getByRole("heading", { name: "合金弹头" })).toBeVisible());
+
+  const input = screen.getByRole("searchbox", { name: "搜索游戏" });
+  fireEvent.change(input, { target: { value: "Metal Slug" } });
+  expect(screen.getByRole("button", { name: "AI 语义搜索" })).toBeVisible();
+
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({ q: "Metal Slug", searchMode: "hybrid", sort: "relevance" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(await screen.findByText("✨ 已启用 AI 语义扩展")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "仅关键词" }));
+  await waitFor(() =>
+    expect(mocks.loadGames).toHaveBeenLastCalledWith(
+      "library",
+      expect.objectContaining({ q: "Metal Slug", searchMode: "lexical" }),
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(screen.queryByText("✨ 已启用 AI 语义扩展")).toBeNull();
+
+  fireEvent.change(input, { target: { value: "degraded" } });
+  fireEvent.click(screen.getByRole("button", { name: "AI 语义搜索" }));
+  expect(await screen.findByText("语义服务暂不可用，当前展示多字段关键词结果")).toBeVisible();
 });
 
 it("loads the runtime catalog on demand only when a platform filter is active", async () => {
@@ -542,7 +642,7 @@ it("aligns the clicked card anchor on mobile tag-list return even when offscreen
   simulatedScrollY = 0;
   cardDocTop = 38246 + 286 + 1800;
   scrollTo.mockClear();
-  requestListScrollRestore("/library?tagId=tag-hack");
+  requestListScrollRestore("/library?tagIds=tag-hack");
   const returned = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
   expect(screen.getByRole("heading", { name: "Hack 40" })).toBeVisible();
   expect(simulatedScrollY).toBe(38246 + 1800);
@@ -594,7 +694,7 @@ it("waits for async letter headings on cold reload fallback before applying scro
   );
 
   scrollTo.mockClear();
-  requestListScrollRestore("/library?tagId=tag-hack");
+  requestListScrollRestore("/library?tagIds=tag-hack");
   const reloaded = render(<LibraryBrowser kind="library" initial={{ tagId: "tag-hack" }} />);
   await waitFor(() => expect(screen.getByRole("heading", { name: "Hack 10" })).toBeVisible());
   expect(scrollTo).not.toHaveBeenCalledWith(0, 920);

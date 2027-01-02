@@ -65,6 +65,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "nds": "nds",
   "neogeocd": "neogeocd",
   "nes": "nes",
+  "nexas": "nexas",
   "ngpc": "ngpc",
   "nintendo3ds": "nintendo3ds",
   "odyssey2": "odyssey2",
