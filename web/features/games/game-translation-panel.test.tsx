@@ -21,12 +21,14 @@ const catalog: Schema<"RuntimeCatalog"> = {
     { id: "tyranoscript", name: "TyranoScript" },
     { id: "rpgmaker", name: "RPG Maker" },
     { id: "wolf", name: "WOLF RPG Editor" },
+    { id: "nexas", name: "NeXAS" },
     { id: "nes", name: "NES" },
   ],
   cores: [
     { id: "tyranoscript", name: "TyranoScript", platformIds: ["tyranoscript"], fingerprint: null },
     { id: "rpgmaker", name: "RPG Maker", platformIds: ["rpgmaker"], fingerprint: null },
     { id: "wolf_web", name: "WOLF", platformIds: ["wolf"], fingerprint: null },
+    { id: "opennexas", name: "OpenNeXAS", platformIds: ["nexas"], fingerprint: null },
     { id: "fceumm", name: "FCEUmm", platformIds: ["nes"], fingerprint: null },
   ],
   bindings: [
@@ -67,6 +69,13 @@ const catalog: Schema<"RuntimeCatalog"> = {
       targetId: "wolf",
       platformIds: ["wolf"],
       contentKinds: ["WOLF_PROJECT"],
+    },
+    {
+      coreId: "opennexas",
+      providerId: "retrom-runtime",
+      targetId: "nexas",
+      platformIds: ["nexas"],
+      contentKinds: ["NEXAS_PROJECT"],
     },
     {
       coreId: "fceumm",
@@ -112,6 +121,14 @@ const catalog: Schema<"RuntimeCatalog"> = {
         },
         {
           id: "wolf",
+          targetOptionsSchema: {},
+          inputs: [
+            { role: "game", kind: "FILE_TREE", cardinality: "ONE", optional: false },
+            { role: "translation", kind: "ROM_BLOB", cardinality: "ONE", optional: true },
+          ],
+        },
+        {
+          id: "nexas",
           targetOptionsSchema: {},
           inputs: [
             { role: "game", kind: "FILE_TREE", cardinality: "ONE", optional: false },
@@ -192,6 +209,7 @@ const sampleItem: Schema<"GameTranslation"> = {
 it("hides completely and makes zero requests for unsupported cores", () => {
   expect(coreSupportsTranslation(catalog, "nes", "fceumm", "SINGLE_FILE")).toBe(false);
   expect(coreSupportsTranslation(catalog, "tyranoscript", "tyranoscript", "TYRANOSCRIPT_PROJECT")).toBe(true);
+  expect(coreSupportsTranslation(catalog, "nexas", "opennexas", "NEXAS_PROJECT")).toBe(true);
   const { container } = render(
     <GameTranslationPanel detail={makeDetail("nes", "fceumm", "SINGLE_FILE")} coreId="fceumm" catalog={catalog} />,
   );
