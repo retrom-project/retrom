@@ -12,7 +12,6 @@ import { PlayerExitDialog } from "./player-exit-dialog";
 import type { PlayerHostNetworkTracker } from "./player-network-debug";
 import { PlayerSaveChoice } from "./player-save-choice";
 import { EmulatorSettingsLayer, type EmulatorSettingsCapabilities } from "./player-settings";
-import { PlayerStickRestartDialog, type usePlayerStickRestart } from "./player-stick-restart";
 import type { LaunchEnvelopeV1, PlayerRuntimeV1 } from "./runtime/contract";
 import type { usePlayerEditor } from "./use-player-editor";
 import type { usePlayerExit } from "./use-player-exit";
@@ -27,7 +26,7 @@ import type { useSaveSession } from "./use-save-session";
 export function PlayerSecondaryOverlays({
   run, ownerId, envelope, runtime, state, mobile, immersive, native, availability, saves, debugOpen,
   hostNetwork, networkWaiting, contentLoading, settings, volume, toggleMute, hud, saveChoice, setSaveChoice,
-  moreButtonRef, inputProfiles, routingSnapshot, canEditInput, openInputMapping, restoreGameFocus, stick,
+  moreButtonRef, inputProfiles, routingSnapshot, canEditInput, openInputMapping, restoreGameFocus,
   editor, exit, ended, hostRoom, shareFallbackUrl, onCloseShareFallback, resumeFromSurface,
 }: {
   run: Schema<"Run">;
@@ -56,7 +55,6 @@ export function PlayerSecondaryOverlays({
   canEditInput: boolean;
   openInputMapping: () => void;
   restoreGameFocus: () => void;
-  stick: ReturnType<typeof usePlayerStickRestart>;
   editor: ReturnType<typeof usePlayerEditor>;
   exit: ReturnType<typeof usePlayerExit>;
   ended: ReturnType<ReturnType<typeof usePlayerSelfExit>["resolveEnded"]>;
@@ -141,10 +139,6 @@ export function PlayerSecondaryOverlays({
           returnFocusRef={moreButtonRef}
         />
       ) : null}
-      <PlayerStickRestartDialog
-        {...stick.dialog}
-        onContinue={() => { stick.dialog.onContinue(); resumeFromSurface(); }}
-      />
       <ManualCopyLinkDialog url={shareFallbackUrl} onClose={onCloseShareFallback} />
       {!editor.open ? (
         <PlayerExitDialog

@@ -4969,6 +4969,42 @@
           "game"
         ]
       },
+      "TouchStickMode": {
+        "type": "string",
+        "enum": [
+          "FLOATING",
+          "FIXED"
+        ]
+      },
+      "TouchControlPreferences": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gamepadEnabled": {
+            "type": "boolean"
+          },
+          "stickMode": {
+            "$ref": "#/components/schemas/TouchStickMode"
+          }
+        }
+      },
+      "InputProfileExtInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "touch": {
+            "$ref": "#/components/schemas/TouchControlPreferences"
+          }
+        }
+      },
+      "InputProfilePart": {
+        "type": "string",
+        "enum": [
+          "all",
+          "bindings",
+          "extInfo"
+        ]
+      },
       "UserInputProfile": {
         "type": "object",
         "additionalProperties": false,
@@ -4977,6 +5013,7 @@
           "scope",
           "scopeKey",
           "bindings",
+          "extInfo",
           "version",
           "createdAtMs",
           "updatedAtMs"
@@ -4994,6 +5031,9 @@
           },
           "bindings": {
             "$ref": "#/components/schemas/InputProfileBindings"
+          },
+          "extInfo": {
+            "$ref": "#/components/schemas/InputProfileExtInfo"
           },
           "version": {
             "type": "integer",
@@ -5060,6 +5100,31 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "PatchUserInputProfileExtInfoRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "touch": {
+            "type": "object",
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "gamepadEnabled": {
+                "type": "boolean",
+                "nullable": true
+              },
+              "stickMode": {
+                "type": "string",
+                "enum": [
+                  "FLOATING",
+                  "FIXED"
+                ],
+                "nullable": true
+              }
+            }
           }
         }
       },

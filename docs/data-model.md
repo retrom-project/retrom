@@ -32,7 +32,7 @@
 | favorite_folder_game_tab | User/Folder/Game成员关系 |
 | play_room_tab | 远程同乐与观战房间元数据、邀请码、座位与CAS版本（active_slot唯一活跃约束） |
 | game_translation_tab | 管理员上传的视觉小说译文 JSON 记录、条目计数与全站启用槽（game_id/enabled_slot 唯一生效约束） |
-| user_input_profile_tab | 用户按键方案（global/core/game 三层稀疏键位覆盖、版本 CAS 与所属用户隔离） |
+| user_input_profile_tab | 用户输入与控制方案（global/core/game 三层稀疏键位覆盖、`ext_info` 强类型扩展偏好如虚拟手柄开关与摇杆模式、版本 CAS 与所属用户隔离） |
 | backup_object_tab | S3 旁路加密分块备份的对象事实映射（`storage_key`、分块进度、信封密钥、`remote_prefix` 与状态，仅覆盖公共游戏库资产） |
 | backup_object_chunk_tab | S3 旁路备份的分块远端对象键、明文/密文偏移、大小、SHA-256 与 ETag（支持块级断点续传） |
 | app_kv_tab | 系统级强类型 JSONB 配置与单槽运行状态 KV 表（自增 `BIGINT` 主键 + `kv_key` 唯一索引；当前承载 `storage.s3`、`backup.config`、`backup.control` 与 `backup.restore_task`，代码中严格按 Go 结构体编解码，禁止使用 `map` 序列化） |
