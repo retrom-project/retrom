@@ -35,6 +35,10 @@ import {
 import { LibraryDirectoryCards } from "./library-directory-cards";
 import { LibraryDirectoryTree } from "./library-directory-tree";
 import { FloatingDirectoryPanel } from "./floating-directory-panel";
+import {
+  useLibraryDirectoryTreeScroll,
+  type DirectoryTreeScrollController,
+} from "./use-directory-tree-scroll";
 import { findHackTag } from "./library-filter-fields";
 import { LibrarySheets, MobileScopeBar } from "./library-mobile-chrome";
 import { LibraryResults } from "./library-results";
@@ -111,6 +115,7 @@ function useLibraryData(
 ) {
   const { q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort } = values;
   const restore = useListScrollRestoreTarget<Schema<"GamePage">>(currentHref(values.offset), listEnabled);
+  const treeScroll = useLibraryDirectoryTreeScroll(restore.restoreTarget?.directoryTree ?? null);
   const filterParams = useMemo(
     () => buildFilterParams(q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort),
     [q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort],
@@ -154,6 +159,7 @@ function useLibraryData(
     enabled: listEnabled,
     page: games.data,
     letters,
+    captureDirectoryTree: treeScroll.capture,
     loading: games.loading || lettersPending,
     containerRef: collectionRef,
   });
@@ -172,7 +178,7 @@ function useLibraryData(
   });
 
   const taxonomy = useLibraryTaxonomy(directory, platform);
-  return { games, letters, showLetterRail, jump, captureBeforeNavigate, ...taxonomy };
+  return { games, letters, showLetterRail, jump, captureBeforeNavigate, treeScroll, ...taxonomy };
 }
 
 function useTagFilterActions(
@@ -234,6 +240,8 @@ function LibrarySidePanels({
   treeCollapsed,
   values,
   directoryList,
+  directoriesLoaded,
+  treeScroll,
   onSelectFolder,
   onReloadGames,
   onCollapseTree,
@@ -244,6 +252,8 @@ function LibrarySidePanels({
   treeCollapsed: boolean;
   values: FilterValues;
   directoryList: Directory[];
+  directoriesLoaded: boolean;
+  treeScroll: DirectoryTreeScrollController;
   onSelectFolder: (value: string) => void;
   onReloadGames: () => void;
   onCollapseTree: () => void;
@@ -262,8 +272,10 @@ function LibrarySidePanels({
         <FloatingDirectoryPanel onCollapse={onCollapseTree}>
           <LibraryDirectoryTree
             directories={directoryList}
+            directoriesLoaded={directoriesLoaded}
             selected={values.directory}
             showHeader={false}
+            scrollController={treeScroll}
             onSelect={onSelectDirectory}
           />
         </FloatingDirectoryPanel>
@@ -380,6 +392,8 @@ function PublicLibraryBrowser({
         treeCollapsed={treeCollapsed}
         values={values}
         directoryList={state.directoryList}
+        directoriesLoaded={state.directoriesLoaded}
+        treeScroll={state.treeScroll}
         onSelectFolder={(value) => update({ folder: value })}
         onReloadGames={state.games.reload}
         onCollapseTree={() => setTreeCollapsed(true)}
@@ -474,6 +488,7 @@ function PublicLibraryBrowser({
         values={values}
         directories={state.directoryList}
         directoriesLoaded={state.directoriesLoaded}
+        treeScroll={state.treeScroll}
         tags={state.tagList}
         tagsLoaded={state.tagsLoaded}
         onCloseFilters={() => setFiltersOpen(false)}

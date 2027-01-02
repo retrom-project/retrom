@@ -6,6 +6,7 @@ import {
   hasDirectoryLandingScrollSnapshot,
   hasRouteScrollSnapshot,
   normalizeAnchorTop,
+  normalizeDirectoryTreeSnapshot,
   normalizeScrollHref,
   peekDirectoryLandingScrollRestore,
   peekRouteScrollRestore,
@@ -18,6 +19,7 @@ import {
   syncRouteScrollPopstate,
   writeSessionJson,
   type DirectoryLandingScrollSnapshot,
+  type DirectoryTreeScrollSnapshot,
   type RouteScrollSnapshot,
 } from "./route-scroll-cache";
 
@@ -27,11 +29,13 @@ export {
   finishRouteScrollRestore,
   hasDirectoryLandingScrollSnapshot,
   hasRouteScrollSnapshot,
+  normalizeDirectoryTreeSnapshot,
   peekDirectoryLandingScrollRestore,
   peekRouteScrollRestore,
   registerActiveScrollCapture,
   requestDirectoryLandingScrollRestore,
   type DirectoryLandingScrollSnapshot,
+  type DirectoryTreeScrollSnapshot,
   type RouteScrollSnapshot,
 };
 
@@ -47,6 +51,7 @@ export type ListScrollSnapshot<P extends CachedWindowPage = CachedWindowPage, L 
   page: P;
   letters?: readonly L[];
   meta?: Record<string, unknown>;
+  directoryTree?: DirectoryTreeScrollSnapshot;
   scrollY: number;
   gameId: string;
   fallbackGameId?: string;
@@ -58,6 +63,7 @@ export type PersistedListPosition = {
   href: string;
   base: number;
   loadedCount: number;
+  directoryTree?: DirectoryTreeScrollSnapshot;
   scrollY: number;
   gameId: string;
   fallbackGameId?: string;
@@ -72,6 +78,7 @@ export type ListScrollRestoreTarget<P extends CachedWindowPage = CachedWindowPag
       page: P;
       letters?: readonly L[];
       meta?: Record<string, unknown>;
+      directoryTree?: DirectoryTreeScrollSnapshot;
       scrollY: number;
       gameId: string;
       fallbackGameId?: string;
@@ -83,6 +90,7 @@ export type ListScrollRestoreTarget<P extends CachedWindowPage = CachedWindowPag
       href: string;
       offset: number;
       count: number;
+      directoryTree?: DirectoryTreeScrollSnapshot;
       scrollY: number;
       gameId: string;
       fallbackGameId?: string;
@@ -116,6 +124,20 @@ export function normalizeListHref(href: string): string {
   return normalizeScrollHref(href);
 }
 
+function hasValidPersistedNumbers(record: Record<string, unknown>): boolean {
+  return (
+    typeof record.base === "number" &&
+    typeof record.loadedCount === "number" &&
+    typeof record.scrollY === "number" &&
+    (record.anchorTop === undefined ||
+      (typeof record.anchorTop === "number" && Number.isFinite(record.anchorTop)))
+  );
+}
+
+function hasValidPersistedDirectoryTree(value: unknown): boolean {
+  return value === undefined || normalizeDirectoryTreeSnapshot(value) !== undefined;
+}
+
 function isPersistedPosition(parsed: unknown): parsed is PersistedListPosition {
   if (typeof parsed !== "object" || parsed === null) {
     return false;
@@ -125,14 +147,13 @@ function isPersistedPosition(parsed: unknown): parsed is PersistedListPosition {
     typeof record.href === "string" &&
     typeof record.gameId === "string" &&
     (record.fallbackGameId === undefined || typeof record.fallbackGameId === "string");
-  const validNumbers =
-    typeof record.base === "number" &&
-    typeof record.loadedCount === "number" &&
-    typeof record.scrollY === "number" &&
-    (record.anchorTop === undefined ||
-      (typeof record.anchorTop === "number" && Number.isFinite(record.anchorTop)));
   const validViewMode = record.viewMode === "grid" || record.viewMode === "list";
-  return validStrings && validNumbers && validViewMode;
+  return (
+    validStrings &&
+    hasValidPersistedNumbers(record) &&
+    hasValidPersistedDirectoryTree(record.directoryTree) &&
+    validViewMode
+  );
 }
 
 function readPersistedPosition(): PersistedListPosition | null {
@@ -141,10 +162,12 @@ function readPersistedPosition(): PersistedListPosition | null {
     return null;
   }
   const anchorTop = normalizeAnchorTop(parsed.anchorTop);
+  const directoryTree = normalizeDirectoryTreeSnapshot(parsed.directoryTree);
   return {
     href: normalizeListHref(parsed.href),
     base: Math.max(0, Math.floor(parsed.base)),
     loadedCount: Math.max(0, Math.floor(parsed.loadedCount)),
+    ...(directoryTree ? { directoryTree } : {}),
     scrollY: Math.max(0, parsed.scrollY),
     gameId: parsed.gameId,
     ...(parsed.fallbackGameId ? { fallbackGameId: parsed.fallbackGameId } : {}),
@@ -184,20 +207,33 @@ export function ensureListScrollPopstateListener() {
 
 ensureListScrollPopstateListener();
 
+function optionalRestoreFields(source: {
+  directoryTree?: DirectoryTreeScrollSnapshot;
+  fallbackGameId?: string;
+  anchorTop?: number;
+}) {
+  return {
+    ...(source.directoryTree ? { directoryTree: source.directoryTree } : {}),
+    ...(source.fallbackGameId ? { fallbackGameId: source.fallbackGameId } : {}),
+    ...(source.anchorTop !== undefined ? { anchorTop: source.anchorTop } : {}),
+  };
+}
+
 export function saveListScrollSnapshot<P extends CachedWindowPage, L = unknown>(
   snapshot: ListScrollSnapshot<P, L>,
 ) {
   ensureListScrollPopstateListener();
   const key = normalizeListHref(snapshot.href);
   const anchorTop = normalizeAnchorTop(snapshot.anchorTop);
+  const directoryTree = normalizeDirectoryTreeSnapshot(snapshot.directoryTree);
   const fallbackGameId =
     snapshot.fallbackGameId || findNeighborGameId(snapshot.page.items, snapshot.gameId);
+  const optional = optionalRestoreFields({ directoryTree, fallbackGameId, anchorTop });
   const normalized: ListScrollSnapshot<P, L> = {
     ...snapshot,
     href: key,
     scrollY: Math.max(0, snapshot.scrollY),
-    ...(fallbackGameId ? { fallbackGameId } : {}),
-    ...(anchorTop !== undefined ? { anchorTop } : {}),
+    ...optional,
   };
   snapshots.delete(key);
   snapshots.set(key, normalized);
@@ -214,8 +250,7 @@ export function saveListScrollSnapshot<P extends CachedWindowPage, L = unknown>(
     loadedCount: normalized.page.items.length,
     scrollY: normalized.scrollY,
     gameId: normalized.gameId,
-    ...(fallbackGameId ? { fallbackGameId } : {}),
-    ...(anchorTop !== undefined ? { anchorTop } : {}),
+    ...optional,
     viewMode: normalized.viewMode,
   });
   notifyCacheListeners();
@@ -272,8 +307,7 @@ export function peekListScrollRestore<P extends CachedWindowPage, L = unknown>(
       meta: entry.meta,
       scrollY: entry.scrollY,
       gameId: entry.gameId,
-      ...(entry.fallbackGameId ? { fallbackGameId: entry.fallbackGameId } : {}),
-      ...(entry.anchorTop !== undefined ? { anchorTop: entry.anchorTop } : {}),
+      ...optionalRestoreFields(entry),
       viewMode: entry.viewMode,
     };
   }
@@ -286,8 +320,7 @@ export function peekListScrollRestore<P extends CachedWindowPage, L = unknown>(
       count: Math.min(persisted.loadedCount, MAX_FALLBACK_RELOAD_COUNT),
       scrollY: persisted.scrollY,
       gameId: persisted.gameId,
-      ...(persisted.fallbackGameId ? { fallbackGameId: persisted.fallbackGameId } : {}),
-      ...(persisted.anchorTop !== undefined ? { anchorTop: persisted.anchorTop } : {}),
+      ...optionalRestoreFields(persisted),
       viewMode: persisted.viewMode,
     };
   }
