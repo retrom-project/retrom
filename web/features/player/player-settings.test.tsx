@@ -1,4 +1,4 @@
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,6 +11,7 @@ import { usePlayerSettings } from "./use-player-settings";
 import type { PlayerRuntimeV1, RuntimeCapabilitiesV1 } from "./runtime/contract";
 
 afterEach(() => {
+  cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
 });
@@ -150,5 +151,47 @@ describe("PlayerEmulatorSettings render resolution controls", () => {
 
     rerender({ coreId: "other-core", caps: narrowCaps });
     expect(result.current.renderResolution).toBe("auto");
+  });
+
+  it("defaults visual-novel videoModes without pixel to original and hides sharp pixel mode", async () => {
+    const setVideoMode = vi.fn(async () => undefined);
+    const caps: RuntimeCapabilitiesV1 = {
+      ...runtimeFixture().getCapabilities(),
+      videoModes: ["original", "smooth"],
+    };
+    const instance: PlayerRuntimeV1 = {
+      ...runtimeFixture("RUNNING"),
+      getCapabilities: () => caps,
+      setVideoMode,
+    };
+    const { result } = renderHook(() => {
+      const ref = useRef<PlayerRuntimeV1 | null>(instance);
+      return usePlayerSettings(ref, "RUNNING", "opennexas", caps, vi.fn());
+    });
+    expect(result.current.mode).toBe("original");
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(setVideoMode).toHaveBeenCalledWith("original");
+
+    render(
+      <PlayerEmulatorSettings
+        mobile={false}
+        capabilities={capabilities({ videoModes: ["original", "smooth"] })}
+        volume={1}
+        muted={false}
+        renderingMode="original"
+        onHold={() => undefined}
+        onOpenPanel={async () => true}
+        onClose={async () => true}
+        onVolume={() => undefined}
+        onRenderingMode={() => undefined}
+        onMute={() => undefined}
+      />,
+    );
+    const select = screen.getByLabelText("画面模式") as HTMLSelectElement;
+    expect(select.value).toBe("original");
+    expect([...select.options].map((option) => option.value)).toEqual(["smooth", "original"]);
+    expect(screen.queryByRole("option", { name: "锐利像素" })).toBeNull();
   });
 });

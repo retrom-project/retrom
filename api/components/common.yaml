@@ -2290,7 +2290,8 @@
               "LIVEMAKER_PROJECT",
               "QLIE_PROJECT",
               "N2SYSTEM_PROJECT",
-              "MAJIRO_PROJECT"
+              "MAJIRO_PROJECT",
+              "NEXAS_PROJECT"
             ]
           },
           "entryFile": {

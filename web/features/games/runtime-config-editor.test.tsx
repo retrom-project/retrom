@@ -284,81 +284,6 @@ it("omits the launch scheme grid cell when a BGI project has no launch schemes",
   expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
 });
 
-it("shows LaunchSchemeSelector for entryless ShiinaRio projects and hides managed overlay fields", async () => {
-  mocks.catalog = overlayCatalog(
-    "shiina", "ShiinaRio", "openshiina", "OpenShiina", "SHIINA_PROJECT",
-    ["auto", "cp932", "gbk", "big5", "utf8"], true,
-  );
-  const original: Schema<"RuntimeConfig"> = {
-    content: { kind: "SHIINA_PROJECT" },
-    cores: { openshiina: { options: { textEncoding: "auto" } } },
-  };
-  const patched: Schema<"RuntimeConfig"> = {
-    content: { kind: "SHIINA_PROJECT" },
-    cores: {
-      openshiina: {
-        options: {
-          textEncoding: "gbk",
-          overlayRoot: ".retrom/patches/chs",
-          overlayFontPath: ".retrom/patches/chs/font.ttf",
-        },
-      },
-    },
-  };
-  mocks.post.mockResolvedValue({
-    data: {
-      selectedId: "original",
-      items: [
-        { id: "original", label: "原版资源", configuration: original },
-        { id: ".retrom/patches/chs", label: "简中汉化补丁", configuration: patched },
-      ],
-    },
-    response: new Response(),
-  });
-  const onChange = vi.fn();
-  render(
-    <RuntimeConfigEditor
-      coreId="openshiina" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-      value={original} gameId="shiina-game" coreIds={["openshiina"]} files={[]} onChange={onChange}
-    />,
-  );
-  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
-  const selector = await screen.findByRole("combobox", { name: "启动方案" });
-  expect(selector).toHaveValue("original");
-  await waitFor(() => {
-    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
-  });
-  const encoding = screen.getByRole("combobox", { name: "脚本文字编码" });
-  const optionGrid = encoding.closest(".form-grid");
-  expect(optionGrid).not.toBeNull();
-  expect(selector.closest(".form-grid")).toBe(optionGrid);
-
-  fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
-  expect(onChange).toHaveBeenCalledWith(patched);
-});
-
-it("omits the launch scheme grid cell when a ShiinaRio project has no launch schemes", async () => {
-  mocks.catalog = overlayCatalog(
-    "shiina", "ShiinaRio", "openshiina", "OpenShiina", "SHIINA_PROJECT",
-    ["auto", "cp932", "gbk", "big5", "utf8"], true,
-  );
-  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
-  render(
-    <RuntimeConfigEditor
-      coreId="openshiina" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-      value={{ content: { kind: "SHIINA_PROJECT" }, cores: { openshiina: { options: { textEncoding: "auto" } } } }}
-      gameId="single-shiina" coreIds={["openshiina"]} files={[]} onChange={vi.fn()}
-    />,
-  );
-  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
-  const optionGrid = screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid");
-  expect(optionGrid?.children).toHaveLength(3);
-  expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
-  expect(screen.getByRole("textbox", { name: "资源覆盖目录" })).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
-});
-
 it("shows LaunchSchemeSelector for entryless WOLF projects and hides managed overlay fields", async () => {
   mocks.catalog = overlayCatalog(
     "wolf", "WOLF RPG Editor", "wolf_web", "WOLF RPG Editor (wolf-web)", "WOLF_PROJECT",
@@ -579,18 +504,20 @@ it("omits the launch scheme grid cell when a QLIE project has no launch schemes"
 });
 
 it.each([
-  ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", "N2System 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
-  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", "Majiro 游戏项目", ["auto", "cp932", "gbk", "utf-8"]],
+  ["shiina", "ShiinaRio", "openshiina", "OpenShiina", "SHIINA_PROJECT", "ShiinaRio 游戏项目", ["auto", "cp932", "gbk", "big5", "utf8"]],
+  ["n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT", "N2System 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
+  ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", "Majiro 游戏项目", ["auto", "cp932", "gbk", "utf-8"]],
+  ["nexas", "NeXAS", "opennexas", "OpenNeXAS", "NEXAS_PROJECT", "NeXAS 游戏项目", ["auto", "big5", "cp932", "gbk", "utf8"]],
 ] as const)(
   "shows LaunchSchemeSelector for entryless %s projects and hides managed overlay fields",
-  async (id, platformName, coreName, kind, kindLabel, encodings) => {
-    mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
+  async (platformId, platformName, coreId, coreName, kind, kindLabel, encodings) => {
+    mocks.catalog = overlayCatalog(platformId, platformName, coreId, coreName, kind, [...encodings], true);
     const original: Schema<"RuntimeConfig"> = {
-      content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } },
+      content: { kind }, cores: { [coreId]: { options: { textEncoding: "auto" } } },
     };
     const patched: Schema<"RuntimeConfig"> = {
       content: { kind },
-      cores: { [id]: { options: {
+      cores: { [coreId]: { options: {
         textEncoding: "gbk", overlayRoot: ".retrom/patches/chs", overlayFontPath: ".retrom/patches/chs/font.ttf",
       } } },
     };
@@ -602,8 +529,8 @@ it.each([
       response: new Response(),
     });
     const onChange = vi.fn();
-    render(<RuntimeConfigEditor coreId={id} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-      value={original} gameId={`${id}-game`} coreIds={[id]} files={[]} onChange={onChange} />);
+    render(<RuntimeConfigEditor coreId={coreId} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={original} gameId={`${platformId}-game`} coreIds={[coreId]} files={[]} onChange={onChange} />);
     expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
     expect(screen.getByText(kindLabel)).toBeInTheDocument();
     const selector = await screen.findByRole("combobox", { name: "启动方案" });
@@ -619,17 +546,19 @@ it.each([
 );
 
 it.each([
-  ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
-  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", ["auto", "cp932", "gbk", "utf-8"]],
+  ["shiina", "ShiinaRio", "openshiina", "OpenShiina", "SHIINA_PROJECT", ["auto", "cp932", "gbk", "big5", "utf8"]],
+  ["n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
+  ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", ["auto", "cp932", "gbk", "utf-8"]],
+  ["nexas", "NeXAS", "opennexas", "OpenNeXAS", "NEXAS_PROJECT", ["auto", "big5", "cp932", "gbk", "utf8"]],
 ] as const)(
   "omits the launch scheme grid cell when a %s project has no launch schemes",
-  async (id, platformName, coreName, kind, encodings) => {
-    mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
+  async (platformId, platformName, coreId, coreName, kind, encodings) => {
+    mocks.catalog = overlayCatalog(platformId, platformName, coreId, coreName, kind, [...encodings], true);
     mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
     const onChange = vi.fn();
-    render(<RuntimeConfigEditor coreId={id} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-      value={{ content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } } }}
-      gameId={`single-${id}`} coreIds={[id]} files={[]} onChange={onChange} />);
+    render(<RuntimeConfigEditor coreId={coreId} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind }, cores: { [coreId]: { options: { textEncoding: "auto" } } } }}
+      gameId={`single-${platformId}`} coreIds={[coreId]} files={[]} onChange={onChange} />);
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
     const encoding = screen.getByRole("combobox", { name: "脚本文字编码" });
     const optionGrid = encoding.closest(".form-grid");
@@ -639,7 +568,7 @@ it.each([
     expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
     fireEvent.change(encoding, { target: { value: "gbk" } });
     expect(onChange).toHaveBeenLastCalledWith({
-      content: { kind }, cores: { [id]: { options: { textEncoding: "gbk" } } },
+      content: { kind }, cores: { [coreId]: { options: { textEncoding: "gbk" } } },
     });
   },
 );

@@ -188,25 +188,26 @@ it("classifies wii under consoles and recommends the Nintendo Wii directory when
 });
 
 it.each([
-  ["qlie", "QLIE", "QLIE (CrySirror)"],
-  ["n2system", "N2System", "N2System (CrySirror)"],
-  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)"],
-])("classifies %s under visual novels and recommends its directory when installed", (id, name, coreName) => {
+  ["qlie", "QLIE", "qlie", "QLIE (CrySirror)"],
+  ["n2system", "N2System", "n2system", "N2System (CrySirror)"],
+  ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)"],
+  ["nexas", "NeXAS", "opennexas", "OpenNeXAS"],
+])("classifies %s under visual novels and recommends its directory when installed", (id, name, coreId, coreName) => {
   expect(categoryForPlatform(id)).toBe("visual-novel");
   expect(categoryLabelForPlatform(id)).toBe("视觉小说");
   const vnCatalog: Schema<"RuntimeCatalog"> = {
     platforms: [{ id, name }],
-    cores: [{ id, name: coreName, fingerprint: "installed", platformIds: [id] }],
+    cores: [{ id: coreId, name: coreName, fingerprint: "installed", platformIds: [id] }],
     providers: [],
     bindings: [],
   };
   expect(recommendedDirectories(vnCatalog)).toEqual([{
     platformId: id,
-    defaultCoreId: id,
+    defaultCoreId: coreId,
     name,
     description: "",
-    coreIds: [id],
+    coreIds: [coreId],
     enabled: true,
-    slug: `${id}-${id}`,
+    slug: `${id}-${coreId}`,
   }]);
 });

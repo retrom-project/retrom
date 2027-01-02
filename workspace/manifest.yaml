@@ -102,6 +102,7 @@
         "eka2l1",
         "crysirror",
         "tyranor-next-majiro",
+        "opennexas",
         "emulatorjs-frontend"
       ]
     },
@@ -978,6 +979,15 @@
       "role": "core",
       "gitlink": "git@github.com:retrom-project/Tyranor-Next-Majiro.git",
       "defaultBranch": "retrom/gfec21a99a119",
+      "submodules": false,
+      "dependsOn": []
+    },
+    {
+      "id": "opennexas",
+      "path": "project/retrom-core/OpenNeXAS",
+      "role": "core",
+      "gitlink": "git@github.com:retrom-project/OpenNeXAS.git",
+      "defaultBranch": "retrom/g001df49c812c",
       "submodules": false,
       "dependsOn": []
     },

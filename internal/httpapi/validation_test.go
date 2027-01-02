@@ -553,3 +553,32 @@ func TestContractAcceptsMajiroConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsNexasConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "NEXAS_PROJECT",
+	}); err != nil {
+		t.Fatalf("NeXAS content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "big5", "cp932", "gbk", "utf8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "NEXAS_PROJECT"},
+			"cores": map[string]any{
+				"opennexas": map[string]any{
+					"options": map[string]any{
+						"textEncoding":    encoding,
+						"overlayRoot":     ".retrom/patches/chs",
+						"overlayFontPath": ".retrom/patches/chs/font.ttf",
+					},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("NeXAS textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}
