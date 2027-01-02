@@ -457,11 +457,14 @@
 }
 
 .profileList {
+  min-width: 0;
   display: grid;
   gap: var(--space-2);
 }
 
 .profileItem {
+  min-width: 0;
+  max-width: 100%;
   padding: var(--space-3) var(--space-4);
   display: flex;
   flex-wrap: wrap;
@@ -474,6 +477,7 @@
 }
 
 .profileMeta {
+  min-width: 0;
   display: grid;
   gap: 2px;
 }
@@ -496,15 +500,23 @@
 }
 
 .touchDefaultsGrid {
+  min-width: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
 .touchField {
+  min-width: 0;
   display: grid;
   gap: var(--space-2);
   align-content: start;
+}
+
+.touchField > select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .touchField > span {
@@ -520,8 +532,10 @@
 }
 
 .touchAddBar {
-  display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -531,19 +545,38 @@
 }
 
 .touchAddBar > select {
-  flex: 1 1 170px;
+  width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .touchRowControls {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
+.touchRowControls > select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 @media (max-width: 767px) {
-  .touchDefaultsGrid {
-    grid-template-columns: 1fr;
+  .touchDefaultsGrid,
+  .touchAddBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .touchRowControls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .touchRowControls > select {
+    width: 100%;
   }
 }
