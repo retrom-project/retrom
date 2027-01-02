@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"hash/crc32"
 	"os"
@@ -414,5 +415,94 @@ func TestZIPImportPersistsDecodedCP932Names(t *testing.T) {
 			t.Errorf("file[%d].LogicalKey = %q, want %q", i, files[i].LogicalKey, expected)
 		}
 		assertStoredBytes(t, store, files[i].StorageKey, []byte("image payload"))
+	}
+}
+
+// Mirrors retrom-runtime/contracts/text-encoding/golden-cases.json zipFilenameCases.
+func TestZIPGoldenFilenameCases(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		id         string
+		entriesHex []string
+		want       []string
+	}{
+		{
+			id:         "zip-cp932-livingship-single-face",
+			entriesHex: []string{"696d672f66616365732f83548349838a836d815b837d838b2e706e67"},
+			want:       []string{"img/faces/サオリノーマル.png"},
+		},
+		{
+			id: "zip-cp932-rpgm-archive-set",
+			entriesHex: []string{
+				"646174612f4d61703030312e6a736f6e",
+				"696d672f66616365732f83548349838a836d815b837d838b2e706e67",
+				"696d672f70696374757265732f835e83438367838b89e696ca2e706e67",
+				"617564696f2f62676d2f90ed93ac8365815b837d2e6f6767",
+			},
+			want: []string{
+				"data/Map001.json",
+				"img/faces/サオリノーマル.png",
+				"img/pictures/タイトル画面.png",
+				"audio/bgm/戦闘テーマ.ogg",
+			},
+		},
+		{
+			id: "zip-cp932-kanji-only-set",
+			entriesHex: []string{
+				"94778c692f8bb38eba2e706e67",
+				"89e6919c2f90ed8acd2e706e67",
+			},
+			want: []string{"背景/教室.png", "画像/戦艦.png"},
+		},
+		{
+			id: "zip-gbk-chinese-archive-set",
+			entriesHex: []string{
+				"cafdbedd2fb6d4bbb02fb5dad2bbd5c22e747874",
+				"cdbccff12fc1a2bbe62fd6f7bdc72e706e67",
+				"b1b3beb02fbdcccad22e706e67",
+			},
+			want: []string{"数据/对话/第一章.txt", "图像/立绘/主角.png", "背景/教室.png"},
+		},
+		{
+			id: "zip-big5-traditional-archive-set",
+			entriesHex: []string{
+				"b8eaaec62fb9efb8dc2fb2c4a440b3b92e747874",
+				"b9cfb9b32fa5dfc3b82fa544a8a42e706e67",
+				"b35da9772fa673c0c9bba1a9fa2e747874",
+			},
+			want: []string{"資料/對話/第一章.txt", "圖像/立繪/主角.png", "設定/存檔說明.txt"},
+		},
+		{
+			id: "zip-unmarked-utf8-archive-set",
+			entriesHex: []string{
+				"696d672f66616365732fe382b5e382aae383aae3838ee383bce3839ee383ab2e706e67",
+				"e695b0e68dae2fe5afb9e8af9d2fe7acace4b880e7aba02e747874",
+			},
+			want: []string{"img/faces/サオリノーマル.png", "数据/对话/第一章.txt"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			headers := make([]zip.FileHeader, 0, len(tc.entriesHex))
+			for _, rawHex := range tc.entriesHex {
+				raw, err := hex.DecodeString(rawHex)
+				if err != nil {
+					t.Fatalf("decode hex %s: %v", rawHex, err)
+				}
+				headers = append(headers, zip.FileHeader{Name: string(raw), NonUTF8: true})
+			}
+			entries, err := readZIPNameFixture(t, headers...)
+			if err != nil || len(entries) != len(tc.want) {
+				t.Fatalf("entries=%+v err=%v", entries, err)
+			}
+			for i, expected := range tc.want {
+				if entries[i].name != expected {
+					t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+				}
+			}
+		})
+	}
+	if !hasZIPNameMojibake("img/faces/僒僆儕僲乕儅儖.png") {
+		t.Fatal("expected GB18030 mojibake of CP932 filename to be flagged")
 	}
 }
