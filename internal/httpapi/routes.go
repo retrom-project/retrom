@@ -74,6 +74,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 		{"GET /api/v1/input-profiles", s.listInputProfiles, false},
 		{"GET /api/v1/input-profiles/effective", s.effectiveInputProfiles, false},
 		{"PUT /api/v1/input-profiles/{scope}/{scopeKey}", s.upsertInputProfile, false},
+		{"PATCH /api/v1/input-profiles/{scope}/{scopeKey}/ext-info", s.patchInputProfileExtInfo, false},
 		{"DELETE /api/v1/input-profiles/{scope}/{scopeKey}", s.deleteInputProfile, false},
 		{"GET /api/v1/favorite-folders", s.folders, false},
 		{"POST /api/v1/favorite-folders", s.writeFolder, false},

@@ -69,14 +69,85 @@ func TestInputProfilesEffectiveListIsolationAndDelete(t *testing.T) {
 	if err != nil || len(listed) != 3 || listed[2].GameTitle == "" {
 		t.Fatalf("list profiles: %+v err=%v", listed, err)
 	}
-	if err = f.Repository.DeleteInputProfile(ctx, userA, "core", "fceumm"); err != nil {
+	if err = f.Repository.DeleteInputProfile(ctx, userA, "core", "fceumm", "", 1400); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.Repository.DeleteInputProfile(ctx, userA, "core", "fceumm"); err != nil {
+	if err = f.Repository.DeleteInputProfile(ctx, userA, "core", "fceumm", "", 1401); err != nil {
 		t.Fatalf("expected idempotent delete, got %v", err)
 	}
 	afterDelete, err := f.Repository.EffectiveInputProfiles(ctx, userA, "fceumm", f.Game.ID)
 	assertEffectiveTiers(t, afterDelete, err, true, false, true)
+}
+
+func mustExtPatch(t *testing.T, raw string) model.PatchInputProfileExtInfoInput {
+	t.Helper()
+	var patch model.PatchInputProfileExtInfoInput
+	if err := json.Unmarshal([]byte(raw), &patch); err != nil {
+		t.Fatal(err)
+	}
+	return patch
+}
+
+func assertProfileTouchDisabled(t *testing.T, profile model.UserInputProfile, wantStick string) {
+	t.Helper()
+	if profile.ExtInfo.Touch == nil || profile.ExtInfo.Touch.GamepadEnabled == nil ||
+		*profile.ExtInfo.Touch.GamepadEnabled {
+		t.Fatalf("unexpected gamepadEnabled: %+v", profile.ExtInfo)
+	}
+	if wantStick != "" && (profile.ExtInfo.Touch.StickMode == nil || *profile.ExtInfo.Touch.StickMode != wantStick) {
+		t.Fatalf("unexpected stickMode: %+v", profile.ExtInfo)
+	}
+}
+
+func TestInputProfilesExtInfoPatchAndPartDelete(t *testing.T) {
+	t.Parallel()
+	repository := testsupport.Database(t)
+	ctx := t.Context()
+	userID := uuid.NewString()
+	bindings := json.RawMessage(`{"ports":{"0":{"keyboard":{"south":["KeyP"]}}}}`)
+
+	created, err := repository.PatchInputProfileExtInfo(
+		ctx, userID, uuid.NewString(), "core", "kirikiri2",
+		mustExtPatch(t, `{"touch":{"gamepadEnabled":false}}`), 1000,
+	)
+	if err != nil || created.Version != 1 {
+		t.Fatalf("patch create failed: %+v err=%v", created, err)
+	}
+	assertProfileTouchDisabled(t, created, "")
+
+	merged, err := repository.PatchInputProfileExtInfo(
+		ctx, userID, uuid.NewString(), "core", "kirikiri2",
+		mustExtPatch(t, `{"touch":{"stickMode":"FIXED"}}`), 1100,
+	)
+	if err != nil || merged.Version != 2 {
+		t.Fatalf("patch merge failed: %+v err=%v", merged, err)
+	}
+	assertProfileTouchDisabled(t, merged, model.TouchStickModeFixed)
+
+	withBindings, err := repository.UpsertInputProfile(
+		ctx, userID, uuid.NewString(), "core", "kirikiri2", bindings, &merged.Version, 1200,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertProfileTouchDisabled(t, withBindings, model.TouchStickModeFixed)
+
+	if err = repository.DeleteInputProfile(ctx, userID, "core", "kirikiri2", model.InputProfilePartBindings, 1300); err != nil {
+		t.Fatal(err)
+	}
+	eff, err := repository.EffectiveInputProfiles(ctx, userID, "kirikiri2", "")
+	if err != nil || eff.Core == nil || !model.IsEmptyInputProfileBindings(eff.Core.Bindings) {
+		t.Fatalf("expected bindings cleared and extInfo kept: %+v err=%v", eff.Core, err)
+	}
+	assertProfileTouchDisabled(t, *eff.Core, model.TouchStickModeFixed)
+
+	if err = repository.DeleteInputProfile(ctx, userID, "core", "kirikiri2", model.InputProfilePartExtInfo, 1400); err != nil {
+		t.Fatal(err)
+	}
+	eff, err = repository.EffectiveInputProfiles(ctx, userID, "kirikiri2", "")
+	if err != nil || eff.Core != nil {
+		t.Fatalf("expected row deleted after clearing both parts: %+v err=%v", eff.Core, err)
+	}
 }
 
 func assertEffectiveTiers(

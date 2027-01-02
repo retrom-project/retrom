@@ -13,6 +13,7 @@ import type {
   RuntimeStateV1,
   RuntimeStartupTaskV1,
   RuntimeStartupInteractionV1,
+  RuntimeTouchStickModeV1,
 } from "./runtime/contract";
 import { disposeRuntime } from "./runtime/dispose-runtime";
 import { startupLabel } from "./startup-label";
@@ -42,13 +43,18 @@ export function usePlayerSession(
   startAllowed = true,
   restartKey = 0,
   initialInputMapping: RuntimeInputMappingV1 | null = null,
+  initialTouchControls?: { gamepadEnabled: boolean; stickMode: RuntimeTouchStickModeV1 },
 ) {
   const mount = useRef<HTMLDivElement>(null);
   const runtime = useRef<PlayerRuntimeV1 | null>(null);
   const initialInputMappingRef = useRef<RuntimeInputMappingV1 | null>(initialInputMapping);
+  const initialTouchControlsRef = useRef(initialTouchControls);
   useEffect(() => {
     initialInputMappingRef.current = initialInputMapping;
   }, [initialInputMapping]);
+  useEffect(() => {
+    initialTouchControlsRef.current = initialTouchControls;
+  }, [initialTouchControls]);
   const callbacks = useRef({ onNativeChange, onExit, onUnmountSnapshot, onBeforeUnmount });
   useEffect(() => {
     callbacks.current = { onNativeChange, onExit, onUnmountSnapshot, onBeforeUnmount };
@@ -159,7 +165,15 @@ export function usePlayerSession(
         setTasks(timeline.receive(providerTask));
         const envelope = await prepareSessionEnvelope(run.envelope, restore);
         isolatedOrigin = findIsolatedOrigin(envelope);
-        const inputOptions = initialInputMappingRef.current ? { inputMapping: initialInputMappingRef.current } : undefined;
+        const inputOptions = {
+          ...(initialInputMappingRef.current ? { inputMapping: initialInputMappingRef.current } : {}),
+          ...(initialTouchControlsRef.current
+            ? {
+                touchGamepadEnabled: initialTouchControlsRef.current.gamepadEnabled,
+                touchStickMode: initialTouchControlsRef.current.stickMode,
+              }
+            : {}),
+        };
         instance = await loadProviderRuntime(
           envelope,
           createRuntimeHost(envelope, controller.signal, restore?.checkpoint.bytes ?? null, contentLoading, userId, inputOptions),

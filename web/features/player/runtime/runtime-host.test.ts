@@ -52,19 +52,20 @@ it.each(["ISOLATED_ORIGIN_RESOURCE", "SAME_ORIGIN_BLANK"] as const)(
     expect(target.childElementCount).toBe(0);
   },
 );
-it("passes the per-core touch gamepad preference before a runtime mounts", () => {
+it("passes DB-resolved touch control preferences and render resolution before a runtime mounts", () => {
   const envelope = JSON.parse(readFileSync(resolve(
     process.cwd(), "../api/runtime-provider/v1/fixtures/valid/single-minimal.json",
   ), "utf8")) as LaunchEnvelopeV1;
   localStorage.clear();
-  const key = `retrom:touch-gamepad:${envelope.runtime.coreId}`;
   expect(createRuntimeHost(envelope, new AbortController().signal).touchGamepadEnabled).toBe(true);
-  localStorage.setItem(key, "off");
-  expect(createRuntimeHost(envelope, new AbortController().signal).touchGamepadEnabled).toBe(false);
   expect(createRuntimeHost(envelope, new AbortController().signal).touchStickMode).toBe("FLOATING");
-  localStorage.setItem(`retrom:touch-stick:${envelope.runtime.coreId}`, "FIXED");
-  expect(createRuntimeHost(envelope, new AbortController().signal).touchStickMode).toBe("FIXED");
-  expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBeUndefined();
+  const customHost = createRuntimeHost(envelope, new AbortController().signal, null, "ON_DEMAND", undefined, {
+    touchGamepadEnabled: false,
+    touchStickMode: "FIXED",
+  });
+  expect(customHost.touchGamepadEnabled).toBe(false);
+  expect(customHost.touchStickMode).toBe("FIXED");
+  expect(customHost.renderResolution).toBeUndefined();
 
   envelope.runtime.capabilities.renderResolutions = ["1080p", "720p", "auto", "native"];
   expect(createRuntimeHost(envelope, new AbortController().signal).renderResolution).toBe("auto");

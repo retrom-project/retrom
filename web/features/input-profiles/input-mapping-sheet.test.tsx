@@ -70,6 +70,7 @@ describe("InputMappingSheet", () => {
       scope: "game",
       scopeKey: "game-1",
       bindings: { ports: {} },
+      extInfo: {},
       version: 1,
       createdAtMs: 1,
       updatedAtMs: 1,

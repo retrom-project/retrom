@@ -46,6 +46,7 @@ function makeProfile(scope: "global" | "core" | "game", scopeKey: string, bindin
     scope,
     scopeKey,
     bindings,
+    extInfo: {},
     version: 1,
     createdAtMs: 1,
     updatedAtMs: 1,
