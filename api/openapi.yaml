@@ -351,6 +351,33 @@
     },
     "/api/v1/input-profiles/{scope}/{scopeKey}": {
       "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles~1{scope}~1{scopeKey}"
+    },
+    "/api/v1/search/capabilities": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1search~1capabilities"
+    },
+    "/api/v1/games/{gameId}/similar": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1games~1{gameId}~1similar"
+    },
+    "/api/v1/admin/search/status": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1status"
+    },
+    "/api/v1/admin/search/embedding/test": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1embedding~1test"
+    },
+    "/api/v1/admin/search/embedding/config": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1embedding~1config"
+    },
+    "/api/v1/admin/search/embedding/control": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1embedding~1control"
+    },
+    "/api/v1/admin/search/embedding/reindex": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1embedding~1reindex"
+    },
+    "/api/v1/admin/search/embedding/purge": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1embedding~1purge"
+    },
+    "/api/v1/admin/search/debug": {
+      "$ref": "./domains/search.yaml#/paths/~1api~1v1~1admin~1search~1debug"
     }
   },
   "components": {
@@ -886,6 +913,54 @@
       },
       "AppLogSummaryResponse": {
         "$ref": "./components/common.yaml#/components/schemas/AppLogSummaryResponse"
+      },
+      "SearchMeta": {
+        "$ref": "./components/common.yaml#/components/schemas/SearchMeta"
+      },
+      "SearchCapabilities": {
+        "$ref": "./components/common.yaml#/components/schemas/SearchCapabilities"
+      },
+      "SimilarGamesResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/SimilarGamesResponse"
+      },
+      "EmbeddingProviderConfigInput": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingProviderConfigInput"
+      },
+      "EmbeddingConfigView": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingConfigView"
+      },
+      "EmbeddingControlInput": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingControlInput"
+      },
+      "EmbeddingControlConfig": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingControlConfig"
+      },
+      "EmbeddingStats": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingStats"
+      },
+      "EmbeddingFailureItem": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingFailureItem"
+      },
+      "AdminSearchStatus": {
+        "$ref": "./components/common.yaml#/components/schemas/AdminSearchStatus"
+      },
+      "EmbeddingTestRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingTestRequest"
+      },
+      "EmbeddingTestResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingTestResponse"
+      },
+      "EmbeddingReindexRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/EmbeddingReindexRequest"
+      },
+      "SearchDebugRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/SearchDebugRequest"
+      },
+      "SearchDebugHit": {
+        "$ref": "./components/common.yaml#/components/schemas/SearchDebugHit"
+      },
+      "SearchDebugResponse": {
+        "$ref": "./components/common.yaml#/components/schemas/SearchDebugResponse"
       }
     }
   }
