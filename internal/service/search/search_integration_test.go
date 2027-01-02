@@ -874,3 +874,175 @@ func assertContextFailuresPerGameAndSummary(
 		t.Fatalf("missing search catalog in RecentSummary: %+v", summary.Items)
 	}
 }
+
+type recordingEmbeddingServer struct {
+	server  *httptest.Server
+	mu      sync.Mutex
+	batches [][]string
+}
+
+func newRecordingEmbeddingServer(t *testing.T, vecFn func(string) []float64) *recordingEmbeddingServer {
+	t.Helper()
+	rec := &recordingEmbeddingServer{}
+	rec.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		rec.mu.Lock()
+		rec.batches = append(rec.batches, slices.Clone(req.Input))
+		rec.mu.Unlock()
+
+		type datum struct {
+			Index     int       `json:"index"`
+			Embedding []float64 `json:"embedding"`
+		}
+		data := make([]datum, len(req.Input))
+		for i, text := range req.Input {
+			data[i] = datum{Index: i, Embedding: vecFn(text)}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	t.Cleanup(rec.server.Close)
+	return rec
+}
+
+func (r *recordingEmbeddingServer) drainBatches() [][]string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.batches
+	r.batches = nil
+	return out
+}
+
+func TestIncrementalReindexRefreshesOutOfBandSQLEdits(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	ctx := t.Context()
+
+	const (
+		oldDesc       = "初期原始舰队巡逻简介。"
+		newDesc       = "包含全新量子星门跃迁探索剧情。"
+		untouchedDesc = "海底探测器深潜冒险简介。"
+	)
+	gEdited := seedPublishedGame(t, f, "星际巡航", "StudioA", "太空射击", oldDesc, 1995, nil, true)
+	gUntouched := seedPublishedGame(t, f, "深海潜行", "StudioB", "潜艇模拟", untouchedDesc, 1998, nil, true)
+
+	rec := newRecordingEmbeddingServer(t, outOfBandTestVector)
+	mgr := search.NewManager(f.Repository, nil, nil, time.Now, true)
+	if err := mgr.LoadPersistedState(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.SaveConfig(ctx, f.Principal.User.ID, model.EmbeddingProviderConfig{
+		Enabled: true, BaseURL: rec.server.URL + "/v1", APIKey: "secret-key-1234", Model: "@cf/baai/bge-m3",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr.RunSyncPassOnce(ctx)
+	status, err := mgr.Status(ctx)
+	if err != nil || status.Stats.ReadyCount != 2 || status.Stats.StaleCount != 0 || !status.SemanticAvailable {
+		t.Fatalf("initial sync status = %+v err=%v", status, err)
+	}
+	rec.drainBatches()
+
+	// Update ONLY gEdited directly via raw SQL, bypassing library.Service.
+	if err = f.Repository.Execute(ctx, `UPDATE game_tab SET description = $1 WHERE id = $2`, newDesc, gEdited); err != nil {
+		t.Fatal(err)
+	}
+
+	status, err = mgr.Reindex(ctx, f.Principal.User.ID, false)
+	if err != nil || status.Control.Generation != 0 || status.Stats.ReadyCount != 1 || status.Stats.StaleCount != 1 {
+		t.Fatalf("post-Reindex(force=false) status = %+v err=%v", status, err)
+	}
+
+	mgr.RunSyncPassOnce(ctx)
+	assertOnlyEditedGameReembedded(t, rec.drainBatches(), newDesc)
+	assertPostIncrementalReindexSearch(t, mgr, f.Principal, gEdited, gUntouched, newDesc)
+}
+
+func outOfBandTestVector(text string) []float64 {
+	switch {
+	case strings.Contains(text, "量子星门跃迁") || strings.Contains(text, "虫洞超光速航行"):
+		return []float64{0.99, 0.14, 0.0, 0.0}
+	case strings.Contains(text, "初期原始舰队"):
+		return []float64{0.0, 0.99, 0.14, 0.0}
+	case strings.Contains(text, "海底探测器"):
+		return []float64{0.0, 0.0, 0.99, 0.14}
+	default:
+		return []float64{0.0, 0.0, 0.0, 1.0}
+	}
+}
+
+func assertOnlyEditedGameReembedded(t *testing.T, batches [][]string, wantDesc string) {
+	t.Helper()
+	var items []string
+	for _, batch := range batches {
+		items = append(items, batch...)
+	}
+	if len(batches) != 1 || len(items) != 1 {
+		t.Fatalf("expected 1 embed call with 1 item, got calls=%d items=%d (%v)", len(batches), len(items), items)
+	}
+	if !strings.Contains(items[0], "星际巡航") || !strings.Contains(items[0], wantDesc) {
+		t.Fatalf("re-embedded text missing updated game content: %q", items[0])
+	}
+	if strings.Contains(items[0], "深海潜行") {
+		t.Fatalf("untouched game should not be re-embedded: %q", items[0])
+	}
+}
+
+func assertPostIncrementalReindexSearch(
+	t *testing.T,
+	mgr *search.Manager,
+	p model.Principal,
+	gEdited, gUntouched, newDesc string,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	status, err := mgr.Status(ctx)
+	if err != nil || status.Stats.ReadyCount != 2 || status.Stats.StaleCount != 0 || status.Stats.PendingCount != 0 {
+		t.Fatalf("post-sync status = %+v err=%v", status, err)
+	}
+
+	lexGame := assertSingleSearchHit(t, mgr, p, "量子星门跃迁", model.SearchModeLexical, gEdited)
+	if lexGame.Description != newDesc {
+		t.Fatalf("lexical hit description = %q, want %q", lexGame.Description, newDesc)
+	}
+	assertSingleSearchHit(t, mgr, p, "虫洞超光速航行", model.SearchModeSemantic, gEdited)
+	assertSingleSearchHit(t, mgr, p, "虫洞超光速航行", model.SearchModeHybrid, gEdited)
+	assertSingleSearchHit(t, mgr, p, "海底探测器", model.SearchModeSemantic, gUntouched)
+
+	stalePage, err := mgr.SearchGames(ctx, p, model.Query{
+		Limit: 10, Search: "初期原始舰队", SearchMode: model.SearchModeSemantic, IncludeNSFW: true,
+	})
+	if err != nil || len(stalePage.Items) != 0 {
+		t.Fatalf("old vector should no longer match semantic search: items=%+v err=%v", stalePage.Items, err)
+	}
+}
+
+func assertSingleSearchHit(
+	t *testing.T,
+	mgr *search.Manager,
+	p model.Principal,
+	query, mode, wantID string,
+) model.Game {
+	t.Helper()
+	page, err := mgr.SearchGames(t.Context(), p, model.Query{
+		Limit: 10, Search: query, SearchMode: mode, IncludeNSFW: true,
+	})
+	if err != nil {
+		t.Fatalf("search(%q, %s) err = %v", query, mode, err)
+	}
+	if page.SearchMeta == nil || page.SearchMeta.EffectiveMode != mode || page.SearchMeta.Degraded {
+		t.Fatalf("search(%q, %s) meta = %+v", query, mode, page.SearchMeta)
+	}
+	if len(page.Items) != 1 || page.Items[0].ID != wantID {
+		t.Fatalf("search(%q, %s) items = %+v, want [%s]", query, mode, page.Items, wantID)
+	}
+	return page.Items[0]
+}

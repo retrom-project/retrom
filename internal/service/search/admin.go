@@ -264,7 +264,8 @@ func (m *Manager) UpdateControl(
 	return m.Status(ctx)
 }
 
-// Reindex triggers incremental gap-fill (force=false) or full re-embedding (force=true).
+// Reindex refreshes the catalog snapshot from PostgreSQL and triggers incremental gap-fill
+// (force=false) or full re-embedding (force=true).
 func (m *Manager) Reindex(ctx context.Context, adminUserID string, force bool) (model.AdminSearchStatus, error) {
 	cfg, ctrl := m.currentState()
 	if !cfg.IsConfigured() {
@@ -290,10 +291,8 @@ func (m *Manager) Reindex(ctx context.Context, adminUserID string, force bool) (
 	m.control = ctrl
 	m.mu.Unlock()
 
-	if force {
-		if err := m.RefreshSnapshot(ctx); err != nil {
-			return model.AdminSearchStatus{}, err
-		}
+	if err := m.RefreshSnapshot(ctx); err != nil {
+		return model.AdminSearchStatus{}, err
 	}
 	m.wakeWorker()
 	return m.Status(ctx)
