@@ -3,12 +3,15 @@ package search
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
 	scoreExactTitle     = 100.0
 	scoreTitlePrefix    = 65.0
 	scoreTitleSubstring = 45.0
+	scoreExactDevPub    = 34.0
 	scorePinyinMatch    = 30.0
 	scoreSortOrTag      = 28.0
 	scoreDevPubDir      = 25.0
@@ -129,20 +132,12 @@ func scoreTokenOnEntry(entry *CatalogEntry, token string) float64 {
 	if best >= scoreTitlePrefix {
 		return best
 	}
+	best = max(best, scoreMetadataToken(entry, token))
 	if isPinyinQueryToken(token) && matchesPinyin(entry, token) {
 		best = max(best, scorePinyinMatch)
 	}
 	if matchesSortOrTag(entry, token) {
 		best = max(best, scoreSortOrTag)
-	}
-	if strings.Contains(entry.DevNorm, token) ||
-		strings.Contains(entry.PubNorm, token) ||
-		strings.Contains(entry.DirNorm, token) {
-		best = max(best, scoreDevPubDir)
-	}
-	if strings.Contains(entry.GenreNorm, token) ||
-		(len(token) == 4 && entry.ReleaseYearStr != "" && entry.ReleaseYearStr == token) {
-		best = max(best, scoreGenreOrYear)
 	}
 	if best < scoreDescBase+scoreDescFreqCap && entry.DescNorm != "" {
 		if freq := strings.Count(entry.DescNorm, token); freq > 0 {
@@ -151,6 +146,59 @@ func scoreTokenOnEntry(entry *CatalogEntry, token string) float64 {
 		}
 	}
 	return best
+}
+
+func scoreMetadataToken(entry *CatalogEntry, token string) float64 {
+	if matchesExactOrWholeWord(entry.DevNorm, token) || matchesExactOrWholeWord(entry.PubNorm, token) {
+		return scoreExactDevPub
+	}
+	if strings.Contains(entry.DevNorm, token) ||
+		strings.Contains(entry.PubNorm, token) ||
+		strings.Contains(entry.DirNorm, token) {
+		return scoreDevPubDir
+	}
+	if strings.Contains(entry.GenreNorm, token) ||
+		(len(token) == 4 && entry.ReleaseYearStr != "" && entry.ReleaseYearStr == token) {
+		return scoreGenreOrYear
+	}
+	return 0
+}
+
+func matchesExactOrWholeWord(field, token string) bool {
+	if field == "" || token == "" {
+		return false
+	}
+	if field == token {
+		return true
+	}
+	offset := 0
+	for {
+		idx := strings.Index(field[offset:], token)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(token)
+		if isWordBoundary(field, start, true) && isWordBoundary(field, end, false) {
+			return true
+		}
+		offset = start + 1
+	}
+}
+
+func isWordBoundary(s string, pos int, before bool) bool {
+	if before {
+		if pos == 0 {
+			return true
+		}
+		r, _ := utf8.DecodeLastRuneInString(s[:pos])
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}
+	if pos >= len(s) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(s[pos:])
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
 func scoreTitleToken(titleNorm, token string) float64 {

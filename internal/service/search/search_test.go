@@ -2,10 +2,15 @@ package search
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -148,7 +153,7 @@ func TestSemanticScoreAndHybridRRFFusion(t *testing.T) {
 		makeTestRow(testRowSpec{
 			id: "exact", title: "雪之恋", dirID: "d1", platformID: "krkr", dirName: "KiriKiri",
 			dev: "Key", genre: "视觉小说", desc: "冬日短篇。", year: 2002,
-			vec: []float32{0.6, 0.8, 0, 0}, modelName: "bge-m3",
+			vec: []float32{0.90, 0.436, 0, 0}, modelName: "bge-m3",
 		}),
 		makeTestRow(testRowSpec{
 			id: "sem-top", title: "雪国物语", dirID: "d1", platformID: "krkr", dirName: "KiriKiri",
@@ -162,6 +167,11 @@ func TestSemanticScoreAndHybridRRFFusion(t *testing.T) {
 			vec: []float32{0.99, 0.14, 0, 0}, modelName: "bge-m3",
 		}),
 		makeTestRow(testRowSpec{
+			id: "tail-noise", title: "冬日杂谈", dirID: "d1", platformID: "krkr", dirName: "KiriKiri",
+			dev: "Other", genre: "视觉小说", desc: "边缘相关。", year: 2005,
+			vec: []float32{0.70, 0.714, 0, 0}, modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
 			id: "low-sim", title: "赛车总动员", dirID: "d1", platformID: "gba", dirName: "GBA",
 			dev: "Other", genre: "竞速", desc: "赛车。", year: 2006,
 			vec: []float32{0, 0, 1, 0}, modelName: "bge-m3",
@@ -173,9 +183,9 @@ func TestSemanticScoreAndHybridRRFFusion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	semHits := scoreSemantic(snap, queryVec, FilterCriteria{IncludeNSFW: true}, 0.35)
+	semHits := scoreSemantic(snap, queryVec, FilterCriteria{IncludeNSFW: true}, model.DefaultEmbeddingMinSimilarity)
 	if len(semHits) != 3 || semHits[0].GameID != "sem-top" {
-		t.Fatalf("expected 3 hits with sem-top first, got %+v", semHits)
+		t.Fatalf("expected 3 hits with tail-noise pruned, got %+v", semHits)
 	}
 
 	lexHits := scoreLexical(snap, "雪之恋", []string{"雪之恋"}, FilterCriteria{IncludeNSFW: true}, true)
@@ -380,5 +390,400 @@ func BenchmarkDotProduct20000x1024(b *testing.B) {
 		if len(hits) == 0 {
 			b.Fatal("empty hits")
 		}
+	}
+}
+
+func TestEmbeddingImmutableFieldsAndEditRejection(t *testing.T) {
+	t.Parallel()
+	configuredAutoDims := model.EmbeddingProviderConfig{
+		Enabled:        true,
+		BaseURL:        "https://api.example.com/v1",
+		APIKey:         "secret-key-1234",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  model.DefaultEmbeddingMaxInputRunes,
+		BatchSize:      32,
+		Concurrency:    2,
+		QueryTimeoutMs: 3000,
+		MinSimilarity:  0.35,
+	}
+	configuredExplicitDims := configuredAutoDims
+	configuredExplicitDims.Dimensions = 1024
+	configuredExplicitDims.MaxInputRunes = 2000
+
+	cases := []struct {
+		name     string
+		existing model.EmbeddingProviderConfig
+		next     model.EmbeddingProviderConfig
+		want     bool
+	}{
+		{
+			name:     "mutable_fields_only_auto_dims",
+			existing: configuredAutoDims,
+			next: model.EmbeddingProviderConfig{
+				Enabled:        false,
+				BaseURL:        "https://mirror.example.com/v1",
+				APIKey:         "new-key",
+				Model:          "  @cf/baai/bge-m3  ",
+				Dimensions:     0,
+				MaxInputRunes:  0, // normalizes to default 1400
+				BatchSize:      16,
+				Concurrency:    4,
+				QueryTimeoutMs: 5000,
+				MinSimilarity:  0.45,
+			},
+			want: false,
+		},
+		{
+			name:     "mutable_fields_only_explicit_dims",
+			existing: configuredExplicitDims,
+			next: model.EmbeddingProviderConfig{
+				Enabled:       true,
+				BaseURL:       "https://mirror.example.com/v1",
+				Model:         "@cf/baai/bge-m3",
+				Dimensions:    1024,
+				MaxInputRunes: 2000,
+			},
+			want: false,
+		},
+		{
+			name:     "change_model",
+			existing: configuredAutoDims,
+			next:     model.EmbeddingProviderConfig{Model: "bge-m3", Dimensions: 0, MaxInputRunes: 1400},
+			want:     true,
+		},
+		{
+			name:     "change_dims_zero_to_explicit",
+			existing: configuredAutoDims,
+			next:     model.EmbeddingProviderConfig{Model: "@cf/baai/bge-m3", Dimensions: 1024, MaxInputRunes: 1400},
+			want:     true,
+		},
+		{
+			name:     "change_dims_explicit_to_zero",
+			existing: configuredExplicitDims,
+			next:     model.EmbeddingProviderConfig{Model: "@cf/baai/bge-m3", Dimensions: 0, MaxInputRunes: 2000},
+			want:     true,
+		},
+		{
+			name:     "change_dims_explicit_to_other",
+			existing: configuredExplicitDims,
+			next:     model.EmbeddingProviderConfig{Model: "@cf/baai/bge-m3", Dimensions: 512, MaxInputRunes: 2000},
+			want:     true,
+		},
+		{
+			name:     "change_max_input_runes_default_to_custom",
+			existing: configuredAutoDims,
+			next:     model.EmbeddingProviderConfig{Model: "@cf/baai/bge-m3", Dimensions: 0, MaxInputRunes: 2000},
+			want:     true,
+		},
+		{
+			name:     "change_max_input_runes_custom_to_omitted_default",
+			existing: configuredExplicitDims,
+			next:     model.EmbeddingProviderConfig{Model: "@cf/baai/bge-m3", Dimensions: 1024, MaxInputRunes: 0},
+			want:     true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := embeddingImmutableFieldsChanged(tc.existing, tc.next); got != tc.want {
+				t.Fatalf("embeddingImmutableFieldsChanged = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	mgr := NewManager(nil, nil, nil, time.Now, true)
+	mgr.config = configuredAutoDims
+	for _, badInput := range []model.EmbeddingProviderConfig{
+		{Enabled: true, BaseURL: "https://api.example.com/v1", Model: "other-model"},
+		{Enabled: true, BaseURL: "https://api.example.com/v1", Model: "@cf/baai/bge-m3", Dimensions: 1024},
+		{Enabled: true, BaseURL: "https://api.example.com/v1", Model: "@cf/baai/bge-m3", MaxInputRunes: 2000},
+	} {
+		if _, err := mgr.SaveConfig(t.Context(), "admin", badInput); !errors.Is(err, ErrEmbeddingConfigImmutable) {
+			t.Fatalf("SaveConfig(%+v) err = %v, want ErrEmbeddingConfigImmutable", badInput, err)
+		}
+	}
+	if _, err := mgr.SaveConfig(t.Context(), "admin", model.EmbeddingProviderConfig{
+		Enabled: true, BaseURL: "https://api.example.com/v1", Model: "@cf/baai/bge-m3", Dimensions: 64,
+	}); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("invalid dimensions err = %v, want ErrInvalid", err)
+	}
+}
+
+func TestEmbeddingProbeCredentialReuse(t *testing.T) {
+	t.Parallel()
+	var (
+		mu       sync.Mutex
+		lastAuth string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		lastAuth = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]any{{"index": 0, "embedding": []float64{0.8, 0.6, 0, 0}}},
+		})
+	}))
+	t.Cleanup(srv.Close)
+
+	configured := model.EmbeddingProviderConfig{
+		Enabled: true, BaseURL: srv.URL + "/v1", APIKey: "saved-secret-key", Model: "bge-m3",
+	}
+	cases := []struct {
+		name     string
+		saved    model.EmbeddingProviderConfig
+		req      model.EmbeddingTestRequest
+		wantAuth string
+	}{
+		{
+			name:     "unconfigured_explicit_key",
+			saved:    model.DefaultEmbeddingProviderConfig(),
+			req:      model.EmbeddingTestRequest{BaseURL: srv.URL + "/v1", APIKey: "initial-key", Model: "bge-m3"},
+			wantAuth: "Bearer initial-key",
+		},
+		{
+			name:     "unconfigured_blank_key",
+			saved:    model.DefaultEmbeddingProviderConfig(),
+			req:      model.EmbeddingTestRequest{BaseURL: srv.URL + "/v1", Model: "bge-m3"},
+			wantAuth: "",
+		},
+		{
+			name:     "configured_blank_key_matching_url_reuses_saved",
+			saved:    configured,
+			req:      model.EmbeddingTestRequest{BaseURL: srv.URL + "/v1/", Model: "bge-m3"},
+			wantAuth: "Bearer saved-secret-key",
+		},
+		{
+			name:     "configured_blank_key_different_url_does_not_leak_saved",
+			saved:    configured,
+			req:      model.EmbeddingTestRequest{BaseURL: srv.URL + "/other-v1", Model: "bge-m3"},
+			wantAuth: "",
+		},
+		{
+			name:     "configured_explicit_key_overrides_saved",
+			saved:    configured,
+			req:      model.EmbeddingTestRequest{BaseURL: srv.URL + "/v1", APIKey: "override-key", Model: "bge-m3"},
+			wantAuth: "Bearer override-key",
+		},
+	}
+
+	mgr := NewManager(nil, nil, nil, time.Now, true)
+	for _, tc := range cases {
+		mgr.config = tc.saved
+		res, err := mgr.TestEmbedding(t.Context(), tc.req)
+		mu.Lock()
+		gotAuth := lastAuth
+		mu.Unlock()
+		if err != nil || !res.OK || res.Dimensions != 4 || gotAuth != tc.wantAuth {
+			t.Fatalf("case %s: res=%+v auth=%q wantAuth=%q err=%v", tc.name, res, gotAuth, tc.wantAuth, err)
+		}
+	}
+}
+
+func unitVecForSim(sim float64) []float32 {
+	return []float32{float32(sim), float32(math.Sqrt(max(0, 1-sim*sim))), 0, 0}
+}
+
+func TestSemanticRelativeTop1TailCutoff(t *testing.T) {
+	t.Parallel()
+	queryVec := []float32{1, 0, 0, 0}
+	criteria := FilterCriteria{IncludeNSFW: true}
+
+	highRows := []persistence.SearchCatalogRow{
+		makeTestRow(testRowSpec{id: "top1", title: "猫娘乐园 1", vec: unitVecForSim(0.71), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "keep", title: "猫娘乐园 2", vec: unitVecForSim(0.62), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "prune1", title: "尾噪A", vec: unitVecForSim(0.58), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "prune2", title: "尾噪B", vec: unitVecForSim(0.45), modelName: "bge-m3"}),
+	}
+	highSnap := buildCatalogSnapshot(highRows, "bge-m3", 4, model.DefaultEmbeddingMaxInputRunes, 1000)
+	highHits := scoreSemantic(highSnap, queryVec, criteria, model.DefaultEmbeddingMinSimilarity)
+	gotHigh := make([]string, len(highHits))
+	for i, h := range highHits {
+		gotHigh[i] = h.GameID
+	}
+	if !slices.Equal(gotHigh, []string{"top1", "keep"}) {
+		t.Fatalf("high-top1 relative cutoff got %v, want [top1 keep]", gotHigh)
+	}
+
+	// Cross-lingual / regional hits near floor (e.g. 薩爾達 at 0.397/0.387/0.383) stay intact.
+	lowTopRows := []persistence.SearchCatalogRow{
+		makeTestRow(testRowSpec{id: "z1", title: "塞尔达传说 1", vec: unitVecForSim(0.397), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "z2", title: "塞尔达传说 2", vec: unitVecForSim(0.387), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "z3", title: "塞尔达传说 3", vec: unitVecForSim(0.383), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "drop", title: "无关游戏", vec: unitVecForSim(0.360), modelName: "bge-m3"}),
+	}
+	lowSnap := buildCatalogSnapshot(lowTopRows, "bge-m3", 4, model.DefaultEmbeddingMaxInputRunes, 1000)
+	lowHits := scoreSemantic(lowSnap, queryVec, criteria, model.DefaultEmbeddingMinSimilarity)
+	gotLow := make([]string, len(lowHits))
+	for i, h := range lowHits {
+		gotLow[i] = h.GameID
+	}
+	if !slices.Equal(gotLow, []string{"z1", "z2", "z3"}) {
+		t.Fatalf("cross-lingual near-floor hits got %v, want [z1 z2 z3]", gotLow)
+	}
+}
+
+func TestHybridRRFWeightingAndLexicalTieBreak(t *testing.T) {
+	t.Parallel()
+	// Bare-ASCII pinyin query "emc": lexical matches 恶魔城, semantic erroneously returns 电精 (0.44).
+	rows := []persistence.SearchCatalogRow{
+		makeTestRow(testRowSpec{
+			id: "dj", title: "电精", dirID: "d1", platformID: "fbneo", dirName: "FBNeo",
+			vec: unitVecForSim(0.44), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "c1", title: "恶魔城 月下夜想曲", dirID: "d1", platformID: "ps1", dirName: "PS1",
+			vec: unitVecForSim(0.10), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "c2", title: "恶魔城 苍月的十字架", dirID: "d1", platformID: "nds", dirName: "NDS",
+			vec: unitVecForSim(0.10), modelName: "bge-m3",
+		}),
+	}
+	snap := buildCatalogSnapshot(rows, "bge-m3", 4, model.DefaultEmbeddingMaxInputRunes, 1000)
+	criteria := FilterCriteria{IncludeNSFW: true}
+	lexHits := scoreLexical(snap, "emc", []string{"emc"}, criteria, true)
+	semHits := scoreSemantic(snap, []float32{1, 0, 0, 0}, criteria, model.DefaultEmbeddingMinSimilarity)
+	fused := fuseRRF(snap, "emc", lexHits, semHits, true)
+	if len(fused) != 3 || fused[0].GameID != "c1" || fused[1].GameID != "c2" || fused[2].GameID != "dj" {
+		t.Fatalf("pinyin hybrid hijacked by semantic noise: got %+v", fused)
+	}
+
+	// Exact RRF score tie: lexical rank 33 (1.5 / 93) == semantic rank 2 (1.0 / 62).
+	// Even when semantic-only entry sorts earlier alphabetically ("000-sem" < "zzz-lex"), lexical wins.
+	tieEntries := make([]CatalogEntry, 35)
+	for i := range tieEntries {
+		tieEntries[i] = CatalogEntry{
+			GameID:       fmt.Sprintf("g-%02d", i),
+			Title:        fmt.Sprintf("m-%02d", i),
+			TitleSortKey: fmt.Sprintf("m-%02d", i),
+			TitleNorm:    fmt.Sprintf("m-%02d", i),
+		}
+	}
+	tieEntries[32].GameID = "zzz-lex"
+	tieEntries[32].TitleSortKey = "zzz-lex"
+	tieEntries[34].GameID = "000-sem"
+	tieEntries[34].TitleSortKey = "000-sem"
+	tieSnap := &CatalogSnapshot{Entries: tieEntries}
+
+	tieLex := make([]LexicalHit, 33)
+	for i := range tieLex {
+		tieLex[i] = LexicalHit{EntryIdx: i, GameID: tieEntries[i].GameID, Score: 100 - float64(i)}
+	}
+	tieSem := []SemanticHit{
+		{EntryIdx: 33, GameID: tieEntries[33].GameID, Similarity: 0.90},
+		{EntryIdx: 34, GameID: tieEntries[34].GameID, Similarity: 0.85},
+	}
+	tieFused := fuseRRF(tieSnap, "other", tieLex, tieSem, true)
+	lexPos, semPos := -1, -1
+	for i, h := range tieFused {
+		if h.GameID == "zzz-lex" {
+			lexPos = i
+		}
+		if h.GameID == "000-sem" {
+			semPos = i
+		}
+	}
+	if lexPos < 0 || semPos < 0 || lexPos >= semPos {
+		t.Fatalf("expected lexical tie-break ahead of semantic-only (lexPos=%d semPos=%d)", lexPos, semPos)
+	}
+}
+
+func TestSeriesPrefixKeyFranchiseStemAndSimilarDiversity(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"恶魔城 苍月的十字架":                "恶魔城",
+		"恶魔城 晓月圆舞曲":                 "恶魔城",
+		"恶魔城：月下夜想曲":                 "恶魔城",
+		"恶魔城X":                      "恶魔城",
+		"合金弹头3加强版":                  "合金弹头",
+		"合金弹头XX":                    "合金弹头",
+		"合金弹头 无敌版":                  "合金弹头",
+		"合金弹头 3 (无敌版)":              "合金弹头",
+		"拳皇97风云再起":                  "拳皇",
+		"猫娘乐园 Vol.1":                "猫娘乐园",
+		"真 三国无双 猛将传":                "真 三国无双",
+		"Metal Slug 3":              "metal slug",
+		"Metal Slug X":              "metal slug",
+		"Street Fighter II":         "street fighter",
+		"TRUE REMEMBRANCE -remake-": "true remembrance",
+		"1945 III":                  "1945",
+		"2048":                      "2048",
+	}
+	for title, want := range cases {
+		if got := seriesPrefixKey(searchnorm.Normalize(title)); got != want {
+			t.Errorf("seriesPrefixKey(%q) = %q, want %q", title, got, want)
+		}
+	}
+
+	rows := []persistence.SearchCatalogRow{
+		makeTestRow(testRowSpec{id: "anchor", title: "恶魔城 血族", vec: unitVecForSim(1.0), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "cv1", title: "恶魔城 苍月的十字架", vec: unitVecForSim(0.98), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "cv2", title: "恶魔城 晓月圆舞曲", vec: unitVecForSim(0.97), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "cv3", title: "恶魔城 白夜协奏曲", vec: unitVecForSim(0.96), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "ms1", title: "合金弹头3加强版", vec: unitVecForSim(0.94), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "ms2", title: "合金弹头4加强版", vec: unitVecForSim(0.93), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "ms3", title: "合金弹头XX", vec: unitVecForSim(0.92), modelName: "bge-m3"}),
+		makeTestRow(testRowSpec{id: "contra", title: "魂斗罗", vec: unitVecForSim(0.85), modelName: "bge-m3"}),
+	}
+	snap := buildCatalogSnapshot(rows, "bge-m3", 4, model.DefaultEmbeddingMaxInputRunes, 1000)
+	_, anchorIdx, _ := snap.entryByID("anchor")
+	ids := rankSimilarSemantic(snap, anchorIdx, FilterCriteria{IncludeNSFW: true})
+	wantIDs := []string{"cv1", "cv2", "ms1", "ms2", "contra"}
+	if !slices.Equal(ids, wantIDs) {
+		t.Fatalf("similar diversity cap got %v, want %v", ids, wantIDs)
+	}
+}
+
+func TestExactDevPubOutranksPinyinAndHackExactTitleAnchorSuppressed(t *testing.T) {
+	t.Parallel()
+	rows := []persistence.SearchCatalogRow{
+		makeTestRow(testRowSpec{
+			id: "snk-exact", title: "拳皇97", dev: "SNK", pub: "SNK",
+			vec: unitVecForSim(0.80), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "snk-word", title: "侍魂", dev: "SNK Playmore", pub: "SNK Playmore",
+			vec: unitVecForSim(0.80), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "sonic-pinyin", title: "马里奥与索尼克", dev: "Sega", pub: "Nintendo",
+			vec: unitVecForSim(0.80), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "snk-substr", title: "合金测试", dev: "mysnkcorp", pub: "Other",
+			vec: unitVecForSim(0.80), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "cv-hack", title: "恶魔城", dev: "Konami", isHack: true,
+			tagIDs: []string{"t-hack"}, tagNames: []string{"Hack"},
+			vec: unitVecForSim(0.85), modelName: "bge-m3",
+		}),
+		makeTestRow(testRowSpec{
+			id: "cv-official", title: "恶魔城：月下夜想曲", dev: "Konami",
+			vec: unitVecForSim(0.95), modelName: "bge-m3",
+		}),
+	}
+	snap := buildCatalogSnapshot(rows, "bge-m3", 4, model.DefaultEmbeddingMaxInputRunes, 1000)
+	criteria := FilterCriteria{IncludeNSFW: true}
+
+	// Exact/whole-word dev/pub ("SNK", "SNK Playmore" -> 34) outrank pinyin ("马里奥与索尼克" -> 30)
+	// and substring-only dev ("mysnkcorp" -> 25). Tie between snk-word ("侍魂") and snk-exact ("拳皇97")
+	// breaks deterministically by TitleSortKey.
+	assertLexicalOrder(t, snap, "SNK", []string{"snk-word", "snk-exact", "sonic-pinyin", "snk-substr"})
+
+	// Non-hack query "恶魔城": official entry must beat Hack literally named "恶魔城".
+	lexHits := scoreLexical(snap, "恶魔城", []string{"恶魔城"}, criteria, true)
+	semHits := scoreSemantic(snap, []float32{1, 0, 0, 0}, criteria, model.DefaultEmbeddingMinSimilarity)
+	fusedNoHackIntent := fuseRRF(snap, "恶魔城", lexHits, semHits, true)
+	if len(fusedNoHackIntent) < 2 || fusedNoHackIntent[0].GameID != "cv-official" {
+		t.Fatalf("hack exact-title anchor leaked without hack intent: got %+v", fusedNoHackIntent)
+	}
+
+	// Explicit hack-intent mode (applyHackPenalty=false): Hack retains exact-title anchor.
+	fusedWithHackIntent := fuseRRF(snap, "恶魔城", lexHits, semHits, false)
+	if len(fusedWithHackIntent) < 2 || fusedWithHackIntent[0].GameID != "cv-hack" {
+		t.Fatalf("hack exact-title anchor should apply when hack penalty disabled: got %+v", fusedWithHackIntent)
 	}
 }

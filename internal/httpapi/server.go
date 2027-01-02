@@ -236,6 +236,11 @@ var errorResponses = []struct {
 		search.ErrEmbeddingNotConfigured, 409, "EMBEDDING_NOT_CONFIGURED",
 		"Embedding provider is not configured",
 	},
+	{
+		search.ErrEmbeddingConfigImmutable, 409, "EMBEDDING_CONFIG_IMMUTABLE",
+		"Model, dimensions, and maxInputRunes cannot be changed once configured; " +
+			"delete the current configuration before reconfiguring",
+	},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
 	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
 	{

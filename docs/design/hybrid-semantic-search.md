@@ -116,9 +116,10 @@ flowchart TB
 | `title` 完全等于查询串 / 词元 | `100` | 精确命中置顶 |
 | `title` 前缀命中 | `65` | 如搜 `合金弹头` 优先匹配系列正作 |
 | `title` 子串命中 | `45` | |
+| `developer` / `publisher` 精确或整词命中 | `34` | 高于拼音首字母，确保搜 `SNK`/`Capcom` 时厂商正作排在拼音巧合命中之前 |
 | `title` 拼音全拼或首字母匹配 | `30` | 仅限纯 ASCII 字母且长度 ≥ 2，避免单字母误报 |
 | `title_sort_name` / 共享标签名命中 | `28` | 如 `清版过关`、`AI翻译`、`多人合作` |
-| `developer` / `publisher` / `directoryName` 命中 | `25` | 覆盖 `Capcom`、`Konami`、`GBA` 等 |
+| `developer` / `publisher` / `directoryName` 子串命中 | `25` | 覆盖 `GBA`、部分厂商名等 |
 | `genre` / `release_year`（4 位年份精确）命中 | `20` | 如 `1995`、`Beat-'Em-Up` |
 | `description` 子串命中 | `12` | 覆盖外文原名、剧情、改版 `【主要改动】`；频次加成封顶 `+4` |
 
@@ -175,10 +176,11 @@ flowchart TB
 1. **内存粗筛 + 双路召回**：
    - 在 `CatalogSnapshot` 中按当前请求的目录、平台、多标签、排除标签、NSFW、收藏/收藏夹条件预筛出候选集合 $C$（内存预筛保证绝大多数召回直接有效，减少下游无谓回捞）。
    - **词法路**：对 $C$ 执行多字段评分，取 Top $K_L = 200$，得排名 $r_L(g)$。
-   - **语义路**：获取归一化查询向量 $\mathbf{q}$（优先查 Redis 缓存），对 $C$ 计算点积，过滤 $\operatorname{sim}(\mathbf{q}, \mathbf{d}_g) < \tau_{\min}$（默认 `0.35`，适配 `bge-m3` 中文余弦分布，可在后台调试台实测微调），取 Top $K_S = 200$，得排名 $r_S(g)$。
-2. **加权 RRF 融合**：
-   $$S_{\text{hybrid}}(g) = \frac{1.0}{60 + r_L(g)} + \frac{1.0}{60 + r_S(g)}$$
-   - 若某游戏 `title` 精确等于归一化查询串，附加精确锚定分确保其稳居首位；
+   - **语义路**：获取归一化查询向量 $\mathbf{q}$（优先查 Redis 缓存），对 $C$ 计算点积，先按绝对下限 $\operatorname{sim}(\mathbf{q}, \mathbf{d}_g) \ge \tau_{\min}$（默认 `0.38`，兼顾中文自然语言与跨语言/区域译名召回）取 Top $K_S = 200$，再按相对 Top-1 截断 $\text{effectiveFloor} = \max(\tau_{\min},\ \text{top1Sim} - 0.12)$ 剪除尾部低分噪声，得排名 $r_S(g)$。
+2. **词法加权 RRF 融合**：
+   $$S_{\text{hybrid}}(g) = \frac{1.5}{60 + r_L(g)} + \frac{1.0}{60 + r_S(g)}$$
+   - 词法权重 `1.5` 高于语义权重 `1.0`，并在 RRF 分数打平时优先保留词法命中条目，避免拼音首字母等短查询被弱语义噪声抢占前排，同时保留双路叠加增益；
+   - 若某**非改版**游戏（或改版意图查询下任意游戏）的 `title` 精确等于归一化查询串，附加精确锚定分确保其稳居首位（非改版意图查询时不对 `Hack` 条目加精确标题锚定分）；
    - 对非改版意图查询的 `Hack` 游戏施加温和降权（`×0.85`）；
    - 输出有序候选 `candidateIDs` 交由第 3.5 节权威组装层处理。
 3. **超时与自动降级**：
@@ -213,7 +215,7 @@ flowchart TB
 
 ### 3.6 详情页「相似游戏」推荐
 
-- **语义模式（有有效向量时）**：直接读取目标游戏在 `CatalogSnapshot` 中的单位向量，对全库可见候选做精确点积（1–3ms，零外部请求），对同系列标题前缀做轻度去重（同一规范前缀最多取 2 款，避免 10 个同作移植霸屏），再经第 3.5 节 PG 权威组装返回 Top `limit`（默认 12）。
+- **语义模式（有有效向量时）**：直接读取目标游戏在 `CatalogSnapshot` 中的单位向量，对全库可见候选做精确点积（1–3ms，零外部请求），按系列主干规范化前缀（自动剥离括号后缀、冒号/破折号副标题、CJK 词干后的空格副标题/数字序号/英文版本后缀，如 `恶魔城 苍月的十字架` → `恶魔城`、`合金弹头3加强版` → `合金弹头`）做多样性限额（同一系列主干最多取 2 款，避免同作移植或改版霸屏），再经第 3.5 节 PG 权威组装返回 Top `limit`（默认 12）。
 - **元数据降级模式（未配置 AI 或该游戏尚未建好向量时）**：基于 IDF 加权共享标签 Jaccard + 同开发商（`+0.15`）+ 同类型（`+0.10`）+ 同平台（`+0.05`）召回候选，经同一 PG 权威组装返回。
 
 ---
@@ -254,7 +256,7 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
 
 | `kv_key` | Go 结构体 | 字段说明 |
 | --- | --- | --- |
-| `search.embedding_config` | `model.EmbeddingProviderConfig` | `enabled`、`baseUrl`、`apiKey`（响应脱敏）、`model`、`dimensions`（`0` 表示跟随模型原生输出，如 `bge-m3` 的 `1024`，亦可填 `128..3072`）、`maxInputRunes`（`200..6000`，默认 `1400`）、`batchSize`（`1..100`，默认 `32`）、`concurrency`（`1..4`，默认 `2`）、`queryTimeoutMs`（`500..15000`，默认 `3000`）、`minSimilarity`（`0.1..0.9`，默认 `0.35`） |
+| `search.embedding_config` | `model.EmbeddingProviderConfig` | `enabled`、`baseUrl`、`apiKey`（响应脱敏）、`model`、`dimensions`（`0` 表示跟随模型原生输出，如 `bge-m3` 的 `1024`，亦可填 `128..3072`）、`maxInputRunes`（`200..6000`，默认 `1400`）、`batchSize`（`1..100`，默认 `32`）、`concurrency`（`1..4`，默认 `2`）、`queryTimeoutMs`（`500..15000`，默认 `3000`）、`minSimilarity`（`0.1..0.9`，默认 `0.38`） |
 | `search.embedding_control` | `model.EmbeddingControlConfig` | `indexingEnabled`（后台自动增量/全量构建开关）、`pausedAtMs`、`generation`（强制全量重建代际号） |
 
 ---
@@ -303,9 +305,9 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
 | 方法与路径 | 用途 |
 | --- | --- |
 | `GET /api/v1/admin/search/status` | 返回脱敏配置、控制状态、索引统计（`totalPublished`/`ready`/`stale`/`pending`/`failed`）、实测维度、内存占用与最近失败样例（≤20 条） |
-| `POST /api/v1/admin/search/embedding/test` | 发一条中文探针文本测试 `/embeddings` 连通性、返回实测维度与延迟 |
-| `PUT /api/v1/admin/search/embedding/config` | 校验并保存配置（空 `apiKey` 保留既有密钥） |
-| `DELETE /api/v1/admin/search/embedding/config` | 清空配置并关闭语义能力（保留向量表避免误删） |
+| `POST /api/v1/admin/search/embedding/test` | 发一条中文探针文本测试 `/embeddings` 连通性、返回实测维度与延迟；已配置且 `baseUrl` 一致时，空 `apiKey` 自动复用已保存密钥 |
+| `PUT /api/v1/admin/search/embedding/config` | 校验并保存配置（空 `apiKey` 保留既有密钥）。未配置时可自由设置全部字段；**已配置后仅允许修改运行参数**（`enabled`、`baseUrl`、`apiKey`、`batchSize`、`concurrency`、`queryTimeoutMs`、`minSimilarity`），不触发全量重建。若尝试修改 `model`、`dimensions` 或 `maxInputRunes`，返回 `409 Conflict`（`EMBEDDING_CONFIG_IMMUTABLE`），要求先执行 `DELETE` 后重新配置 |
+| `DELETE /api/v1/admin/search/embedding/config` | 清空配置并重置为未配置态（`configured: false`、`semanticAvailable: false`），释放内存向量并允许后续 `PUT` 自由重新配置（保留 `game_embedding_tab` 行避免误删） |
 | `PATCH /api/v1/admin/search/embedding/control` | 开启/暂停后台向量同步 |
 | `POST /api/v1/admin/search/embedding/reindex` | 触发增量补齐（`force: false`）或强制全量重建（`force: true`） |
 | `POST /api/v1/admin/search/embedding/purge` | 清空 `game_embedding_tab` 并释放内存向量矩阵 |
@@ -336,10 +338,16 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
 - **快捷“隐藏 Hack”开关**：动态匹配线上名称为 `Hack` 的活动标签写入 `excludeTagIds`，一步清理热门系列 70% 的改版噪音。
 - **相关度排序与字母索引联动**：输入 `q` 时默认切换 `sort=relevance` 并隐藏 A–Z 字母索引条；清空 `q` 或切回 `sort=title` 时自动恢复字母索引。
 
-### 7.3 详情页「相似游戏」与后台 `/admin/search`
+### 7.3 详情页「相似游戏」与后台 `/admin/search`（语义检索）
 
 - **详情页**：在 `DetailOverview` 与 `DetailSaves` 之后异步渲染 `<DetailSimilarGames />`（桌面 5:7 横向封面 Rail、手机两列网格，附「隐藏/包含改版」切换，仅用户详情页展示）。
-- **管理后台 `/admin/search`**：三段式面板——① Embedding 接口配置与一键测活（预设 Cloudflare Workers AI `bge-m3` / Ollama / OpenAI 填写指引）；② 向量覆盖进度、内存统计与增/全量重建控制；③ 管理员召回对比调试台（并排对比 `Lexical` / `Semantic` / `Hybrid` Top-10 与余弦分，方便实测微调 `minSimilarity`）。
+- **管理后台「语义检索」（`/admin/search`）**：沿用 `/admin/backup` 的双标签页 + 弹窗配置交互模式：
+  - **标签页 1「接口配置」**：
+    - 未配置时展示未配置状态摘要卡与「配置接口」主按钮，打开配置弹窗自由填写全部字段（含 Cloudflare Workers AI `@cf/baai/bge-m3` / Ollama / OpenAI 快速预设与「测试连接」）；
+    - 已配置时展示只读配置摘要卡片及「修改配置」「删除配置（二次确认）」操作；进入「修改配置」弹窗后仅允许编辑不触发全量向量失效的运行参数（`enabled`、`baseUrl`、`apiKey` 留空沿用、`batchSize`、`concurrency`、`queryTimeoutMs`、`minSimilarity` 及测活），`model`、`dimensions`、`maxInputRunes` 置为只读禁用并提示如需调整须先删除配置后重新配置（服务端同步强制校验，越权修改返回 `409 EMBEDDING_CONFIG_IMMUTABLE`）。
+  - **标签页 2「数据管理」**：
+    - 未配置接口时展示空态引导卡与「前往接口配置」跳转按钮；
+    - 已配置接口时展示「向量同步状态」（覆盖进度条、计数、内存统计、后台同步开关、增量补齐、二次确认全量重建/清空与失败样例）及「召回测试」（并排对比 `Lexical` / `Semantic` / `Hybrid` Top-10 与余弦分，辅助实测微调 `minSimilarity`）。
 
 ---
 

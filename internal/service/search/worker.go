@@ -140,7 +140,8 @@ func (m *Manager) isIndexingActive(cfg model.EmbeddingProviderConfig, ctrl model
 	curCfg, curCtrl := m.currentState()
 	return curCfg.Enabled && curCfg.IsConfigured() && curCtrl.IndexingEnabled &&
 		curCfg.Model == cfg.Model && curCfg.BaseURL == cfg.BaseURL &&
-		curCfg.Dimensions == cfg.Dimensions && curCtrl.Generation == ctrl.Generation
+		curCfg.APIKey == cfg.APIKey && curCfg.Dimensions == cfg.Dimensions &&
+		curCtrl.Generation == ctrl.Generation
 }
 
 func collectPendingEmbeddingItems(

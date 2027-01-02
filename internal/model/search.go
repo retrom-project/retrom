@@ -30,7 +30,7 @@ const (
 	DefaultEmbeddingQueryTimeoutMs = 3000
 	MinEmbeddingQueryTimeoutMs     = 500
 	MaxEmbeddingQueryTimeoutMs     = 15000
-	DefaultEmbeddingMinSimilarity  = 0.35
+	DefaultEmbeddingMinSimilarity  = 0.38
 	MinEmbeddingMinSimilarity      = 0.1
 	MaxEmbeddingMinSimilarity      = 0.9
 	MinEmbeddingDimensions         = 128

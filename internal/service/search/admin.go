@@ -129,7 +129,8 @@ func (m *Manager) TestEmbedding(
 	apiKey := validated.APIKey
 	if apiKey == "" {
 		savedCfg, _ := m.currentState()
-		if strings.TrimRight(savedCfg.BaseURL, "/") == strings.TrimRight(validated.BaseURL, "/") {
+		savedURL := strings.TrimRight(strings.TrimSpace(savedCfg.BaseURL), "/")
+		if savedCfg.IsConfigured() && savedURL == strings.TrimRight(validated.BaseURL, "/") {
 			apiKey = savedCfg.APIKey
 		}
 	}
@@ -167,19 +168,26 @@ func (m *Manager) TestEmbedding(
 }
 
 // SaveConfig validates and persists EmbeddingProviderConfig, preserving the existing API key
-// when apiKey is empty, refreshes the snapshot when needed, and wakes the worker.
+// when apiKey is empty. Once configured, model, dimensions, and maxInputRunes are immutable and
+// require DeleteConfig before reconfiguring.
 func (m *Manager) SaveConfig(
 	ctx context.Context,
 	adminUserID string,
 	input model.EmbeddingProviderConfig,
 ) (model.AdminSearchStatus, error) {
+	m.configMu.Lock()
+	defer m.configMu.Unlock()
+
 	prevCfg, _ := m.currentState()
-	if strings.TrimSpace(input.APIKey) == "" {
+	if prevCfg.IsConfigured() && strings.TrimSpace(input.APIKey) == "" {
 		input.APIKey = prevCfg.APIKey
 	}
 	validated, err := model.ValidateEmbeddingProviderConfig(input)
 	if err != nil {
 		return model.AdminSearchStatus{}, fmt.Errorf("validate embedding provider config: %w", err)
+	}
+	if prevCfg.IsConfigured() && embeddingImmutableFieldsChanged(prevCfg, validated) {
+		return model.AdminSearchStatus{}, ErrEmbeddingConfigImmutable
 	}
 	if _, err = persistence.SetKV(
 		ctx, m.Repository, model.KVSearchEmbeddingConfig, validated, adminUserID, m.now().UnixMilli(),
@@ -191,26 +199,39 @@ func (m *Manager) SaveConfig(
 	m.config = validated
 	m.mu.Unlock()
 
-	if prevCfg.Model != validated.Model ||
-		prevCfg.Dimensions != validated.Dimensions ||
-		prevCfg.MaxInputRunes != validated.MaxInputRunes ||
-		!prevCfg.IsConfigured() {
+	if !prevCfg.IsConfigured() {
 		if err = m.RefreshSnapshot(ctx); err != nil {
 			return model.AdminSearchStatus{}, err
 		}
 	}
-	m.wakeWorker()
+	if validated.Enabled {
+		m.wakeWorker()
+	}
 	return m.Status(ctx)
+}
+
+func embeddingImmutableFieldsChanged(existing, next model.EmbeddingProviderConfig) bool {
+	if strings.TrimSpace(existing.Model) != strings.TrimSpace(next.Model) {
+		return true
+	}
+	if max(existing.Dimensions, 0) != max(next.Dimensions, 0) {
+		return true
+	}
+	return effectiveMaxInputRunes(existing) != effectiveMaxInputRunes(next)
 }
 
 // DeleteConfig clears the persisted embedding provider config and frees in-memory vectors
 // without deleting persisted rows in game_embedding_tab.
 func (m *Manager) DeleteConfig(ctx context.Context) (model.AdminSearchStatus, error) {
+	m.configMu.Lock()
+	defer m.configMu.Unlock()
+
 	if err := persistence.DeleteKV(ctx, m.Repository, model.KVSearchEmbeddingConfig); err != nil {
 		return model.AdminSearchStatus{}, fmt.Errorf("delete search embedding config: %w", err)
 	}
 	m.mu.Lock()
 	m.config = model.DefaultEmbeddingProviderConfig()
+	m.lastSyncedAtMs = nil
 	m.mu.Unlock()
 
 	if err := m.RefreshSnapshot(ctx); err != nil {

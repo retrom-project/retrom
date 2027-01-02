@@ -4,7 +4,10 @@ import "slices"
 
 const (
 	rrfConstant            = 60.0
+	rrfLexicalWeight       = 1.5
+	rrfSemanticWeight      = 1.0
 	rrfRecallTopK          = 200
+	semanticRelativeMargin = 0.12
 	hybridExactTitleAnchor = 1.0
 	hybridHackPenalty      = 0.85
 )
@@ -53,6 +56,19 @@ func scoreSemantic(
 		)
 	}
 	sortSemanticHits(snap, hits)
+	return pruneSemanticTail(hits, minSimilarity)
+}
+
+func pruneSemanticTail(hits []SemanticHit, minSimilarity float64) []SemanticHit {
+	if len(hits) <= 1 {
+		return hits
+	}
+	effectiveFloor := max(minSimilarity, hits[0].Similarity-semanticRelativeMargin)
+	for i := 1; i < len(hits); i++ {
+		if hits[i].Similarity < effectiveFloor {
+			return hits[:i]
+		}
+	}
 	return hits
 }
 
@@ -141,14 +157,14 @@ func fuseRRF(
 		byEntry[hit.EntryIdx] = &HybridHit{
 			EntryIdx:     hit.EntryIdx,
 			GameID:       hit.GameID,
-			Score:        1.0 / (rrfConstant + float64(rank+1)),
+			Score:        rrfLexicalWeight / (rrfConstant + float64(rank+1)),
 			LexicalScore: &lexScore,
 		}
 	}
 	for rank := range semLimit {
 		hit := semantic[rank]
 		semScore := hit.Similarity
-		rrf := 1.0 / (rrfConstant + float64(rank+1))
+		rrf := rrfSemanticWeight / (rrfConstant + float64(rank+1))
 		if existing, ok := byEntry[hit.EntryIdx]; ok {
 			existing.Score += rrf
 			existing.SemanticScore = &semScore
@@ -165,7 +181,7 @@ func fuseRRF(
 	fused := make([]HybridHit, 0, len(byEntry))
 	for _, hit := range byEntry {
 		entry := &snap.Entries[hit.EntryIdx]
-		if entry.TitleNorm == normQuery && normQuery != "" {
+		if entry.TitleNorm == normQuery && normQuery != "" && (!applyHackPenalty || !entry.IsHack) {
 			hit.Score += hybridExactTitleAnchor
 		}
 		if applyHackPenalty && entry.IsHack {
@@ -173,16 +189,27 @@ func fuseRRF(
 		}
 		fused = append(fused, *hit)
 	}
-	slices.SortFunc(fused, func(a, b HybridHit) int {
+	sortHybridHits(snap, fused)
+	return fused
+}
+
+func sortHybridHits(snap *CatalogSnapshot, hits []HybridHit) {
+	slices.SortFunc(hits, func(a, b HybridHit) int {
 		if a.Score != b.Score {
 			if a.Score > b.Score {
 				return -1
 			}
 			return 1
 		}
+		aHasLex, bHasLex := a.LexicalScore != nil, b.LexicalScore != nil
+		if aHasLex != bHasLex {
+			if aHasLex {
+				return -1
+			}
+			return 1
+		}
 		return compareEntryTieBreak(&snap.Entries[a.EntryIdx], &snap.Entries[b.EntryIdx])
 	})
-	return fused
 }
 
 // dotProductUnrolled computes an exact 8-way unrolled dot product for unit float32 vectors.

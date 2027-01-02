@@ -36,7 +36,12 @@ const (
 var (
 	// ErrEmbeddingNotConfigured indicates an embedding operation requires a configured provider.
 	ErrEmbeddingNotConfigured = errors.New("embedding provider is not configured")
-	errSemanticUnavailable    = errors.New("semantic search is unavailable")
+	// ErrEmbeddingConfigImmutable indicates an edit attempted to change model, dimensions, or
+	// maxInputRunes on an already-configured embedding provider.
+	ErrEmbeddingConfigImmutable = errors.New(
+		"model, dimensions, and maxInputRunes cannot be changed while configured; delete and reconfigure instead",
+	)
+	errSemanticUnavailable = errors.New("semantic search is unavailable")
 )
 
 // Manager owns the in-memory published catalog snapshot, hybrid query orchestration,
@@ -51,6 +56,7 @@ type Manager struct {
 
 	snapshot atomic.Pointer[CatalogSnapshot]
 
+	configMu       sync.Mutex
 	mu             sync.RWMutex
 	config         model.EmbeddingProviderConfig
 	control        model.EmbeddingControlConfig

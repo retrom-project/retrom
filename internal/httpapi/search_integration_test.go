@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,7 +236,16 @@ func assertSimilarHTTPEndpoints(t *testing.T, h searchHTTPHarness, fx seededHTTP
 func assertAdminSearchHTTPLifecycle(t *testing.T, h searchHTTPHarness) {
 	t.Helper()
 	ctx := t.Context()
+	var (
+		embedCalls atomic.Int32
+		authMu     sync.Mutex
+		lastAuth   string
+	)
 	mockEmbed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		embedCalls.Add(1)
+		authMu.Lock()
+		lastAuth = r.Header.Get("Authorization")
+		authMu.Unlock()
 		var req struct {
 			Input []string `json:"input"`
 		}
@@ -262,6 +273,8 @@ func assertAdminSearchHTTPLifecycle(t *testing.T, h searchHTTPHarness) {
 	}
 	h.server.Search.RunSyncPassOnce(ctx)
 
+	assertAdminSearchHTTPMutableAndImmutableEdits(t, h, mockEmbed.URL+"/v1", &embedCalls, &authMu, &lastAuth)
+
 	assertHTTPContains(t, h, http.MethodGet, "/api/v1/search/capabilities", "", testSearchUserToken, false, `"semanticAvailable":true`)
 	assertHTTPContains(t, h, http.MethodPatch, "/api/v1/admin/search/embedding/control", `{"indexingEnabled":false}`, testSearchAdminToken, true, `"indexingEnabled":false`)
 	assertHTTPContains(t, h, http.MethodPost, "/api/v1/admin/search/embedding/reindex", "", testSearchAdminToken, true, `"indexingEnabled":true`)
@@ -271,7 +284,75 @@ func assertAdminSearchHTTPLifecycle(t *testing.T, h searchHTTPHarness) {
 	assertHTTPContains(t, h, http.MethodPost, "/api/v1/admin/search/debug",
 		`{"q":"合金弹头","platformInstanceId":null,"limit":5}`, testSearchAdminToken, true, `"semanticDegraded":false`)
 	assertHTTPContains(t, h, http.MethodPost, "/api/v1/admin/search/embedding/purge", "", testSearchAdminToken, true, `"readyCount":0`)
-	assertHTTPContains(t, h, http.MethodDelete, "/api/v1/admin/search/embedding/config", "", testSearchAdminToken, true, `"configured":false`)
+	assertHTTPContains(t, h, http.MethodDelete, "/api/v1/admin/search/embedding/config", "", testSearchAdminToken, true,
+		`"configured":false`, `"semanticAvailable":false`, `"hasApiKey":false`)
+
+	assertAdminSearchHTTPReconfigureAfterDelete(t, h, mockEmbed.URL+"/v1")
+}
+
+func assertAdminSearchHTTPMutableAndImmutableEdits(
+	t *testing.T,
+	h searchHTTPHarness,
+	baseURL string,
+	embedCalls *atomic.Int32,
+	authMu *sync.Mutex,
+	lastAuth *string,
+) {
+	t.Helper()
+	// Edit-mode TestEmbedding with empty apiKey reuses saved secret for the same baseUrl.
+	assertHTTPContains(t, h, http.MethodPost, "/api/v1/admin/search/embedding/test",
+		`{"baseUrl":"`+baseURL+`","model":"bge-m3"}`, testSearchAdminToken, true, `"ok":true`, `"dimensions":4`)
+	authMu.Lock()
+	gotAuth := *lastAuth
+	authMu.Unlock()
+	if gotAuth != "Bearer sk-secret-value-abcd" {
+		t.Fatalf("expected saved API key reused on edit probe, got auth=%q", gotAuth)
+	}
+
+	// Mutable update must succeed without triggering reindex or dropping saved apiKey.
+	callsBefore := embedCalls.Load()
+	assertHTTPContains(t, h, http.MethodPut, "/api/v1/admin/search/embedding/config",
+		`{"enabled":true,"baseUrl":"`+baseURL+`","model":"bge-m3","dimensions":0,"maxInputRunes":1400,"batchSize":16,"concurrency":3,"queryTimeoutMs":5000,"minSimilarity":0.45}`,
+		testSearchAdminToken, true,
+		`"hasApiKey":true`, `"batchSize":16`, `"concurrency":3`, `"queryTimeoutMs":5000`, `"minSimilarity":0.45`,
+		`"readyCount":4`, `"staleCount":0`, `"generation":0`)
+	h.server.Search.RunSyncPassOnce(t.Context())
+	if embedCalls.Load() != callsBefore {
+		t.Fatalf("mutable HTTP edit triggered unexpected reindex: calls %d -> %d", callsBefore, embedCalls.Load())
+	}
+
+	// Immutable field changes must be rejected with 409 EMBEDDING_CONFIG_IMMUTABLE.
+	for name, payload := range map[string]string{
+		"model":         `{"enabled":true,"baseUrl":"` + baseURL + `","model":"other-model","dimensions":0,"maxInputRunes":1400}`,
+		"dimensions":    `{"enabled":true,"baseUrl":"` + baseURL + `","model":"bge-m3","dimensions":1024,"maxInputRunes":1400}`,
+		"maxInputRunes": `{"enabled":true,"baseUrl":"` + baseURL + `","model":"bge-m3","dimensions":0,"maxInputRunes":2000}`,
+	} {
+		code, body := h.call(t, http.MethodPut, "/api/v1/admin/search/embedding/config", payload, testSearchAdminToken, true)
+		if code != http.StatusConflict || !strings.Contains(body, `"code":"EMBEDDING_CONFIG_IMMUTABLE"`) {
+			t.Fatalf("immutable HTTP edit %s expected 409 EMBEDDING_CONFIG_IMMUTABLE, got status=%d body=%s", name, code, body)
+		}
+	}
+}
+
+func assertAdminSearchHTTPReconfigureAfterDelete(t *testing.T, h searchHTTPHarness, baseURL string) {
+	t.Helper()
+	// After DELETE, PUT allows setting new model, explicit dimensions, and maxInputRunes freely.
+	assertHTTPContains(t, h, http.MethodPut, "/api/v1/admin/search/embedding/config",
+		`{"enabled":false,"baseUrl":"`+baseURL+`","model":"bge-m3-v2","dimensions":128,"maxInputRunes":2000,"batchSize":12}`,
+		testSearchAdminToken, true,
+		`"configured":true`, `"semanticAvailable":false`, `"hasApiKey":false`,
+		`"model":"bge-m3-v2"`, `"dimensions":128`, `"maxInputRunes":2000`, `"batchSize":12`)
+
+	// Once reconfigured with explicit dimensions=128 & maxInputRunes=2000, omitting them is rejected with 409.
+	for name, payload := range map[string]string{
+		"omit_dimensions":    `{"enabled":false,"baseUrl":"` + baseURL + `","model":"bge-m3-v2","maxInputRunes":2000}`,
+		"omit_maxInputRunes": `{"enabled":false,"baseUrl":"` + baseURL + `","model":"bge-m3-v2","dimensions":128}`,
+	} {
+		code, body := h.call(t, http.MethodPut, "/api/v1/admin/search/embedding/config", payload, testSearchAdminToken, true)
+		if code != http.StatusConflict || !strings.Contains(body, `"code":"EMBEDDING_CONFIG_IMMUTABLE"`) {
+			t.Fatalf("post-reconfigure immutable HTTP edit %s expected 409 EMBEDDING_CONFIG_IMMUTABLE, got status=%d body=%s", name, code, body)
+		}
+	}
 }
 
 func assertHTTPContains(

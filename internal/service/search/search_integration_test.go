@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -164,6 +165,9 @@ type mockEmbeddingServer struct {
 	server         *httptest.Server
 	seenDimsField  atomic.Int32
 	contextRejects atomic.Int32
+	embedCalls     atomic.Int32
+	authMu         sync.Mutex
+	lastAuth       string
 }
 
 func newMockEmbeddingServer(t *testing.T) *mockEmbeddingServer {
@@ -174,7 +178,17 @@ func newMockEmbeddingServer(t *testing.T) *mockEmbeddingServer {
 	return m
 }
 
+func (m *mockEmbeddingServer) lastAuthorization() string {
+	m.authMu.Lock()
+	defer m.authMu.Unlock()
+	return m.lastAuth
+}
+
 func (m *mockEmbeddingServer) handle(w http.ResponseWriter, r *http.Request) {
+	m.embedCalls.Add(1)
+	m.authMu.Lock()
+	m.lastAuth = r.Header.Get("Authorization")
+	m.authMu.Unlock()
 	var req struct {
 		Model      string   `json:"model"`
 		Input      []string `json:"input"`
@@ -470,5 +484,252 @@ func TestSearchTablesAndKVExcludedFromBackupSnapshot(t *testing.T) {
 	encoded, err := json.Marshal(games[0])
 	if err != nil || strings.Contains(string(encoded), "embedding") || strings.Contains(string(encoded), "bge-m3") {
 		t.Fatalf("embedding data leaked into backup snapshot: %s err=%v", encoded, err)
+	}
+}
+
+func TestEmbeddingConfigEditImmutabilityAndDeleteReconfigure(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	ctx := t.Context()
+
+	tagAction := seedTag(t, f, "动作", false)
+	seedPublishedGame(t, f, "合金弹头", "Nazca", "横版射击", "像素横版射击 Metal Slug。", 1996, []string{tagAction}, true)
+	seedPublishedGame(t, f, "魂斗罗", "Konami", "横版射击", "经典双人横版射击。", 1987, []string{tagAction}, true)
+
+	mockPrimary := newMockEmbeddingServer(t)
+	mockMirror := newMockEmbeddingServer(t)
+	mgr := search.NewManager(f.Repository, nil, nil, time.Now, true)
+	if err := mgr.LoadPersistedState(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	assertInitialConfigSync(t, mgr, f.Principal.User.ID, mockPrimary)
+	assertMutableEditNoReindexAndProbe(t, mgr, f.Principal.User.ID, mockPrimary, mockMirror)
+	assertImmutableEditsRejectedAndStateIntact(t, mgr, f, mockMirror)
+	assertDeleteResetsAndAllowsFreshReconfigure(t, mgr, f.Principal.User.ID, mockPrimary)
+}
+
+func assertInitialConfigSync(
+	t *testing.T,
+	mgr *search.Manager,
+	adminID string,
+	mockPrimary *mockEmbeddingServer,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	status, err := mgr.SaveConfig(ctx, adminID, model.EmbeddingProviderConfig{
+		Enabled:        true,
+		BaseURL:        mockPrimary.server.URL + "/v1",
+		APIKey:         "secret-init-1234",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  1400,
+		BatchSize:      32,
+		Concurrency:    2,
+		QueryTimeoutMs: 3000,
+		MinSimilarity:  0.35,
+	})
+	if err != nil || !status.Configured || status.Config.APIKeyMasked != "secr****1234" {
+		t.Fatalf("initial SaveConfig = %+v err=%v", status, err)
+	}
+	mgr.RunSyncPassOnce(ctx)
+	status, err = mgr.Status(ctx)
+	if err != nil || status.Stats.ReadyCount != 2 || !status.SemanticAvailable {
+		t.Fatalf("post-sync status = %+v err=%v", status, err)
+	}
+}
+
+func assertMutableEditNoReindexAndProbe(
+	t *testing.T,
+	mgr *search.Manager,
+	adminID string,
+	mockPrimary, mockMirror *mockEmbeddingServer,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	primaryCallsBefore := mockPrimary.embedCalls.Load()
+	mirrorCallsBefore := mockMirror.embedCalls.Load()
+	status, err := mgr.SaveConfig(ctx, adminID, model.EmbeddingProviderConfig{
+		Enabled:        true,
+		BaseURL:        mockMirror.server.URL + "/v1",
+		APIKey:         "",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  1400,
+		BatchSize:      16,
+		Concurrency:    4,
+		QueryTimeoutMs: 5000,
+		MinSimilarity:  0.42,
+	})
+	if err != nil {
+		t.Fatalf("mutable SaveConfig failed: %v", err)
+	}
+	wantCfg := model.EmbeddingConfigView{
+		Enabled:        true,
+		BaseURL:        mockMirror.server.URL + "/v1",
+		HasAPIKey:      true,
+		APIKeyMasked:   "secr****1234",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  1400,
+		BatchSize:      16,
+		Concurrency:    4,
+		QueryTimeoutMs: 5000,
+		MinSimilarity:  0.42,
+	}
+	if status.Config != wantCfg || status.Stats.ReadyCount != 2 ||
+		status.Stats.StaleCount != 0 || status.Control.Generation != 0 {
+		t.Fatalf("unexpected status after mutable edit: got=%+v wantCfg=%+v", status, wantCfg)
+	}
+
+	mgr.RunSyncPassOnce(ctx)
+	if mockPrimary.embedCalls.Load() != primaryCallsBefore || mockMirror.embedCalls.Load() != mirrorCallsBefore {
+		t.Fatalf("mutable edit triggered unexpected reindex: primary=%d->%d mirror=%d->%d",
+			primaryCallsBefore, mockPrimary.embedCalls.Load(), mirrorCallsBefore, mockMirror.embedCalls.Load())
+	}
+
+	probe, err := mgr.TestEmbedding(ctx, model.EmbeddingTestRequest{
+		BaseURL: mockMirror.server.URL + "/v1",
+		Model:   "@cf/baai/bge-m3",
+	})
+	if err != nil || !probe.OK || mockMirror.lastAuthorization() != "Bearer secret-init-1234" {
+		t.Fatalf("edit TestEmbedding = %+v auth=%q err=%v", probe, mockMirror.lastAuthorization(), err)
+	}
+}
+
+func assertImmutableEditsRejectedAndStateIntact(
+	t *testing.T,
+	mgr *search.Manager,
+	f testsupport.Fixture,
+	mockMirror *mockEmbeddingServer,
+) {
+	t.Helper()
+	ctx := t.Context()
+	baseEdit := model.EmbeddingProviderConfig{
+		Enabled:        true,
+		BaseURL:        mockMirror.server.URL + "/v1",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  1400,
+		BatchSize:      16,
+		Concurrency:    4,
+		QueryTimeoutMs: 5000,
+		MinSimilarity:  0.42,
+	}
+
+	modelEdit := baseEdit
+	modelEdit.Model = "bge-m3-other"
+	dimsEdit := baseEdit
+	dimsEdit.Dimensions = 1024
+	runesEdit := baseEdit
+	runesEdit.MaxInputRunes = 2000
+
+	for name, attempt := range map[string]model.EmbeddingProviderConfig{
+		"model":         modelEdit,
+		"dimensions":    dimsEdit,
+		"maxInputRunes": runesEdit,
+	} {
+		if _, err := mgr.SaveConfig(ctx, f.Principal.User.ID, attempt); !errors.Is(err, search.ErrEmbeddingConfigImmutable) {
+			t.Fatalf("immutable edit %s err = %v, want ErrEmbeddingConfigImmutable", name, err)
+		}
+	}
+
+	reloaded := search.NewManager(f.Repository, nil, nil, time.Now, true)
+	if err := reloaded.LoadPersistedState(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := reloaded.Status(ctx)
+	if err != nil || !st.Configured || st.Config.Model != "@cf/baai/bge-m3" ||
+		st.Config.Dimensions != 0 || st.Config.MaxInputRunes != 1400 || st.Config.BatchSize != 16 {
+		t.Fatalf("persisted config mutated after rejected edits: %+v err=%v", st, err)
+	}
+}
+
+func assertDeleteResetsAndAllowsFreshReconfigure(
+	t *testing.T,
+	mgr *search.Manager,
+	adminID string,
+	mockPrimary *mockEmbeddingServer,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	deleted, err := mgr.DeleteConfig(ctx)
+	if err != nil {
+		t.Fatalf("DeleteConfig failed: %v", err)
+	}
+	assertResetUnconfiguredStatus(t, mgr, deleted)
+
+	reconf, err := mgr.SaveConfig(ctx, adminID, model.EmbeddingProviderConfig{
+		Enabled:        false,
+		BaseURL:        mockPrimary.server.URL + "/v1",
+		APIKey:         "",
+		Model:          "alt-embed-v2",
+		Dimensions:     128,
+		MaxInputRunes:  2000,
+		BatchSize:      8,
+		Concurrency:    1,
+		QueryTimeoutMs: 4000,
+		MinSimilarity:  0.5,
+	})
+	if err != nil {
+		t.Fatalf("reconfigure after delete failed: %v", err)
+	}
+	wantReconfCfg := model.EmbeddingConfigView{
+		Enabled:        false,
+		BaseURL:        mockPrimary.server.URL + "/v1",
+		HasAPIKey:      false,
+		APIKeyMasked:   "",
+		Model:          "alt-embed-v2",
+		Dimensions:     128,
+		MaxInputRunes:  2000,
+		BatchSize:      8,
+		Concurrency:    1,
+		QueryTimeoutMs: 4000,
+		MinSimilarity:  0.5,
+	}
+	if !reconf.Configured || reconf.SemanticAvailable || reconf.Config != wantReconfCfg {
+		t.Fatalf("unexpected reconfigured status: got=%+v wantCfg=%+v", reconf, wantReconfCfg)
+	}
+	assertExplicitDimensionsAndRunesImmutable(t, mgr, adminID, mockPrimary.server.URL+"/v1")
+}
+
+func assertResetUnconfiguredStatus(t *testing.T, mgr *search.Manager, deleted model.AdminSearchStatus) {
+	t.Helper()
+	wantCfg := model.DefaultEmbeddingProviderConfig().RedactedView()
+	if deleted.Configured || deleted.SemanticAvailable || deleted.Config != wantCfg ||
+		deleted.Stats.ReadyCount != 0 || deleted.Stats.DetectedDimensions != 0 ||
+		deleted.Stats.LastSyncedAtMs != nil {
+		t.Fatalf("DeleteConfig did not reset cleanly: %+v", deleted)
+	}
+	if caps := mgr.Capabilities(t.Context()); caps.SemanticAvailable || caps.IndexedCount != 0 {
+		t.Fatalf("Capabilities after DeleteConfig = %+v", caps)
+	}
+}
+
+func assertExplicitDimensionsAndRunesImmutable(t *testing.T, mgr *search.Manager, adminID, baseURL string) {
+	t.Helper()
+	ctx := t.Context()
+	for name, attempt := range map[string]model.EmbeddingProviderConfig{
+		"reset_dims_to_zero": {
+			Enabled: true, BaseURL: baseURL, Model: "alt-embed-v2", Dimensions: 0, MaxInputRunes: 2000,
+		},
+		"omit_custom_max_input_runes": {
+			Enabled: true, BaseURL: baseURL, Model: "alt-embed-v2", Dimensions: 128, MaxInputRunes: 0,
+		},
+	} {
+		if _, err := mgr.SaveConfig(ctx, adminID, attempt); !errors.Is(err, search.ErrEmbeddingConfigImmutable) {
+			t.Fatalf("%s err = %v, want ErrEmbeddingConfigImmutable", name, err)
+		}
+	}
+	updated, err := mgr.SaveConfig(ctx, adminID, model.EmbeddingProviderConfig{
+		Enabled: true, BaseURL: baseURL, Model: "alt-embed-v2",
+		Dimensions: 128, MaxInputRunes: 2000, BatchSize: 20, Concurrency: 2,
+		QueryTimeoutMs: 4500, MinSimilarity: 0.45,
+	})
+	if err != nil || !updated.Config.Enabled || updated.Config.BatchSize != 20 {
+		t.Fatalf("mutable update after reconfigure = %+v err=%v", updated, err)
 	}
 }

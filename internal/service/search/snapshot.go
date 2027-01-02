@@ -376,26 +376,22 @@ func estimateEntryMemory(e *CatalogEntry, baseSize int64) int64 {
 	return size
 }
 
-// seriesPrefixKey derives a coarse series prefix key from a normalized title for diversity capping
-// in similar-game recommendations (e.g. "合金弹头 3 (无敌版)" -> "合金弹头").
+// seriesPrefixKey derives a coarse franchise stem from a normalized title for diversity capping
+// in similar-game recommendations (e.g. "恶魔城 苍月的十字架" -> "恶魔城",
+// "合金弹头3加强版" -> "合金弹头", "metal slug 3" -> "metal slug").
 func seriesPrefixKey(titleNorm string) string {
 	if titleNorm == "" {
 		return ""
 	}
-	// Strip parenthetical / bracketed suffixes first.
 	cleaned := stripBracketSuffix(titleNorm)
-	// Cut at common title subtitle separators (: - — /).
-	for _, sep := range []string{":", " - ", "—", "/"} {
-		if idx := strings.Index(cleaned, sep); idx > 0 {
-			cleaned = strings.TrimSpace(cleaned[:idx])
-		}
-	}
-	// Trim trailing digits, roman numerals, spaces, and punctuation.
+	cleaned = cutSubtitleSeparator(cleaned)
+	cleaned = cutFranchiseStem(cleaned)
+	cleaned = trimTrailingEditionToken(cleaned)
 	trimmed := strings.TrimRightFunc(cleaned, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsDigit(r) || unicode.IsPunct(r) || r == 'x'
+		return unicode.IsSpace(r) || unicode.IsDigit(r) || unicode.IsPunct(r)
 	})
 	if trimmed == "" {
-		return cleaned
+		return strings.TrimSpace(cleaned)
 	}
 	return trimmed
 }
@@ -407,4 +403,74 @@ func stripBracketSuffix(s string) string {
 		}
 	}
 	return s
+}
+
+func cutSubtitleSeparator(s string) string {
+	for _, sep := range []string{":", " - ", " -", "—", "/", "·", "~", "～"} {
+		if idx := strings.Index(s, sep); idx > 0 && nonSpaceRuneCount(s[:idx]) >= 2 {
+			s = strings.TrimSpace(s[:idx])
+		}
+	}
+	return s
+}
+
+func cutFranchiseStem(s string) string {
+	nonSpace := 0
+	hasLetter := false
+	hasCJK := false
+	for idx, r := range s {
+		if nonSpace >= 2 {
+			if hasLetter && r >= '0' && r <= '9' {
+				return strings.TrimSpace(s[:idx])
+			}
+			if hasCJK && (unicode.IsSpace(r) || isASCIILetter(r) || r == '-') {
+				return strings.TrimSpace(s[:idx])
+			}
+		}
+		if !unicode.IsSpace(r) {
+			nonSpace++
+		}
+		if unicode.IsLetter(r) {
+			hasLetter = true
+		}
+		if isCJKScript(r) {
+			hasCJK = true
+		}
+	}
+	return strings.TrimSpace(s)
+}
+
+func trimTrailingEditionToken(s string) string {
+	fields := strings.Fields(s)
+	if len(fields) < 2 {
+		return s
+	}
+	last := fields[len(fields)-1]
+	switch last {
+	case "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xx", "dx", "ex", "sp", "zero", "alpha":
+		return strings.Join(fields[:len(fields)-1], " ")
+	default:
+		return s
+	}
+}
+
+func nonSpaceRuneCount(s string) int {
+	count := 0
+	for _, r := range s {
+		if !unicode.IsSpace(r) {
+			count++
+		}
+	}
+	return count
+}
+
+func isASCIILetter(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+}
+
+func isCJKScript(r rune) bool {
+	return unicode.Is(unicode.Han, r) ||
+		unicode.Is(unicode.Hiragana, r) ||
+		unicode.Is(unicode.Katakana, r) ||
+		unicode.Is(unicode.Hangul, r)
 }

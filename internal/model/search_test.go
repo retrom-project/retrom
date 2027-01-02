@@ -19,16 +19,20 @@ func TestValidateEmbeddingProviderConfigDefaultsAndBounds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected valid config, got %v", err)
 	}
-	if valid.BaseURL != "https://api.cloudflare.com/client/v4/accounts/acct/ai/v1" ||
-		valid.APIKey != "cf-token-12345678" ||
-		valid.Model != "@cf/baai/bge-m3" ||
-		valid.Dimensions != 0 ||
-		valid.MaxInputRunes != DefaultEmbeddingMaxInputRunes ||
-		valid.BatchSize != DefaultEmbeddingBatchSize ||
-		valid.Concurrency != DefaultEmbeddingConcurrency ||
-		valid.QueryTimeoutMs != DefaultEmbeddingQueryTimeoutMs ||
-		valid.MinSimilarity != DefaultEmbeddingMinSimilarity {
-		t.Fatalf("unexpected normalized config: %+v", valid)
+	wantValid := EmbeddingProviderConfig{
+		Enabled:        true,
+		BaseURL:        "https://api.cloudflare.com/client/v4/accounts/acct/ai/v1",
+		APIKey:         "cf-token-12345678",
+		Model:          "@cf/baai/bge-m3",
+		Dimensions:     0,
+		MaxInputRunes:  DefaultEmbeddingMaxInputRunes,
+		BatchSize:      DefaultEmbeddingBatchSize,
+		Concurrency:    DefaultEmbeddingConcurrency,
+		QueryTimeoutMs: DefaultEmbeddingQueryTimeoutMs,
+		MinSimilarity:  0.38,
+	}
+	if valid != wantValid {
+		t.Fatalf("unexpected normalized config: got=%+v want=%+v", valid, wantValid)
 	}
 
 	// Local unauth Ollama URL with empty API key is valid.
