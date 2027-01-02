@@ -5,6 +5,14 @@ export type DirectoryLandingScrollSnapshot = {
   anchorTop?: number;
 };
 
+export type DirectoryTreeScrollSnapshot = {
+  scrollTop: number;
+  anchorDirectoryId?: string;
+  anchorOffset?: number;
+  collapsedGroups?: string[];
+  filterText?: string;
+};
+
 export type RouteScrollSnapshot = {
   href: string;
   scrollY: number;
@@ -36,6 +44,48 @@ export function normalizeScrollHref(href: string): string {
 
 export function normalizeAnchorTop(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.round(value) : undefined;
+}
+
+function normalizeCollapsedGroups(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const unique = new Set<string>();
+  for (const item of value) {
+    if (typeof item === "string" && item.length > 0) {
+      unique.add(item);
+    }
+  }
+  return unique.size > 0 ? [...unique] : undefined;
+}
+
+export function normalizeDirectoryTreeSnapshot(
+  value: unknown,
+): DirectoryTreeScrollSnapshot | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.scrollTop !== "number" || !Number.isFinite(record.scrollTop)) {
+    return undefined;
+  }
+  const anchorDirectoryId =
+    typeof record.anchorDirectoryId === "string" && record.anchorDirectoryId.length > 0
+      ? record.anchorDirectoryId
+      : undefined;
+  const anchorOffset = normalizeAnchorTop(record.anchorOffset);
+  const collapsedGroups = normalizeCollapsedGroups(record.collapsedGroups);
+  const filterText =
+    typeof record.filterText === "string" && record.filterText.length > 0
+      ? record.filterText
+      : undefined;
+  return {
+    scrollTop: Math.max(0, Math.round(record.scrollTop)),
+    ...(anchorDirectoryId ? { anchorDirectoryId } : {}),
+    ...(anchorOffset !== undefined ? { anchorOffset } : {}),
+    ...(collapsedGroups ? { collapsedGroups } : {}),
+    ...(filterText ? { filterText } : {}),
+  };
 }
 
 export function readSessionJson(key: string): unknown {

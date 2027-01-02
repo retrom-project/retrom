@@ -7,6 +7,7 @@ import type { LibraryViewMode } from "@/lib/use-view-mode";
 import type { LibrarySort } from "./api";
 import { LibraryDirectoryTree } from "./library-directory-tree";
 import { LibraryFilterFields } from "./library-filter-fields";
+import type { DirectoryTreeScrollController } from "./use-directory-tree-scroll";
 import type { FilterValues } from "./use-library-query";
 
 export function LibrarySheets({
@@ -15,6 +16,7 @@ export function LibrarySheets({
   values,
   directories,
   directoriesLoaded,
+  treeScroll,
   tags,
   tagsLoaded,
   onCloseFilters,
@@ -33,6 +35,7 @@ export function LibrarySheets({
   values: FilterValues;
   directories: Directory[];
   directoriesLoaded: boolean;
+  treeScroll?: DirectoryTreeScrollController;
   tags: Schema<"Tag">[];
   tagsLoaded: boolean;
   onCloseFilters: () => void;
@@ -82,8 +85,10 @@ export function LibrarySheets({
       >
         <LibraryDirectoryTree
           directories={directories}
+          directoriesLoaded={directoriesLoaded}
           selected={values.directory}
           showHeader={false}
+          scrollController={treeScroll}
           onSelect={onTreeDirectory}
         />
       </ResponsiveSheet>
