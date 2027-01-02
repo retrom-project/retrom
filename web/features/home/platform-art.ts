@@ -49,6 +49,7 @@ export const platformArtwork: Readonly<Record<string, string>> = {
   "love2d": "love2d",
   "lutro": "lutro",
   "lynx": "lynx",
+  "majiro": "majiro",
   "mastersystem": "mastersystem",
   "megadrive": "megadrive",
   "megaduck": "megaduck",

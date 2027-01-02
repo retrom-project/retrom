@@ -72,6 +72,7 @@ export const platformCategory: Readonly<Record<string, DirectoryCategory>> = {
   love2d: "runtime",
   lutro: "runtime",
   lynx: "handheld",
+  majiro: "visual-novel",
   mastersystem: "console",
   megadrive: "console",
   megaduck: "handheld",

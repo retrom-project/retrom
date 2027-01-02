@@ -578,61 +578,71 @@ it("omits the launch scheme grid cell when a QLIE project has no launch schemes"
   });
 });
 
-it("shows LaunchSchemeSelector for entryless N2System projects and hides managed overlay fields", async () => {
-  mocks.catalog = overlayCatalog("n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT",
-    ["auto", "gbk", "sjis", "utf8"], true);
-  const original: Schema<"RuntimeConfig"> = {
-    content: { kind: "N2SYSTEM_PROJECT" }, cores: { n2system: { options: { textEncoding: "auto" } } },
-  };
-  const patched: Schema<"RuntimeConfig"> = {
-    content: { kind: "N2SYSTEM_PROJECT" },
-    cores: { n2system: { options: {
-      textEncoding: "gbk", overlayRoot: ".retrom/patches/chs", overlayFontPath: ".retrom/patches/chs/font.ttf",
-    } } },
-  };
-  mocks.post.mockResolvedValue({
-    data: { selectedId: "original", items: [
-      { id: "original", label: "原版资源", configuration: original },
-      { id: ".retrom/patches/chs", label: "简中汉化补丁", configuration: patched },
-    ] },
-    response: new Response(),
-  });
-  const onChange = vi.fn();
-  render(<RuntimeConfigEditor coreId="n2system" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-    value={original} gameId="n2system-game" coreIds={["n2system"]} files={[]} onChange={onChange} />);
-  expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
-  expect(screen.getByText("N2System 游戏项目")).toBeInTheDocument();
-  const selector = await screen.findByRole("combobox", { name: "启动方案" });
-  expect(selector).toHaveValue("original");
-  await waitFor(() => {
-    expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
-  });
-  expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid"));
-  fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
-  expect(onChange).toHaveBeenCalledWith(patched);
-});
+it.each([
+  ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", "N2System 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
+  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", "Majiro 游戏项目", ["auto", "cp932", "gbk", "utf-8"]],
+] as const)(
+  "shows LaunchSchemeSelector for entryless %s projects and hides managed overlay fields",
+  async (id, platformName, coreName, kind, kindLabel, encodings) => {
+    mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
+    const original: Schema<"RuntimeConfig"> = {
+      content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } },
+    };
+    const patched: Schema<"RuntimeConfig"> = {
+      content: { kind },
+      cores: { [id]: { options: {
+        textEncoding: "gbk", overlayRoot: ".retrom/patches/chs", overlayFontPath: ".retrom/patches/chs/font.ttf",
+      } } },
+    };
+    mocks.post.mockResolvedValue({
+      data: { selectedId: "original", items: [
+        { id: "original", label: "原版资源", configuration: original },
+        { id: ".retrom/patches/chs", label: "简中汉化补丁", configuration: patched },
+      ] },
+      response: new Response(),
+    });
+    const onChange = vi.fn();
+    render(<RuntimeConfigEditor coreId={id} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={original} gameId={`${id}-game`} coreIds={[id]} files={[]} onChange={onChange} />);
+    expect(screen.queryByLabelText("入口文件")).not.toBeInTheDocument();
+    expect(screen.getByText(kindLabel)).toBeInTheDocument();
+    const selector = await screen.findByRole("combobox", { name: "启动方案" });
+    expect(selector).toHaveValue("original");
+    await waitFor(() => {
+      expect(screen.queryByRole("textbox", { name: "资源覆盖目录" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: "覆盖字体路径" })).not.toBeInTheDocument();
+    });
+    expect(selector.closest(".form-grid")).toBe(screen.getByRole("combobox", { name: "脚本文字编码" }).closest(".form-grid"));
+    fireEvent.change(selector, { target: { value: ".retrom/patches/chs" } });
+    expect(onChange).toHaveBeenCalledWith(patched);
+  },
+);
 
-it("omits the launch scheme grid cell when an N2System project has no launch schemes", async () => {
-  mocks.catalog = overlayCatalog("n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT",
-    ["auto", "gbk", "sjis", "utf8"], true);
-  mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
-  const onChange = vi.fn();
-  render(<RuntimeConfigEditor coreId="n2system" onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
-    value={{ content: { kind: "N2SYSTEM_PROJECT" }, cores: { n2system: { options: { textEncoding: "auto" } } } }}
-    gameId="single-n2system" coreIds={["n2system"]} files={[]} onChange={onChange} />);
-  await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
-  const encoding = screen.getByRole("combobox", { name: "脚本文字编码" });
-  const optionGrid = encoding.closest(".form-grid");
-  expect(optionGrid?.children).toHaveLength(3);
-  expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
-  expect(screen.getByRole("textbox", { name: "资源覆盖目录" })).toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
-  fireEvent.change(encoding, { target: { value: "gbk" } });
-  expect(onChange).toHaveBeenLastCalledWith({
-    content: { kind: "N2SYSTEM_PROJECT" }, cores: { n2system: { options: { textEncoding: "gbk" } } },
-  });
-});
+it.each([
+  ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
+  ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", ["auto", "cp932", "gbk", "utf-8"]],
+] as const)(
+  "omits the launch scheme grid cell when a %s project has no launch schemes",
+  async (id, platformName, coreName, kind, encodings) => {
+    mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
+    mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
+    const onChange = vi.fn();
+    render(<RuntimeConfigEditor coreId={id} onCoreChange={vi.fn()} version={1} onUploaded={vi.fn()}
+      value={{ content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } } }}
+      gameId={`single-${id}`} coreIds={[id]} files={[]} onChange={onChange} />);
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    const encoding = screen.getByRole("combobox", { name: "脚本文字编码" });
+    const optionGrid = encoding.closest(".form-grid");
+    expect(optionGrid?.children).toHaveLength(3);
+    expect(optionGrid?.querySelector(".launch-scheme-selector")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "资源覆盖目录" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
+    fireEvent.change(encoding, { target: { value: "gbk" } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      content: { kind }, cores: { [id]: { options: { textEncoding: "gbk" } } },
+    });
+  },
+);
 
 function tyranoCatalog(): Schema<"RuntimeCatalog"> {
   return {

@@ -142,28 +142,34 @@ it("presents Dolphin Wii controller choices in Chinese while preserving option v
   expect(onChange).toHaveBeenLastCalledWith({});
 });
 
-it("presents N2System text encoding and overlay fields in Chinese", () => {
-  const fields = optionDescriptors({
-    required: ["textEncoding"],
-    properties: {
-      textEncoding: {type: "string", enum: ["auto", "gbk", "sjis", "utf8"]},
-      overlayRoot: {type: "string"},
-      overlayFontPath: {type: "string"},
-    },
-  });
-  const onChange = vi.fn();
-  render(<RuntimeOptionFields fields={fields} options={{textEncoding: "auto"}} onChange={onChange} />);
-  const encoding = screen.getByRole("combobox", {name: "脚本文字编码"});
-  expect(within(encoding).getByRole("option", {name: "自动识别（推荐）"})).toHaveValue("auto");
-  expect(within(encoding).getByRole("option", {name: "简体中文（GBK）"})).toHaveValue("gbk");
-  expect(within(encoding).getByRole("option", {name: "日文（Shift-JIS）"})).toHaveValue("sjis");
-  expect(within(encoding).getByRole("option", {name: "UTF-8"})).toHaveValue("utf8");
-  const overlayRoot = screen.getByRole("textbox", {name: "资源覆盖目录"});
-  const overlayFontPath = screen.getByRole("textbox", {name: "覆盖字体路径"});
-  fireEvent.change(encoding, {target: {value: "gbk"}});
-  expect(onChange).toHaveBeenLastCalledWith({textEncoding: "gbk"});
-  fireEvent.change(overlayRoot, {target: {value: "patch/chs"}});
-  expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", overlayRoot: "patch/chs"});
-  fireEvent.change(overlayFontPath, {target: {value: "patch/chs/font.ttf"}});
-  expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", overlayFontPath: "patch/chs/font.ttf"});
-});
+it.each([
+  ["N2System", ["auto", "gbk", "sjis", "utf8"], "sjis", "日文（Shift-JIS）", "utf8"],
+  ["Majiro", ["auto", "cp932", "gbk", "utf-8"], "cp932", "日文（CP932）", "utf-8"],
+] as const)(
+  "presents %s text encoding and overlay fields in Chinese",
+  (_name, encodings, jpValue, jpLabel, utf8Value) => {
+    const fields = optionDescriptors({
+      required: ["textEncoding"],
+      properties: {
+        textEncoding: {type: "string", enum: [...encodings]},
+        overlayRoot: {type: "string"},
+        overlayFontPath: {type: "string"},
+      },
+    });
+    const onChange = vi.fn();
+    render(<RuntimeOptionFields fields={fields} options={{textEncoding: "auto"}} onChange={onChange} />);
+    const encoding = screen.getByRole("combobox", {name: "脚本文字编码"});
+    expect(within(encoding).getByRole("option", {name: "自动识别（推荐）"})).toHaveValue("auto");
+    expect(within(encoding).getByRole("option", {name: "简体中文（GBK）"})).toHaveValue("gbk");
+    expect(within(encoding).getByRole("option", {name: jpLabel})).toHaveValue(jpValue);
+    expect(within(encoding).getByRole("option", {name: "UTF-8"})).toHaveValue(utf8Value);
+    const overlayRoot = screen.getByRole("textbox", {name: "资源覆盖目录"});
+    const overlayFontPath = screen.getByRole("textbox", {name: "覆盖字体路径"});
+    fireEvent.change(encoding, {target: {value: "gbk"}});
+    expect(onChange).toHaveBeenLastCalledWith({textEncoding: "gbk"});
+    fireEvent.change(overlayRoot, {target: {value: "patch/chs"}});
+    expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", overlayRoot: "patch/chs"});
+    fireEvent.change(overlayFontPath, {target: {value: "patch/chs/font.ttf"}});
+    expect(onChange).toHaveBeenLastCalledWith({textEncoding: "auto", overlayFontPath: "patch/chs/font.ttf"});
+  },
+);
