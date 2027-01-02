@@ -63,6 +63,7 @@ export function usePlayerSession(
   const [step, setStep] = useState("正在准备运行环境…");
   // The runtime keeps retrying reads that need the network; the game resumes by itself when it returns.
   const [networkWaiting, setNetworkWaiting] = useState(false);
+  const [slowLoading, setSlowLoading] = useState(false);
   const [startupInteraction, setStartupInteraction] = useState<RuntimeStartupInteractionV1 | null>(null);
   const [tasks, setTasks] = useState<RuntimeStartupTaskV1[]>([]);
   const [startupTransfer, setStartupTransfer] = useState<StartupTransferSnapshot | null>(null);
@@ -87,6 +88,7 @@ export function usePlayerSession(
       waitingNetwork = false;
       transfer.reset();
       setNetworkWaiting(false);
+      setSlowLoading(false);
       setError(runtimeFailureMessage(failure));
       logRuntimeFailure(failure);
     }
@@ -129,6 +131,9 @@ export function usePlayerSession(
         case "CONTENT_NETWORK":
           receiveNetworkState(event.state);
           return;
+        case "CONTENT_LOADING":
+          setSlowLoading(event.state === "LOADING");
+          return;
         case "FATAL_ERROR":
           receiveFatalFailure(event.failure);
           return;
@@ -147,6 +152,7 @@ export function usePlayerSession(
       try {
         setState("MOUNTING");
         setError("");
+        setSlowLoading(false);
         setStartupInteraction(null);
         transfer.reset();
         const providerTask: RuntimeStartupTaskV1 = { id: "host:provider-module", kind: "PROVIDER_MODULE", state: "RUNNING", progress: null };
@@ -195,6 +201,7 @@ export function usePlayerSession(
       transfer.dispose();
       runtime.current = null;
       setNetworkWaiting(false);
+      setSlowLoading(false);
       if (!instance) {
         controller.abort();
         return;
@@ -224,7 +231,7 @@ export function usePlayerSession(
         .finally(() => controller.abort());
     };
   }, [run, restore, userId, contentLoading, canStart, restartKey]);
-  return { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, startupInteraction };
+  return { mount, runtime, state, error, availability, step, tasks, startupTransfer, networkWaiting, slowLoading, startupInteraction };
 }
 
 function createStartupTransferController(
