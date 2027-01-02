@@ -348,4 +348,46 @@ describe("PlayerDebugPanel", () => {
       "NVIDIA GeForce RTX 4070",
     );
   });
+
+  it("displays observable textDiagnostics status and exports it verbatim in full debug report", async () => {
+    const textDiagnostics = {
+      observable: true,
+      sampleCount: 12,
+      surfaces: { dialogue: 8, bitmap_font: 4 },
+      missingGlyphCount: 0,
+      replacementCharCount: 0,
+      mojibakeAnomalyCount: 0,
+      bitmapFontGlyphs: { "System24.fnt": { geometry: "127x191", glyphs: 34, missing: 0 } },
+      recentAnomalies: [],
+    };
+    const runtime = {
+      current: {
+        getFrameCount: () => 60,
+        getCanvas: () => null,
+        getDiagnosticSnapshot: vi.fn(async () => ({
+          targetId: "nexas",
+          videoFilter: { mode: "original", webglActive: false },
+          textDiagnostics,
+        })),
+      } as unknown as PlayerRuntimeV1,
+    };
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    const { container } = render(
+      <PlayerDebugPanel open runtime={runtime} envelope={fixtureEnvelope()} state="RUNNING" volume={1} />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const right = container.querySelector(".player-debug-panel.is-right");
+    expect(right).toHaveTextContent("文本与编码");
+    expect(right).toHaveTextContent("正常 · 采样 12 · 点阵字体 1");
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "复制完整诊断" }));
+    });
+    const exported = JSON.parse(writeText.mock.calls[0][0] as string) as Record<string, unknown>;
+    expect((exported.coreDiagnostics as Record<string, unknown>).textDiagnostics).toEqual(textDiagnostics);
+  });
 });

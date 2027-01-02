@@ -43,6 +43,7 @@ import { EMPTY_SAVE_SYNC_METRICS } from "./use-save-session";
 import { AudioLevelChart, FpsSparklineChart, NetworkThroughputChart } from "./player-debug-charts";
 import { PlayerDiagnosticsExport, PlayerStorageSaveDebug } from "./player-debug-extras";
 import { PlayerInputDebug } from "./player-input-debug";
+import { extractTextDiagnostics, type TextDiagnosticsSnapshot } from "./player-text-debug";
 
 type DebugTelemetryState = {
   metrics: PlayerDebugMetrics | null;
@@ -369,6 +370,7 @@ function formatCanvasResolution(metrics: PlayerDebugMetrics | null): string {
 }
 
 const CORE_DIAGNOSTIC_TIMEOUT_MS = 2_000;
+const TEXT_DIAGNOSTICS_REFRESH_INTERVAL_MS = 1_000;
 
 async function readCoreDiagnostics(runtime: PlayerRuntimeV1 | null): Promise<Record<string, unknown> | null> {
   if (!runtime?.getDiagnosticSnapshot) {
@@ -390,6 +392,40 @@ async function readCoreDiagnostics(runtime: PlayerRuntimeV1 | null): Promise<Rec
       window.clearTimeout(timer);
     }
   }
+}
+
+function useTextDiagnostics(
+  open: boolean,
+  ready: boolean,
+  runtime: RefObject<PlayerRuntimeV1 | null>,
+): TextDiagnosticsSnapshot | null {
+  const [snapshot, setSnapshot] = useState<TextDiagnosticsSnapshot | null>(null);
+  useEffect(() => {
+    if (!open || !ready) {
+      return;
+    }
+    let cancelled = false;
+    let inFlight = false;
+    const refresh = () => {
+      if (document.hidden || inFlight) {
+        return;
+      }
+      inFlight = true;
+      void readCoreDiagnostics(runtime.current).then((coreDiag) => {
+        inFlight = false;
+        if (!cancelled) {
+          setSnapshot(extractTextDiagnostics(coreDiag));
+        }
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, TEXT_DIAGNOSTICS_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [open, ready, runtime]);
+  return open && ready ? snapshot : null;
 }
 
 export function PlayerDebugPanel({
@@ -418,6 +454,7 @@ export function PlayerDebugPanel({
     usePlayerDebugTelemetry(open, ready, paused, runtime, hostNetwork, networkWaiting);
   const quota = useStorageQuota(open);
   const renderer = useWebGlRenderer(open, ready);
+  const textDiagnostics = useTextDiagnostics(open, ready, runtime);
 
   if (!open) {
     return null;
@@ -528,7 +565,13 @@ export function PlayerDebugPanel({
             inputSnapshotRef.current = snapshot;
           }}
         />
-        <PlayerStorageSaveDebug network={network} quota={quota} save={saveDiagnostics} nowMs={wallNowMs} />
+        <PlayerStorageSaveDebug
+          network={network}
+          quota={quota}
+          save={saveDiagnostics}
+          textDiagnostics={textDiagnostics}
+          nowMs={wallNowMs}
+        />
         <PlayerDiagnosticsExport logs={logs} buildReport={buildReport} />
       </aside>
     </>
