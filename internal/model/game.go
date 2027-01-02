@@ -116,30 +116,34 @@ type PreparedGame struct {
 
 type (
 	Page[T any] struct {
-		Items  []T   `json:"items"`
-		Total  int64 `json:"total"`
-		Offset int   `json:"offset"`
-		Limit  int   `json:"limit"`
+		Items      []T         `json:"items"`
+		Total      int64       `json:"total"`
+		Offset     int         `json:"offset"`
+		Limit      int         `json:"limit"`
+		SearchMeta *SearchMeta `json:"searchMeta,omitempty"`
 	}
 	List[T any] struct {
 		Items []T `json:"items"`
 	}
 	Query struct {
-		Offset       int
-		Limit        int
-		Search       string
-		DirectoryID  string
-		PlatformID   string
-		TagID        string
-		FolderID     string
-		Unclassified bool
-		Favorite     bool
-		GroupByGame  bool
-		IncludeNSFW  bool
-		Status       string
-		Kind         string
-		Sort         string
-		AfterMs      *int64
-		BeforeMs     *int64
+		Offset        int
+		Limit         int
+		Search        string
+		DirectoryID   string
+		PlatformID    string
+		TagID         string
+		TagIDs        []string
+		ExcludeTagIDs []string
+		SearchMode    string
+		FolderID      string
+		Unclassified  bool
+		Favorite      bool
+		GroupByGame   bool
+		IncludeNSFW   bool
+		Status        string
+		Kind          string
+		Sort          string
+		AfterMs       *int64
+		BeforeMs      *int64
 	}
 )

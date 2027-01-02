@@ -23,7 +23,7 @@ var schemaPolicyQueries = map[string]string{
  ('scan_progress_tab'),('tag_tab'),('game_tag_tab'),('favorite_tab'),('favorite_folder_tab'),
  ('favorite_folder_game_tab'),('play_room_tab'),('game_translation_tab'),
  ('user_input_profile_tab'),('backup_object_tab'),('backup_object_chunk_tab'),
- ('app_kv_tab'),('app_log_tab'),('schema_migrations_tab')),
+ ('app_kv_tab'),('app_log_tab'),('game_embedding_tab'),('schema_migrations_tab')),
  actual(name) AS (SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
  WHERE n.nspname='public' AND c.relkind='r')
  SELECT count(*) FROM ((SELECT * FROM expected EXCEPT SELECT * FROM actual)
