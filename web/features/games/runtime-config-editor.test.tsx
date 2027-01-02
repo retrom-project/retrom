@@ -508,6 +508,7 @@ it.each([
   ["n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT", "N2System 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
   ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", "Majiro 游戏项目", ["auto", "cp932", "gbk", "utf-8"]],
   ["nexas", "NeXAS", "opennexas", "OpenNeXAS", "NEXAS_PROJECT", "NeXAS 游戏项目", ["auto", "big5", "cp932", "gbk", "utf8"]],
+  ["advhd", "AdvHD", "advhd", "AdvHD (CrySirror)", "ADVHD_PROJECT", "AdvHD 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
 ] as const)(
   "shows LaunchSchemeSelector for entryless %s projects and hides managed overlay fields",
   async (platformId, platformName, coreId, coreName, kind, kindLabel, encodings) => {
@@ -550,6 +551,7 @@ it.each([
   ["n2system", "N2System", "n2system", "N2System (CrySirror)", "N2SYSTEM_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
   ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", ["auto", "cp932", "gbk", "utf-8"]],
   ["nexas", "NeXAS", "opennexas", "OpenNeXAS", "NEXAS_PROJECT", ["auto", "big5", "cp932", "gbk", "utf8"]],
+  ["advhd", "AdvHD", "advhd", "AdvHD (CrySirror)", "ADVHD_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
 ] as const)(
   "omits the launch scheme grid cell when a %s project has no launch schemes",
   async (platformId, platformName, coreId, coreName, kind, encodings) => {

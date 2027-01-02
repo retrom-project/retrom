@@ -389,6 +389,23 @@ func TestReplacementRetainsNexasOptionsWithoutEntryFile(t *testing.T) {
 	}
 }
 
+func TestReplacementRetainsAdvHDOptionsWithoutEntryFile(t *testing.T) {
+	t.Parallel()
+	previous := json.RawMessage(`{"cores":{"advhd":{"options":{"textEncoding":"gbk"}}},` +
+		`"content":{"kind":"ADVHD_PROJECT"}}`)
+	next := json.RawMessage(`{"cores":{"advhd":{"options":{"textEncoding":"auto"}}},` +
+		`"content":{"kind":"ADVHD_PROJECT"}}`)
+	result, err := retainReviewerSelections(previous, next, replacementFiles("Rio.arc", "Script.arc", "Chip.arc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, cores := decodeConfig(t, result)
+	options := cores["advhd"]["options"]
+	if content["kind"] != "ADVHD_PROJECT" || content["entryFile"] != "" || options["textEncoding"] != "gbk" {
+		t.Fatalf("AdvHD reviewer options lost: %s", result)
+	}
+}
+
 func TestReplacementMergesOptionsWithoutCopyingFileReferences(t *testing.T) {
 	t.Parallel()
 	previous := json.RawMessage(`{"cores":{"fbneo":{"parentFiles":["old.zip"],"options":{"region":"jp"}}},` +
@@ -507,6 +524,18 @@ func TestReplacementPreservesNewPatchOverlayManagedOptions(t *testing.T) {
 		nexasUnpatched := json.RawMessage(`{"cores":{"opennexas":{"options":{"textEncoding":"auto"}}},` +
 			`"content":{"kind":"NEXAS_PROJECT"}}`)
 		options := retainedCoreOptions(t, nexasPatched, nexasUnpatched, "opennexas", "game/Script.pac")
+		assertOptionEquals(t, options, "textEncoding", "auto")
+		assertOptionEquals(t, options, "overlayRoot", nil)
+		assertOptionEquals(t, options, "overlayFontPath", nil)
+	})
+
+	t.Run("advhd managed overlay change drops stale overlay options across schemes", func(t *testing.T) {
+		advhdPatched := json.RawMessage(`{"cores":{"advhd":{"options":{"textEncoding":"gbk",` +
+			`"overlayRoot":"game/.retrom/patches/cn","overlayFontPath":"game/.retrom/patches/cn/font.ttf"}}},` +
+			`"content":{"kind":"ADVHD_PROJECT"}}`)
+		advhdUnpatched := json.RawMessage(`{"cores":{"advhd":{"options":{"textEncoding":"auto"}}},` +
+			`"content":{"kind":"ADVHD_PROJECT"}}`)
+		options := retainedCoreOptions(t, advhdPatched, advhdUnpatched, "advhd", "game/Rio.arc", "game/Script.arc")
 		assertOptionEquals(t, options, "textEncoding", "auto")
 		assertOptionEquals(t, options, "overlayRoot", nil)
 		assertOptionEquals(t, options, "overlayFontPath", nil)

@@ -146,6 +146,7 @@ it.each([
   ["N2System", ["auto", "gbk", "sjis", "utf8"], "sjis", "日文（Shift-JIS）", "utf8"],
   ["Majiro", ["auto", "cp932", "gbk", "utf-8"], "cp932", "日文（CP932）", "utf-8"],
   ["NeXAS", ["auto", "big5", "cp932", "gbk", "utf8"], "cp932", "日文（CP932）", "utf8"],
+  ["AdvHD", ["auto", "gbk", "sjis", "utf8"], "sjis", "日文（Shift-JIS）", "utf8"],
 ] as const)(
   "presents %s text encoding and overlay fields in Chinese",
   (_name, encodings, jpValue, jpLabel, utf8Value) => {

@@ -192,6 +192,7 @@ it.each([
   ["n2system", "N2System", "n2system", "N2System (CrySirror)"],
   ["majiro", "Majiro", "majiro", "Majiro (Tyranor-Next-Majiro)"],
   ["nexas", "NeXAS", "opennexas", "OpenNeXAS"],
+  ["advhd", "AdvHD", "advhd", "AdvHD (CrySirror)"],
 ])("classifies %s under visual novels and recommends its directory when installed", (id, name, coreId, coreName) => {
   expect(categoryForPlatform(id)).toBe("visual-novel");
   expect(categoryLabelForPlatform(id)).toBe("视觉小说");

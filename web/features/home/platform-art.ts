@@ -1,5 +1,6 @@
 export const platformArtwork: Readonly<Record<string, string>> = {
   "3do": "3do",
+  "advhd": "advhd",
   "ai5win": "ai5win",
   "amiga": "amiga",
   "amigacd32": "amigacd32",
