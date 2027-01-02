@@ -4,6 +4,7 @@ import { AppIcon } from "@/components/app-icon";
 import { LibraryViewToggle } from "@/components/library-view-toggle";
 import { ResponsiveSheet } from "@/components/responsive-sheet";
 import type { LibraryViewMode } from "@/lib/use-view-mode";
+import type { LibrarySort } from "./api";
 import { LibraryDirectoryTree } from "./library-directory-tree";
 import { LibraryFilterFields } from "./library-filter-fields";
 import type { FilterValues } from "./use-library-query";
@@ -20,7 +21,11 @@ export function LibrarySheets({
   onCloseTabletTree,
   onSheetDirectory,
   onTreeDirectory,
-  onTag,
+  onAddTag,
+  onRemoveTag,
+  onAddExcludeTag,
+  onRemoveExcludeTag,
+  onToggleHideHack,
   onSort,
 }: {
   filtersOpen: boolean;
@@ -34,8 +39,12 @@ export function LibrarySheets({
   onCloseTabletTree: () => void;
   onSheetDirectory: (value: string) => void;
   onTreeDirectory: (value: string) => void;
-  onTag: (value: string) => void;
-  onSort: (value: "title" | "recent") => void;
+  onAddTag: (id: string) => void;
+  onRemoveTag: (id: string) => void;
+  onAddExcludeTag: (id: string) => void;
+  onRemoveExcludeTag: (id: string) => void;
+  onToggleHideHack: () => void;
+  onSort: (value: LibrarySort) => void;
 }) {
   return (
     <>
@@ -43,14 +52,21 @@ export function LibrarySheets({
         <div className="library-filter-sheet">
           <LibraryFilterFields
             directory={values.directory}
-            tag={values.tag}
+            tagIds={values.tagIds}
+            excludeTagIds={values.excludeTagIds}
             sort={values.sort}
+            hasQuery={values.q.trim().length > 0}
             directories={directories}
             directoriesLoaded={directoriesLoaded}
             tags={tags}
             tagsLoaded={tagsLoaded}
+            showSelectedChips
             onDirectory={onSheetDirectory}
-            onTag={onTag}
+            onAddTag={onAddTag}
+            onRemoveTag={onRemoveTag}
+            onAddExcludeTag={onAddExcludeTag}
+            onRemoveExcludeTag={onRemoveExcludeTag}
+            onToggleHideHack={onToggleHideHack}
             onSort={onSort}
           />
         </div>

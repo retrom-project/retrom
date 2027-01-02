@@ -6,7 +6,12 @@ import { SyncedSelect } from "@/components/synced-select";
 import type { Directory, Tag } from "@/lib/api/types";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
 import { useSyncedSearch } from "@/lib/use-synced-search";
+import type { LibrarySort } from "@/features/library/api";
 import type { FilterValues } from "@/features/library/use-library-query";
+
+function isAdminSort(value: string): value is LibrarySort {
+  return value === "title" || value === "recent" || value === "relevance";
+}
 
 export function AdminGameFilters({
   values,
@@ -31,7 +36,14 @@ export function AdminGameFilters({
   const [sheetOpen, setSheetOpen] = useState(false);
   const commitQuery = useCallback((q: string) => onApply({ q }), [onApply]);
   const search = useSyncedSearch(values.q, commitQuery);
-  const activeCount = (values.directory ? 1 : 0) + (values.tag ? 1 : 0) + (values.sort !== "title" ? 1 : 0);
+  const hasQuery = values.q.trim().length > 0;
+  const defaultSort: LibrarySort = hasQuery ? "relevance" : "title";
+  const selectedTag = values.tagIds[0] ?? "";
+  const activeCount =
+    (values.directory ? 1 : 0) +
+    values.tagIds.length +
+    values.excludeTagIds.length +
+    (values.sort !== defaultSort ? 1 : 0);
 
   const selects = (
     <>
@@ -53,12 +65,12 @@ export function AdminGameFilters({
         <SyncedSelect
           ariaLabel="标签"
           disabled={disabled}
-          value={values.tag}
+          value={selectedTag}
           options={tags}
           loaded={tagsLoaded}
           emptyLabel="所有标签"
           unavailableLabel="已失效标签"
-          onChange={(tag) => onApply({ tag })}
+          onChange={(tagId) => onApply({ tagIds: tagId ? [tagId] : [] })}
         />
       </label>
       <label>
@@ -67,8 +79,13 @@ export function AdminGameFilters({
           aria-label="排列顺序"
           disabled={disabled}
           value={values.sort}
-          onChange={(event) => onApply({ sort: event.target.value === "recent" ? "recent" : "title" })}
+          onChange={(event) => {
+            if (isAdminSort(event.target.value)) {
+              onApply({ sort: event.target.value });
+            }
+          }}
         >
+          {hasQuery ? <option value="relevance">相关度</option> : null}
           <option value="title">名称排序</option>
           <option value="recent">最近游玩</option>
         </select>
@@ -131,7 +148,15 @@ export function AdminGameFilters({
                   type="button"
                   className="button secondary"
                   disabled={disabled}
-                  onClick={() => onApply({ directory: "", tag: "", sort: "title", platform: "" })}
+                  onClick={() =>
+                    onApply({
+                      directory: "",
+                      tagIds: [],
+                      excludeTagIds: [],
+                      sort: defaultSort,
+                      platform: "",
+                    })
+                  }
                 >
                   清除筛选
                 </button>

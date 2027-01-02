@@ -1,8 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useMemo, useRef } from "react";
 import { useHorizontalWheel } from "@/lib/use-horizontal-wheel";
-import { useToast } from "@/components/toast-provider";
 import { PageHeader, EmptyState } from "@/components/ui";
 import { ResourceState } from "@/components/resource-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -14,32 +12,43 @@ import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useResource } from "@/lib/use-resource";
 import { useWindowedResource } from "@/lib/use-windowed-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
-import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
 import { useListScrollRestoreSync, useListScrollRestoreTarget } from "@/lib/use-list-scroll-restore";
 import { shouldShowLetterIndex } from "@/lib/letter-sections";
-import { loadGameLetters, loadGames, toggleFavorite } from "@/features/library/api";
+import { loadGameLetters, loadGames, type LibrarySort } from "@/features/library/api";
 import type { Game, Schema } from "@/lib/api/types";
-import type { ListFilters } from "@/features/library/library-browser";
+import type { LibrarySearchMode, ListFilters } from "@/features/library/use-library-query";
+import { useProgressiveSearch } from "@/features/library/use-progressive-search";
 import { FavoriteFilters } from "./favorite-filters";
 import { FolderManager } from "./folder-manager";
 import { FavoriteCard } from "./favorite-card";
 import { FavoriteListRow } from "./favorite-list-row";
 import { FavoriteCollectionDialog } from "./favorite-collection-dialog";
+import {
+  favoritesHref,
+  toFavoriteFilter,
+  toFavoriteLetters,
+  useFavoriteFilterState,
+  useFavoriteSelection,
+} from "./use-favorite-library";
 
 function useFavoriteData(
   query: string,
+  searchMode: LibrarySearchMode,
   folder: string,
-  sort: "recent" | "title",
+  sort: LibrarySort,
   initialOffset: number,
   viewMode: LibraryViewMode,
   collectionRef: React.RefObject<HTMLDivElement | null>,
   onOffsetChange: (offset: number) => void,
 ) {
-  const initialHref = favoritesHref({ q: query, folder, sort, offset: initialOffset });
+  const initialHref = favoritesHref({ q: query, searchMode, folder, sort, offset: initialOffset });
   const restore = useListScrollRestoreTarget<Schema<"GamePage">>(initialHref, true);
-  const filterParams = useMemo(() => toFavoriteFilter(query, folder, sort), [query, folder, sort]);
+  const filterParams = useMemo(
+    () => toFavoriteFilter(query, searchMode, folder, sort),
+    [query, searchMode, folder, sort],
+  );
   const loader = useCallback(
     ({ offset, limit, signal }: PageRequest) =>
       loadGames("favorites", { ...filterParams, offset, limit }, signal),
@@ -64,7 +73,7 @@ function useFavoriteData(
     lettersEnabled && lettersResource.loading && restore.initialLetters === null;
   const captureBeforeNavigate = useListScrollRestoreSync({
     restoreTarget: restore.restoreTarget,
-    href: favoritesHref({ q: query, folder, sort, offset: games.base }),
+    href: favoritesHref({ q: query, searchMode, folder, sort, offset: games.base }),
     viewMode,
     enabled: true,
     page: games.data,
@@ -92,121 +101,65 @@ function useFavoriteData(
     lettersResource.reload();
   }, [games, lettersResource]);
 
-  return { games, letters, lettersResource, reload, showLetterRail, jump, captureBeforeNavigate };
+  return { games, letters, reload, showLetterRail, jump, captureBeforeNavigate };
 }
 
 export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
   const batchRail = useHorizontalWheel<HTMLDivElement>();
   const phone = usePhoneLayout();
   const [viewMode, setViewMode] = useLibraryViewMode();
-  const [queryInput, setQueryInput] = useState(initial.q ?? "");
-  const query = useDebouncedValue(queryInput, 220);
-  const [folder, setFolder] = useState(initial.folderId ?? "");
-  const [sort, setSort] = useState<"recent" | "title">(initial.sort === "title" ? "title" : "recent");
   const initialOffset = Math.max(0, Number(initial.offset) || 0);
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [organizing, setOrganizing] = useState<string[] | null>(null);
-  const [removing, setRemoving] = useState<string[] | null>(null);
-  const { notify } = useToast();
-  const [busy, setBusy] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const router = useRouter();
   const collectionRef = useRef<HTMLDivElement>(null);
 
-  const syncUrl = useCallback(
-    (next: { q?: string; folder?: string; sort?: "recent" | "title"; offset?: number }) => {
-      router.replace(
-        favoritesHref({
-          q: next.q ?? query,
-          folder: next.folder ?? folder,
-          sort: next.sort ?? sort,
-          offset: next.offset ?? 0,
-        }),
-        { scroll: false },
-      );
-    },
-    [query, folder, sort, router],
-  );
-
-  const lastSyncedQuery = useRef(initial.q ?? "");
-  useEffect(() => {
-    if (query === lastSyncedQuery.current) {
-      return;
-    }
-    lastSyncedQuery.current = query;
-    syncUrl({ q: query, offset: 0 });
-  }, [query, syncUrl]);
-
-  const handleOffsetChange = useCallback(
-    (offset: number) => {
-      const url = favoritesHref({ q: query, folder, sort, offset });
-      window.history.replaceState(window.history.state, "", url);
-    },
-    [query, folder, sort],
-  );
+  const filters = useFavoriteFilterState(initial);
   const { games, letters, reload, showLetterRail, jump, captureBeforeNavigate } = useFavoriteData(
-    query,
-    folder,
-    sort,
+    filters.query,
+    filters.searchMode,
+    filters.folder,
+    filters.sort,
     initialOffset,
     viewMode,
     collectionRef,
-    handleOffsetChange,
+    filters.handleOffsetChange,
   );
-  const returnTo = favoritesHref({ q: query, folder, sort, offset: games.base });
+  const sel = useFavoriteSelection(reload, games.reload);
 
-  function changed() {
-    reload();
-    setRevision((value) => value + 1);
-    setSelected([]);
-    setSelecting(false);
-    setOrganizing(null);
-    setRemoving(null);
-  }
+  const handleCommitSearch = useCallback(
+    (nextQ: string, nextMode: LibrarySearchMode) =>
+      filters.commitSearch(nextQ, nextMode, sel.clearSelection),
+    [filters, sel.clearSelection],
+  );
+  const upgradeHybrid = useCallback(() => {
+    filters.setSearchMode("hybrid");
+    filters.syncUrl({ searchMode: "hybrid", offset: 0 });
+  }, [filters]);
+  const switchLexical = useCallback(() => {
+    filters.setSearchMode("lexical");
+    filters.syncUrl({ searchMode: "lexical", offset: 0 });
+  }, [filters]);
 
-  async function runMutation(action: () => Promise<void>, successMessage: string, errorFallback: string) {
-    setBusy(true);
-    try {
-      await action();
-      notify({ tone: "good", message: successMessage });
-      changed();
-    } catch (failure) {
-      notify({ tone: "bad", message: failure instanceof Error ? failure.message : errorFallback });
-      games.reload();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function remove(ids = removing) {
-    if (!ids) {
-      return;
-    }
-    void runMutation(
-      () => Promise.all(ids.map((id) => toggleFavorite(id, false))).then(() => undefined),
-      `已取消 ${ids.length} 款游戏的收藏`,
-      "取消收藏失败，请重试。",
-    );
-  }
-
-  function clearFolders() {
-    void runMutation(
-      () => Promise.all(selected.map((id) => toggleFavorite(id, true, []))).then(() => undefined),
-      `已将 ${selected.length} 款游戏移至未分类`,
-      "整理失败，请重试。",
-    );
-  }
-
-  function choose(id: string) {
-    setSelected((values) =>
-      values.includes(id) ? values.filter((value) => value !== id) : [...values, id],
-    );
-  }
+  const search = useProgressiveSearch({
+    q: filters.query,
+    searchMode: filters.searchMode,
+    total: games.data?.total,
+    loading: games.loading,
+    dataLoaded: games.data !== null && !games.error,
+    searchMeta: games.data?.searchMeta,
+    onCommit: handleCommitSearch,
+    onUpgradeHybrid: upgradeHybrid,
+    onSwitchLexical: switchLexical,
+  });
+  const returnTo = favoritesHref({
+    q: filters.query,
+    searchMode: filters.searchMode,
+    folder: filters.folder,
+    sort: filters.sort,
+    offset: games.base,
+  });
 
   return (
     <div className={`favorite-page${phone && showLetterRail ? " has-letter-rail" : ""}`}>
-      <MobilePullToRefresh enabled={phone} onRefresh={() => { reload(); setRevision((v) => v + 1); }} />
+      <MobilePullToRefresh enabled={phone} onRefresh={() => { reload(); sel.bumpRevision(); }} />
       <PageHeader
         title="我的收藏"
         description="整理喜欢的游戏，按收藏夹分类，随时找到下一款想玩的游戏。"
@@ -219,35 +172,41 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
         }
       />
       <FolderManager
-        selected={folder}
-        revision={revision}
+        selected={filters.folder}
+        revision={sel.revision}
         onSelect={(value) => {
-          setFolder(value);
-          setSelected([]);
-          syncUrl({ folder: value, offset: 0 });
+          filters.selectFolder(value);
+          sel.clearSelection();
         }}
         onChange={reload}
         renderToolbar={(folderTrigger) => (
           <FavoriteFilters
             phone={phone}
-            query={queryInput}
-            sort={sort}
-            selecting={selecting}
+            query={search.draft}
+            hasQuery={filters.query.trim().length > 0}
+            sort={filters.sort}
+            selecting={sel.selecting}
             viewMode={viewMode}
             folderTrigger={folderTrigger}
+            showAiButton={search.showAiButton}
+            aiActive={search.showHybridChip}
+            showHybridChip={search.showHybridChip}
+            showDegradedNotice={search.showDegradedNotice}
             onQuery={(value) => {
-              setQueryInput(value);
-              setSelected([]);
+              search.setDraft(value);
+              sel.clearSelection();
             }}
+            onSearchSubmit={search.submitHybrid}
+            onSearchClear={search.clear}
+            onSwitchLexical={search.switchToLexical}
             onSort={(value) => {
-              setSort(value);
-              setSelected([]);
-              syncUrl({ sort: value, offset: 0 });
+              filters.selectSort(value);
+              sel.clearSelection();
             }}
             onViewMode={setViewMode}
             onToggle={() => {
-              setSelecting(!selecting);
-              setSelected([]);
+              sel.setSelecting(!sel.selecting);
+              sel.clearSelection();
             }}
           />
         )}
@@ -273,8 +232,8 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
                 moreError={games.moreError}
                 loadMore={games.loadMore}
                 viewMode={viewMode}
-                gridClassName={`favorite-game-grid${selecting ? " is-selecting" : ""}`}
-                listClassName={`library-game-list favorite-game-list${selecting ? " is-selecting" : ""}`}
+                gridClassName={`favorite-game-grid${sel.selecting ? " is-selecting" : ""}`}
+                listClassName={`library-game-list favorite-game-list${sel.selecting ? " is-selecting" : ""}`}
                 showLetterHeadings={showLetterRail}
                 letters={letters}
                 highlightedLetter={jump.highlightedLetter}
@@ -289,24 +248,24 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
                     anchorLetter={meta?.anchorLetter}
                     isJumpTarget={meta?.isJumpTarget}
                     highlightPhase={meta?.highlightPhase}
-                    selecting={selecting}
-                    selected={selected.includes(game.id)}
+                    selecting={sel.selecting}
+                    selected={sel.selected.includes(game.id)}
                     onOpen={captureBeforeNavigate}
-                    onSelect={() => choose(game.id)}
-                    onOrganize={() => setOrganizing([game.id])}
-                    onRemove={() => remove([game.id])}
+                    onSelect={() => sel.choose(game.id)}
+                    onOrganize={() => sel.setOrganizing([game.id])}
+                    onRemove={() => sel.remove([game.id])}
                   />
                 )}
               />
-              {selecting ? (
+              {sel.selecting ? (
                 <FavoriteBatchBar
                   batchRail={batchRail}
-                  selectedCount={selected.length}
-                  busy={busy}
-                  onSelectLoaded={() => setSelected(data.items.map((game) => game.id))}
-                  onOrganize={() => setOrganizing(selected)}
-                  onClearFolders={clearFolders}
-                  onRemove={() => setRemoving(selected)}
+                  selectedCount={sel.selected.length}
+                  busy={sel.busy}
+                  onSelectLoaded={() => sel.setSelected(data.items.map((game) => game.id))}
+                  onOrganize={() => sel.setOrganizing(sel.selected)}
+                  onClearFolders={sel.clearFolders}
+                  onRemove={() => sel.setRemoving(sel.selected)}
                 />
               ) : null}
             </>
@@ -328,13 +287,13 @@ export function FavoriteLibrary({ initial }: { initial: ListFilters }) {
       ) : null}
       <MobileBackToTop enabled={phone} />
       <FavoriteDialogs
-        organizing={organizing}
-        removing={removing}
-        busy={busy}
-        onCloseOrganizing={() => setOrganizing(null)}
-        onSaved={changed}
-        onCancelRemoving={() => setRemoving(null)}
-        onConfirmRemoving={() => remove()}
+        organizing={sel.organizing}
+        removing={sel.removing}
+        busy={sel.busy}
+        onCloseOrganizing={() => sel.setOrganizing(null)}
+        onSaved={sel.changed}
+        onCancelRemoving={() => sel.setRemoving(null)}
+        onConfirmRemoving={() => sel.remove()}
       />
     </div>
   );
@@ -466,51 +425,6 @@ function FavoriteDialogs({
       />
     </>
   );
-}
-
-function toFavoriteFilter(q: string, folder: string, sort: "recent" | "title") {
-  return {
-    q,
-    folderId: folder && folder !== "unclassified" ? folder : undefined,
-    unclassified: folder === "unclassified" || undefined,
-    sort,
-  };
-}
-
-function toFavoriteLetters(q: string, folder: string) {
-  return {
-    q: q || undefined,
-    folderId: folder && folder !== "unclassified" ? folder : undefined,
-    unclassified: folder === "unclassified" || undefined,
-  };
-}
-
-function favoritesHref({
-  q,
-  folder,
-  sort,
-  offset,
-}: {
-  q: string;
-  folder: string;
-  sort: "recent" | "title";
-  offset: number;
-}) {
-  const params = new URLSearchParams();
-  if (q) {
-    params.set("q", q);
-  }
-  if (folder) {
-    params.set("folderId", folder);
-  }
-  if (sort === "title") {
-    params.set("sort", "title");
-  }
-  if (offset > 0) {
-    params.set("offset", String(offset));
-  }
-  const search = params.toString();
-  return search ? `/favorites?${search}` : "/favorites";
 }
 
 function gameKey(game: Game) {

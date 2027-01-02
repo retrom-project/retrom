@@ -1,12 +1,9 @@
 "use client";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { Directory, Schema } from "@/lib/api/types";
-import { PageHeader, EmptyState } from "@/components/ui";
-import { ResourceState } from "@/components/resource-state";
-import { LetterIndex } from "@/components/letter-index";
+import { PageHeader } from "@/components/ui";
 import { MobileBackToTop } from "@/components/mobile-back-to-top";
 import { MobilePullToRefresh } from "@/components/mobile-pull-to-refresh";
-import { WindowedGameCollection } from "@/components/windowed-game-collection";
 import type { PageRequest } from "@/lib/use-infinite-resource";
 import { useResource } from "@/lib/use-resource";
 import {
@@ -15,9 +12,8 @@ import {
   setCachedDirectories,
   setCachedTags,
 } from "@/lib/view-cache";
-import { useWindowedResource, type WindowedResource } from "@/lib/use-windowed-resource";
+import { useWindowedResource } from "@/lib/use-windowed-resource";
 import { usePhoneLayout } from "@/lib/use-phone-layout";
-import { useSyncedSearch } from "@/lib/use-synced-search";
 import { useLibraryTreeCollapsed, useLibraryViewMode, type LibraryViewMode } from "@/lib/use-view-mode";
 import { useLetterJump } from "@/lib/use-letter-jump";
 import {
@@ -25,24 +21,34 @@ import {
   useListScrollRestoreSync,
   useListScrollRestoreTarget,
 } from "@/lib/use-list-scroll-restore";
-import { shouldShowLetterIndex, type TitleLetter } from "@/lib/letter-sections";
+import { shouldShowLetterIndex } from "@/lib/letter-sections";
 import { AdminGameBrowser } from "@/features/games/admin-game-browser";
 import { FolderManager } from "@/features/favorites/folder-manager";
-import { loadCatalog, loadDirectories, loadGameLetters, loadGames, loadTags } from "./api";
-import { GameCard } from "./game-card";
-import { GameListRow } from "./game-list-row";
+import {
+  loadCatalog,
+  loadDirectories,
+  loadGameLetters,
+  loadGames,
+  loadTags,
+  type LibrarySort,
+} from "./api";
 import { LibraryDirectoryCards } from "./library-directory-cards";
 import { LibraryDirectoryTree } from "./library-directory-tree";
 import { FloatingDirectoryPanel } from "./floating-directory-panel";
+import { findHackTag } from "./library-filter-fields";
 import { LibrarySheets, MobileScopeBar } from "./library-mobile-chrome";
+import { LibraryResults } from "./library-results";
 import {
+  MAX_TAG_FILTERS,
   isDirectoryLanding,
   leavesDirectoryLanding,
   useLibraryQuery,
   type FilterValues,
+  type LibrarySearchMode,
   type ListFilters,
 } from "./use-library-query";
 export type { ListFilters } from "./use-library-query";
+import { useProgressiveSearch } from "./use-progressive-search";
 import { LibraryToolbar } from "./library-toolbar";
 
 export type LibraryKind = "library" | "favorites" | "admin" | "review";
@@ -103,11 +109,11 @@ function useLibraryData(
   collectionRef: React.RefObject<HTMLDivElement | null>,
   onOffsetChange: (offset: number) => void,
 ) {
-  const { q, directory, platform, tag, folder, sort } = values;
+  const { q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort } = values;
   const restore = useListScrollRestoreTarget<Schema<"GamePage">>(currentHref(values.offset), listEnabled);
   const filterParams = useMemo(
-    () => buildFilterParams(q, directory, platform, tag, folder, sort),
-    [q, directory, platform, tag, folder, sort],
+    () => buildFilterParams(q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort),
+    [q, directory, platform, tagIds, excludeTagIds, searchMode, folder, sort],
   );
   const gamesLoader = useCallback(
     ({ offset, limit, signal }: PageRequest) =>
@@ -125,8 +131,8 @@ function useLibraryData(
 
   const lettersEnabled = listEnabled && sort === "title";
   const letterParams = useMemo(
-    () => buildLetterParams(q, directory, platform, tag, folder),
-    [q, directory, platform, tag, folder],
+    () => buildLetterParams(q, directory, platform, tagIds, excludeTagIds, folder),
+    [q, directory, platform, tagIds, excludeTagIds, folder],
   );
   const lettersLoader = useCallback(
     (signal?: AbortSignal) =>
@@ -169,6 +175,103 @@ function useLibraryData(
   return { games, letters, showLetterRail, jump, captureBeforeNavigate, ...taxonomy };
 }
 
+function useTagFilterActions(
+  values: FilterValues,
+  tagList: Schema<"Tag">[],
+  updateFromView: (changes: Partial<FilterValues>) => void,
+) {
+  const addTag = useCallback(
+    (id: string) => {
+      if (!id || values.tagIds.includes(id) || values.tagIds.length >= MAX_TAG_FILTERS) {
+        return;
+      }
+      updateFromView({
+        tagIds: [...values.tagIds, id],
+        excludeTagIds: values.excludeTagIds.filter((item) => item !== id),
+      });
+    },
+    [updateFromView, values.excludeTagIds, values.tagIds],
+  );
+  const removeTag = useCallback(
+    (id: string) => updateFromView({ tagIds: values.tagIds.filter((item) => item !== id) }),
+    [updateFromView, values.tagIds],
+  );
+  const addExcludeTag = useCallback(
+    (id: string) => {
+      if (!id || values.excludeTagIds.includes(id) || values.excludeTagIds.length >= MAX_TAG_FILTERS) {
+        return;
+      }
+      updateFromView({
+        excludeTagIds: [...values.excludeTagIds, id],
+        tagIds: values.tagIds.filter((item) => item !== id),
+      });
+    },
+    [updateFromView, values.excludeTagIds, values.tagIds],
+  );
+  const removeExcludeTag = useCallback(
+    (id: string) =>
+      updateFromView({ excludeTagIds: values.excludeTagIds.filter((item) => item !== id) }),
+    [updateFromView, values.excludeTagIds],
+  );
+  const toggleHideHack = useCallback(() => {
+    const hackTag = findHackTag(tagList);
+    if (!hackTag) {
+      return;
+    }
+    if (values.excludeTagIds.includes(hackTag.id)) {
+      removeExcludeTag(hackTag.id);
+    } else {
+      addExcludeTag(hackTag.id);
+    }
+  }, [addExcludeTag, removeExcludeTag, tagList, values.excludeTagIds]);
+
+  return { addTag, removeTag, addExcludeTag, removeExcludeTag, toggleHideHack };
+}
+
+function LibrarySidePanels({
+  kind,
+  phone,
+  treeCollapsed,
+  values,
+  directoryList,
+  onSelectFolder,
+  onReloadGames,
+  onCollapseTree,
+  onSelectDirectory,
+}: {
+  kind: "library" | "favorites";
+  phone: boolean;
+  treeCollapsed: boolean;
+  values: FilterValues;
+  directoryList: Directory[];
+  onSelectFolder: (value: string) => void;
+  onReloadGames: () => void;
+  onCollapseTree: () => void;
+  onSelectDirectory: (id: string) => void;
+}) {
+  return (
+    <>
+      {kind === "favorites" ? (
+        <FolderManager
+          selected={values.folder}
+          onSelect={onSelectFolder}
+          onChange={onReloadGames}
+        />
+      ) : null}
+      {kind === "library" && !phone && !treeCollapsed ? (
+        <FloatingDirectoryPanel onCollapse={onCollapseTree}>
+          <LibraryDirectoryTree
+            directories={directoryList}
+            selected={values.directory}
+            showHeader={false}
+            onSelect={onSelectDirectory}
+          />
+        </FloatingDirectoryPanel>
+      ) : null}
+    </>
+  );
+}
+
 function PublicLibraryBrowser({
   kind = "library",
   initial = {},
@@ -195,8 +298,7 @@ function PublicLibraryBrowser({
     },
     [captureBeforeLeave, showDirectoryLanding, update],
   );
-  const commitQuery = useCallback((q: string) => updateFromView({ q }), [updateFromView]);
-  const search = useSyncedSearch(values.q, commitQuery);
+
   const collectionRef = useRef<HTMLDivElement>(null);
   const state = useLibraryData(
     kind,
@@ -209,7 +311,25 @@ function PublicLibraryBrowser({
     replaceOffset,
   );
 
-  const showFloatingTree = kind === "library" && !phone && !treeCollapsed;
+  const commitSearch = useCallback(
+    (q: string, searchMode: LibrarySearchMode) => updateFromView({ q, searchMode }),
+    [updateFromView],
+  );
+  const upgradeHybrid = useCallback(() => updateFromView({ searchMode: "hybrid" }), [updateFromView]);
+  const switchLexical = useCallback(() => updateFromView({ searchMode: "lexical" }), [updateFromView]);
+  const search = useProgressiveSearch({
+    q: values.q,
+    searchMode: values.searchMode,
+    total: state.games.data?.total,
+    loading: state.games.loading,
+    dataLoaded: !showDirectoryLanding && state.games.data !== null && !state.games.error,
+    searchMeta: state.games.data?.searchMeta,
+    onCommit: commitSearch,
+    onUpgradeHybrid: upgradeHybrid,
+    onSwitchLexical: switchLexical,
+  });
+  const tagActions = useTagFilterActions(values, state.tagList, updateFromView);
+
   const selectDirectory = (directoryId: string, push = false) => {
     setTabletTreeOpen(false);
     updateFromView({ directory: directoryId, platform: "", all: false }, true, { push });
@@ -221,7 +341,20 @@ function PublicLibraryBrowser({
   const returnToDirectoryLanding = () => {
     search.reset();
     prepareReturnToLanding();
-    update({ directory: "", platform: "", q: "", tag: "", sort: "title", all: false }, true, { push: true });
+    update(
+      {
+        directory: "",
+        platform: "",
+        q: "",
+        tagIds: [],
+        excludeTagIds: [],
+        searchMode: "lexical",
+        sort: "title",
+        all: false,
+      },
+      true,
+      { push: true },
+    );
   };
   const handlePullRefresh = useCallback(() => {
     state.directories.reload();
@@ -231,6 +364,9 @@ function PublicLibraryBrowser({
     }
   }, [showDirectoryLanding, state.directories, state.games, state.tags]);
 
+  const showMobileScope = phone && !showDirectoryLanding;
+  const mainClassName = `library-main${phone && state.showLetterRail ? " has-letter-rail" : ""}`;
+
   return (
     <div className="page-layout-library">
       <MobilePullToRefresh enabled={phone} onRefresh={handlePullRefresh} />
@@ -238,26 +374,20 @@ function PublicLibraryBrowser({
         title={kind === "favorites" ? "我的收藏" : "游戏库"}
         description="按游戏目录、标签与字母索引快速定位想玩的游戏。"
       />
-      {kind === "favorites" ? (
-        <FolderManager
-          selected={values.folder}
-          onSelect={(value) => update({ folder: value })}
-          onChange={state.games.reload}
-        />
-      ) : null}
-      {showFloatingTree ? (
-        <FloatingDirectoryPanel onCollapse={() => setTreeCollapsed(true)}>
-          <LibraryDirectoryTree
-            directories={state.directoryList}
-            selected={values.directory}
-            showHeader={false}
-            onSelect={(id) => selectDirectory(id, false)}
-          />
-        </FloatingDirectoryPanel>
-      ) : null}
+      <LibrarySidePanels
+        kind={kind}
+        phone={phone}
+        treeCollapsed={treeCollapsed}
+        values={values}
+        directoryList={state.directoryList}
+        onSelectFolder={(value) => update({ folder: value })}
+        onReloadGames={state.games.reload}
+        onCollapseTree={() => setTreeCollapsed(true)}
+        onSelectDirectory={(id) => selectDirectory(id, false)}
+      />
       <div className="library-workspace">
-        <div className={`library-main${phone && state.showLetterRail ? " has-letter-rail" : ""}`}>
-          {phone && !showDirectoryLanding ? (
+        <div className={mainClassName}>
+          {showMobileScope ? (
             <MobileScopeBar
               title={scopeTitle(state.selectedDirectory, values.q)}
               total={state.games.data?.total}
@@ -268,15 +398,20 @@ function PublicLibraryBrowser({
           ) : null}
           <LibraryToolbar
             searchInput={search.draft}
+            committedQuery={values.q}
             onSearchChange={search.setDraft}
-            onSearchClear={() => {
-              search.reset();
-              update({ q: "" });
-            }}
+            onSearchSubmit={search.submitHybrid}
+            onSearchClear={search.clear}
+            showAiButton={search.showAiButton}
+            aiActive={search.showHybridChip}
+            showHybridChip={search.showHybridChip}
+            showDegradedNotice={search.showDegradedNotice}
+            onSwitchLexical={search.switchToLexical}
             directory={values.directory}
             platform={values.platform}
             platformName={state.platformName}
-            tag={values.tag}
+            tagIds={values.tagIds}
+            excludeTagIds={values.excludeTagIds}
             sort={values.sort}
             directories={state.directoryList}
             directoriesLoaded={state.directoriesLoaded}
@@ -296,7 +431,11 @@ function PublicLibraryBrowser({
             onClearPlatform={() => update({ platform: "" })}
             canExpandSearch={Boolean(values.q && values.directory)}
             onExpandSearch={expandAllDirectories}
-            onTag={(value) => updateFromView({ tag: value })}
+            onAddTag={tagActions.addTag}
+            onRemoveTag={tagActions.removeTag}
+            onAddExcludeTag={tagActions.addExcludeTag}
+            onRemoveExcludeTag={tagActions.removeExcludeTag}
+            onToggleHideHack={tagActions.toggleHideHack}
             onSort={(value) => updateFromView({ sort: value })}
             filterError={state.filterError}
           />
@@ -341,7 +480,11 @@ function PublicLibraryBrowser({
         onCloseTabletTree={() => setTabletTreeOpen(false)}
         onSheetDirectory={(value) => updateFromView({ directory: value, platform: "", all: !value })}
         onTreeDirectory={(id) => selectDirectory(id, false)}
-        onTag={(value) => updateFromView({ tag: value })}
+        onAddTag={tagActions.addTag}
+        onRemoveTag={tagActions.removeTag}
+        onAddExcludeTag={tagActions.addExcludeTag}
+        onRemoveExcludeTag={tagActions.removeExcludeTag}
+        onToggleHideHack={tagActions.toggleHideHack}
         onSort={(value) => updateFromView({ sort: value })}
       />
       <MobileBackToTop enabled={phone} />
@@ -349,126 +492,23 @@ function PublicLibraryBrowser({
   );
 }
 
-function LibraryResults({
-  phone,
-  games,
-  letters,
-  activeLetter,
-  highlightedLetter,
-  highlightPhase,
-  showLetterRail,
-  viewMode,
-  returnTo,
-  collectionRef,
-  selectedDirectory,
-  values,
-  onOpenGame,
-  onJump,
-  onExpandSearch,
-}: {
-  phone: boolean;
-  games: WindowedResource<Schema<"GamePage">>;
-  letters: readonly TitleLetter[];
-  activeLetter: string;
-  highlightedLetter: string;
-  highlightPhase: 0 | 1;
-  showLetterRail: boolean;
-  viewMode: LibraryViewMode;
-  returnTo: string;
-  collectionRef: React.RefObject<HTMLDivElement | null>;
-  selectedDirectory: Directory | undefined;
-  values: FilterValues;
-  onOpenGame: (gameId: string) => void;
-  onJump: (offset: number, letter: string) => void;
-  onExpandSearch: () => void;
-}) {
-  const canExpand = Boolean(values.q && values.directory);
-  return (
-    <>
-      {!phone && showLetterRail ? (
-        <LetterIndex letters={letters} current={activeLetter} variant="horizontal" onPick={onJump} />
-      ) : null}
-      <ResourceState resource={games}>
-        {(data) =>
-          data.items.length ? (
-            <WindowedGameCollection
-              items={data.items}
-              total={data.total}
-              base={games.base}
-              hasMore={games.hasMore}
-              loadingMore={games.loadingMore}
-              moreError={games.moreError}
-              loadMore={games.loadMore}
-              viewMode={viewMode}
-              gridClassName="library-game-grid"
-              listClassName="library-game-list"
-              showLetterHeadings={showLetterRail}
-              letters={letters}
-              highlightedLetter={highlightedLetter}
-              highlightPhase={highlightPhase}
-              containerRef={collectionRef}
-              renderItem={(game, meta) =>
-                viewMode === "list" ? (
-                  <GameListRow
-                    key={game.id}
-                    game={game}
-                    returnTo={returnTo}
-                    onOpen={onOpenGame}
-                    onChange={games.reload}
-                  />
-                ) : (
-                  <GameCard
-                    key={game.id}
-                    game={game}
-                    returnTo={returnTo}
-                    anchorLetter={meta?.anchorLetter}
-                    isJumpTarget={meta?.isJumpTarget}
-                    highlightPhase={meta?.highlightPhase}
-                    onOpen={onOpenGame}
-                    onChange={games.reload}
-                  />
-                )
-              }
-            />
-          ) : (
-            <EmptyState
-              title="没有找到游戏"
-              description={
-                canExpand
-                  ? `「${selectedDirectory?.name ?? "当前目录"}」中没有匹配“${values.q}”的游戏。`
-                  : "调整搜索与筛选条件后再试。"
-              }
-              action={
-                canExpand ? (
-                  <button type="button" className="button secondary" onClick={onExpandSearch}>
-                    在全部目录中搜索“{values.q}”
-                  </button>
-                ) : undefined
-              }
-            />
-          )
-        }
-      </ResourceState>
-      {phone && showLetterRail ? (
-        <LetterIndex letters={letters} current={activeLetter} variant="vertical" onPick={onJump} />
-      ) : null}
-    </>
-  );
-}
-
 function buildFilterParams(
   q: string,
   directory: string,
   platform: string,
-  tag: string,
+  tagIds: string[],
+  excludeTagIds: string[],
+  searchMode: LibrarySearchMode,
   folder: string,
-  sort: "title" | "recent",
+  sort: LibrarySort,
 ) {
   return {
     q,
     platformInstanceId: directory || undefined,
     platformId: platform || undefined,
-    tagId: tag || undefined,
+    tagIds: tagIds.length > 0 ? tagIds : undefined,
+    excludeTagIds: excludeTagIds.length > 0 ? excludeTagIds : undefined,
+    searchMode: q.trim() ? searchMode : undefined,
     folderId: folder && folder !== "unclassified" ? folder : undefined,
     unclassified: folder === "unclassified" || undefined,
     sort,
@@ -479,14 +519,16 @@ function buildLetterParams(
   q: string,
   directory: string,
   platform: string,
-  tag: string,
+  tagIds: string[],
+  excludeTagIds: string[],
   folder: string,
 ) {
   return {
     q: q || undefined,
     platformInstanceId: directory || undefined,
     platformId: platform || undefined,
-    tagId: tag || undefined,
+    tagIds: tagIds.length > 0 ? tagIds : undefined,
+    excludeTagIds: excludeTagIds.length > 0 ? excludeTagIds : undefined,
     folderId: folder && folder !== "unclassified" ? folder : undefined,
     unclassified: folder === "unclassified" || undefined,
   };
@@ -503,7 +545,12 @@ function scopeTitle(directory: Directory | undefined, q: string) {
 }
 
 function countMobileFilters(values: FilterValues) {
-  return Number(Boolean(values.tag)) + Number(values.sort !== "title");
+  const defaultSort: LibrarySort = values.q.trim() ? "relevance" : "title";
+  return (
+    values.tagIds.length +
+    values.excludeTagIds.length +
+    Number(values.sort !== defaultSort)
+  );
 }
 
 function gameKey(game: Schema<"Game">) {
