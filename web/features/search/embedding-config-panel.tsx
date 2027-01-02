@@ -4,79 +4,15 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FeedbackBanner, StatusBadge } from "@/components/ui";
 import type {
   AdminSearchStatus,
-  EmbeddingConfigView,
   EmbeddingProviderConfigInput,
   EmbeddingTestRequest,
   EmbeddingTestResponse,
 } from "./api";
-
-type Preset = {
-  label: string;
-  baseUrl: string;
-  model: string;
-  dimensions: number;
-  batchSize: number;
-  minSimilarity: number;
-};
-
-const PRESETS: Preset[] = [
-  {
-    label: "Cloudflare Workers AI (@cf/baai/bge-m3)",
-    baseUrl: "https://api.cloudflare.com/client/v4/accounts/<account_id>/ai/v1",
-    model: "@cf/baai/bge-m3",
-    dimensions: 0,
-    batchSize: 32,
-    minSimilarity: 0.35,
-  },
-  {
-    label: "Ollama 本地 (bge-m3)",
-    baseUrl: "http://127.0.0.1:11434/v1",
-    model: "bge-m3",
-    dimensions: 0,
-    batchSize: 32,
-    minSimilarity: 0.35,
-  },
-  {
-    label: "OpenAI (text-embedding-3-small)",
-    baseUrl: "https://api.openai.com/v1",
-    model: "text-embedding-3-small",
-    dimensions: 1536,
-    batchSize: 32,
-    minSimilarity: 0.35,
-  },
-];
-
-type FormState = {
-  enabled: boolean;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  dimensions: string;
-  maxInputRunes: string;
-  batchSize: string;
-  concurrency: string;
-  queryTimeoutMs: string;
-  minSimilarity: string;
-};
-
-function initialForm(config: EmbeddingConfigView): FormState {
-  return {
-    enabled: config.enabled,
-    baseUrl: config.baseUrl,
-    apiKey: "",
-    model: config.model,
-    dimensions: String(config.dimensions ?? 0),
-    maxInputRunes: String(config.maxInputRunes || 1400),
-    batchSize: String(config.batchSize || 32),
-    concurrency: String(config.concurrency || 2),
-    queryTimeoutMs: String(config.queryTimeoutMs || 3000),
-    minSimilarity: String(config.minSimilarity || 0.35),
-  };
-}
+import { EmbeddingConfigModal } from "./embedding-config-modal";
 
 function configStatusBadge(status: AdminSearchStatus) {
   if (!status.configured) {
-    return <StatusBadge tone="neutral">未配置</StatusBadge>;
+    return <StatusBadge tone="warn">待配置</StatusBadge>;
   }
   if (status.semanticAvailable) {
     return <StatusBadge tone="good">已启用 · 语义可用</StatusBadge>;
@@ -87,342 +23,250 @@ function configStatusBadge(status: AdminSearchStatus) {
   return <StatusBadge tone="warn">已配置 · 已停用</StatusBadge>;
 }
 
-function parseIntField(value: string, fallback: number): number {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function parseFloatField(value: string, fallback: number): number {
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function TestResultBanner({ result }: { result: EmbeddingTestResponse | null }) {
-  if (!result) {
-    return null;
+function dimensionsSummary(status: AdminSearchStatus): { value: string; note: string } {
+  const configuredDims = status.config.dimensions;
+  const detectedDims = status.stats.detectedDimensions;
+  if (configuredDims > 0) {
+    return {
+      value: `${configuredDims} 维`,
+      note:
+        detectedDims > 0
+          ? `已探测 ${detectedDims} 维 · 已锁定`
+          : "指定维度 · 已锁定",
+    };
   }
+  return {
+    value: detectedDims > 0 ? `自动探测（${detectedDims} 维）` : "自动探测",
+    note: "由服务端返回自动确定 · 已锁定",
+  };
+}
+
+function ConfiguredSummaryGrid({ status }: { status: AdminSearchStatus }) {
+  const { config } = status;
+  const dims = dimensionsSummary(status);
+
   return (
-    <FeedbackBanner tone={result.ok ? "good" : "bad"}>
-      {result.ok
-        ? `连接成功：探测到 ${result.dimensions} 维向量，响应延迟 ${result.latencyMs} ms。`
-        : `连接失败${result.latencyMs ? `（${result.latencyMs} ms）` : ""}：${result.error || "未知错误"}`}
-    </FeedbackBanner>
+    <div className="search-meta-grid">
+      <div className="search-meta-item">
+        <span>语义检索状态</span>
+        <strong>{config.enabled ? "已启用" : "已停用"}</strong>
+        <small className="search-mono">
+          {status.semanticAvailable ? "混合检索与相似推荐已生效" : "当前仅使用本地词法检索"}
+        </small>
+      </div>
+      <div className="search-meta-item">
+        <span>Base URL</span>
+        <strong>{config.baseUrl}</strong>
+        <small className="search-mono">OpenAI 兼容 POST /embeddings</small>
+      </div>
+      <div className="search-meta-item">
+        <span>API Key</span>
+        <strong>
+          {config.hasApiKey ? config.apiKeyMasked || "已安全保存" : "未设置（无鉴权）"}
+        </strong>
+        <small className="search-mono">
+          {config.hasApiKey ? "修改配置留空可保持不变" : "适用于 Ollama 等本地端点"}
+        </small>
+      </div>
+      <div className="search-meta-item">
+        <span>Model</span>
+        <strong>{config.model}</strong>
+        <small className="search-mono">已锁定 · 更换需删除后重配</small>
+      </div>
+      <div className="search-meta-item">
+        <span>向量维度（Dimensions）</span>
+        <strong>{dims.value}</strong>
+        <small className="search-mono">{dims.note}</small>
+      </div>
+      <div className="search-meta-item">
+        <span>输入长度上限（Max Input Runes）</span>
+        <strong>{config.maxInputRunes} 字符</strong>
+        <small className="search-mono">已锁定 · 更换需删除后重配</small>
+      </div>
+      <div className="search-meta-item">
+        <span>批大小（Batch Size）</span>
+        <strong>{config.batchSize}</strong>
+        <small className="search-mono">单次批量编码最大游戏数</small>
+      </div>
+      <div className="search-meta-item">
+        <span>并发数（Concurrency）</span>
+        <strong>{config.concurrency} 并发</strong>
+        <small className="search-mono">后台同步最大并发请求</small>
+      </div>
+      <div className="search-meta-item">
+        <span>在线查询超时（Query Timeout）</span>
+        <strong>{config.queryTimeoutMs} ms</strong>
+        <small className="search-mono">超时自动降级为词法检索</small>
+      </div>
+      <div className="search-meta-item">
+        <span>最低相似度阈值（Min Similarity）</span>
+        <strong>{config.minSimilarity}</strong>
+        <small className="search-mono">低于阈值的语义候选将被过滤</small>
+      </div>
+    </div>
+  );
+}
+
+function UnconfiguredOverviewGrid({ status }: { status: AdminSearchStatus }) {
+  return (
+    <div className="search-meta-grid">
+      <div className="search-meta-item">
+        <span>兼容协议</span>
+        <strong>OpenAI POST /embeddings</strong>
+        <small className="search-mono">支持 Cloudflare Workers AI / Ollama / OpenAI</small>
+      </div>
+      <div className="search-meta-item">
+        <span>默认降级策略</span>
+        <strong>本地多字段词法检索</strong>
+        <small className="search-mono">未配置或故障时自动生效，无需外部依赖</small>
+      </div>
+      <div className="search-meta-item">
+        <span>默认同步与召回参数</span>
+        <strong>
+          批大小 {status.config.batchSize || 32} · 并发 {status.config.concurrency || 2}
+        </strong>
+        <small className="search-mono">
+          输入上限 {status.config.maxInputRunes || 1400} 字 · 最低相似度{" "}
+          {status.config.minSimilarity || 0.38}
+        </small>
+      </div>
+    </div>
   );
 }
 
 export function EmbeddingConfigPanel({
   status,
   testResult,
+  saveError,
   busyAction,
+  onClearTestResult,
   onTest,
   onSave,
   onDelete,
 }: {
   status: AdminSearchStatus;
   testResult: EmbeddingTestResponse | null;
+  saveError: string;
   busyAction: string;
+  onClearTestResult: () => void;
   onTest: (body: EmbeddingTestRequest) => Promise<boolean>;
   onSave: (body: EmbeddingProviderConfigInput) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
 }) {
-  const [form, setForm] = useState<FormState>(() => initialForm(status.config));
-  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalKey, setModalKey] = useState(0);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const disabled = busyAction !== "";
-  const canTestOrSave = form.baseUrl.trim() !== "" && form.model.trim() !== "";
-  const apiKeyTrimmed = form.apiKey.trim();
+  const deleting = busyAction === "delete";
 
-  function patchForm(patch: Partial<FormState>) {
-    setForm((current) => ({ ...current, ...patch }));
+  function openModal() {
+    onClearTestResult();
+    setModalKey((value) => value + 1);
+    setModalOpen(true);
   }
 
-  function applyPreset(preset: Preset) {
-    patchForm({
-      baseUrl: preset.baseUrl,
-      model: preset.model,
-      dimensions: String(preset.dimensions),
-      batchSize: String(preset.batchSize),
-      minSimilarity: String(preset.minSimilarity),
-    });
-  }
-
-  function buildTestPayload(): EmbeddingTestRequest {
-    const payload: EmbeddingTestRequest = {
-      baseUrl: form.baseUrl.trim(),
-      model: form.model.trim(),
-      dimensions: parseIntField(form.dimensions, 0),
-      queryTimeoutMs: parseIntField(form.queryTimeoutMs, 3000),
-    };
-    if (apiKeyTrimmed) {
-      payload.apiKey = apiKeyTrimmed;
-    }
-    return payload;
-  }
-
-  function buildSavePayload(): EmbeddingProviderConfigInput {
-    const payload: EmbeddingProviderConfigInput = {
-      enabled: form.enabled,
-      baseUrl: form.baseUrl.trim(),
-      model: form.model.trim(),
-      dimensions: parseIntField(form.dimensions, 0),
-      maxInputRunes: parseIntField(form.maxInputRunes, 1400),
-      batchSize: parseIntField(form.batchSize, 32),
-      concurrency: parseIntField(form.concurrency, 2),
-      queryTimeoutMs: parseIntField(form.queryTimeoutMs, 3000),
-      minSimilarity: parseFloatField(form.minSimilarity, 0.35),
-    };
-    if (apiKeyTrimmed) {
-      payload.apiKey = apiKeyTrimmed;
-    }
-    return payload;
+  function closeModal() {
+    onClearTestResult();
+    setModalOpen(false);
   }
 
   async function handleConfirmDelete() {
     const ok = await onDelete();
     if (ok) {
-      setConfirmClearOpen(false);
+      setConfirmDeleteOpen(false);
     }
   }
 
   return (
-    <section className="panel" aria-label="Embedding 接口配置与测活">
+    <section className="panel" aria-label="Embedding 接口配置">
       <div className="panel-head">
         <div>
           <div className="search-admin-head-row">
-            <h2>1. Embedding 接口配置与测活</h2>
+            <h2>Embedding 接口配置</h2>
             {configStatusBadge(status)}
           </div>
           <p>
-            使用统一 OpenAI 兼容协议（POST /embeddings），支持 Cloudflare Workers AI、Ollama 本地与 OpenAI 等服务端。未配置或故障时自动降级为本地多字段词法检索。
+            {status.configured
+              ? "模型、向量维度与输入长度已锁定；修改配置仅调整连接、鉴权与推理参数，如需更换模型请先删除配置后重新配置。"
+              : "使用统一 OpenAI 兼容协议（POST /embeddings），支持 Cloudflare Workers AI、Ollama 本地与 OpenAI 等服务端。"}
           </p>
+        </div>
+
+        <div className="search-actions-row">
+          {status.configured ? (
+            <>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={disabled}
+                onClick={openModal}
+              >
+                修改配置
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={disabled}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                {deleting ? "删除中…" : "删除配置"}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="button"
+              disabled={disabled}
+              onClick={openModal}
+            >
+              配置接口
+            </button>
+          )}
         </div>
       </div>
 
-      <form
-        className="panel-body search-admin-stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canTestOrSave) {
-            void onSave(buildSavePayload());
-          }
-        }}
-      >
-        <div className="search-admin-presets">
-          <span className="search-admin-presets-label">快速填充指引：</span>
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.label}
-              type="button"
-              className="search-preset-chip"
-              disabled={disabled}
-              onClick={() => applyPreset(preset)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+      <div className="panel-body search-admin-stack">
+        {status.configured ? (
+          <ConfiguredSummaryGrid status={status} />
+        ) : (
+          <>
+            <FeedbackBanner tone="info">
+              尚未配置 Embedding 接口。点击右上角「配置接口」填写参数并测试连通，保存后即可在「数据管理」中同步游戏向量并验证召回效果。
+            </FeedbackBanner>
+            <UnconfiguredOverviewGrid status={status} />
+          </>
+        )}
+      </div>
 
-        <EmbeddingConfigFields
-          form={form}
-          hasApiKey={status.config.hasApiKey}
-          apiKeyMasked={status.config.apiKeyMasked}
-          disabled={disabled}
-          onChange={patchForm}
-        />
-
-        <label className="search-checkbox-row">
-          <input
-            type="checkbox"
-            checked={form.enabled}
-            disabled={disabled}
-            onChange={(event) => patchForm({ enabled: event.target.checked })}
-          />
-          <span>启用 AI 语义检索（允许游戏库与收藏页使用混合检索与详情页语义相似推荐）</span>
-        </label>
-
-        <TestResultBanner result={testResult} />
-
-        <div className="search-actions-row">
-          <button
-            type="button"
-            className="button secondary"
-            disabled={disabled || !canTestOrSave}
-            onClick={() => void onTest(buildTestPayload())}
-          >
-            {busyAction === "test" ? "测试中…" : "测试连接"}
-          </button>
-          <button
-            type="submit"
-            className="button"
-            disabled={disabled || !canTestOrSave}
-          >
-            {busyAction === "save" ? "保存中…" : "保存配置"}
-          </button>
-          <button
-            type="button"
-            className="button danger"
-            disabled={disabled || !status.configured}
-            onClick={() => setConfirmClearOpen(true)}
-          >
-            {busyAction === "delete" ? "清空中…" : "清空配置"}
-          </button>
-        </div>
-      </form>
+      <EmbeddingConfigModal
+        key={modalKey}
+        open={modalOpen}
+        configured={status.configured}
+        config={status.config}
+        testResult={testResult}
+        saveError={saveError}
+        busyAction={busyAction}
+        onClose={closeModal}
+        onTest={onTest}
+        onSave={onSave}
+      />
 
       <ConfirmDialog
-        open={confirmClearOpen}
+        open={confirmDeleteOpen}
         tone="danger"
-        busy={busyAction === "delete"}
-        title="清空 Embedding 配置"
-        description="清空后将立即停用 AI 语义检索与后台向量同步，已生成的向量记录会被保留以免误删。"
-        confirmLabel="确认清空配置"
-        onCancel={() => setConfirmClearOpen(false)}
+        busy={deleting}
+        title="删除 Embedding 接口配置"
+        description="删除后将立即停用语义检索与后台向量同步；如需更换模型、向量维度或输入长度，删除后可重新配置接口。"
+        confirmLabel="确认删除配置"
+        onCancel={() => setConfirmDeleteOpen(false)}
         onConfirm={() => void handleConfirmDelete()}
-      />
+      >
+        <ul>
+          <li>删除当前接口配置后，游戏库检索与相似推荐将自动回退为本地词法与元数据模式。</li>
+          <li>重新配置不同模型、维度或输入长度后，后台同步会根据新参数重新计算向量索引。</li>
+        </ul>
+      </ConfirmDialog>
     </section>
-  );
-}
-
-function EmbeddingConfigFields({
-  form,
-  hasApiKey,
-  apiKeyMasked,
-  disabled,
-  onChange,
-}: {
-  form: FormState;
-  hasApiKey: boolean;
-  apiKeyMasked: string;
-  disabled: boolean;
-  onChange: (patch: Partial<FormState>) => void;
-}) {
-  return (
-    <div className="search-form-grid">
-      <label className="search-field is-wide">
-        <span>Base URL（必填）</span>
-        <input
-          type="text"
-          required
-          disabled={disabled}
-          placeholder="https://api.cloudflare.com/client/v4/accounts/<id>/ai/v1 或 http://127.0.0.1:11434/v1"
-          value={form.baseUrl}
-          onChange={(event) => onChange({ baseUrl: event.target.value })}
-        />
-        <small>兼容 Cloudflare Workers AI、Ollama、vLLM 与 OpenAI /v1 端点。</small>
-      </label>
-
-      <label className="search-field">
-        <span>API Key</span>
-        <input
-          type="password"
-          autoComplete="new-password"
-          disabled={disabled}
-          placeholder={
-            hasApiKey
-              ? `已保存（${apiKeyMasked || "***"}），留空不修改`
-              : "留空适用于 Ollama 等无鉴权服务"
-          }
-          value={form.apiKey}
-          onChange={(event) => onChange({ apiKey: event.target.value })}
-        />
-        {hasApiKey ? <small>当前已保存：{apiKeyMasked}</small> : null}
-      </label>
-
-      <label className="search-field">
-        <span>Model（必填）</span>
-        <input
-          type="text"
-          required
-          disabled={disabled}
-          placeholder="@cf/baai/bge-m3 / bge-m3 / text-embedding-3-small"
-          value={form.model}
-          onChange={(event) => onChange({ model: event.target.value })}
-        />
-      </label>
-
-      <label className="search-field">
-        <span>向量维度（Dimensions）</span>
-        <input
-          type="number"
-          min={0}
-          max={3072}
-          step={1}
-          disabled={disabled}
-          value={form.dimensions}
-          onChange={(event) => onChange({ dimensions: event.target.value })}
-        />
-        <small>填 0 表示自动探测（推荐用于 bge-m3 原生 1024 维）。</small>
-      </label>
-
-      <label className="search-field">
-        <span>单条文本字符上限（Max Input Runes）</span>
-        <input
-          type="number"
-          min={200}
-          max={6000}
-          step={50}
-          disabled={disabled}
-          value={form.maxInputRunes}
-          onChange={(event) => onChange({ maxInputRunes: event.target.value })}
-        />
-        <small>范围 200–6000，默认 1400。</small>
-      </label>
-
-      <label className="search-field">
-        <span>批大小（Batch Size）</span>
-        <input
-          type="number"
-          min={1}
-          max={100}
-          step={1}
-          disabled={disabled}
-          value={form.batchSize}
-          onChange={(event) => onChange({ batchSize: event.target.value })}
-        />
-        <small>范围 1–100，默认 32。</small>
-      </label>
-
-      <label className="search-field">
-        <span>并发数（Concurrency）</span>
-        <input
-          type="number"
-          min={1}
-          max={4}
-          step={1}
-          disabled={disabled}
-          value={form.concurrency}
-          onChange={(event) => onChange({ concurrency: event.target.value })}
-        />
-        <small>范围 1–4，默认 2。</small>
-      </label>
-
-      <label className="search-field">
-        <span>在线查询超时（Query Timeout ms）</span>
-        <input
-          type="number"
-          min={500}
-          max={15000}
-          step={100}
-          disabled={disabled}
-          value={form.queryTimeoutMs}
-          onChange={(event) => onChange({ queryTimeoutMs: event.target.value })}
-        />
-        <small>范围 500–15000 ms，默认 3000 ms。</small>
-      </label>
-
-      <label className="search-field">
-        <span>语义最低相似度阈值（Min Similarity）</span>
-        <input
-          type="number"
-          min={0.1}
-          max={0.9}
-          step={0.05}
-          disabled={disabled}
-          value={form.minSimilarity}
-          onChange={(event) => onChange({ minSimilarity: event.target.value })}
-        />
-        <small>范围 0.1–0.9，bge-m3 中文推荐 0.35。</small>
-      </label>
-    </div>
   );
 }

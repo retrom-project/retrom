@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/toast-provider";
 import type { AdminSearchStatus, SearchDebugResponse } from "./api";
@@ -11,6 +11,41 @@ function renderManager() {
     </ToastProvider>,
   );
 }
+
+const unconfiguredStatus: AdminSearchStatus = {
+  configured: false,
+  semanticAvailable: false,
+  config: {
+    enabled: false,
+    baseUrl: "",
+    hasApiKey: false,
+    apiKeyMasked: "",
+    model: "",
+    dimensions: 0,
+    maxInputRunes: 1400,
+    batchSize: 32,
+    concurrency: 2,
+    queryTimeoutMs: 3000,
+    minSimilarity: 0.38,
+  },
+  control: {
+    indexingEnabled: true,
+    pausedAtMs: null,
+    generation: 1,
+  },
+  stats: {
+    totalPublished: 480,
+    readyCount: 0,
+    pendingCount: 0,
+    staleCount: 0,
+    failedCount: 0,
+    detectedDimensions: 0,
+    memoryBytes: 0,
+    lastSyncedAtMs: null,
+    workerRunning: false,
+  },
+  recentFailures: [],
+};
 
 const baseStatus: AdminSearchStatus = {
   configured: true,
@@ -26,7 +61,7 @@ const baseStatus: AdminSearchStatus = {
     batchSize: 32,
     concurrency: 2,
     queryTimeoutMs: 3000,
-    minSimilarity: 0.35,
+    minSimilarity: 0.38,
   },
   control: {
     indexingEnabled: true,
@@ -102,6 +137,12 @@ const sampleDebugResponse: SearchDebugResponse = {
   ],
 };
 
+type RecordedCall = {
+  url: string;
+  method: string;
+  body: Record<string, unknown>;
+};
+
 function requestMeta(input: RequestInfo | URL, init?: RequestInit) {
   const url =
     typeof input === "string"
@@ -124,87 +165,249 @@ async function readJsonBody(input: RequestInfo | URL, init?: RequestInit): Promi
   return {};
 }
 
+function applySavedConfig(current: AdminSearchStatus, body: Record<string, unknown>): AdminSearchStatus {
+  const hasNewKey = typeof body.apiKey === "string" && body.apiKey.trim() !== "";
+  return {
+    ...current,
+    configured: true,
+    config: {
+      enabled: Boolean(body.enabled),
+      baseUrl: String(body.baseUrl ?? current.config.baseUrl),
+      hasApiKey: hasNewKey ? true : current.config.hasApiKey,
+      apiKeyMasked: hasNewKey ? "sk-i****key" : current.config.apiKeyMasked,
+      model: String(body.model ?? current.config.model),
+      dimensions: Number(body.dimensions ?? current.config.dimensions),
+      maxInputRunes: Number(body.maxInputRunes ?? current.config.maxInputRunes),
+      batchSize: Number(body.batchSize ?? current.config.batchSize),
+      concurrency: Number(body.concurrency ?? current.config.concurrency),
+      queryTimeoutMs: Number(body.queryTimeoutMs ?? current.config.queryTimeoutMs),
+      minSimilarity: Number(body.minSimilarity ?? current.config.minSimilarity),
+    },
+  };
+}
+
+function stubConfigFetch(initialStatus: AdminSearchStatus, testLatencyMs: number) {
+  let current = structuredClone(initialStatus);
+  const calls: RecordedCall[] = [];
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { url, method } = requestMeta(input, init);
+      const body = method !== "GET" ? await readJsonBody(input, init) : {};
+      calls.push({ url, method, body });
+
+      if (url.includes("/api/v1/admin/search/status")) {
+        return Response.json(current);
+      }
+      if (url.includes("/api/v1/admin/search/embedding/test") && method === "POST") {
+        return Response.json({ ok: true, dimensions: 1024, latencyMs: testLatencyMs });
+      }
+      if (url.includes("/api/v1/admin/search/embedding/config") && method === "PUT") {
+        current = applySavedConfig(current, body);
+        return Response.json(current);
+      }
+      if (url.includes("/api/v1/admin/search/embedding/config") && method === "DELETE") {
+        current = structuredClone(unconfiguredStatus);
+        return Response.json(current);
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+
+  return calls;
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("SearchAdminManager", () => {
-  it("supports testing, saving (omitting empty API key to preserve saved secret), and deleting embedding config", async () => {
-    let current = { ...baseStatus };
-    const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+describe("SearchAdminManager — 接口配置", () => {
+  it("guides unconfigured data tab back to config tab and allows initial full-field setup via modal", async () => {
+    const calls = stubConfigFetch(unconfiguredStatus, 14);
 
+    renderManager();
+    expect(await screen.findByRole("heading", { name: "语义检索" })).toBeVisible();
+    expect(screen.queryByText("检索与语义")).not.toBeInTheDocument();
+
+    const configTab = screen.getByRole("tab", { name: "接口配置" });
+    const dataTab = screen.getByRole("tab", { name: "数据管理" });
+    expect(configTab).toHaveAttribute("aria-selected", "true");
+    expect(dataTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByText("待配置")).toBeVisible();
+    expect(screen.queryByLabelText(/Base URL/)).not.toBeInTheDocument();
+
+    fireEvent.click(dataTab);
+    expect(screen.getByText("尚未配置 Embedding 接口")).toBeVisible();
+    expect(screen.queryByText("向量同步状态")).not.toBeInTheDocument();
+    expect(screen.queryByText("召回测试")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "前往接口配置" }));
+    expect(screen.getByRole("tab", { name: "接口配置" })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "配置接口" }));
+    const dialog = screen.getByRole("dialog", { name: "配置 Embedding 接口" });
+    expect(within(dialog).getByLabelText(/Model（必填）/)).toBeEnabled();
+    expect(within(dialog).getByLabelText(/向量维度/)).toBeEnabled();
+    expect(within(dialog).getByLabelText(/单条文本字符上限/)).toBeEnabled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "OpenAI (text-embedding-3-small)" }));
+    expect(within(dialog).getByLabelText(/单条文本字符上限/)).toHaveValue(1400);
+    expect(within(dialog).getByLabelText(/语义最低相似度阈值/)).toHaveValue(0.38);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ollama 本地 (bge-m3)" }));
+    expect(within(dialog).getByLabelText(/Base URL/)).toHaveValue("http://127.0.0.1:11434/v1");
+    expect(within(dialog).getByLabelText(/Model（必填）/)).toHaveValue("bge-m3");
+    expect(within(dialog).getByLabelText(/单条文本字符上限/)).toHaveValue(2400);
+    expect(within(dialog).getByLabelText(/语义最低相似度阈值/)).toHaveValue(0.38);
+
+    fireEvent.change(within(dialog).getByLabelText("API Key"), { target: { value: "sk-initial-key" } });
+    fireEvent.change(within(dialog).getByLabelText(/并发数/), { target: { value: "3" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "测试连接" }));
+    expect(await within(dialog).findByText(/探测到 1024 维向量，响应延迟 14 ms/)).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const saveCall = calls.find((call) => call.url.includes("/embedding/config") && call.method === "PUT")!;
+    expect(saveCall.body).toEqual({
+      enabled: true,
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiKey: "sk-initial-key",
+      model: "bge-m3",
+      dimensions: 0,
+      maxInputRunes: 2400,
+      batchSize: 32,
+      concurrency: 3,
+      queryTimeoutMs: 3000,
+      minSimilarity: 0.38,
+    });
+    expect(screen.getByText("2400 字符")).toBeVisible();
+    expect(screen.getByText("3 并发")).toBeVisible();
+    expect(screen.getByRole("button", { name: "修改配置" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "删除配置" })).toBeVisible();
+  });
+
+  it("renders configured summary card, locks reindex fields in edit modal, preserves blank apiKey, and deletes with confirmation", async () => {
+    const calls = stubConfigFetch(baseStatus, 18);
+
+    renderManager();
+    expect(await screen.findByText("Embedding 接口配置")).toBeVisible();
+    expect(screen.getByText("已启用 · 语义可用")).toBeVisible();
+    expect(screen.getByText("http://192.168.50.162:11434/v1")).toBeVisible();
+    expect(screen.getByText("sk-****89ab")).toBeVisible();
+    expect(screen.getByText("bge-m3")).toBeVisible();
+    expect(screen.getByText("自动探测（1024 维）")).toBeVisible();
+    expect(screen.getByText("1400 字符")).toBeVisible();
+    expect(screen.getByText("2 并发")).toBeVisible();
+    expect(screen.getByText("3000 ms")).toBeVisible();
+    expect(screen.getByText("0.38")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "修改配置" }));
+    const dialog = screen.getByRole("dialog", { name: "修改 Embedding 接口配置" });
+    expect(
+      within(dialog).getByText(/模型、向量维度与输入长度变更会影响全量向量，如需调整请先删除配置后重新配置/),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: /Ollama 本地/ })).not.toBeInTheDocument();
+
+    expect(within(dialog).getByLabelText(/Model（必填）/)).toBeDisabled();
+    expect(within(dialog).getByLabelText(/向量维度/)).toBeDisabled();
+    expect(within(dialog).getByLabelText(/单条文本字符上限/)).toBeDisabled();
+
+    const baseUrlInput = within(dialog).getByLabelText(/Base URL/);
+    const apiKeyInput = within(dialog).getByLabelText(/^API Key/);
+    const batchInput = within(dialog).getByLabelText(/批大小/);
+    const concurrencyInput = within(dialog).getByLabelText(/并发数/);
+    const timeoutInput = within(dialog).getByLabelText(/在线查询超时/);
+    const minSimInput = within(dialog).getByLabelText(/语义最低相似度阈值/);
+
+    expect(baseUrlInput).toBeEnabled();
+    expect(apiKeyInput).toBeEnabled();
+    expect(batchInput).toBeEnabled();
+    expect(concurrencyInput).toBeEnabled();
+    expect(timeoutInput).toBeEnabled();
+    expect(minSimInput).toBeEnabled();
+
+    fireEvent.change(baseUrlInput, { target: { value: "http://10.0.0.8:11434/v1" } });
+    fireEvent.change(batchInput, { target: { value: "48" } });
+    fireEvent.change(concurrencyInput, { target: { value: "4" } });
+    fireEvent.change(timeoutInput, { target: { value: "4500" } });
+    fireEvent.change(minSimInput, { target: { value: "0.42" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "测试连接" }));
+    expect(await within(dialog).findByText(/探测到 1024 维向量，响应延迟 18 ms/)).toBeVisible();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存配置" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    const saveCall = calls.find((call) => call.url.includes("/embedding/config") && call.method === "PUT")!;
+    expect(saveCall.body).toEqual({
+      enabled: true,
+      baseUrl: "http://10.0.0.8:11434/v1",
+      model: "bge-m3",
+      dimensions: 0,
+      maxInputRunes: 1400,
+      batchSize: 48,
+      concurrency: 4,
+      queryTimeoutMs: 4500,
+      minSimilarity: 0.42,
+    });
+    expect(saveCall.body).not.toHaveProperty("apiKey");
+    expect(screen.getByText("http://10.0.0.8:11434/v1")).toBeVisible();
+    expect(screen.getByText("4 并发")).toBeVisible();
+    expect(screen.getByText("4500 ms")).toBeVisible();
+    expect(screen.getByText("0.42")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除配置" }));
+    expect(screen.getByRole("alertdialog", { name: "删除 Embedding 接口配置" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "确认删除配置" }));
+    await waitFor(() => expect(screen.getByText("待配置")).toBeVisible());
+    expect(screen.getByRole("button", { name: "配置接口" })).toBeVisible();
+  });
+
+  it("surfaces a clear Chinese error inside the modal when PUT returns 409 EMBEDDING_CONFIG_IMMUTABLE", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const { url, method } = requestMeta(input, init);
-        const body = method !== "GET" ? await readJsonBody(input, init) : {};
-        calls.push({ url, method, body });
-
         if (url.includes("/api/v1/admin/search/status")) {
-          return Response.json(current);
-        }
-        if (url.includes("/api/v1/admin/search/embedding/test") && method === "POST") {
-          return Response.json({ ok: true, dimensions: 1024, latencyMs: 18 });
+          return Response.json(baseStatus);
         }
         if (url.includes("/api/v1/admin/search/embedding/config") && method === "PUT") {
-          current = {
-            ...current,
-            config: {
-              ...current.config,
-              model: String(body.model ?? current.config.model),
-              minSimilarity: Number(body.minSimilarity ?? current.config.minSimilarity),
+          return Response.json(
+            {
+              code: "EMBEDDING_CONFIG_IMMUTABLE",
+              message:
+                "Model, dimensions, and maxInputRunes cannot be changed once configured; delete the current configuration before reconfiguring",
             },
-          };
-          return Response.json(current);
+            { status: 409 },
+          );
         }
-        if (url.includes("/api/v1/admin/search/embedding/config") && method === "DELETE") {
-          current = {
-            ...current,
-            configured: false,
-            semanticAvailable: false,
-            config: { ...current.config, enabled: false, baseUrl: "", model: "", hasApiKey: false, apiKeyMasked: "" },
-          };
-          return Response.json(current);
-        }
-        if (url.includes("/api/v1/platform-instances")) {
-          return Response.json({ items: [] });
-        }
-        if (url.includes("/api/v1/tags")) {
-          return Response.json({ items: [] });
-        }
-        return Response.json({});
+        return Response.json({ items: [] });
       }),
     );
 
     renderManager();
-    expect(await screen.findByText("1. Embedding 接口配置与测活")).toBeVisible();
-    expect(screen.getByText(/当前已保存：sk-\*\*\*\*89ab/)).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "修改配置" }));
+    const dialog = screen.getByRole("dialog", { name: "修改 Embedding 接口配置" });
 
-    fireEvent.click(screen.getByRole("button", { name: "测试连接" }));
-    expect(await screen.findByText(/探测到 1024 维向量，响应延迟 18 ms/)).toBeVisible();
-
-    // Update minSimilarity without re-entering API key -> apiKey omitted from PUT body.
-    fireEvent.change(screen.getByLabelText(/语义最低相似度阈值/), { target: { value: "0.4" } });
-    fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
-    await waitFor(() =>
-      expect(calls.some((call) => call.url.includes("/embedding/config") && call.method === "PUT")).toBe(true),
-    );
-    const saveCall = calls.find((call) => call.url.includes("/embedding/config") && call.method === "PUT")!;
-    expect(saveCall.body.minSimilarity).toBe(0.4);
-    expect(saveCall.body).not.toHaveProperty("apiKey");
-
-    // Clear config goes through confirm dialog.
-    fireEvent.click(screen.getByRole("button", { name: "清空配置" }));
-    expect(screen.getByRole("alertdialog", { name: "清空 Embedding 配置" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "确认清空配置" }));
-    await waitFor(() => expect(screen.getByText("未配置")).toBeVisible());
+    fireEvent.click(within(dialog).getByRole("button", { name: "保存配置" }));
+    expect(
+      await within(dialog).findByText(
+        "模型、向量维度与输入长度在已配置后不可修改，请先删除当前配置后再重新配置。",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: "修改 Embedding 接口配置" })).toBeVisible();
   });
+});
 
-  it("controls indexing pause/resume, incremental reindex, confirmed force reindex, confirmed purge, and displays failures", async () => {
-    let current = { ...baseStatus };
-    const actions: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+describe("SearchAdminManager — 数据管理", () => {
+  it("controls indexing pause/resume, incremental reindex, confirmed force reindex, confirmed purge, and failures", async () => {
+    let current = structuredClone(baseStatus);
+    const actions: RecordedCall[] = [];
 
     vi.stubGlobal(
       "fetch",
@@ -247,7 +450,9 @@ describe("SearchAdminManager", () => {
     );
 
     renderManager();
-    expect(await screen.findByText("420 / 480 (88%)")).toBeVisible();
+    fireEvent.click(await screen.findByRole("tab", { name: "数据管理" }));
+    expect(await screen.findByText("向量同步状态")).toBeVisible();
+    expect(screen.getByText("420 / 480 (88%)")).toBeVisible();
     expect(screen.getByText("1.7MB")).toBeVisible();
     expect(screen.getByText("最近失败记录（1）")).toBeVisible();
     expect(screen.getByText("异常测试游戏")).toBeInTheDocument();
@@ -281,7 +486,7 @@ describe("SearchAdminManager", () => {
     await waitFor(() => expect(screen.getByText("0 / 480 (0%)")).toBeVisible());
   });
 
-  it("runs side-by-side debug comparison with dynamic Hack exclusion and renders 3 columns", async () => {
+  it("runs side-by-side recall test with dynamic Hack exclusion and renders 3 columns", async () => {
     let capturedDebugBody: Record<string, unknown> | null = null;
 
     vi.stubGlobal(
@@ -323,7 +528,8 @@ describe("SearchAdminManager", () => {
     );
 
     renderManager();
-    expect(await screen.findByText("3. 召回对比调试台")).toBeVisible();
+    fireEvent.click(await screen.findByRole("tab", { name: "数据管理" }));
+    expect(await screen.findByText("召回测试")).toBeVisible();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "调试查询词" }), {
       target: { value: "Metal Slug" },

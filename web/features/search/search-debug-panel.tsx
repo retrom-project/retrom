@@ -52,10 +52,10 @@ export function SearchDebugPanel({
   }
 
   return (
-    <section className="panel" aria-label="召回对比调试台">
+    <section className="panel" aria-label="召回测试">
       <div className="panel-head">
         <div>
-          <h2>3. 召回对比调试台</h2>
+          <h2>召回测试</h2>
           <p>
             输入中文、外文原名、拼音或模糊玩法描述，并排对比词法、语义与混合 RRF 召回结果与得分，辅助微调最低相似度阈值。
           </p>

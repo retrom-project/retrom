@@ -1,6 +1,60 @@
+.search-admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
 .search-admin-stack {
   display: grid;
   gap: var(--space-5);
+}
+
+.search-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.search-meta-item {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.search-meta-item span {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+}
+
+.search-meta-item strong {
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.search-mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.search-config-dialog {
+  width: min(740px, 100%);
+}
+
+.search-config-dialog .dialog-impact {
+  margin-left: 0;
 }
 
 .search-admin-head-row {
@@ -54,7 +108,12 @@
 }
 
 .search-field.is-wide {
-  grid-column: span 2;
+  grid-column: 1 / -1;
+}
+
+.search-field.is-locked input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
 }
 
 .search-field > span {

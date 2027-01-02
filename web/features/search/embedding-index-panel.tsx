@@ -122,11 +122,11 @@ export function EmbeddingIndexPanel({
         : "开启后台同步";
 
   return (
-    <section className="panel" aria-label="向量索引状态与控制">
+    <section className="panel" aria-label="向量同步状态">
       <div className="panel-head">
         <div>
           <div className="search-admin-head-row">
-            <h2>2. 向量索引状态与控制</h2>
+            <h2>向量同步状态</h2>
             <IndexStatusBadge
               workerRunning={stats.workerRunning}
               indexingEnabled={control.indexingEnabled}

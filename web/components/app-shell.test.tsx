@@ -104,6 +104,8 @@ it("renders the return-to-user switch in admin drawer and omits drawer footer fo
   state.pathname = "/admin/games";
   state.context = { initialized: true, user: { role: "admin", displayName: "Admin" } };
   const adminView = render(<AppShell>Admin</AppShell>);
+  expect(screen.getByRole("link", { name: "语义检索" })).toHaveAttribute("href", "/admin/search");
+  expect(screen.queryByRole("link", { name: "检索与语义" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "打开主要导航" }));
   const adminFooter = screen.getByRole("dialog").querySelector(".responsive-sheet-footer");
   const returnLink = within(adminFooter as HTMLElement).getByRole("link", { name: "返回用户侧" });

@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError } from "@/lib/api/client";
 import { useToast } from "@/components/toast-provider";
 import { useResource } from "@/lib/use-resource";
 import { loadDirectories, loadTags } from "@/features/library/api";
@@ -21,34 +22,39 @@ import {
   type SearchDebugResponse,
 } from "./api";
 
+export type SearchAdminTabKey = "config" | "data";
+
 const POLL_INTERVAL_MS = 5000;
 
 function errorMessage(failure: unknown, fallback: string): string {
   return failure instanceof Error && failure.message ? failure.message : fallback;
 }
 
+function saveConfigErrorMessage(failure: unknown): string {
+  if (failure instanceof ApiError && failure.code === "EMBEDDING_CONFIG_IMMUTABLE") {
+    return "模型、向量维度与输入长度在已配置后不可修改，请先删除当前配置后再重新配置。";
+  }
+  return errorMessage(failure, "保存配置失败。");
+}
+
 export function useSearchAdmin() {
   const { notify } = useToast();
+  const [activeTab, setActiveTab] = useState<SearchAdminTabKey>("config");
   const [status, setStatus] = useState<AdminSearchStatus | null>(null);
   const [statusError, setStatusError] = useState("");
-  const [formVersion, setFormVersion] = useState(0);
   const [busyAction, setBusyAction] = useState("");
   const [testResult, setTestResult] = useState<EmbeddingTestResponse | null>(null);
+  const [saveError, setSaveError] = useState("");
   const [debugResult, setDebugResult] = useState<SearchDebugResponse | null>(null);
   const [debugError, setDebugError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
-  const initializedRef = useRef(false);
 
   const directories = useResource(loadDirectories);
   const tags = useResource(loadTags);
 
-  const applyFetchedStatus = useCallback((next: AdminSearchStatus, syncForm: boolean) => {
+  const applyFetchedStatus = useCallback((next: AdminSearchStatus) => {
     setStatus(next);
     setStatusError("");
-    if (!initializedRef.current || syncForm) {
-      initializedRef.current = true;
-      setFormVersion((value) => value + 1);
-    }
   }, []);
 
   useEffect(() => {
@@ -56,12 +62,12 @@ export function useSearchAdmin() {
     loadAdminSearchStatus(controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) {
-          applyFetchedStatus(next, false);
+          applyFetchedStatus(next);
         }
       })
       .catch((failure: unknown) => {
         if (!controller.signal.aborted) {
-          setStatusError(errorMessage(failure, "无法读取检索与语义配置状态。"));
+          setStatusError(errorMessage(failure, "无法读取语义检索配置状态。"));
         }
       });
     return () => controller.abort();
@@ -81,7 +87,7 @@ export function useSearchAdmin() {
     }
     const timer = setInterval(() => {
       loadAdminSearchStatus()
-        .then((next) => applyFetchedStatus(next, false))
+        .then((next) => applyFetchedStatus(next))
         .catch(() => {
           // Keep last status visible during transient polling failures.
         });
@@ -91,6 +97,11 @@ export function useSearchAdmin() {
 
   const triggerReload = useCallback(() => {
     setReloadTick((value) => value + 1);
+  }, []);
+
+  const clearTestResult = useCallback(() => {
+    setTestResult(null);
+    setSaveError("");
   }, []);
 
   const testConfig = useCallback(
@@ -122,14 +133,17 @@ export function useSearchAdmin() {
   const saveConfig = useCallback(
     async (body: EmbeddingProviderConfigInput) => {
       setBusyAction("save");
+      setSaveError("");
       try {
         const next = await saveSearchEmbeddingConfig(body);
         setStatus(next);
-        setFormVersion((value) => value + 1);
-        notify({ tone: "good", message: "Embedding 配置已保存。" });
+        setTestResult(null);
+        notify({ tone: "good", message: "Embedding 接口配置已保存。" });
         return true;
       } catch (failure) {
-        notify({ tone: "bad", message: errorMessage(failure, "保存配置失败。") });
+        const message = saveConfigErrorMessage(failure);
+        setSaveError(message);
+        notify({ tone: "bad", message });
         return false;
       } finally {
         setBusyAction("");
@@ -144,11 +158,12 @@ export function useSearchAdmin() {
       const next = await deleteSearchEmbeddingConfig();
       setStatus(next);
       setTestResult(null);
-      setFormVersion((value) => value + 1);
-      notify({ tone: "good", message: "Embedding 配置已清空，语义检索已关闭。" });
+      setDebugResult(null);
+      setDebugError("");
+      notify({ tone: "good", message: "Embedding 接口配置已删除，语义检索已关闭。" });
       return true;
     } catch (failure) {
-      notify({ tone: "bad", message: errorMessage(failure, "清空配置失败。") });
+      notify({ tone: "bad", message: errorMessage(failure, "删除配置失败。") });
       return false;
     } finally {
       setBusyAction("");
@@ -233,16 +248,19 @@ export function useSearchAdmin() {
   );
 
   return {
+    activeTab,
+    setActiveTab,
     status,
     statusError,
-    formVersion,
     busyAction,
     testResult,
+    saveError,
     debugResult,
     debugError,
     directories: directories.data?.items ?? [],
     tags: tags.data?.items ?? [],
     triggerReload,
+    clearTestResult,
     testConfig,
     saveConfig,
     deleteConfig,
