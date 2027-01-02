@@ -581,18 +581,14 @@ it("omits the launch scheme grid cell when a QLIE project has no launch schemes"
 it.each([
   ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", "N2System 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
   ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", "Majiro 游戏项目", ["auto", "cp932", "gbk", "utf-8"]],
-] as const)(
-  "shows LaunchSchemeSelector for entryless %s projects and hides managed overlay fields",
+  ["advhd", "AdvHD", "AdvHD (CrySirror)", "ADVHD_PROJECT", "AdvHD 游戏项目", ["auto", "gbk", "sjis", "utf8"]],
+] as const)("shows LaunchSchemeSelector for entryless %s projects and hides managed overlay fields",
   async (id, platformName, coreName, kind, kindLabel, encodings) => {
     mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
-    const original: Schema<"RuntimeConfig"> = {
-      content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } },
-    };
+    const original: Schema<"RuntimeConfig"> = { content: { kind }, cores: { [id]: { options: { textEncoding: "auto" } } } };
     const patched: Schema<"RuntimeConfig"> = {
       content: { kind },
-      cores: { [id]: { options: {
-        textEncoding: "gbk", overlayRoot: ".retrom/patches/chs", overlayFontPath: ".retrom/patches/chs/font.ttf",
-      } } },
+      cores: { [id]: { options: { textEncoding: "gbk", overlayRoot: ".retrom/patches/chs", overlayFontPath: ".retrom/patches/chs/font.ttf" } } },
     };
     mocks.post.mockResolvedValue({
       data: { selectedId: "original", items: [
@@ -621,8 +617,8 @@ it.each([
 it.each([
   ["n2system", "N2System", "N2System (CrySirror)", "N2SYSTEM_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
   ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)", "MAJIRO_PROJECT", ["auto", "cp932", "gbk", "utf-8"]],
-] as const)(
-  "omits the launch scheme grid cell when a %s project has no launch schemes",
+  ["advhd", "AdvHD", "AdvHD (CrySirror)", "ADVHD_PROJECT", ["auto", "gbk", "sjis", "utf8"]],
+] as const)("omits the launch scheme grid cell when a %s project has no launch schemes",
   async (id, platformName, coreName, kind, encodings) => {
     mocks.catalog = overlayCatalog(id, platformName, id, coreName, kind, [...encodings], true);
     mocks.post.mockResolvedValue({ data: { selectedId: "", items: [] }, response: new Response() });
@@ -638,9 +634,7 @@ it.each([
     expect(screen.getByRole("textbox", { name: "资源覆盖目录" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "覆盖字体路径" })).toBeInTheDocument();
     fireEvent.change(encoding, { target: { value: "gbk" } });
-    expect(onChange).toHaveBeenLastCalledWith({
-      content: { kind }, cores: { [id]: { options: { textEncoding: "gbk" } } },
-    });
+    expect(onChange).toHaveBeenLastCalledWith({ content: { kind }, cores: { [id]: { options: { textEncoding: "gbk" } } } });
   },
 );
 

@@ -157,6 +157,7 @@ const launchSchemeKinds = new Set<Schema<"RuntimeContent">["kind"]>([
   "QLIE_PROJECT",
   "N2SYSTEM_PROJECT",
   "MAJIRO_PROJECT",
+  "ADVHD_PROJECT",
 ]);
 
 function supportsLaunchSchemesFor(content: Schema<"RuntimeContent">): boolean {
@@ -189,6 +190,7 @@ const projectKindsWithoutEntry = new Set([
   "QLIE_PROJECT",
   "N2SYSTEM_PROJECT",
   "MAJIRO_PROJECT",
+  "ADVHD_PROJECT",
 ]);
 
 function ContentFields({

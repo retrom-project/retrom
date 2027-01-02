@@ -553,3 +553,32 @@ func TestContractAcceptsMajiroConfigurationForReviewEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestContractAcceptsAdvHDConfigurationForReviewEdits(t *testing.T) {
+	t.Parallel()
+	spec, err := generated.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = spec.Components.Schemas["RuntimeContent"].Value.VisitJSON(map[string]any{
+		"kind": "ADVHD_PROJECT",
+	}); err != nil {
+		t.Fatalf("AdvHD content rejected before reaching runtime: %v", err)
+	}
+	for _, encoding := range []string{"auto", "sjis", "gbk", "utf8"} {
+		if err = spec.Components.Schemas["RuntimeConfig"].Value.VisitJSON(map[string]any{
+			"content": map[string]any{"kind": "ADVHD_PROJECT"},
+			"cores": map[string]any{
+				"advhd": map[string]any{
+					"options": map[string]any{
+						"textEncoding":    encoding,
+						"overlayRoot":     ".retrom/patches/chs",
+						"overlayFontPath": ".retrom/patches/chs/font.ttf",
+					},
+				},
+			},
+		}); err != nil {
+			t.Fatalf("AdvHD textEncoding=%s config rejected before reaching runtime: %v", encoding, err)
+		}
+	}
+}

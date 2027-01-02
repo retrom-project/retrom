@@ -191,6 +191,7 @@ it.each([
   ["qlie", "QLIE", "QLIE (CrySirror)"],
   ["n2system", "N2System", "N2System (CrySirror)"],
   ["majiro", "Majiro", "Majiro (Tyranor-Next-Majiro)"],
+  ["advhd", "AdvHD", "AdvHD (CrySirror)"],
 ])("classifies %s under visual novels and recommends its directory when installed", (id, name, coreName) => {
   expect(categoryForPlatform(id)).toBe("visual-novel");
   expect(categoryLabelForPlatform(id)).toBe("视觉小说");

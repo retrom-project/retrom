@@ -35,6 +35,7 @@ const contentNames: Record<Schema<"RuntimeContent">["kind"], string> = {
   QLIE_PROJECT: "QLIE 游戏项目",
   N2SYSTEM_PROJECT: "N2System 游戏项目",
   MAJIRO_PROJECT: "Majiro 游戏项目",
+  ADVHD_PROJECT: "AdvHD 游戏项目",
 };
 
 export function contentKindLabel(kind: Schema<"RuntimeContent">["kind"]): string {
