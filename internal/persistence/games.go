@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
+	"retrom/internal/format/searchnorm"
 	"retrom/internal/model"
 )
 
@@ -80,13 +82,17 @@ func buildGameFilter(userID, status string, q model.Query, reserveUserID, useNSF
 	if status == "published" {
 		b.where += " AND d.enabled"
 	}
-	appendGameQueryPredicates(&b, q, useNSFWExists)
+	appendGameQueryPredicates(&b, status, q, useNSFWExists)
 	return b
 }
 
-func appendGameQueryPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists bool) {
-	if q.Search != "" {
-		b.where += ` AND g.title ILIKE '%'||` + b.arg(escapeLike(q.Search)) + `||'%' ESCAPE '\'`
+func appendGameQueryPredicates(b *gameFilterBuilder, status string, q model.Query, useNSFWExists bool) {
+	if strings.TrimSpace(q.Search) != "" {
+		if status == "pending_review" {
+			appendPendingMultiFieldSearch(b, q.Search)
+		} else {
+			b.where += ` AND g.title ILIKE '%'||` + b.arg(escapeLike(q.Search)) + `||'%' ESCAPE '\'`
+		}
 	}
 	if q.DirectoryID != "" {
 		b.where += " AND d.id=" + b.arg(q.DirectoryID)
@@ -94,11 +100,116 @@ func appendGameQueryPredicates(b *gameFilterBuilder, q model.Query, useNSFWExist
 	if q.PlatformID != "" {
 		b.where += " AND d.platform_id=" + b.arg(q.PlatformID)
 	}
-	if q.TagID != "" {
+	for _, tagID := range mergedIncludeTagIDs(q) {
 		b.where += " AND EXISTS(SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id" +
-			" WHERE gt.game_id=g.id AND t.id=" + b.arg(q.TagID) + " AND t.status='active')"
+			" WHERE gt.game_id=g.id AND t.id=" + b.arg(tagID) + " AND t.status='active')"
+	}
+	for _, tagID := range dedupStrings(q.ExcludeTagIDs) {
+		b.where += " AND NOT EXISTS(SELECT 1 FROM game_tag_tab gt JOIN tag_tab t ON t.id=gt.tag_id" +
+			" WHERE gt.game_id=g.id AND t.id=" + b.arg(tagID) + " AND t.status='active')"
 	}
 	appendGameUserPredicates(b, q, useNSFWExists)
+}
+
+func appendPendingMultiFieldSearch(b *gameFilterBuilder, rawSearch string) {
+	fields := strings.Fields(strings.TrimSpace(rawSearch))
+	seen := make(map[string]struct{}, searchnorm.MaxQueryTokens)
+	added := 0
+	for _, field := range fields {
+		normTok := searchnorm.Normalize(field)
+		if normTok == "" {
+			continue
+		}
+		if _, dup := seen[normTok]; dup {
+			continue
+		}
+		seen[normTok] = struct{}{}
+		rawLower := strings.ToLower(field)
+		normRef := b.arg(escapeLike(normTok))
+		clause := pendingTokenClause(normRef)
+		if rawLower != normTok {
+			rawRef := b.arg(escapeLike(field))
+			clause = "(" + clause + " OR " + pendingTokenClause(rawRef) + ")"
+		}
+		b.where += " AND " + clause
+		added++
+		if added == searchnorm.MaxQueryTokens {
+			break
+		}
+	}
+}
+
+func pendingTokenClause(argRef string) string {
+	likeExpr := ` ILIKE '%'||` + argRef + `||'%' ESCAPE '\'`
+	return `(g.title` + likeExpr +
+		` OR g.title_sort_name` + likeExpr +
+		` OR g.developer` + likeExpr +
+		` OR g.publisher` + likeExpr +
+		` OR g.genre` + likeExpr +
+		` OR g.description` + likeExpr +
+		` OR d.name` + likeExpr +
+		` OR EXISTS(SELECT 1 FROM game_tag_tab gt_s JOIN tag_tab t_s ON t_s.id=gt_s.tag_id` +
+		` WHERE gt_s.game_id=g.id AND t_s.status='active' AND t_s.name` + likeExpr + `))`
+}
+
+func mergedIncludeTagIDs(q model.Query) []string {
+	total := len(q.TagIDs)
+	if q.TagID != "" {
+		total++
+	}
+	if total == 0 {
+		return nil
+	}
+	raw := make([]string, 0, total)
+	if q.TagID != "" {
+		raw = append(raw, q.TagID)
+	}
+	raw = append(raw, q.TagIDs...)
+	return dedupStrings(raw)
+}
+
+func dedupStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" {
+			continue
+		}
+		if _, exists := seen[trimmed]; exists {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+// ValidateSearchTags ensures every included and excluded tag ID is a valid active tag (T14).
+func (r *Repository) ValidateSearchTags(ctx context.Context, includeTagIDs, excludeTagIDs []string) error {
+	combined := make([]string, 0, len(includeTagIDs)+len(excludeTagIDs))
+	combined = append(combined, includeTagIDs...)
+	combined = append(combined, excludeTagIDs...)
+	unique := dedupStrings(combined)
+	if len(unique) == 0 {
+		return nil
+	}
+	for _, id := range unique {
+		if !model.UUID(id) {
+			return model.ErrInvalid
+		}
+	}
+	count, err := r.Count(ctx, `SELECT count(*) FROM tag_tab WHERE id=ANY($1) AND status='active'`, unique)
+	if err != nil {
+		return err
+	}
+	if count != int64(len(unique)) {
+		return model.ErrNotFound
+	}
+	return nil
 }
 
 func appendGameUserPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists bool) {
@@ -124,10 +235,8 @@ func appendGameUserPredicates(b *gameFilterBuilder, q model.Query, useNSFWExists
 
 func (r *Repository) Games(ctx context.Context, userID, status string, q model.Query) (model.Page[model.Game], error) {
 	page := model.Page[model.Game]{Offset: q.Offset, Limit: q.Limit}
-	if q.TagID != "" {
-		if _, err := r.Tag(ctx, q.TagID); err != nil {
-			return page, err
-		}
+	if err := r.ValidateSearchTags(ctx, mergedIncludeTagIDs(q), q.ExcludeTagIDs); err != nil {
+		return page, err
 	}
 	order, projection, relations := "g.title_sort_key,g.title,g.id", "g.id,g.title_sort_key,g.title", gameRelations
 	outerOrder := "p.title_sort_key,p.title,p.id"
@@ -383,4 +492,138 @@ func (r *Repository) LockGame(ctx context.Context, id string) (string, int64, er
 func (r *Repository) PublishedGameCount(ctx context.Context, includeNSFW bool) (int64, error) {
 	return r.Count(ctx, `SELECT count(*) FROM game_tab g JOIN platform_instance_tab d ON d.id=g.platform_instance_id
  WHERE g.status='published' AND d.enabled`+gameNSFWClause(includeNSFW))
+}
+
+// GamesByIDsFiltered authoritatively hydrates candidate game IDs from PostgreSQL while enforcing
+// status, enabled directory, NSFW, tag, favorite, and folder constraints and preserving input order.
+func (r *Repository) GamesByIDsFiltered(
+	ctx context.Context,
+	userID, status string,
+	ids []string,
+	q model.Query,
+) ([]model.Game, error) {
+	if len(ids) == 0 {
+		return []model.Game{}, nil
+	}
+	q.Search = ""
+	filter := buildGameFilter(userID, status, q, true, true)
+	idsArg := filter.arg(ids)
+	query := `SELECT g.id,` + gameJSON + gameRelations + filter.where + ` AND g.id=ANY(` + idsArg + `)`
+
+	rows, err := r.db.Query(ctx, query, filter.args...)
+	if err != nil {
+		return nil, failure("hydrate filtered games by ids", err)
+	}
+	defer rows.Close()
+
+	byID := make(map[string]model.Game, len(ids))
+	for rows.Next() {
+		var gameID string
+		var raw []byte
+		if err = rows.Scan(&gameID, &raw); err != nil {
+			return nil, fmt.Errorf("scan hydrated game: %w", err)
+		}
+		var item model.Game
+		if err = json.Unmarshal(raw, &item); err != nil {
+			return nil, fmt.Errorf("decode hydrated game: %w", err)
+		}
+		byID[gameID] = item
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate hydrated games: %w", err)
+	}
+
+	ordered := make([]model.Game, 0, len(byID))
+	seen := make(map[string]struct{}, len(byID))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		item, ok := byID[id]
+		if !ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ordered = append(ordered, item)
+	}
+	return ordered, nil
+}
+
+// GameVisibleForUser reports whether gameID is published in an enabled directory and visible under includeNSFW.
+func (r *Repository) GameVisibleForUser(ctx context.Context, gameID string, includeNSFW bool) (bool, error) {
+	query := `SELECT count(*) FROM game_tab g JOIN platform_instance_tab d ON d.id=g.platform_instance_id
+ WHERE g.id=$1 AND g.status='published' AND d.enabled`
+	if !includeNSFW {
+		query += gameExcludeNSFWExists
+	}
+	count, err := r.Count(ctx, query, gameID)
+	if err != nil {
+		return false, err
+	}
+	return count == 1, nil
+}
+
+// UserFavoriteGameIDs returns the set of game IDs matching the user's favorite / folder / unclassified scope.
+func (r *Repository) UserFavoriteGameIDs(
+	ctx context.Context,
+	userID, folderID string,
+	unclassified bool,
+) (map[string]struct{}, error) {
+	var (
+		query string
+		args  []any
+	)
+	switch {
+	case folderID != "":
+		query = `SELECT game_id FROM favorite_folder_game_tab WHERE user_id=$1 AND folder_id=$2`
+		args = []any{userID, folderID}
+	case unclassified:
+		query = `SELECT f.game_id FROM favorite_tab f WHERE f.user_id=$1
+ AND NOT EXISTS(SELECT 1 FROM favorite_folder_game_tab ff WHERE ff.user_id=$1 AND ff.game_id=f.game_id)`
+		args = []any{userID}
+	default:
+		query = `SELECT game_id FROM favorite_tab WHERE user_id=$1`
+		args = []any{userID}
+	}
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, failure("list user favorite game ids", err)
+	}
+	defer rows.Close()
+
+	ids := make(map[string]struct{})
+	for rows.Next() {
+		var gameID string
+		if err = rows.Scan(&gameID); err != nil {
+			return nil, fmt.Errorf("scan user favorite game id: %w", err)
+		}
+		ids[gameID] = struct{}{}
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user favorite game ids: %w", err)
+	}
+	return ids, nil
+}
+
+// UserRecentMap returns a map of game_id -> last_played_at_ms for userID.
+func (r *Repository) UserRecentMap(ctx context.Context, userID string) (map[string]int64, error) {
+	rows, err := r.db.Query(ctx, `SELECT game_id,last_played_at_ms FROM recent_game_tab WHERE user_id=$1`, userID)
+	if err != nil {
+		return nil, failure("list user recent games map", err)
+	}
+	defer rows.Close()
+
+	recent := make(map[string]int64)
+	for rows.Next() {
+		var gameID string
+		var playedAtMs int64
+		if err = rows.Scan(&gameID, &playedAtMs); err != nil {
+			return nil, fmt.Errorf("scan user recent game: %w", err)
+		}
+		recent[gameID] = playedAtMs
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user recent games: %w", err)
+	}
+	return recent, nil
 }

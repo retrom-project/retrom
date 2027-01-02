@@ -59,7 +59,10 @@ for (const entry of [
     await page.getByRole("button", { name: "筛选游戏", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "筛选游戏", exact: true });
     const sortLabel = admin ? "排列顺序" : "排序";
-    for (const label of ["游戏目录", "标签", sortLabel]) {
+    const filterLabels = admin
+      ? ["游戏目录", "标签", sortLabel]
+      : ["游戏目录", "包含标签", "排除标签", sortLabel];
+    for (const label of filterLabels) {
       await readableControl(sheet.getByRole("combobox", { name: label, exact: true }), page);
     }
     const [response] = await Promise.all([

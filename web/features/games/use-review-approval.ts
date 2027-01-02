@@ -6,6 +6,19 @@ import type { GameQuery } from "@/features/library/api";
 import { approveReviewSnapshot, reviewSnapshot } from "./review-approval";
 import type { ReviewApprovalSummary } from "./review-approval";
 
+function toReviewQuery(query: GameQuery, offset: number, limit: number) {
+  const { searchMode, sort, folderId: _folder, unclassified: _unclassified, ...rest } = query;
+  void _folder;
+  void _unclassified;
+  return {
+    ...rest,
+    ...(searchMode ? { searchMode: "lexical" as const } : {}),
+    ...(sort && sort !== "random" ? { sort } : {}),
+    offset,
+    limit,
+  };
+}
+
 export function useReviewApproval(query: GameQuery, onComplete: () => void) {
   const { notify } = useToast();
   const running = useRef<AbortController | null>(null);
@@ -21,7 +34,7 @@ export function useReviewApproval(query: GameQuery, onComplete: () => void) {
     setSummary(null);
     try {
       const snapshot = await reviewSnapshot(async (offset) => result(await api.GET("/api/v1/admin/reviews", {
-        params: { query: { ...query, offset, limit: 100 } }, signal: controller.signal,
+        params: { query: toReviewQuery(query, offset, 100) }, signal: controller.signal,
       })), controller.signal);
       const completed = await approveReviewSnapshot(snapshot, {
         readiness: async (games) => result(await api.POST("/api/v1/admin/reviews/readiness", {

@@ -162,7 +162,7 @@ function LogTableSection({
         description={
           hasActiveFilters
             ? "尝试切换分类、放宽日志级别或清空关键字后再查看。"
-            : "后台备份同步、扫描或系统任务出现错误与告警时，会自动持久化记录在此处（默认保留 7 天）。"
+            : "后台备份同步、语义检索、扫描或系统任务出现错误与告警时，会自动持久化记录在此处（默认保留 7 天）。"
         }
         action={
           hasActiveFilters ? (

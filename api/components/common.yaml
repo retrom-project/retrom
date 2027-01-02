@@ -1989,6 +1989,9 @@
             "format": "int64",
             "minimum": 1,
             "maximum": 100
+          },
+          "searchMeta": {
+            "$ref": "#/components/schemas/SearchMeta"
           }
         }
       },
@@ -5131,6 +5134,7 @@
         "type": "string",
         "enum": [
           "backup",
+          "search",
           "scan",
           "bios",
           "cleanup",
@@ -5278,6 +5282,552 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AppLogCatalogSummary"
+            }
+          }
+        }
+      },
+      "SearchMeta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestedMode",
+          "effectiveMode",
+          "degraded",
+          "tookMs"
+        ],
+        "properties": {
+          "requestedMode": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "hybrid",
+              "semantic"
+            ]
+          },
+          "effectiveMode": {
+            "type": "string",
+            "enum": [
+              "lexical",
+              "hybrid",
+              "semantic"
+            ]
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "tookMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchCapabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "semanticAvailable",
+          "indexedCount",
+          "totalPublished"
+        ],
+        "properties": {
+          "semanticAvailable": {
+            "type": "boolean"
+          },
+          "indexedCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "totalPublished": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "SimilarGamesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "items"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "semantic",
+              "metadata"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Game"
+            }
+          }
+        }
+      },
+      "EmbeddingProviderConfigInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "baseUrl",
+          "model"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dimensions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3072
+          },
+          "maxInputRunes": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 6000
+          },
+          "batchSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "queryTimeoutMs": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 15000
+          },
+          "minSimilarity": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 0.9
+          }
+        }
+      },
+      "EmbeddingConfigView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "baseUrl",
+          "hasApiKey",
+          "apiKeyMasked",
+          "model",
+          "dimensions",
+          "maxInputRunes",
+          "batchSize",
+          "concurrency",
+          "queryTimeoutMs",
+          "minSimilarity"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "hasApiKey": {
+            "type": "boolean"
+          },
+          "apiKeyMasked": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "dimensions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxInputRunes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "batchSize": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "queryTimeoutMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minSimilarity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      },
+      "EmbeddingControlInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "indexingEnabled"
+        ],
+        "properties": {
+          "indexingEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EmbeddingControlConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "indexingEnabled",
+          "pausedAtMs",
+          "generation"
+        ],
+        "properties": {
+          "indexingEnabled": {
+            "type": "boolean"
+          },
+          "pausedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "generation": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "EmbeddingStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "totalPublished",
+          "readyCount",
+          "pendingCount",
+          "staleCount",
+          "failedCount",
+          "detectedDimensions",
+          "memoryBytes",
+          "lastSyncedAtMs",
+          "workerRunning"
+        ],
+        "properties": {
+          "totalPublished": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "readyCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "staleCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "detectedDimensions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lastSyncedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "workerRunning": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminSearchStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "configured",
+          "semanticAvailable",
+          "config",
+          "control",
+          "stats"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "semanticAvailable": {
+            "type": "boolean"
+          },
+          "config": {
+            "$ref": "#/components/schemas/EmbeddingConfigView"
+          },
+          "control": {
+            "$ref": "#/components/schemas/EmbeddingControlConfig"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/EmbeddingStats"
+          }
+        }
+      },
+      "EmbeddingTestRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "baseUrl",
+          "model"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dimensions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3072
+          },
+          "queryTimeoutMs": {
+            "type": "integer",
+            "minimum": 500,
+            "maximum": 15000
+          }
+        }
+      },
+      "EmbeddingTestResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "dimensions",
+          "latencyMs"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "dimensions": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "latencyMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "EmbeddingReindexRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SearchDebugRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "q"
+        ],
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "platformInstanceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "tagIds": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "excludeTagIds": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "includeNsfw": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          }
+        }
+      },
+      "SearchDebugHit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "gameId",
+          "title",
+          "directoryName",
+          "isHack",
+          "isNsfw",
+          "score",
+          "tags"
+        ],
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "directoryName": {
+            "type": "string"
+          },
+          "isHack": {
+            "type": "boolean"
+          },
+          "isNsfw": {
+            "type": "boolean"
+          },
+          "score": {
+            "type": "number"
+          },
+          "lexicalScore": {
+            "type": "number"
+          },
+          "semanticScore": {
+            "type": "number"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SearchDebugResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "normalizedQuery",
+          "tokens",
+          "lexicalTookMs",
+          "semanticTookMs",
+          "hybridTookMs",
+          "semanticDegraded",
+          "lexical",
+          "semantic",
+          "hybrid"
+        ],
+        "properties": {
+          "normalizedQuery": {
+            "type": "string"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lexicalTookMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "semanticTookMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "hybridTookMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "semanticDegraded": {
+            "type": "boolean"
+          },
+          "semanticError": {
+            "type": "string"
+          },
+          "lexical": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchDebugHit"
+            }
+          },
+          "semantic": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchDebugHit"
+            }
+          },
+          "hybrid": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchDebugHit"
             }
           }
         }

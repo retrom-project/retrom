@@ -122,13 +122,59 @@
             }
           },
           {
+            "name": "tagIds",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "description": "Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility.",
+            "schema": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "name": "excludeTagIds",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "description": "Exclude games having any of the specified active tag UUIDs (up to 5).",
+            "schema": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "name": "searchMode",
+            "in": "query",
+            "description": "Search retrieval mode when q is non-empty. Defaults to lexical; hybrid and semantic degrade automatically to lexical when semantic search is unavailable.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "lexical",
+                "hybrid",
+                "semantic"
+              ]
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
               "type": "string",
               "enum": [
                 "title",
-                "recent"
+                "recent",
+                "relevance"
               ]
             }
           },
@@ -261,6 +307,38 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "tagIds",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "description": "Filter games matching all of the specified active tag UUIDs (up to 5). Combined with tagId for backwards compatibility.",
+            "schema": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
+            }
+          },
+          {
+            "name": "excludeTagIds",
+            "in": "query",
+            "style": "form",
+            "explode": true,
+            "description": "Exclude games having any of the specified active tag UUIDs (up to 5).",
+            "schema": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              }
             }
           },
           {

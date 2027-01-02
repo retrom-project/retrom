@@ -4,6 +4,7 @@ import "time"
 
 const (
 	AppLogCatalogBackup  = "backup"
+	AppLogCatalogSearch  = "search"
 	AppLogCatalogScan    = "scan"
 	AppLogCatalogBIOS    = "bios"
 	AppLogCatalogCleanup = "cleanup"
@@ -87,6 +88,7 @@ type AppLogSummaryResponse struct {
 func ValidAppLogCatalog(catalog string) bool {
 	return OneOf(catalog,
 		AppLogCatalogBackup,
+		AppLogCatalogSearch,
 		AppLogCatalogScan,
 		AppLogCatalogBIOS,
 		AppLogCatalogCleanup,

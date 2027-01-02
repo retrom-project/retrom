@@ -1,73 +1,96 @@
 import type { ReactNode } from "react";
-import { AppIcon } from "@/components/app-icon";
 import { LibraryViewToggle } from "@/components/library-view-toggle";
+import type { LibrarySort } from "@/features/library/api";
+import {
+  ProgressiveSearchField,
+  ProgressiveSearchStatusChips,
+} from "@/features/library/search-bar-controls";
 import type { LibraryViewMode } from "@/lib/use-view-mode";
+
+function isFavoriteSort(value: string): value is LibrarySort {
+  return value === "title" || value === "recent" || value === "relevance";
+}
 
 export function FavoriteFilters({
   phone,
   query,
+  hasQuery,
   sort,
   selecting,
   viewMode,
   folderTrigger,
+  showAiButton = false,
+  aiActive = false,
+  showHybridChip = false,
+  showDegradedNotice = false,
   onQuery,
+  onSearchSubmit,
+  onSearchClear,
+  onSwitchLexical,
   onSort,
   onViewMode,
   onToggle,
 }: {
   phone: boolean;
   query: string;
-  sort: "title" | "recent";
+  hasQuery: boolean;
+  sort: LibrarySort;
   selecting: boolean;
   viewMode: LibraryViewMode;
   folderTrigger?: ReactNode;
+  showAiButton?: boolean;
+  aiActive?: boolean;
+  showHybridChip?: boolean;
+  showDegradedNotice?: boolean;
   onQuery: (value: string) => void;
-  onSort: (value: "title" | "recent") => void;
+  onSearchSubmit: () => void;
+  onSearchClear: () => void;
+  onSwitchLexical: () => void;
+  onSort: (value: LibrarySort) => void;
   onViewMode: (value: LibraryViewMode) => void;
   onToggle: () => void;
 }) {
   const searchShell = (
     <span className="favorite-search">
-      <AppIcon name="search" />
-      <input
-        type="search"
-        inputMode="search"
-        enterKeyHint="search"
-        autoComplete="off"
-        aria-label="搜索收藏"
-        placeholder="输入游戏标题"
+      <ProgressiveSearchField
         value={query}
-        onChange={(event) => onQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.currentTarget.blur();
-          }
-        }}
+        ariaLabel="搜索收藏"
+        placeholder="搜索标题、拼音、厂商、简介…"
+        showAiButton={showAiButton}
+        aiActive={aiActive}
+        onChange={onQuery}
+        onSubmit={onSearchSubmit}
+        onClear={onSearchClear}
       />
-      {query ? (
-        <button
-          type="button"
-          className="library-search-clear"
-          aria-label="清空搜索"
-          onClick={() => onQuery("")}
-        >
-          <AppIcon name="x" />
-        </button>
-      ) : null}
     </span>
   );
 
   const sortSelect = (
     <select
+      aria-label="排序方式"
       value={sort}
-      onChange={(event) =>
-        onSort(event.target.value === "title" ? "title" : "recent")
-      }
+      onChange={(event) => {
+        if (isFavoriteSort(event.target.value)) {
+          onSort(event.target.value);
+        }
+      }}
     >
+      {hasQuery ? <option value="relevance">相关度</option> : null}
       <option value="recent">最近游玩</option>
       <option value="title">游戏名称</option>
     </select>
   );
+
+  const statusChips =
+    showHybridChip || showDegradedNotice ? (
+      <div className="library-active-chips favorite-search-chips">
+        <ProgressiveSearchStatusChips
+          showHybridChip={showHybridChip}
+          showDegradedNotice={showDegradedNotice}
+          onSwitchLexical={onSwitchLexical}
+        />
+      </div>
+    ) : null;
 
   if (phone) {
     return (
@@ -89,6 +112,7 @@ export function FavoriteFilters({
             {selecting ? "结束整理" : "批量整理"}
           </button>
         </div>
+        {statusChips}
       </div>
     );
   }
@@ -115,6 +139,7 @@ export function FavoriteFilters({
           {selecting ? "结束整理" : "批量整理"}
         </button>
       </div>
+      {statusChips}
     </div>
   );
 }

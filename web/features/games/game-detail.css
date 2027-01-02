@@ -158,6 +158,27 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
 .game-detail-save-body .status { white-space: normal; }
 .game-detail-saves-empty { margin-top: var(--space-4); padding: var(--space-5); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); border: 1px dashed var(--line); border-radius: var(--radius-panel); color: var(--muted); font-size: var(--text-body); }
 .game-detail-saves-empty strong { font-weight: var(--weight-medium); color: var(--ink); }
+.game-detail-similar { margin-top: var(--space-6); border-top: 1px solid var(--line); padding-top: var(--space-5); }
+.game-detail-similar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
+.game-detail-similar-head h2 { margin: 0 0 var(--space-1); font-size: var(--text-section); font-weight: var(--weight-semibold); }
+.game-detail-similar-head p { margin: 0; color: var(--muted); font-size: var(--text-caption); }
+.game-detail-similar-toggle { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-subtle); }
+.game-detail-similar-toggle button { min-height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: calc(var(--radius-control) - 2px); background: transparent; color: var(--muted); cursor: pointer; font-size: var(--text-caption); font-weight: var(--weight-medium); transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
+.game-detail-similar-toggle button:hover { color: var(--ink); }
+.game-detail-similar-toggle button.is-active { color: var(--purple-dark); border-color: var(--purple-line); background: var(--purple-soft); font-weight: var(--weight-semibold); }
+.game-detail-similar-rail { overflow-x: auto; overflow-y: hidden; display: grid; grid-auto-flow: column; grid-auto-columns: clamp(148px, calc((100% - 80px) / 6), 210px); gap: var(--space-4); overscroll-behavior-inline: contain; padding-bottom: var(--space-1); }
+.game-detail-similar-card { display: block; min-width: 0; border-radius: var(--radius-cover); }
+.game-detail-similar-cover { position: relative; display: block; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-cover); background: var(--poster-background); transition: border-color .15s ease, transform .15s ease; }
+.game-detail-similar-card:hover .game-detail-similar-cover { border-color: var(--purple-line); transform: translateY(-2px); }
+.game-detail-similar-cover img { object-fit: cover; object-position: center; }
+.game-detail-similar-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); padding: var(--space-3); text-align: center; overflow-wrap: anywhere; }
+.game-detail-similar-placeholder > small { font-size: var(--text-caption); color: var(--muted); text-transform: uppercase; font-family: var(--font-mono); }
+.game-detail-similar-placeholder > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: var(--text-lead); font-weight: var(--weight-semibold); line-height: var(--leading-heading); }
+.game-detail-similar-platform { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 16px); display: inline-flex; align-items: center; overflow: hidden; padding: 2px 6px; border-radius: var(--radius-cover); background: rgb(16 21 33 / 85%); color: white; font-size: var(--text-caption); }
+.game-detail-similar-platform > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-detail-similar-copy { min-width: 0; display: grid; gap: var(--space-1); padding-top: var(--space-2); }
+.game-detail-similar-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-body); font-weight: var(--weight-medium); }
+.game-detail-similar-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--muted); }
 @container (max-width: 480px) {
   .game-detail-title-row h1 { font-size: var(--text-page); }
   .launch-actions { gap: var(--space-2); }
@@ -213,6 +234,7 @@ a.game-detail-eyebrow:focus-visible { outline: 2px solid var(--purple); outline-
   .game-detail-save-body { padding: var(--space-3); }
   .game-detail-saves-head { align-items: start; }
   .game-detail-saves-actions { flex-direction: column; gap: var(--space-1); align-items: end; }
+  .game-detail-similar-rail { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; overflow-x: visible; gap: var(--space-3); }
   .game-detail-drawer-backdrop { z-index: 205; }
 }
 @media (prefers-reduced-motion: reduce) {

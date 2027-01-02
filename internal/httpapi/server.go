@@ -33,6 +33,7 @@ import (
 	"retrom/internal/service/runs"
 	"retrom/internal/service/saves"
 	"retrom/internal/service/scans"
+	"retrom/internal/service/search"
 	"retrom/internal/service/tags"
 	"retrom/internal/storage"
 )
@@ -52,6 +53,7 @@ type (
 		Home                *home.Service
 		Bios                *bios.Service
 		Scans               *scans.Service
+		Search              *search.Manager
 		Backup              *backup.Manager
 		AppLogs             *applogs.Service
 		Runtime             *runtimeclient.Client
@@ -230,6 +232,15 @@ var errorResponses = []struct {
 	{model.ErrUploadOffset, 409, "UPLOAD_OFFSET_CONFLICT", "Upload offset changed; read the received bytes and resume"},
 	{model.ErrUploadLimit, 409, "UPLOAD_LIMIT", "Too many uploads are in progress"},
 	{model.ErrStorageFull, 507, "INSUFFICIENT_STORAGE", "Not enough free space for content"},
+	{
+		search.ErrEmbeddingNotConfigured, 409, "EMBEDDING_NOT_CONFIGURED",
+		"Embedding provider is not configured",
+	},
+	{
+		search.ErrEmbeddingConfigImmutable, 409, "EMBEDDING_CONFIG_IMMUTABLE",
+		"Model, dimensions, and maxInputRunes cannot be changed once configured; " +
+			"delete the current configuration before reconfiguring",
+	},
 	{backup.ErrBackupDisabled, 503, "BACKUP_DISABLED", "S3 backup is not configured"},
 	{backup.ErrBackupS3NotConfigured, 503, "BACKUP_S3_NOT_CONFIGURED", "S3 remote storage is not configured"},
 	{
