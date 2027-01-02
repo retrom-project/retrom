@@ -133,6 +133,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	for _, route := range routes {
 		mux.HandleFunc(route.pattern, s.authorized(route.handle, route.admin))
 	}
+	s.registerSearchRoutes(mux)
 	mux.HandleFunc("POST /api/v1/auth/account-links/inspect", s.open(s.inspectLink))
 	mux.HandleFunc("POST /api/v1/auth/invitations/accept", s.open(s.acceptLink))
 	mux.HandleFunc("POST /api/v1/auth/password-resets/complete", s.open(s.completeReset))

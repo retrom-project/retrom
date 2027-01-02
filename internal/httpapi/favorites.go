@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 
 	"retrom/internal/model"
 )
@@ -10,6 +11,15 @@ func (s *Server) favorites(w http.ResponseWriter, r *http.Request, p model.Princ
 	q, err := query(r)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(q.Search) != "" && s.Search != nil {
+		q.Favorite = true
+		q.IncludeNSFW = p.User.AllowNSFW
+		items, searchErr := s.Search.SearchGames(r.Context(), p, q)
+		if searchErr != nil {
+			return wrap(searchErr)
+		}
+		return respond(w, r, items)
 	}
 	items, err := s.Favorites.List(r.Context(), p, q)
 	if err != nil {
@@ -22,6 +32,15 @@ func (s *Server) favoriteLetters(w http.ResponseWriter, r *http.Request, p model
 	q, err := query(r)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(q.Search) != "" && s.Search != nil {
+		q.Favorite = true
+		q.IncludeNSFW = p.User.AllowNSFW
+		items, searchErr := s.Search.SearchLetters(r.Context(), p, q)
+		if searchErr != nil {
+			return wrap(searchErr)
+		}
+		return respond(w, r, model.TitleLetters{Items: items})
 	}
 	items, err := s.Favorites.Letters(r.Context(), p, q)
 	if err != nil {

@@ -14,8 +14,15 @@ import (
 )
 
 type Service struct {
-	Repository *persistence.Repository
-	Now        func() time.Time
+	Repository      *persistence.Repository
+	Now             func() time.Time
+	OnCatalogChange func(context.Context)
+}
+
+func (s *Service) notifyCatalogChange(ctx context.Context) {
+	if s != nil && s.OnCatalogChange != nil {
+		s.OnCatalogChange(ctx)
+	}
 }
 
 func ValidName(value string) bool {
@@ -58,6 +65,9 @@ func (s *Service) Write(
 	if err := s.Repository.WriteTag(ctx, id, p.User.ID, name, nsfw, version, s.Now().UnixMilli()); err != nil {
 		return model.Tag{}, wrap(err)
 	}
+	if version > 0 {
+		s.notifyCatalogChange(ctx)
+	}
 	item, err := s.Repository.Tag(ctx, id)
 	return item, wrap(err)
 }
@@ -69,7 +79,11 @@ func (s *Service) Delete(ctx context.Context, p model.Principal, id string, vers
 	if version < 1 {
 		return model.ErrInvalid
 	}
-	return wrap(s.Repository.DeleteTag(ctx, id, p.User.ID, version, s.Now().UnixMilli()))
+	if err := s.Repository.DeleteTag(ctx, id, p.User.ID, version, s.Now().UnixMilli()); err != nil {
+		return wrap(err)
+	}
+	s.notifyCatalogChange(ctx)
+	return nil
 }
 
 func wrap(err error) error {

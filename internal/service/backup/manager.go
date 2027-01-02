@@ -62,14 +62,15 @@ type activeUploadEntry struct {
 
 // Manager coordinates S3 sidecar backup sync, periodic encrypted snapshots, GC, and restore.
 type Manager struct {
-	Repository     *persistence.Repository
-	Storage        *storage.Store
-	Logs           AppLogRecorder
-	Now            func() time.Time
-	BaseCtx        context.Context
-	RetryBaseDelay time.Duration
-	NotifyDebounce time.Duration
-	StoreFactory   func(remotestore.S3Config) (remotestore.Store, error)
+	Repository        *persistence.Repository
+	Storage           *storage.Store
+	Logs              AppLogRecorder
+	Now               func() time.Time
+	BaseCtx           context.Context
+	RetryBaseDelay    time.Duration
+	NotifyDebounce    time.Duration
+	StoreFactory      func(remotestore.S3Config) (remotestore.Store, error)
+	OnLibraryRestored func(context.Context)
 
 	notifyCh      chan struct{}
 	immediateCh   chan struct{}

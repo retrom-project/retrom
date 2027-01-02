@@ -19,8 +19,20 @@ func (s *Server) games(w http.ResponseWriter, r *http.Request, p model.Principal
 	if err != nil {
 		return err
 	}
-	q.IncludeNSFW = strings.Contains(r.URL.Path, "/admin/") || p.User.AllowNSFW
-	items, err := s.Library.List(r.Context(), p, gameStatus(r), q)
+	isAdminPath := strings.Contains(r.URL.Path, "/admin/")
+	q.IncludeNSFW = isAdminPath || p.User.AllowNSFW
+	status := gameStatus(r)
+	if status == "published" && strings.TrimSpace(q.Search) != "" && s.Search != nil {
+		if isAdminPath {
+			q.SearchMode = model.SearchModeLexical
+		}
+		items, searchErr := s.Search.SearchGames(r.Context(), p, q)
+		if searchErr != nil {
+			return wrap(searchErr)
+		}
+		return respond(w, r, items)
+	}
+	items, err := s.Library.List(r.Context(), p, status, q)
 	if err != nil {
 		return wrap(err)
 	}
@@ -33,7 +45,15 @@ func (s *Server) gameLetters(w http.ResponseWriter, r *http.Request, p model.Pri
 		return err
 	}
 	q.IncludeNSFW = strings.Contains(r.URL.Path, "/admin/") || p.User.AllowNSFW
-	items, err := s.Library.Letters(r.Context(), p, gameStatus(r), q)
+	status := gameStatus(r)
+	if status == "published" && strings.TrimSpace(q.Search) != "" && s.Search != nil {
+		items, searchErr := s.Search.SearchLetters(r.Context(), p, q)
+		if searchErr != nil {
+			return wrap(searchErr)
+		}
+		return respond(w, r, model.TitleLetters{Items: items})
+	}
+	items, err := s.Library.Letters(r.Context(), p, status, q)
 	if err != nil {
 		return wrap(err)
 	}
