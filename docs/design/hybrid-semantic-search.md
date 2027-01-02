@@ -1,6 +1,6 @@
 # Retrom 混合检索（多字段检索 + AI 语义搜索）与相似游戏推荐设计方案
 
-> **状态**：实施中（PFB: hybrid-semantic-search）  
+> **状态**：已实施（PFB: hybrid-semantic-search，已验收）  
 > **目标仓库**：`project/retrom`（单 PFB 一次性交付，正式文档同步落盘至 `docs/design/hybrid-semantic-search.md`）  
 > **关联文档**：[retrom-product-architecture.md](../retrom-product-architecture.md) · [data-model.md](../data-model.md) · [s3-library-backup.md](s3-library-backup.md) · [project-acceptance.md](../project-acceptance.md)
 
