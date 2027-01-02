@@ -10,6 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/traditionalchinese"
+
 	"retrom/internal/model"
 	"retrom/internal/storage"
 )
@@ -191,9 +196,9 @@ func writeZIPNameFixture(t *testing.T, headers ...zip.FileHeader) string {
 	return path
 }
 
-func readZIPNameFixture(t *testing.T, header zip.FileHeader) ([]entry, error) {
+func readZIPNameFixture(t *testing.T, headers ...zip.FileHeader) ([]entry, error) {
 	t.Helper()
-	file, err := os.Open(writeZIPNameFixture(t, header))
+	file, err := os.Open(writeZIPNameFixture(t, headers...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,4 +208,211 @@ func readZIPNameFixture(t *testing.T, header zip.FileHeader) ([]entry, error) {
 		t.Fatal(err)
 	}
 	return zipEntries(file, info.Size())
+}
+
+func encodeLegacyZIPHeader(t *testing.T, enc encoding.Encoding, unicodePath string) zip.FileHeader {
+	t.Helper()
+	raw, err := enc.NewEncoder().Bytes([]byte(unicodePath))
+	if err != nil {
+		t.Fatalf("encode %q: %v", unicodePath, err)
+	}
+	return zip.FileHeader{Name: string(raw), NonUTF8: true}
+}
+
+func TestZIPArchiveLegacyCP932Disambiguation(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"img/characters/shibito倒れ.png",
+		"img/characters/アサミ.png",
+		"img/characters/ウルスサメジマ.png",
+		"img/characters/シビト歩行.png",
+		"img/characters/シビト０２.png",
+		"img/characters/ナマ.png",
+		"img/characters/ユダミチル.png",
+		"img/faces/サオリノーマル.png",
+		"img/faces/ミキノーマル.png",
+		"img/faces/生徒泣き.png",
+		"img/enemies/SubCG_戦艦.png",
+		"script/00月詠01.bin",
+		"script/01：レイン編01.bin",
+		"img/faces/ソ.png",
+		"data/表.txt",
+		"data/ｼｽﾃﾑﾒｯｾｰｼﾞ_ｾｰﾌﾞ完了.txt",
+	}
+	headers := make([]zip.FileHeader, 0, len(want))
+	for _, name := range want {
+		headers = append(headers, encodeLegacyZIPHeader(t, japanese.ShiftJIS, name))
+	}
+	entries, err := readZIPNameFixture(t, headers...)
+	if err != nil {
+		t.Fatalf("zipEntries failed: %v", err)
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(entries), len(want))
+	}
+	for i, expected := range want {
+		if entries[i].name != expected {
+			t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+		}
+	}
+}
+
+func TestZIPArchiveLegacySingleCP932Cases(t *testing.T) {
+	t.Parallel()
+	cases := []string{
+		"img/faces/サオリノーマル.png",
+		"img/faces/ソ.png",
+		"data/表.txt",
+		"SubCG_戦艦.png",
+		"00月詠01.bin",
+		"01：レイン編01.bin",
+		"ｼｽﾃﾑﾒｯｾｰｼﾞ_ｾｰﾌﾞ完了.txt",
+	}
+	for _, expected := range cases {
+		t.Run(expected, func(t *testing.T) {
+			entries, err := readZIPNameFixture(t, encodeLegacyZIPHeader(t, japanese.ShiftJIS, expected))
+			if err != nil || len(entries) != 1 || entries[0].name != expected {
+				t.Fatalf("entries=%+v err=%v; want %q", entries, err, expected)
+			}
+		})
+	}
+}
+
+func TestZIPArchiveLegacyGB18030Disambiguation(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"游戏.png",
+		"角色/立绘.png",
+		"保存.png",
+		"说明.txt",
+		"数据/一般设置.dat",
+	}
+	headers := make([]zip.FileHeader, 0, len(want))
+	for _, name := range want {
+		headers = append(headers, encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, name))
+	}
+	entries, err := readZIPNameFixture(t, headers...)
+	if err != nil || len(entries) != len(want) {
+		t.Fatalf("entries=%+v err=%v", entries, err)
+	}
+	for i, expected := range want {
+		if entries[i].name != expected {
+			t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+		}
+	}
+}
+
+func TestZIPArchiveLegacyBig5Disambiguation(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"遊戲.png",
+		"開始畫面.png",
+		"角色/女主角.png",
+		"系統/存檔設定.txt",
+	}
+	headers := make([]zip.FileHeader, 0, len(want))
+	for _, name := range want {
+		headers = append(headers, encodeLegacyZIPHeader(t, traditionalchinese.Big5, name))
+	}
+	entries, err := readZIPNameFixture(t, headers...)
+	if err != nil || len(entries) != len(want) {
+		t.Fatalf("entries=%+v err=%v", entries, err)
+	}
+	for i, expected := range want {
+		if entries[i].name != expected {
+			t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+		}
+	}
+}
+
+func TestZIPArchiveMixedLegacyEncodingsFallback(t *testing.T) {
+	t.Parallel()
+	t.Run("CP932 archive with stray GB18030 readme", func(t *testing.T) {
+		headers := []zip.FileHeader{
+			encodeLegacyZIPHeader(t, japanese.ShiftJIS, "img/faces/サオリノーマル.png"),
+			encodeLegacyZIPHeader(t, japanese.ShiftJIS, "img/characters/アサミ.png"),
+			encodeLegacyZIPHeader(t, japanese.ShiftJIS, "img/characters/シビト歩行.png"),
+			encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, "补丁说明.txt"),
+		}
+		want := []string{
+			"img/faces/サオリノーマル.png",
+			"img/characters/アサミ.png",
+			"img/characters/シビト歩行.png",
+			"补丁说明.txt",
+		}
+		entries, err := readZIPNameFixture(t, headers...)
+		if err != nil || len(entries) != len(want) {
+			t.Fatalf("entries=%+v err=%v", entries, err)
+		}
+		for i, expected := range want {
+			if entries[i].name != expected {
+				t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+			}
+		}
+	})
+
+	t.Run("GB18030 archive with stray CP932 asset", func(t *testing.T) {
+		headers := []zip.FileHeader{
+			encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, "角色/游戏01.png"),
+			encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, "角色/游戏02.png"),
+			encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, "角色/立绘.png"),
+			encodeLegacyZIPHeader(t, simplifiedchinese.GB18030, "说明.txt"),
+			encodeLegacyZIPHeader(t, japanese.ShiftJIS, "img/faces/サオリノーマル.png"),
+		}
+		want := []string{
+			"角色/游戏01.png",
+			"角色/游戏02.png",
+			"角色/立绘.png",
+			"说明.txt",
+			"img/faces/サオリノーマル.png",
+		}
+		entries, err := readZIPNameFixture(t, headers...)
+		if err != nil || len(entries) != len(want) {
+			t.Fatalf("entries=%+v err=%v", entries, err)
+		}
+		for i, expected := range want {
+			if entries[i].name != expected {
+				t.Errorf("entry[%d] = %q, want %q", i, entries[i].name, expected)
+			}
+		}
+	})
+}
+
+func TestZIPImportPersistsDecodedCP932Names(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := store.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	want := []string{
+		"img/faces/サオリノーマル.png",
+		"img/faces/ソ.png",
+		"data/表.txt",
+	}
+	headers := make([]zip.FileHeader, 0, len(want))
+	for _, name := range want {
+		headers = append(headers, encodeLegacyZIPHeader(t, japanese.ShiftJIS, name))
+	}
+	source := writeZIPNameFixture(t, headers...)
+	root, err := os.OpenRoot(filepath.Dir(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeRoot(root)
+	s := &Service{Storage: store}
+	files, err := s.archive(t.Context(), root, "11111111-1111-4111-8111-111111111111", "source.zip", ".zip")
+	if err != nil || len(files) != len(want) {
+		t.Fatalf("files=%+v err=%v", files, err)
+	}
+	for i, expected := range want {
+		if files[i].LogicalKey != expected {
+			t.Errorf("file[%d].LogicalKey = %q, want %q", i, files[i].LogicalKey, expected)
+		}
+		assertStoredBytes(t, store, files[i].StorageKey, []byte("image payload"))
+	}
 }
