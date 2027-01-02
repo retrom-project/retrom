@@ -6,6 +6,8 @@ import { api, result } from "@/lib/api/client";
 import { resolveRemoteKeyMap } from "@/lib/control-guide";
 import { loadRuntimeCatalog, resolveCoreDisplayName } from "@/lib/runtime-catalog";
 import { useInputProfileEditable } from "@/features/input-profiles/use-input-editable";
+import { patchInputProfileExtInfo } from "@/features/input-profiles/api";
+import { resolveTouchWriteTarget } from "@/features/input-profiles/touch-controls";
 import type { RuntimePortInputMappingV1 } from "@/features/input-profiles/types";
 import { RemoteControlSheets, useGuestInputConfig } from "./remote-control-sheets";
 import { useResource } from "@/lib/use-resource";
@@ -39,7 +41,6 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const [statsOpen, setStatsOpen] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   const inputEditable = useInputProfileEditable();
-  const { coarsePointer, touchEnabled, toggleTouch } = useGuestTouchPreference();
   const videoControls = useRemoteVideoControls(videoRef);
   const { notify } = useToast();
   const catalog = useResource(loadRuntimeCatalog);
@@ -51,6 +52,11 @@ export function RemotePlayerShell({ roomId }: { roomId: string }) {
   const socket = useRoomSocket(roomId, handleSignal);
   const derived = deriveGuestRoomState(socket, catalog.data, userId, mediaState, rttMs);
   const guestInput = useGuestInputConfig(catalog.data, socket.room, derived.isHost, inputEditable);
+  const { coarsePointer, touchEnabled, toggleTouch } = useGuestTouchPreference(
+    socket.room,
+    guestInput.profiles,
+    notify,
+  );
   useWakeLock(!socket.closedReason && !derived.isHost && mediaState === "connected");
 
   useEffect(() => {
@@ -253,9 +259,20 @@ function deriveGuestRoomState(
   };
 }
 
-function useGuestTouchPreference() {
+function useGuestTouchPreference(
+  room: ReturnType<typeof useRoomSocket>["room"],
+  profiles: ReturnType<typeof useGuestInputConfig>["profiles"],
+  notify: ReturnType<typeof useToast>["notify"],
+) {
+  const coreId = room?.coreId ?? "";
+  const gameId = room?.gameId;
+  const effective = profiles.effective;
+  const defaultEnabled = profiles.touchControls.gamepadEnabled;
+  const onEffectiveChange = profiles.setEffective;
   const [coarsePointer, setCoarsePointer] = useState(false);
-  const [touchEnabled, setTouchEnabled] = useState(true);
+  const [override, setOverride] = useState<{ key: string; enabled: boolean } | null>(null);
+  const scopeKey = `${coreId}:${gameId ?? ""}`;
+  const touchEnabled = override?.key === scopeKey ? override.enabled : defaultEnabled;
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -269,8 +286,18 @@ function useGuestTouchPreference() {
   }, []);
 
   const toggleTouch = useCallback(() => {
-    setTouchEnabled((prev) => !prev);
-  }, []);
+    const next = !touchEnabled;
+    setOverride({ key: scopeKey, enabled: next });
+    if (!coreId) { return; }
+    const target = resolveTouchWriteTarget(effective, coreId, gameId, "gamepadEnabled");
+    void patchInputProfileExtInfo(target.scope, target.scopeKey, { touch: { gamepadEnabled: next } })
+      .then((saved) => {
+        onEffectiveChange({ ...(effective ?? {}), [saved.scope]: saved });
+      })
+      .catch(() => {
+        notify({ tone: "bad", message: "虚拟手柄偏好已在本局生效，但同步到云端失败，请稍后重试。" });
+      });
+  }, [touchEnabled, scopeKey, coreId, gameId, effective, onEffectiveChange, notify]);
 
   return { coarsePointer, touchEnabled, toggleTouch };
 }

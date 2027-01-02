@@ -352,6 +352,9 @@
     "/api/v1/input-profiles/{scope}/{scopeKey}": {
       "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles~1{scope}~1{scopeKey}"
     },
+    "/api/v1/input-profiles/{scope}/{scopeKey}/ext-info": {
+      "$ref": "./domains/input_profiles.yaml#/paths/~1api~1v1~1input-profiles~1{scope}~1{scopeKey}~1ext-info"
+    },
     "/api/v1/search/capabilities": {
       "$ref": "./domains/search.yaml#/paths/~1api~1v1~1search~1capabilities"
     },
@@ -884,6 +887,18 @@
       "InputProfileScope": {
         "$ref": "./components/common.yaml#/components/schemas/InputProfileScope"
       },
+      "TouchStickMode": {
+        "$ref": "./components/common.yaml#/components/schemas/TouchStickMode"
+      },
+      "TouchControlPreferences": {
+        "$ref": "./components/common.yaml#/components/schemas/TouchControlPreferences"
+      },
+      "InputProfileExtInfo": {
+        "$ref": "./components/common.yaml#/components/schemas/InputProfileExtInfo"
+      },
+      "InputProfilePart": {
+        "$ref": "./components/common.yaml#/components/schemas/InputProfilePart"
+      },
       "UserInputProfile": {
         "$ref": "./components/common.yaml#/components/schemas/UserInputProfile"
       },
@@ -895,6 +910,9 @@
       },
       "UpsertUserInputProfileRequest": {
         "$ref": "./components/common.yaml#/components/schemas/UpsertUserInputProfileRequest"
+      },
+      "PatchUserInputProfileExtInfoRequest": {
+        "$ref": "./components/common.yaml#/components/schemas/PatchUserInputProfileExtInfoRequest"
       },
       "AppLogCatalog": {
         "$ref": "./components/common.yaml#/components/schemas/AppLogCatalog"

@@ -222,7 +222,7 @@ flowchart TB
 
 ## 4. 数据库 Schema 与 `app_kv_tab` 配置设计
 
-### 4.1 数据库迁移（`migrations/012_search_embeddings.sql`）
+### 4.1 数据库迁移（`migrations/013_search_embeddings.sql`）
 
 仅新增 **1 张 `_tab` 事实表**，完全符合 `schema_policy_integration_test.go`：
 
@@ -373,7 +373,7 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
 建议创建命名 PFB（例如 `hybrid-semantic-search`），按以下增量提交顺序推进，每个提交独立验证：
 
 1. **Commit 1（基础检索核心与词法归一化）**：`internal/format/searchnorm` + 繁简/拼音/模板/多词全套单测。
-2. **Commit 2（Schema、KV 与 Embedding 客户端）**：`migrations/012_search_embeddings.sql`、`schema_policy_integration_test.go`、`docs/data-model.md`、`internal/model/search.go`、`internal/model/kv.go`、`internal/embedclient`（含 CF/OpenAI 格式与异常单测）。
+2. **Commit 2（Schema、KV 与 Embedding 客户端）**：`migrations/013_search_embeddings.sql`、`schema_policy_integration_test.go`、`docs/data-model.md`、`internal/model/search.go`、`internal/model/kv.go`、`internal/embedclient`（含 CF/OpenAI 格式与异常单测）。
 3. **Commit 3（持久化层扩展）**：`internal/persistence/embeddings.go`、`games.go`（多标签、排除标签、待审多词多字段 SQL、`GamesByIDsFiltered` 权威过滤组装）及 PG 集成测试。
 4. **Commit 4（统一检索服务与 Worker）**：`internal/service/search`（`CatalogSnapshot`、词法/Hybrid RRF/相似推荐、连续 3 轮空页保护、Redis 查询缓存与限流、后台 Worker、事件联动接入 `cmd/retrom/server.go`）及 20,000 规模基准测试。
 5. **Commit 5（OpenAPI 契约与 HTTP 路由）**：`api/domains/library.yaml`、`api/domains/search.yaml`、生成产物、`internal/httpapi/search.go` 及鉴权/T30/NSFW/降级集成测试。

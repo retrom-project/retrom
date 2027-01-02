@@ -172,6 +172,73 @@ func TestInputProfilesHTTPEffectiveListAndDelete(t *testing.T) {
 	assertHTTPStatus(t, del, http.StatusNoContent)
 }
 
+func decodeJSONResponse[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal(rec.Body.Bytes(), &value); err != nil {
+		t.Fatalf("decode response JSON: %v body=%s", err, rec.Body.String())
+	}
+	return value
+}
+
+func assertHTTPTouchDisabled(t *testing.T, ext model.InputProfileExtInfo, wantStick string) {
+	t.Helper()
+	if ext.Touch == nil || ext.Touch.GamepadEnabled == nil || *ext.Touch.GamepadEnabled {
+		t.Fatalf("unexpected gamepadEnabled: %+v", ext)
+	}
+	if wantStick != "" && (ext.Touch.StickMode == nil || *ext.Touch.StickMode != wantStick) {
+		t.Fatalf("unexpected stickMode: %+v", ext)
+	}
+}
+
+func TestInputProfilesHTTPPatchExtInfoAndPartialDelete(t *testing.T) {
+	t.Parallel()
+	env := setupInputProfileHTTP(t)
+
+	assertHTTPStatus(t, env.request(t, http.MethodPut, "/api/v1/input-profiles/core/fceumm", env.tokenA, map[string]any{
+		"bindings": map[string]any{"ports": map[string]any{"0": map[string]any{"keyboard": map[string]any{"south": []string{"KeyP"}}}}},
+	}), http.StatusOK)
+
+	patchOff := env.request(t, http.MethodPatch, "/api/v1/input-profiles/core/fceumm/ext-info", env.tokenA, map[string]any{
+		"touch": map[string]any{"gamepadEnabled": false},
+	})
+	assertHTTPStatus(t, patchOff, http.StatusOK)
+	p1 := decodeJSONResponse[model.UserInputProfile](t, patchOff)
+	assertHTTPTouchDisabled(t, p1.ExtInfo, "")
+	if len(p1.Bindings.Ports["0"].Keyboard["south"]) != 1 || p1.CoreName != "NES (FCEUmm)" {
+		t.Fatalf("unexpected patch response: %+v", p1)
+	}
+
+	patchStick := env.request(t, http.MethodPatch, "/api/v1/input-profiles/core/fceumm/ext-info", env.tokenA, map[string]any{
+		"touch": map[string]any{"stickMode": "FIXED"},
+	})
+	assertHTTPStatus(t, patchStick, http.StatusOK)
+	assertHTTPTouchDisabled(t, decodeJSONResponse[model.UserInputProfile](t, patchStick).ExtInfo, model.TouchStickModeFixed)
+
+	assertHTTPStatus(t, env.request(t, http.MethodPatch, "/api/v1/input-profiles/core/fceumm/ext-info", env.tokenA, map[string]any{
+		"touch": map[string]any{"stickMode": "INVALID"},
+	}), http.StatusBadRequest)
+	assertHTTPStatus(t, env.request(t, http.MethodPatch, "/api/v1/input-profiles/core/missing_core/ext-info", env.tokenA, map[string]any{
+		"touch": map[string]any{"stickMode": "FIXED"},
+	}), http.StatusNotFound)
+
+	assertHTTPStatus(t, env.request(t, http.MethodDelete, "/api/v1/input-profiles/core/fceumm?part=bindings", env.tokenA, nil), http.StatusNoContent)
+	effAfterBindings := env.request(t, http.MethodGet, "/api/v1/input-profiles/effective?coreId=fceumm", env.tokenA, nil)
+	assertHTTPStatus(t, effAfterBindings, http.StatusOK)
+	eff1 := decodeJSONResponse[model.EffectiveInputProfiles](t, effAfterBindings)
+	if eff1.Core == nil || !model.IsEmptyInputProfileBindings(eff1.Core.Bindings) {
+		t.Fatalf("expected empty bindings with preserved extInfo: %+v", eff1.Core)
+	}
+	assertHTTPTouchDisabled(t, eff1.Core.ExtInfo, model.TouchStickModeFixed)
+
+	assertHTTPStatus(t, env.request(t, http.MethodDelete, "/api/v1/input-profiles/core/fceumm?part=extInfo", env.tokenA, nil), http.StatusNoContent)
+	effAfterExt := env.request(t, http.MethodGet, "/api/v1/input-profiles/effective?coreId=fceumm", env.tokenA, nil)
+	assertHTTPStatus(t, effAfterExt, http.StatusOK)
+	if eff2 := decodeJSONResponse[model.EffectiveInputProfiles](t, effAfterExt); eff2.Core != nil {
+		t.Fatalf("expected row deleted after clearing both parts, got %+v", eff2.Core)
+	}
+}
+
 func assertHTTPStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	t.Helper()
 	if rec.Code != want {

@@ -3,14 +3,13 @@ import type {
   RuntimeHostV1,
   RuntimeInputMappingV1,
   RuntimePortRoutingV1,
+  RuntimeTouchStickModeV1,
   RuntimeWebResourceV1,
 } from "./contract";
 import { prepareIsolatedFrame } from "./isolated-frame";
 import { prepareBlankFrame } from "./blank-frame";
 import { isRetryableHttpStatus, retryTransient } from "./retry";
 import type { ContentLoading } from "../content-loading";
-import {readTouchGamepadPreference} from "../touch-gamepad-preference";
-import {readTouchStickPreference} from "../touch-stick-preference";
 import {
   readRenderResolutionPreference,
   resolveRenderResolution,
@@ -24,6 +23,8 @@ export function createRuntimeHost(
   inputOptions?: {
     inputMapping?: RuntimeInputMappingV1 | null;
     portRouting?: RuntimePortRoutingV1 | null;
+    touchGamepadEnabled?: boolean;
+    touchStickMode?: RuntimeTouchStickModeV1;
   },
 ): RuntimeHostV1 {
   const frames = new Set<HTMLIFrameElement>();
@@ -44,8 +45,8 @@ export function createRuntimeHost(
   return {
     signal,
     storageOwner,
-    touchGamepadEnabled: readTouchGamepadPreference(envelope.runtime.coreId),
-    touchStickMode: readTouchStickPreference(envelope.runtime.coreId),
+    touchGamepadEnabled: inputOptions?.touchGamepadEnabled ?? true,
+    touchStickMode: inputOptions?.touchStickMode ?? "FLOATING",
     ...(renderResolution ? { renderResolution } : {}),
     ...(inputOptions?.inputMapping ? { inputMapping: inputOptions.inputMapping } : {}),
     ...(inputOptions?.portRouting ? { portRouting: inputOptions.portRouting } : {}),

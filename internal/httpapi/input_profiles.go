@@ -35,6 +35,20 @@ func (s *Server) upsertInputProfile(w http.ResponseWriter, r *http.Request, p mo
 	return respond(w, r, item)
 }
 
+func (s *Server) patchInputProfileExtInfo(w http.ResponseWriter, r *http.Request, p model.Principal) error {
+	var input model.PatchInputProfileExtInfoInput
+	if err := decode(r, &input); err != nil {
+		return err
+	}
+	item, err := s.InputProfiles.PatchExtInfo(r.Context(), p, r.PathValue("scope"), r.PathValue("scopeKey"), input)
+	if err != nil {
+		return wrap(err)
+	}
+	return respond(w, r, item)
+}
+
 func (s *Server) deleteInputProfile(w http.ResponseWriter, r *http.Request, p model.Principal) error {
-	return noContent(w, s.InputProfiles.Delete(r.Context(), p, r.PathValue("scope"), r.PathValue("scopeKey")))
+	return noContent(w, s.InputProfiles.Delete(
+		r.Context(), p, r.PathValue("scope"), r.PathValue("scopeKey"), r.URL.Query().Get("part"),
+	))
 }

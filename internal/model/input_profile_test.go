@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -96,5 +97,79 @@ func TestValidateInputProfileBindings(t *testing.T) {
 				t.Fatalf("case %s: expected ErrInvalid, got %v", name, err)
 			}
 		})
+	}
+}
+
+func mustPatchExtInfo(t *testing.T, raw string) model.PatchInputProfileExtInfoInput {
+	t.Helper()
+	var patch model.PatchInputProfileExtInfoInput
+	if err := json.Unmarshal([]byte(raw), &patch); err != nil {
+		t.Fatalf("unmarshal patch %s: %v", raw, err)
+	}
+	return patch
+}
+
+func assertTouchState(t *testing.T, ext model.InputProfileExtInfo, wantGamepad *bool, wantStick string) {
+	t.Helper()
+	if wantGamepad == nil && wantStick == "" {
+		if !model.IsEmptyInputProfileExtInfo(ext) {
+			t.Fatalf("expected empty extInfo, got %+v", ext)
+		}
+		return
+	}
+	if ext.Touch == nil {
+		t.Fatalf("expected non-nil touch, got %+v", ext)
+	}
+	if (ext.Touch.GamepadEnabled == nil) != (wantGamepad == nil) ||
+		(wantGamepad != nil && *ext.Touch.GamepadEnabled != *wantGamepad) {
+		t.Fatalf("gamepadEnabled=%v want=%v", ext.Touch.GamepadEnabled, wantGamepad)
+	}
+	gotStick := ""
+	if ext.Touch.StickMode != nil {
+		gotStick = *ext.Touch.StickMode
+	}
+	if gotStick != wantStick {
+		t.Fatalf("stickMode=%q want=%q", gotStick, wantStick)
+	}
+}
+
+func TestMergeInputProfileExtInfo(t *testing.T) {
+	f, tr := false, true
+	merged, raw, err := model.MergeInputProfileExtInfo(
+		model.InputProfileExtInfo{},
+		mustPatchExtInfo(t, `{"touch":{"gamepadEnabled":false,"stickMode":"FIXED"}}`),
+	)
+	if err != nil {
+		t.Fatalf("merge first: %v (raw=%s)", err, string(raw))
+	}
+	assertTouchState(t, merged, &f, model.TouchStickModeFixed)
+
+	merged, _, err = model.MergeInputProfileExtInfo(merged, mustPatchExtInfo(t, `{"touch":{"gamepadEnabled":true}}`))
+	if err != nil {
+		t.Fatalf("merge second: %v", err)
+	}
+	assertTouchState(t, merged, &tr, model.TouchStickModeFixed)
+
+	merged, _, err = model.MergeInputProfileExtInfo(merged, mustPatchExtInfo(t, `{"touch":{"gamepadEnabled":null}}`))
+	if err != nil {
+		t.Fatalf("clear gamepad: %v", err)
+	}
+	assertTouchState(t, merged, nil, model.TouchStickModeFixed)
+
+	merged, raw, err = model.MergeInputProfileExtInfo(merged, mustPatchExtInfo(t, `{"touch":{"stickMode":null}}`))
+	if err != nil || string(raw) != "{}" {
+		t.Fatalf("clear stick: raw=%s err=%v", string(raw), err)
+	}
+	assertTouchState(t, merged, nil, "")
+}
+
+func TestMergeInputProfileExtInfoValidation(t *testing.T) {
+	badStick := mustPatchExtInfo(t, `{"touch":{"stickMode":"SLIDE"}}`)
+	if _, _, err := model.MergeInputProfileExtInfo(model.InputProfileExtInfo{}, badStick); !errors.Is(err, model.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for bad stickMode, got %v", err)
+	}
+	var unknownField model.PatchInputProfileExtInfoInput
+	if err := json.Unmarshal([]byte(`{"touch":{"unknown":true}}`), &unknownField); err == nil {
+		t.Fatal("expected unknown nested field to fail decoding")
 	}
 }
