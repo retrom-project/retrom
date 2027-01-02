@@ -149,11 +149,12 @@ function DebugResultView({ result }: { result: SearchDebugResponse }) {
   return (
     <div className="search-admin-stack">
       <div className="search-debug-summary">
-        <span>
-          归一化查询：<strong>{result.normalizedQuery || "—"}</strong>
+        <span className="search-debug-meta-item">
+          <span className="search-debug-meta-label">归一化查询：</span>
+          <strong>{result.normalizedQuery || "—"}</strong>
         </span>
-        <span className="search-debug-tokens">
-          词元：
+        <span className="search-debug-meta-item search-debug-tokens">
+          <span className="search-debug-meta-label">Token：</span>
           {result.tokens.length > 0 ? (
             result.tokens.map((token) => (
               <span className="search-debug-token" key={token}>
@@ -164,10 +165,26 @@ function DebugResultView({ result }: { result: SearchDebugResponse }) {
             <strong>无</strong>
           )}
         </span>
-        <span>
-          耗时：词法 <strong>{result.lexicalTookMs} ms</strong> · 语义{" "}
-          <strong>{result.semanticTookMs} ms</strong> · 混合{" "}
-          <strong>{result.hybridTookMs} ms</strong>
+        <span className="search-debug-meta-item search-debug-timings">
+          <span className="search-debug-meta-label">耗时：</span>
+          <span className="search-debug-timing">
+            <span>词法</span>
+            <strong>{result.lexicalTookMs} ms</strong>
+          </span>
+          <span className="search-debug-meta-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="search-debug-timing">
+            <span>语义</span>
+            <strong>{result.semanticTookMs} ms</strong>
+          </span>
+          <span className="search-debug-meta-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="search-debug-timing">
+            <span>混合</span>
+            <strong>{result.hybridTookMs} ms</strong>
+          </span>
         </span>
       </div>
 

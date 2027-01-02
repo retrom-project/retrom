@@ -544,6 +544,16 @@ describe("SearchAdminManager — 数据管理", () => {
     expect(await screen.findByText("词法 Lexical")).toBeVisible();
     expect(screen.getByText("语义 Semantic")).toBeVisible();
     expect(screen.getByText("混合 Hybrid")).toBeVisible();
+    expect(screen.getByText("归一化查询：")).toBeVisible();
+    expect(screen.getByText("metal slug")).toBeVisible();
+    expect(screen.getByText("Token：")).toBeVisible();
+    expect(screen.queryByText(/词元：/)).not.toBeInTheDocument();
+    expect(screen.getByText("metal")).toBeVisible();
+    expect(screen.getByText("slug")).toBeVisible();
+    expect(screen.getByText("耗时：")).toBeVisible();
+    expect(screen.getByText("2 ms")).toBeVisible();
+    expect(screen.getByText("11 ms")).toBeVisible();
+    expect(screen.getByText("13 ms")).toBeVisible();
     expect(screen.getAllByText("合金弹头 X")).toHaveLength(2);
     expect(screen.getByText("合金弹头 3 无敌改版")).toBeVisible();
     expect(screen.getAllByText("Hack")).toHaveLength(1);
