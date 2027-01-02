@@ -180,8 +180,7 @@
   font-size: var(--text-small);
 }
 
-.search-stat-card .browser-time,
-.search-failures-table .browser-time {
+.search-stat-card .browser-time {
   inline-size: auto;
   max-width: 100%;
   white-space: normal;
@@ -449,59 +448,10 @@
   background: var(--amber);
 }
 
-.search-failures-details {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
-}
-
-.search-failures-details > summary {
-  padding: var(--space-3) var(--space-4);
-  color: var(--ink);
-  font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.search-failures-table-wrap {
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-}
-
-.search-failures-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-caption);
-}
-
-.search-failures-table th,
-.search-failures-table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.search-failures-table th {
-  color: var(--muted);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-}
-
-.search-failures-table td a {
-  color: var(--purple-dark);
-  font-weight: var(--weight-medium);
-}
-
-.search-failures-table td a:hover {
+.search-inline-link {
+  color: inherit;
   text-decoration: underline;
-}
-
-.search-error-cell {
-  color: var(--danger);
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
-  min-width: 200px;
+  text-underline-offset: 2px;
 }
 
 .search-debug-controls {

@@ -30,6 +30,11 @@ function errorMessage(failure: unknown, fallback: string): string {
   return failure instanceof Error && failure.message ? failure.message : fallback;
 }
 
+function buildLogAlertKey(reloadTick: number, status: AdminSearchStatus | null): string {
+  const stats = status?.stats;
+  return `${reloadTick}:${stats?.failedCount ?? 0}:${stats?.readyCount ?? 0}:${stats?.lastSyncedAtMs ?? 0}`;
+}
+
 function saveConfigErrorMessage(failure: unknown): string {
   if (failure instanceof ApiError && failure.code === "EMBEDDING_CONFIG_IMMUTABLE") {
     return "模型、向量维度与输入长度在已配置后不可修改，请先删除当前配置后再重新配置。";
@@ -252,6 +257,7 @@ export function useSearchAdmin() {
     setActiveTab,
     status,
     statusError,
+    logAlertKey: buildLogAlertKey(reloadTick, status),
     busyAction,
     testResult,
     saveError,

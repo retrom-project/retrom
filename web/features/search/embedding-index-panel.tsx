@@ -4,9 +4,9 @@ import Link from "next/link";
 import { AppIcon } from "@/components/app-icon";
 import { BrowserTime } from "@/components/browser-time";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { StatusBadge } from "@/components/ui";
+import { FeedbackBanner, StatusBadge } from "@/components/ui";
 import { formatBytes } from "@/lib/format-bytes";
-import type { AdminSearchStatus, EmbeddingControlInput, EmbeddingFailureItem } from "./api";
+import type { AdminSearchStatus, EmbeddingControlInput } from "./api";
 
 function IndexStatusBadge({
   workerRunning,
@@ -232,7 +232,7 @@ export function EmbeddingIndexPanel({
   const [confirmForceOpen, setConfirmForceOpen] = useState(false);
   const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
 
-  const { stats, control, recentFailures } = status;
+  const { stats, control } = status;
   const total = stats.totalPublished;
   const percent = total > 0 ? Math.min(100, Math.round((stats.readyCount / total) * 100)) : 0;
   const progressTone = progressToneClass(stats.failedCount, percent, total);
@@ -301,7 +301,14 @@ export function EmbeddingIndexPanel({
 
         <IndexStatsGrid stats={stats} generation={control.generation} />
 
-        <FailuresDisclosure failures={recentFailures} />
+        {stats.failedCount > 0 ? (
+          <FeedbackBanner tone="bad">
+            当前有 {stats.failedCount} 款游戏向量构建失败，可前往系统日志排查原因，修复后可通过「增量补齐」重试。{" "}
+            <Link href="/admin/logs?catalog=search" className="search-inline-link">
+              查看系统日志
+            </Link>
+          </FeedbackBanner>
+        ) : null}
       </div>
 
       <ConfirmDialog
@@ -325,49 +332,5 @@ export function EmbeddingIndexPanel({
         onConfirm={() => void handleConfirmPurge()}
       />
     </section>
-  );
-}
-
-function FailuresDisclosure({ failures }: { failures: EmbeddingFailureItem[] }) {
-  return (
-    <details className="search-failures-details">
-      <summary>最近失败记录（{failures.length}）</summary>
-      {failures.length === 0 ? (
-        <div className="search-debug-empty">当前没有失败的向量构建记录。</div>
-      ) : (
-        <div className="search-failures-table-wrap">
-          <table className="search-failures-table">
-            <thead>
-              <tr>
-                <th>游戏</th>
-                <th>重试次数</th>
-                <th>错误信息</th>
-                <th>更新时间</th>
-                <th>下次重试</th>
-              </tr>
-            </thead>
-            <tbody>
-              {failures.map((item) => (
-                <tr key={item.gameId}>
-                  <td>
-                    <Link href={`/admin/games/${item.gameId}`} prefetch={false}>
-                      {item.title}
-                    </Link>
-                  </td>
-                  <td>{item.attemptCount}</td>
-                  <td className="search-error-cell">{item.lastError}</td>
-                  <td>
-                    <BrowserTime value={item.updatedAtMs} />
-                  </td>
-                  <td>
-                    {item.nextRetryAtMs > 0 ? <BrowserTime value={item.nextRetryAtMs} /> : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </details>
   );
 }

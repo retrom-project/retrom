@@ -119,16 +119,6 @@ type (
 		WorkerRunning      bool   `json:"workerRunning"`
 	}
 
-	// EmbeddingFailureItem describes one recent embedding failure for admin diagnostics.
-	EmbeddingFailureItem struct {
-		GameID        string `json:"gameId"`
-		Title         string `json:"title"`
-		AttemptCount  int64  `json:"attemptCount"`
-		LastError     string `json:"lastError"`
-		UpdatedAtMs   int64  `json:"updatedAtMs"`
-		NextRetryAtMs int64  `json:"nextRetryAtMs"`
-	}
-
 	// AdminSearchStatus is the response payload for admin search configuration and index status.
 	AdminSearchStatus struct {
 		Configured        bool                   `json:"configured"`
@@ -136,7 +126,6 @@ type (
 		Config            EmbeddingConfigView    `json:"config"`
 		Control           EmbeddingControlConfig `json:"control"`
 		Stats             EmbeddingStats         `json:"stats"`
-		RecentFailures    []EmbeddingFailureItem `json:"recentFailures"`
 	}
 
 	// EmbeddingTestRequest tests connectivity and detects dimensions of an embedding endpoint.

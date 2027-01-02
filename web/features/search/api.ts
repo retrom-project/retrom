@@ -8,7 +8,6 @@ export type EmbeddingControlInput = Schema<"EmbeddingControlInput">;
 export type EmbeddingTestRequest = Schema<"EmbeddingTestRequest">;
 export type EmbeddingTestResponse = Schema<"EmbeddingTestResponse">;
 export type EmbeddingReindexRequest = Schema<"EmbeddingReindexRequest">;
-export type EmbeddingFailureItem = Schema<"EmbeddingFailureItem">;
 export type SearchDebugRequest = Schema<"SearchDebugRequest">;
 export type SearchDebugResponse = Schema<"SearchDebugResponse">;
 export type SearchDebugHit = Schema<"SearchDebugHit">;

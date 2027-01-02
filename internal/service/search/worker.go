@@ -61,6 +61,9 @@ func (m *Manager) runSyncPass(ctx context.Context) {
 	}
 	if _, err := m.Repository.DeleteOrphanEmbeddings(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("delete orphan embeddings failed", "error", err)
+		cfg, _ := m.currentState()
+		m.recordWorkerError(ctx, model.AppLogLevelWarn, eventCodeEmbeddingOrphanCleanup,
+			"清理失效游戏向量失败", "", cfg, "", err)
 	}
 
 	cfg, ctrl := m.currentState()
@@ -86,6 +89,8 @@ func (m *Manager) syncPendingEmbeddings(
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.Warn("load embedding states for worker failed", "error", err)
+			m.recordWorkerError(ctx, model.AppLogLevelError, eventCodeEmbeddingStatesLoadFailed,
+				"加载向量同步状态失败", "", cfg, "", err)
 		}
 		return
 	}
@@ -101,6 +106,8 @@ func (m *Manager) syncPendingEmbeddings(
 	})
 	if err != nil {
 		slog.Warn("create worker embedding client failed", "error", err)
+		m.recordWorkerError(ctx, model.AppLogLevelError, eventCodeEmbeddingClientInitFailed,
+			"初始化 Embedding 客户端失败", "", cfg, "", err)
 		return
 	}
 	batches := embedclient.SplitBatches(items, effectiveBatchSize(cfg), embedclient.DefaultMaxBatchRunes)
@@ -112,6 +119,8 @@ func (m *Manager) syncPendingEmbeddings(
 		m.mu.Unlock()
 		if patchErr := m.patchSnapshotForGames(ctx, succeededIDs); patchErr != nil {
 			slog.Warn("patch snapshot after embedding sync failed", "error", patchErr)
+			m.recordWorkerError(ctx, model.AppLogLevelWarn, eventCodeEmbeddingSnapshotRefresh,
+				"刷新检索内存快照失败", "", cfg, fmt.Sprintf("updatedCount=%d", len(succeededIDs)), patchErr)
 		}
 	}
 }
@@ -268,6 +277,14 @@ func (m *Manager) persistBatchSuccess(
 	}
 	if err := m.Repository.UpsertGameEmbeddings(ctx, rows); err != nil {
 		slog.Warn("upsert game embeddings failed", "count", len(rows), "error", err)
+		targetKey := ""
+		if len(ids) == 1 {
+			targetKey = ids[0]
+		} else if len(ids) > 1 {
+			targetKey = fmt.Sprintf("%s (+%d)", ids[0], len(ids)-1)
+		}
+		m.recordWorkerError(ctx, model.AppLogLevelError, eventCodeEmbeddingPersistFailed,
+			"写入游戏向量数据失败", targetKey, cfg, fmt.Sprintf("count=%d", len(rows)), err)
 		return nil
 	}
 	return ids
@@ -341,27 +358,6 @@ func (m *Manager) loadRowForShrink(ctx context.Context, gameID string) *persiste
 	return &rows[0]
 }
 
-func (m *Manager) recordShrinkWarning(ctx context.Context, gameID, modelName string, configuredRunes, usedRunes int) {
-	if m.Logs == nil {
-		return
-	}
-	m.Logs.Record(ctx, model.AppLogRecordInput{
-		Catalog:   model.AppLogCatalogSystem,
-		Level:     model.AppLogLevelWarn,
-		EventCode: "EMBEDDING_CONTEXT_SHRUNK",
-		Summary: fmt.Sprintf(
-			"Embedding input exceeded model context limit and was halved to %d runes; consider lowering maxInputRunes",
-			usedRunes,
-		),
-		Detail: fmt.Sprintf(
-			"gameId=%s model=%s configuredMaxInputRunes=%d shrunkRunes=%d",
-			gameID, modelName, configuredRunes, usedRunes,
-		),
-		TargetKey:   gameID,
-		Fingerprint: "embedding_context_shrunk:" + strings.TrimSpace(modelName),
-	})
-}
-
 func (m *Manager) markBatchFailed(
 	ctx context.Context,
 	cfg model.EmbeddingProviderConfig,
@@ -370,10 +366,8 @@ func (m *Manager) markBatchFailed(
 	cause error,
 ) {
 	nowMs := m.now().UnixMilli()
-	errText := strings.TrimSpace(cause.Error())
-	if len(errText) > 512 {
-		errText = errText[:512]
-	}
+	errText := searchnorm.TruncateRunes(sanitizeEmbeddingError(cause.Error(), cfg.APIKey), 512)
+	m.recordBatchEmbedFailure(ctx, cfg, batch, cause)
 	modelName := strings.TrimSpace(cfg.Model)
 	for _, item := range batch {
 		prevAttempts := int64(0)
@@ -385,6 +379,8 @@ func (m *Manager) markBatchFailed(
 			ctx, item.ID, modelName, cfg.Dimensions, item.SourceHash, errText, nextRetryAtMs, nowMs,
 		); err != nil {
 			slog.Warn("mark game embedding failed", "gameId", item.ID, "error", err)
+			m.recordWorkerError(ctx, model.AppLogLevelWarn, eventCodeEmbeddingMarkFailedError,
+				"记录向量失败状态失败", item.ID, cfg, fmt.Sprintf("gameId=%s", item.ID), err)
 		}
 	}
 }

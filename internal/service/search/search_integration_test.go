@@ -316,15 +316,18 @@ func assertWorkerSyncAndAdaptiveShrink(
 	if mock.contextRejects.Load() == 0 {
 		t.Fatal("expected adaptive shrink path on gLong")
 	}
-	logPage, err := logsSvc.List(ctx, model.AppLogQuery{Catalog: model.AppLogCatalogSystem, Limit: 20})
+	logPage, err := logsSvc.List(ctx, model.AppLogQuery{Catalog: model.AppLogCatalogSearch, Limit: 20})
 	if err != nil {
 		t.Fatal(err)
 	}
 	foundWarn := slices.ContainsFunc(logPage.Items, func(entry model.AppLogEntry) bool {
-		return entry.EventCode == "EMBEDDING_CONTEXT_SHRUNK" && entry.TargetKey == gLong
+		return entry.Catalog == model.AppLogCatalogSearch &&
+			entry.Level == model.AppLogLevelWarn &&
+			entry.EventCode == "embedding_context_shrunk" &&
+			entry.TargetKey == gLong
 	})
 	if !foundWarn {
-		t.Fatalf("missing EMBEDDING_CONTEXT_SHRUNK app log for %s", gLong)
+		t.Fatalf("missing embedding_context_shrunk search app log for %s: %+v", gLong, logPage.Items)
 	}
 	before := mock.contextRejects.Load()
 	mgr.RunSyncPassOnce(ctx)
@@ -731,5 +734,143 @@ func assertExplicitDimensionsAndRunesImmutable(t *testing.T, mgr *search.Manager
 	})
 	if err != nil || !updated.Config.Enabled || updated.Config.BatchSize != 20 {
 		t.Fatalf("mutable update after reconfigure = %+v err=%v", updated, err)
+	}
+}
+
+func TestWorkerEmbeddingFailuresPersistedToSearchAppLogsWithDedupAndRedaction(t *testing.T) {
+	t.Parallel()
+	f := testsupport.Library(t)
+	ctx := t.Context()
+
+	const secretKey = "sk-embed-leak-probe-secret-7788"
+	gameIDs := []string{
+		seedPublishedGame(t, f, "失败测试游戏甲", "Dev", "动作", "简介甲", 1995, nil, true),
+		seedPublishedGame(t, f, "失败测试游戏乙", "Dev", "动作", "简介乙", 1996, nil, true),
+		seedPublishedGame(t, f, "失败测试游戏丙", "Dev", "动作", "简介丙", 1997, nil, true),
+	}
+
+	var mode atomic.Int32
+	failingSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if mode.Load() == 0 {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"invalid Authorization: Bearer ` + secretKey + ` api_key=` + secretKey + `"}`))
+			return
+		}
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":{"message":"maximum context length exceeded"}}`))
+	}))
+	t.Cleanup(failingSrv.Close)
+
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	logsSvc := &applogs.Service{Repository: f.Repository, Now: clock}
+	mgr := search.NewManager(f.Repository, nil, logsSvc, clock, true)
+	if err := mgr.LoadPersistedState(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.SaveConfig(ctx, f.Principal.User.ID, model.EmbeddingProviderConfig{
+		Enabled: true, BaseURL: failingSrv.URL + "/v1", APIKey: secretKey,
+		Model: "@cf/baai/bge-m3", BatchSize: 2, Concurrency: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertAuthFailuresFoldedAndRedacted(t, mgr, logsSvc, f.Principal.User.ID, secretKey)
+	mode.Store(1)
+	assertContextFailuresPerGameAndSummary(t, mgr, logsSvc, f.Principal.User.ID, gameIDs)
+}
+
+func assertAuthFailuresFoldedAndRedacted(
+	t *testing.T,
+	mgr *search.Manager,
+	logsSvc *applogs.Service,
+	adminID, secretKey string,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	mgr.RunSyncPassOnce(ctx)
+	status, err := mgr.Status(ctx)
+	if err != nil || status.Stats.FailedCount != 3 || status.Stats.ReadyCount != 0 {
+		t.Fatalf("expected 3 failed embeddings, got %+v err=%v", status.Stats, err)
+	}
+	if _, err = mgr.Reindex(ctx, adminID, false); err != nil {
+		t.Fatal(err)
+	}
+	mgr.RunSyncPassOnce(ctx)
+
+	page, err := logsSvc.List(ctx, model.AppLogQuery{Catalog: model.AppLogCatalogSearch, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sawBatch, sawItem bool
+	for _, entry := range page.Items {
+		assertSearchErrorEntrySanitized(t, entry, secretKey)
+		if entry.EventCode == "embedding_batch_failed" && entry.RepeatCount == 2 {
+			sawBatch = true
+		}
+		if entry.EventCode == "embedding_item_failed" && entry.RepeatCount == 2 {
+			sawItem = true
+		}
+	}
+	if !sawBatch || !sawItem {
+		t.Fatalf("expected folded batch & single-item failure logs (repeat=2), got %+v", page.Items)
+	}
+}
+
+func assertSearchErrorEntrySanitized(t *testing.T, entry model.AppLogEntry, secretKey string) {
+	t.Helper()
+	if entry.Catalog != model.AppLogCatalogSearch || entry.Level != model.AppLogLevelError {
+		t.Fatalf("unexpected log entry metadata: %+v", entry)
+	}
+	if strings.Contains(entry.Summary, secretKey) || strings.Contains(entry.Detail, secretKey) {
+		t.Fatalf("secret leaked into search app log: %+v", entry)
+	}
+	if !strings.Contains(entry.Detail, "model=@cf/baai/bge-m3") {
+		t.Fatalf("missing model metadata in detail: %+v", entry)
+	}
+}
+
+func assertContextFailuresPerGameAndSummary(
+	t *testing.T,
+	mgr *search.Manager,
+	logsSvc *applogs.Service,
+	adminID string,
+	gameIDs []string,
+) {
+	t.Helper()
+	ctx := t.Context()
+
+	if _, err := mgr.Reindex(ctx, adminID, false); err != nil {
+		t.Fatal(err)
+	}
+	mgr.RunSyncPassOnce(ctx)
+
+	ctxPage, err := logsSvc.List(ctx, model.AppLogQuery{
+		Catalog: model.AppLogCatalogSearch, Search: "上下文长度", Limit: 20,
+	})
+	if err != nil || len(ctxPage.Items) != len(gameIDs) {
+		t.Fatalf("expected %d per-game context-length failure logs, got len=%d err=%v",
+			len(gameIDs), len(ctxPage.Items), err)
+	}
+	gotTargets := make([]string, len(ctxPage.Items))
+	for i, item := range ctxPage.Items {
+		gotTargets[i] = item.TargetKey
+	}
+	for _, id := range gameIDs {
+		if !slices.Contains(gotTargets, id) {
+			t.Fatalf("missing context-length failure log for game %s in %v", id, gotTargets)
+		}
+	}
+
+	summary, err := logsSvc.RecentSummary(ctx, 60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundSummary := slices.ContainsFunc(summary.Items, func(item model.AppLogCatalogSummary) bool {
+		return item.Catalog == model.AppLogCatalogSearch && item.ErrorCount >= 5
+	})
+	if !foundSummary {
+		t.Fatalf("missing search catalog in RecentSummary: %+v", summary.Items)
 	}
 }

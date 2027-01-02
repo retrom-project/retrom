@@ -356,41 +356,6 @@ ON CONFLICT (game_id) DO UPDATE SET
 		model.EmbeddingStatusFailed, nextRetryAtMs, lastError, nowMs)
 }
 
-// RecentEmbeddingFailures returns up to limit recently failed published game embeddings.
-func (r *Repository) RecentEmbeddingFailures(ctx context.Context, limit int) ([]model.EmbeddingFailureItem, error) {
-	if limit <= 0 || limit > 50 {
-		limit = 20
-	}
-	pgRows, err := r.db.Query(ctx, `SELECT e.game_id,g.title,e.attempt_count,e.last_error,
- e.updated_at_ms,e.next_retry_at_ms
- FROM game_embedding_tab e
- JOIN game_tab g ON g.id=e.game_id
- JOIN platform_instance_tab d ON d.id=g.platform_instance_id
- WHERE e.status=$1 AND g.status='published' AND d.enabled
- ORDER BY e.updated_at_ms DESC,e.game_id ASC
- LIMIT $2`, model.EmbeddingStatusFailed, limit)
-	if err != nil {
-		return nil, failure("list recent embedding failures", err)
-	}
-	defer pgRows.Close()
-
-	items := make([]model.EmbeddingFailureItem, 0, limit)
-	for pgRows.Next() {
-		var item model.EmbeddingFailureItem
-		if err = pgRows.Scan(
-			&item.GameID, &item.Title, &item.AttemptCount, &item.LastError,
-			&item.UpdatedAtMs, &item.NextRetryAtMs,
-		); err != nil {
-			return nil, fmt.Errorf("scan embedding failure: %w", err)
-		}
-		items = append(items, item)
-	}
-	if err = pgRows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate embedding failures: %w", err)
-	}
-	return items, nil
-}
-
 // DeleteOrphanEmbeddings deletes embedding rows whose game is no longer published in an enabled directory.
 func (r *Repository) DeleteOrphanEmbeddings(ctx context.Context) (int64, error) {
 	tag, err := r.db.Exec(ctx, `DELETE FROM game_embedding_tab e

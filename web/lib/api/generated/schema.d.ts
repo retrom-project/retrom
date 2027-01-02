@@ -3474,7 +3474,7 @@ export interface components {
             expectedVersion?: number;
         };
         /** @enum {string} */
-        AppLogCatalog: "backup" | "scan" | "bios" | "cleanup" | "system";
+        AppLogCatalog: "backup" | "search" | "scan" | "bios" | "cleanup" | "system";
         /** @enum {string} */
         AppLogLevel: "error" | "warn" | "info";
         AppLogEntry: {
@@ -3588,25 +3588,12 @@ export interface components {
             lastSyncedAtMs: number | null;
             workerRunning: boolean;
         };
-        EmbeddingFailureItem: {
-            /** Format: uuid */
-            gameId: string;
-            title: string;
-            /** Format: int64 */
-            attemptCount: number;
-            lastError: string;
-            /** Format: int64 */
-            updatedAtMs: number;
-            /** Format: int64 */
-            nextRetryAtMs: number;
-        };
         AdminSearchStatus: {
             configured: boolean;
             semanticAvailable: boolean;
             config: components["schemas"]["EmbeddingConfigView"];
             control: components["schemas"]["EmbeddingControlConfig"];
             stats: components["schemas"]["EmbeddingStats"];
-            recentFailures: components["schemas"]["EmbeddingFailureItem"][];
         };
         EmbeddingTestRequest: {
             baseUrl: string;

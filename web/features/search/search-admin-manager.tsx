@@ -1,5 +1,6 @@
 "use client";
 import { EmptyState, PageHeader } from "@/components/ui";
+import { CatalogLogAlert } from "@/features/logs/catalog-log-alert";
 import { EmbeddingConfigPanel } from "./embedding-config-panel";
 import { EmbeddingIndexPanel } from "./embedding-index-panel";
 import { SearchDebugPanel } from "./search-debug-panel";
@@ -18,6 +19,7 @@ export function SearchAdminManager() {
       <PageHeader
         title="语义检索"
         description="配置 OpenAI 兼容 Embedding 接口，管理游戏库向量同步进度，并在召回测试台对比词法、语义与混合检索效果。"
+        actions={<CatalogLogAlert catalog="search" refreshKey={vm.logAlertKey} />}
       />
 
       {vm.statusError ? (

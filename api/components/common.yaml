@@ -5069,6 +5069,7 @@
         "type": "string",
         "enum": [
           "backup",
+          "search",
           "scan",
           "bios",
           "cleanup",
@@ -5515,43 +5516,6 @@
           }
         }
       },
-      "EmbeddingFailureItem": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "gameId",
-          "title",
-          "attemptCount",
-          "lastError",
-          "updatedAtMs",
-          "nextRetryAtMs"
-        ],
-        "properties": {
-          "gameId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "title": {
-            "type": "string"
-          },
-          "attemptCount": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
-          "lastError": {
-            "type": "string"
-          },
-          "updatedAtMs": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "nextRetryAtMs": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "AdminSearchStatus": {
         "type": "object",
         "additionalProperties": false,
@@ -5560,8 +5524,7 @@
           "semanticAvailable",
           "config",
           "control",
-          "stats",
-          "recentFailures"
+          "stats"
         ],
         "properties": {
           "configured": {
@@ -5578,12 +5541,6 @@
           },
           "stats": {
             "$ref": "#/components/schemas/EmbeddingStats"
-          },
-          "recentFailures": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EmbeddingFailureItem"
-            }
           }
         }
       },

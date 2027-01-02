@@ -268,10 +268,13 @@ func assertAdminSearchHTTPLifecycle(t *testing.T, h searchHTTPHarness) {
 	code, body := h.call(t, http.MethodPut, "/api/v1/admin/search/embedding/config",
 		`{"enabled":true,"baseUrl":"`+mockEmbed.URL+`/v1","apiKey":"sk-secret-value-abcd","model":"bge-m3"}`,
 		testSearchAdminToken, true)
-	if code != http.StatusOK || strings.Contains(body, "sk-secret-value-abcd") || !strings.Contains(body, `"hasApiKey":true`) {
+	if code != http.StatusOK || strings.Contains(body, "sk-secret-value-abcd") ||
+		!strings.Contains(body, `"hasApiKey":true`) || strings.Contains(body, `"recentFailures"`) {
 		t.Fatalf("save config status=%d body=%s", code, body)
 	}
 	h.server.Search.RunSyncPassOnce(ctx)
+	assertHTTPContains(t, h, http.MethodGet, "/api/v1/admin/logs?catalog=search", "", testSearchAdminToken, false,
+		`"items":[]`)
 
 	assertAdminSearchHTTPMutableAndImmutableEdits(t, h, mockEmbed.URL+"/v1", &embedCalls, &authMu, &lastAuth)
 

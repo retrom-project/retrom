@@ -44,7 +44,6 @@ const unconfiguredStatus: AdminSearchStatus = {
     lastSyncedAtMs: null,
     workerRunning: false,
   },
-  recentFailures: [],
 };
 
 const baseStatus: AdminSearchStatus = {
@@ -79,16 +78,6 @@ const baseStatus: AdminSearchStatus = {
     lastSyncedAtMs: 1798464000000,
     workerRunning: false,
   },
-  recentFailures: [
-    {
-      gameId: "11111111-1111-1111-1111-111111111111",
-      title: "异常测试游戏",
-      attemptCount: 3,
-      lastError: "context length exceeded",
-      updatedAtMs: 1798464000000,
-      nextRetryAtMs: 1798467600000,
-    },
-  ],
 };
 
 const sampleDebugResponse: SearchDebugResponse = {
@@ -417,6 +406,12 @@ describe("SearchAdminManager — 数据管理", () => {
         if (url.includes("/api/v1/admin/search/")) {
           actions.push({ url, method, body });
         }
+        if (url.includes("/api/v1/admin/logs/summary")) {
+          return Response.json({
+            windowMinutes: 60,
+            items: [{ catalog: "search", errorCount: 2, warnCount: 1, latestAtMs: 1798464000000 }],
+          });
+        }
         if (url.includes("/api/v1/admin/search/status")) {
           return Response.json(current);
         }
@@ -441,7 +436,6 @@ describe("SearchAdminManager — 数据管理", () => {
           current = {
             ...current,
             stats: { ...current.stats, readyCount: 0, memoryBytes: 0, failedCount: 0 },
-            recentFailures: [],
           };
           return Response.json(current);
         }
@@ -450,13 +444,22 @@ describe("SearchAdminManager — 数据管理", () => {
     );
 
     renderManager();
+    const logAlert = await screen.findByRole("link", { name: /近 1 小时有 3 条异常日志/ });
+    expect(logAlert).toHaveAttribute("href", "/admin/logs?catalog=search");
+
     fireEvent.click(await screen.findByRole("tab", { name: "数据管理" }));
     const indexHeading = await screen.findByRole("heading", { name: "向量同步状态" });
     expect(indexHeading).toBeVisible();
     expect(screen.getByText("420 / 480 (88%)")).toBeVisible();
     expect(screen.getByText("1.7MB")).toBeVisible();
-    expect(screen.getByText("最近失败记录（1）")).toBeVisible();
-    expect(screen.getByText("异常测试游戏")).toBeInTheDocument();
+    expect(screen.queryByText(/最近失败记录/)).not.toBeInTheDocument();
+
+    const failBanner = screen.getByRole("alert");
+    expect(failBanner).toHaveTextContent("当前有 5 款游戏向量构建失败");
+    expect(within(failBanner).getByRole("link", { name: "查看系统日志" })).toHaveAttribute(
+      "href",
+      "/admin/logs?catalog=search",
+    );
 
     // Split button lives in panel-head alongside the section heading; progress card sits directly in panel-body.
     const splitGroup = screen.getByRole("group", { name: "向量同步操作" });
@@ -531,13 +534,15 @@ describe("SearchAdminManager — 数据管理", () => {
       ).toBe(true),
     );
 
-    // 清空向量 closes menu and opens danger confirmation dialog.
+    // 清空向量 closes menu and opens danger confirmation dialog; failedCount=0 hides failure reminder banner.
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("menuitem", { name: "清空向量" }));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "清空向量索引" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "确认清空向量" }));
     await waitFor(() => expect(screen.getByText("0 / 480 (0%)")).toBeVisible());
+    expect(screen.queryByText(/款游戏向量构建失败/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "查看系统日志" })).not.toBeInTheDocument();
   });
 
   it("runs side-by-side recall test with dynamic Hack exclusion and renders 3 columns", async () => {

@@ -787,3 +787,112 @@ func TestExactDevPubOutranksPinyinAndHackExactTitleAnchorSuppressed(t *testing.T
 		t.Fatalf("hack exact-title anchor should apply when hack penalty disabled: got %+v", fusedWithHackIntent)
 	}
 }
+
+func TestEmbeddingErrorClassificationAndSanitization(t *testing.T) {
+	t.Parallel()
+	const secret = "sk-live-super-secret-98765"
+
+	rawErr := "POST https://admin:topsecret@api.example.com/v1/embeddings?api_key=" + secret +
+		": http 401 (Authorization: Bearer " + secret + " invalid key " + secret + ")"
+	sanitized := sanitizeEmbeddingError(rawErr, secret)
+	for _, leaked := range []string{secret, "topsecret", "admin:topsecret"} {
+		if containsAnyNeedle(sanitized, []string{leaked}) {
+			t.Fatalf("sanitizeEmbeddingError leaked %q in %q", leaked, sanitized)
+		}
+	}
+	if safeURL := sanitizeBaseURL("https://user:pass@api.example.com/v1?token=abc#frag"); safeURL != "https://api.example.com/v1" {
+		t.Fatalf("sanitizeBaseURL = %q, want https://api.example.com/v1", safeURL)
+	}
+
+	classifyCases := []struct {
+		name     string
+		err      error
+		wantCat  string
+		wantPart string
+	}{
+		{"context", embedclient.ErrContextLengthExceeded, "context_length", "上下文长度"},
+		{"dims", embedclient.ErrDimensionMismatch, "dimension_mismatch", "维度"},
+		{"nonfinite", embedclient.ErrNonFiniteVector, "invalid_vector", "NaN/Inf"},
+		{"zeronorm", embedclient.ErrZeroNormVector, "zero_vector", "零向量"},
+		{"invalid_resp", embedclient.ErrInvalidResponse, "invalid_response", "响应格式"},
+		{"auth_401", errors.New("http 401 (unauthorized)"), "auth_denied", "鉴权"},
+		{"rate_429", errors.New("http 429 (rate limit exceeded)"), "rate_limited", "限流"},
+		{"not_found_404", errors.New("http 404 (model not found)"), "not_found", "不存在"},
+		{"upstream_503", errors.New("http 503 (service unavailable)"), "upstream_5xx", "暂不可用"},
+		{"conn_refused", errors.New("dial tcp 127.0.0.1:11434: connect: connection refused"), "conn_refused", "连接被拒绝"},
+		{"timeout", errors.New("context deadline exceeded"), "timeout", "超时"},
+	}
+	for _, tc := range classifyCases {
+		reason, cat := classifyEmbeddingError(tc.err, tc.err.Error())
+		if cat != tc.wantCat || !containsAnyNeedle(reason, []string{tc.wantPart}) {
+			t.Fatalf("classify(%s) = (%q, %q), want cat=%q containing %q", tc.name, reason, cat, tc.wantCat, tc.wantPart)
+		}
+	}
+}
+
+func TestEmbeddingFailureLogBuildersAndRedaction(t *testing.T) {
+	t.Parallel()
+	const secret = "sk-live-super-secret-98765"
+	rawErr := "POST https://admin:topsecret@api.example.com/v1/embeddings?api_key=" + secret +
+		": http 401 (Authorization: Bearer " + secret + ")"
+	cfg := model.EmbeddingProviderConfig{
+		BaseURL: "https://user:pass@embed.example.com/v1?api_key=" + secret,
+		APIKey:  secret,
+		Model:   "@cf/baai/bge-m3",
+	}
+	batch := []embedclient.BatchItem{
+		{ID: "game-1", Runes: 120},
+		{ID: "game-2", Runes: 240},
+	}
+
+	assertBatchFailureLog(t, cfg, batch, rawErr, secret)
+	assertSingleAndShrinkLogs(t, cfg, batch[0])
+}
+
+func assertBatchFailureLog(
+	t *testing.T,
+	cfg model.EmbeddingProviderConfig,
+	batch []embedclient.BatchItem,
+	rawErr, secret string,
+) {
+	t.Helper()
+	batchLog := buildBatchEmbedFailureLog(cfg, batch, errors.New(rawErr))
+	if batchLog.Catalog != model.AppLogCatalogSearch || batchLog.Level != model.AppLogLevelError {
+		t.Fatalf("unexpected batchLog metadata: %+v", batchLog)
+	}
+	if batchLog.EventCode != eventCodeEmbeddingBatchFailed ||
+		batchLog.Fingerprint != "embedding_batch_failed|@cf/baai/bge-m3|auth_denied" ||
+		batchLog.TargetKey != "game-1 (+1)" {
+		t.Fatalf("unexpected batchLog identity: %+v", batchLog)
+	}
+	if containsAnyNeedle(batchLog.Summary+batchLog.Detail, []string{secret, "user:pass", "topsecret"}) {
+		t.Fatalf("batchLog leaked secret: %+v", batchLog)
+	}
+}
+
+func assertSingleAndShrinkLogs(
+	t *testing.T,
+	cfg model.EmbeddingProviderConfig,
+	item embedclient.BatchItem,
+) {
+	t.Helper()
+	ctxLog := buildSingleEmbedFailureLog(cfg, item, "超长游戏", embedclient.ErrContextLengthExceeded)
+	if ctxLog.Catalog != model.AppLogCatalogSearch || ctxLog.EventCode != eventCodeEmbeddingItemFailed {
+		t.Fatalf("unexpected single context log metadata: %+v", ctxLog)
+	}
+	if ctxLog.TargetKey != "game-1" ||
+		ctxLog.Fingerprint != "embedding_item_failed|@cf/baai/bge-m3|game-1|context_length" ||
+		!containsAnyNeedle(ctxLog.Summary, []string{"超长游戏", "上下文长度"}) {
+		t.Fatalf("unexpected single context log content: %+v", ctxLog)
+	}
+
+	shrinkLog := buildShrinkWarningLog("game-1", "超长游戏", cfg.Model, 1400, 700)
+	if shrinkLog.Catalog != model.AppLogCatalogSearch || shrinkLog.Level != model.AppLogLevelWarn {
+		t.Fatalf("unexpected shrinkLog metadata: %+v", shrinkLog)
+	}
+	if shrinkLog.EventCode != eventCodeEmbeddingContextShrunk ||
+		shrinkLog.Fingerprint != "embedding_context_shrunk|@cf/baai/bge-m3" ||
+		!containsAnyNeedle(shrinkLog.Detail, []string{"gameId=game-1", "model=@cf/baai/bge-m3", "shrunkRunes=700"}) {
+		t.Fatalf("unexpected shrinkLog content: %+v", shrinkLog)
+	}
+}

@@ -13,8 +13,7 @@ import (
 	"retrom/internal/persistence"
 )
 
-// Status returns the full admin search configuration (redacted), control state, live embedding
-// stats, and recent failure diagnostics.
+// Status returns the full admin search configuration (redacted), control state, and live embedding stats.
 func (m *Manager) Status(ctx context.Context) (model.AdminSearchStatus, error) {
 	m.mu.RLock()
 	cfg := m.config
@@ -32,13 +31,6 @@ func (m *Manager) Status(ctx context.Context) (model.AdminSearchStatus, error) {
 	if err != nil {
 		return model.AdminSearchStatus{}, fmt.Errorf("load embedding status states: %w", err)
 	}
-	failures, err := m.Repository.RecentEmbeddingFailures(ctx, 20)
-	if err != nil {
-		return model.AdminSearchStatus{}, fmt.Errorf("load recent embedding failures: %w", err)
-	}
-	if failures == nil {
-		failures = []model.EmbeddingFailureItem{}
-	}
 
 	stats := computeEmbeddingStats(cfg, snap, states, workerRunning, lastSynced)
 	configured := cfg.IsConfigured()
@@ -48,7 +40,6 @@ func (m *Manager) Status(ctx context.Context) (model.AdminSearchStatus, error) {
 		Config:            cfg.RedactedView(),
 		Control:           ctrl,
 		Stats:             stats,
-		RecentFailures:    failures,
 	}, nil
 }
 

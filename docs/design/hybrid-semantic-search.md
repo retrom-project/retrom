@@ -150,7 +150,7 @@ flowchart TB
    - **纯通用前 N 字符截断（不假设正文格式）**：不对 `description` 内文做任何特定模板/标题标记假设，超预算时直接取前 N 个字符（优先在末尾小窗口内回退到换行或句末标点 `。！？.!?`，否则直接按 rune 截断），跨语言、无格式耦合，也不强拼末尾杂谈。
 2. **批请求与上游上下文超限双防线**：
    - **批总字符预算**：除 `batchSize`（默认 32，上限 100）外，单次 `/embeddings` 请求附加 `batchMaxRunes = 24,000` 软上限，超额即提前拆批，防止多条长文叠加触发网关体长或超时错误。
-   - **4xx 上下文超限自适应降级**：若未来切换至小上下文模型（如 512 token 的本地模型）且上游返回上下文超限错误，Worker 自动拆批定位单条并按半折叠截断重试（如 `1400 → 700 → 350 runes`，最多 2 次），同时在 `app_log_tab` 记录提示管理员调小 `maxInputRunes`，杜绝单条超长文案阻塞整个队列。
+   - **4xx 上下文超限自适应降级**：若未来切换至小上下文模型（如 512 token 的本地模型）且上游返回上下文超限错误，Worker 自动拆批定位单条并按半折叠截断重试（如 `1400 → 700 → 350 runes`，最多 2 次），同时在 `app_log_tab`（`catalog = "search"`）记录告警提示管理员调小 `maxInputRunes`，杜绝单条超长文案阻塞整个队列。
 3. **内存词法索引（`CatalogSnapshot`）边界**：
    - 词法检索对单条归一化 `descNorm` 采用更宽松的 **4,096 runes** 安全上限（当前线上最长 2,302 字 **100% 全文保留**，不丢后半段关键词），同时把未来极端 20,000 字长文在 20,000 款规模下的内存最坏上界锁死在可控区间内。
 
@@ -304,7 +304,7 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| `GET /api/v1/admin/search/status` | 返回脱敏配置、控制状态、索引统计（`totalPublished`/`ready`/`stale`/`pending`/`failed`）、实测维度、内存占用与最近失败样例（≤20 条） |
+| `GET /api/v1/admin/search/status` | 返回脱敏配置、控制状态、索引统计（`totalPublished`/`ready`/`stale`/`pending`/`failed`）、实测维度与内存占用；后台向量构建失败、上下文裁剪告警与 Worker 异常统一持久化至系统日志 `app_log_tab`（`catalog = "search"`），由 `/admin/logs?catalog=search` 集中排查 |
 | `POST /api/v1/admin/search/embedding/test` | 发一条中文探针文本测试 `/embeddings` 连通性、返回实测维度与延迟；已配置且 `baseUrl` 一致时，空 `apiKey` 自动复用已保存密钥 |
 | `PUT /api/v1/admin/search/embedding/config` | 校验并保存配置（空 `apiKey` 保留既有密钥）。未配置时可自由设置全部字段；**已配置后仅允许修改运行参数**（`enabled`、`baseUrl`、`apiKey`、`batchSize`、`concurrency`、`queryTimeoutMs`、`minSimilarity`），不触发全量重建。若尝试修改 `model`、`dimensions` 或 `maxInputRunes`，返回 `409 Conflict`（`EMBEDDING_CONFIG_IMMUTABLE`），要求先执行 `DELETE` 后重新配置 |
 | `DELETE /api/v1/admin/search/embedding/config` | 清空配置并重置为未配置态（`configured: false`、`semanticAvailable: false`），释放内存向量并允许后续 `PUT` 自由重新配置（保留 `game_embedding_tab` 行避免误删） |
@@ -346,8 +346,9 @@ CREATE INDEX game_embedding_model_idx ON game_embedding_tab(model, dimensions, s
     - 未配置时展示未配置状态摘要卡与「配置接口」主按钮，打开配置弹窗自由填写全部字段（含 Cloudflare Workers AI `@cf/baai/bge-m3` / Ollama / OpenAI 快速预设与「测试连接」）；
     - 已配置时展示只读配置摘要卡片及「修改配置」「删除配置（二次确认）」操作；进入「修改配置」弹窗后仅允许编辑不触发全量向量失效的运行参数（`enabled`、`baseUrl`、`apiKey` 留空沿用、`batchSize`、`concurrency`、`queryTimeoutMs`、`minSimilarity` 及测活），`model`、`dimensions`、`maxInputRunes` 置为只读禁用并提示如需调整须先删除配置后重新配置（服务端同步强制校验，越权修改返回 `409 EMBEDDING_CONFIG_IMMUTABLE`）。
   - **标签页 2「数据管理」**：
+    - 页头复用 `CatalogLogAlert`（`catalog = "search"`），与 `/admin/backup` 一致：近 1 小时存在语义检索异常日志时在页头展示轻量提醒入口直达 `/admin/logs?catalog=search`；
     - 未配置接口时展示空态引导卡与「前往接口配置」跳转按钮；
-    - 已配置接口时展示「向量同步状态」（覆盖进度条、计数、内存统计、后台同步开关、增量补齐、二次确认全量重建/清空与失败样例）及「召回测试」（并排对比 `Lexical` / `Semantic` / `Hybrid` Top-10 与余弦分，辅助实测微调 `minSimilarity`）。
+    - 已配置接口时展示「向量同步状态」（覆盖进度条、计数、内存统计、页头合并操作按钮含开启/暂停同步与增量补齐/全量重建/清空向量菜单；当 `stats.failedCount > 0` 时展示紧凑错误提示横幅并引导前往 `/admin/logs?catalog=search` 排查，无失败时不额外占位）及「召回测试」（并排对比 `Lexical` / `Semantic` / `Hybrid` Top-10 与余弦分，辅助实测微调 `minSimilarity`）。
 
 ---
 

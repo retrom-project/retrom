@@ -938,9 +938,6 @@
       "EmbeddingStats": {
         "$ref": "./components/common.yaml#/components/schemas/EmbeddingStats"
       },
-      "EmbeddingFailureItem": {
-        "$ref": "./components/common.yaml#/components/schemas/EmbeddingFailureItem"
-      },
       "AdminSearchStatus": {
         "$ref": "./components/common.yaml#/components/schemas/AdminSearchStatus"
       },
